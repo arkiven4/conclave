@@ -14,7 +14,7 @@
 - [x] 1. Agent store + profile CRUD + session→agent map + start-session-as-agent (`/api/agents`)
 - [x] 2. Snapshot + injection scan + secret redaction + delivery (claude: `--append-system-prompt-file`; others: first prompt)
 - [x] 3. MCP memory/skill tools with write gate (claude gets the server via `--mcp-config`)
-- [ ] 4. FTS5 search + episodic summaries
+- [x] 4. FTS5 search + episodic summaries (`agents.db`, claude transcripts + review summaries, 90-day retention)
 - [ ] 5. Review modes + verification guard
 - [ ] 6. Skills lifecycle, versions, shared library, import/export, /learn, curator
 - [ ] 7. Goals + e-stop

@@ -187,6 +187,8 @@ describe('protocol: both eras', () => {
       'skill_view',
       'skill_create',
       'skill_patch',
+      'session_search',
+      'session_summary_save',
     ];
     expect(legacy.tools.map((t) => t.name)).toEqual(names);
     expect(modern.tools.map((t) => t.name)).toEqual(names);

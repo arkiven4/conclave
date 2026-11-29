@@ -29,6 +29,7 @@ export async function prepareAgentLaunch(
     startedAt: Date.now(),
     mode: launch.mode,
     caseName: launch.caseName,
+    workingDir: launch.workingDir,
   });
   const skills = await skillIndex(agent.id).catch(() => [] as string[]);
   await writeSnapshot(

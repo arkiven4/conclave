@@ -15,6 +15,8 @@
  * - POST /api/agents/:id/skills          { name, description, body, related_skills?, shared? }
  * - PATCH /api/agents/:id/skills/:name   { description?, body?, related_skills? }
  * - POST /api/agents/:id/skills/:name/state  { status?, pinned? }  (human; approve/archive/pin)
+ * - GET  /api/agents/:id/search?q=&limit=   FTS5 over the agent's transcripts + episodic summaries
+ * - POST /api/agents/:id/summaries      { text, sessionId?, pinned? }  an episodic summary (reviews write these)
  */
 
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -22,8 +24,10 @@ import { z } from 'zod';
 import { ApiErrorCode, createErrorResponse } from '../../types.js';
 import { AgentStoreError, type AgentProfile, agentForSession, getAgent } from '../../agents/agent-store.js';
 import { mutateMemory, readMemory, readSoul, writeSoul, type Writer } from '../../agents/memory-store.js';
+import { firstThreatMessage } from '../../agents/text-safety.js';
 import { SKILL_NAME_PATTERN, getSkill, listSkills, saveSkill, setSkillState } from '../../agents/skill-store.js';
 import { agentErrorReply, agentGate } from './agent-routes.js';
+import { addSummary, searchAgentSessions } from '../../agents/session-index.js';
 
 const caseNameSchema = z
   .string()
@@ -252,6 +256,48 @@ export function registerAgentKnowledgeRoutes(app: FastifyInstance): void {
         throw new AgentStoreError('Only the user approves, archives or pins skills', 'forbidden');
       const b = SkillStateSchema.parse(req.body ?? {});
       return { success: true, data: await setSkillState(c.agent.id, req.params.name ?? '', b, 'human') };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.get<{ Params: { id: string }; Querystring: { q?: string; limit?: string } }>(
+    '/api/agents/:id/search',
+    async (req, reply) => {
+      if (!agentGate(req, reply)) return;
+      try {
+        const c = await resolveCaller(req, req.params.id);
+        const q = z
+          .string()
+          .min(1)
+          .max(500)
+          .parse(req.query.q ?? '');
+        const limit = z.coerce.number().int().min(1).max(25).default(8).parse(req.query.limit);
+        return { success: true, data: await searchAgentSessions(c.agent.id, q, limit) };
+      } catch (err) {
+        return agentErrorReply(reply, err);
+      }
+    }
+  );
+
+  app.post<P>('/api/agents/:id/summaries', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      const c = await resolveCaller(req, req.params.id);
+      const b = z
+        .object({
+          text: z.string().min(1).max(4000),
+          sessionId: z.string().max(100).optional(),
+          pinned: z.boolean().optional(),
+        })
+        .strict()
+        .parse(req.body ?? {});
+      const sessionId = c.sessionId ?? b.sessionId;
+      if (!sessionId) throw new AgentStoreError('sessionId is required', 'invalid');
+      const threat = firstThreatMessage(b.text, 'strict');
+      if (threat) throw new AgentStoreError(threat, 'invalid');
+      addSummary(c.agent.id, sessionId, b.text, { caseName: c.caseName, pinned: c.writer === 'human' && b.pinned });
+      return { success: true };
     } catch (err) {
       return agentErrorReply(reply, err);
     }

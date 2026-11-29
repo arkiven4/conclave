@@ -250,6 +250,7 @@ export interface AgentSessionEntry {
   startedAt: number;
   mode: string;
   caseName?: string;
+  workingDir?: string;
 }
 type SessionMap = Record<string, AgentSessionEntry>;
 

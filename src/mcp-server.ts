@@ -474,6 +474,37 @@ const AGENT_TOOL_DEFINITIONS: ToolDefinition[] = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   },
+  {
+    name: 'session_search',
+    title: 'Search past sessions',
+    description:
+      'Full-text search over your earlier sessions (conversation text and episodic summaries). Use it to recall how ' +
+      'something was done before. Returns session id, date and a matching snippet.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', minLength: 1, maxLength: 500 },
+        limit: { type: 'integer', minimum: 1, maximum: 25 },
+      },
+      required: ['query'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'session_summary_save',
+    title: 'Save a session summary',
+    description:
+      'Save a short episodic summary of this session (what was decided, what failed and why, the outcome) so later ' +
+      'sessions can find it with session_search. Kept 90 days.',
+    inputSchema: {
+      type: 'object',
+      properties: { summary: { type: 'string', minLength: 1, maxLength: 4000 } },
+      required: ['summary'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
 ];
 
 /** Run modes start_session offers: every enabled registry entry, in registry order. */
@@ -1010,6 +1041,18 @@ export function createToolRunner(deps: ToolRunnerDeps) {
       if (description) body.description = description;
       if (text) body.body = text;
       return agentCall({ method: 'PATCH', path: `/api/agents/self/skills/${encodeURIComponent(name)}`, body }, signal);
+    },
+    async session_search(args, signal) {
+      const q = readString(args, 'query', { required: true, max: 500 })!;
+      const limit = readInt(args, 'limit', 8, 1, 25);
+      return agentCall(
+        { method: 'GET', path: `/api/agents/self/search?q=${encodeURIComponent(q)}&limit=${limit}` },
+        signal
+      );
+    },
+    async session_summary_save(args, signal) {
+      const text = readString(args, 'summary', { required: true, max: 4000 })!;
+      return agentCall({ method: 'POST', path: '/api/agents/self/summaries', body: { text } }, signal);
     },
   };
 
