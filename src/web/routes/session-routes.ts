@@ -4344,6 +4344,13 @@ export function registerSessionRoutes(
     // AgentMeet: refuse an unknown agent before anything is created.
     const qsAgent = agentId ? await getAgent(agentId).catch(() => undefined) : undefined;
     if (agentId && !qsAgent) return createErrorResponse(ApiErrorCode.NOT_FOUND, `Agent "${agentId}" not found`);
+    // The snapshot and a task's brief are typed into the pane: in a shell that runs them as commands.
+    if ((qsAgent || memberAgent) && getCli(mode)?.kind !== 'agent') {
+      return createErrorResponse(
+        ApiErrorCode.INVALID_INPUT,
+        `An agent session needs a coding agent CLI, not "${mode}"`
+      );
+    }
     if ((qsAgent || memberAgent) && isEstopActive()) {
       return createErrorResponse(ApiErrorCode.CONFLICT, 'AgentMeet emergency stop is on: no new agent sessions');
     }

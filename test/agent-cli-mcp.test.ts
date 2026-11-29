@@ -116,3 +116,34 @@ describe('agentmeet tool approvals', () => {
     });
   });
 });
+
+describe('an agent session never runs in a shell', () => {
+  // The snapshot and a task's brief are typed into the pane; a shell would run them as commands.
+  it('quick-start refuses it, and delivery never types into one', async () => {
+    const { createAgent } = await import('../src/agents/agent-store.js');
+    const { registerSessionRoutes } = await import('../src/web/routes/session-routes.js');
+    const { deliverSnapshotIfNeeded } = await import('../src/agents/agent-launch.js');
+    await createAgent({ id: 'sh-agent', name: 'Sh' });
+    const { app } = await createRouteTestHarness((a, ctx) => registerSessionRoutes(a, ctx));
+    const r = await app.inject({
+      method: 'POST',
+      url: '/api/quick-start',
+      payload: { caseName: 'shcase', mode: 'shell', agentId: 'sh-agent' },
+    });
+    expect(r.json()).toMatchObject({ success: false, error: expect.stringMatching(/coding agent CLI/) });
+    await app.close();
+
+    const writes: string[] = [];
+    const target = { getTerminalBuffer: () => '$ ', writeViaMux: async (d: string) => (writes.push(d), true) };
+    expect(
+      await deliverSnapshotIfNeeded(
+        'shell',
+        async () => 'rm -rf x',
+        () => target,
+        async () => {},
+        'T'
+      )
+    ).toBe('failed');
+    expect(writes).toEqual([]);
+  });
+});

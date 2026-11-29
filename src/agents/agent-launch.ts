@@ -69,7 +69,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
  * Fire-and-forget first-prompt delivery for CLIs without file delivery. Waits for the CLI's own
- * `composerReadyMark` (shell kinds are ready at once), then sends one paste + Enter. A screen that is
+ * `composerReadyMark`, then sends one paste + Enter (never for a shell: refused, see below). A screen that is
  * exactly unchanged LANDED_CHECK_MS later received nothing (live: agy's one-time announcement banner
  * took the paste); then a banner is dismissed and the prompt typed once more. A screen that changed
  * at all counts as delivered, so a CLI that took the prompt is never given it twice.
@@ -86,8 +86,10 @@ export function deliverSnapshotIfNeeded(
   if (fromFile && !task) return Promise.resolve('file');
   const cli = getCli(mode);
   const mark = cli?.capabilities.composerReadyMark;
+  // Never type agent text into a shell: it would run as commands (quick-start refuses these too).
+  if (cli?.kind !== 'agent') return Promise.resolve('failed');
   return (async () => {
-    if (cli?.kind !== 'shell') {
+    {
       // With a declared mark, wait for it; without one (codex, ...), wait for the TUI to stop
       // painting: a non-empty buffer unchanged for STABLE_POLLS polls.
       let last = '';
