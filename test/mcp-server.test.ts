@@ -165,7 +165,7 @@ describe('protocol: both eras', () => {
     expect(out[0]).toMatchObject({ id: 4, error: { code: RPC_ERROR.invalidParams } });
   });
 
-  it('lists the same seven tools in a fixed order, decorated for the era', async () => {
+  it('lists the same tools in a fixed order, decorated for the era', async () => {
     const { out, send } = server();
     await send({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
     await send({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: { _meta: MODERN_META } });
@@ -179,6 +179,14 @@ describe('protocol: both eras', () => {
       'read_output',
       'interrupt_session',
       'delete_session',
+      'memory_view',
+      'memory_add',
+      'memory_replace',
+      'memory_remove',
+      'skill_list',
+      'skill_view',
+      'skill_create',
+      'skill_patch',
     ];
     expect(legacy.tools.map((t) => t.name)).toEqual(names);
     expect(modern.tools.map((t) => t.name)).toEqual(names);

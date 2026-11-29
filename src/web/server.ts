@@ -250,6 +250,7 @@ import {
   registerMeRoutes,
   registerDeviceTokenRoutes,
   registerAgentRoutes,
+  registerAgentKnowledgeRoutes,
   registerAdminRoutes,
   registerWsRoutes,
   registerVoiceRoutes,
@@ -1437,6 +1438,7 @@ export class WebServer extends EventEmitter {
     registerMeRoutes(this.app, ctx);
     registerDeviceTokenRoutes(this.app);
     registerAgentRoutes(this.app, ctx);
+    registerAgentKnowledgeRoutes(this.app);
     registerAdminRoutes(this.app, ctx);
     registerOrchestratorRoutes(this.app, ctx);
     registerWebviewRoutes(this.app, ctx, this.basePath);

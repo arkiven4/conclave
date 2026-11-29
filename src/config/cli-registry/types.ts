@@ -33,6 +33,8 @@ export type EngineValue =
   | 'appendSystemPrompt'
   /** AgentMeet: path of the agent's frozen snapshot file for this session (src/agents/snapshot.ts). */
   | 'agentSnapshotFile'
+  /** AgentMeet: path of the session's `--mcp-config` file (the codeman MCP server with the agent tools). */
+  | 'agentMcpConfigFile'
   /** `sessionId` prefixed `codeman_<id>` — codex's unique per-pane rollout originator. */
   | 'codemanPrefixedSessionId'
   /**

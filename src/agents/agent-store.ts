@@ -83,7 +83,7 @@ export const AgentUpdateSchema = AgentProfileSchema.omit({ id: true, createdAt: 
 export class AgentStoreError extends Error {
   constructor(
     message: string,
-    readonly code: 'not_found' | 'conflict' | 'invalid' | 'refused'
+    readonly code: 'not_found' | 'conflict' | 'invalid' | 'refused' | 'forbidden'
   ) {
     super(message);
     this.name = 'AgentStoreError';

@@ -356,8 +356,125 @@ export function buildToolDefinitions(modes: readonly string[]): ToolDefinition[]
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
+    ...AGENT_TOOL_DEFINITIONS,
   ];
 }
+
+// AgentMeet: memory and skill tools for a session started as a persistent agent. They act on the
+// agent of the session this server runs in (server side: X-Codeman-Parent-Session, write gate).
+const memoryTargetProperty = {
+  type: 'string',
+  enum: ['memory', 'user', 'project'],
+  description:
+    'memory = your own notes (default); user = facts about the user, shared by every agent; project = notes for the case you work in, shared by agents in it.',
+};
+const AGENT_TOOL_DEFINITIONS: ToolDefinition[] = [
+  {
+    name: 'memory_view',
+    title: 'View agent memory',
+    description:
+      'Show the current entries of one memory file and how full it is (entries are capped; consolidate when near the cap).',
+    inputSchema: { type: 'object', properties: { target: memoryTargetProperty }, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'memory_add',
+    title: 'Add a memory entry',
+    description:
+      'Save one short, durable fact, preference or lesson for future sessions (not task progress). Secrets are redacted; injection-like text is refused.',
+    inputSchema: {
+      type: 'object',
+      properties: { target: memoryTargetProperty, text: { type: 'string', minLength: 1, maxLength: 2000 } },
+      required: ['text'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: 'memory_replace',
+    title: 'Replace a memory entry',
+    description: 'Replace the ONE entry containing `match` with `text` (use it to correct or merge entries).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        target: memoryTargetProperty,
+        match: { type: 'string', minLength: 1, maxLength: 500 },
+        text: { type: 'string', minLength: 1, maxLength: 2000 },
+      },
+      required: ['match', 'text'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+  },
+  {
+    name: 'memory_remove',
+    title: 'Remove a memory entry',
+    description:
+      'Remove the ONE entry containing `match` from a memory file, for facts that are outdated or turned out wrong.',
+    inputSchema: {
+      type: 'object',
+      properties: { target: memoryTargetProperty, match: { type: 'string', minLength: 1, maxLength: 500 } },
+      required: ['match'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+  },
+  {
+    name: 'skill_list',
+    title: 'List agent skills',
+    description:
+      'List your own skills and the shared skill library: name, one-line description, status (active, draft, archived).',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'skill_view',
+    title: 'Read a skill',
+    description:
+      'Load the full text of one active skill (from the index in your context or skill_list) before following it.',
+    inputSchema: {
+      type: 'object',
+      properties: { name: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,63}$' } },
+      required: ['name'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'skill_create',
+    title: 'Create a skill',
+    description:
+      'Save a reusable procedure you worked out (steps, commands, pitfalls) as a skill. Keep the description one line; it is what future sessions see in the index.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,63}$' },
+        description: { type: 'string', minLength: 1, maxLength: 300 },
+        body: { type: 'string', minLength: 1, maxLength: 20000 },
+        related_skills: { type: 'array', items: { type: 'string' }, maxItems: 20 },
+      },
+      required: ['name', 'description', 'body'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: 'skill_patch',
+    title: 'Update a skill',
+    description: 'Improve one of your skills (the previous version is kept). Send only the fields that change.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,63}$' },
+        description: { type: 'string', minLength: 1, maxLength: 300 },
+        body: { type: 'string', minLength: 1, maxLength: 20000 },
+      },
+      required: ['name'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+];
 
 /** Run modes start_session offers: every enabled registry entry, in registry order. */
 export function registryModes(): string[] {
@@ -423,6 +540,8 @@ function tidyTerminal(text: string): string {
 }
 
 /** `structured` as pretty JSON text: the spec asks for a text copy of structured content. */
+const MEMORY_TARGETS = ['memory', 'user', 'project'] as const;
+
 function structuredResult(structured: Record<string, unknown>, isError = false): ToolResult {
   return { text: JSON.stringify(structured, null, 2), structured, isError };
 }
@@ -835,7 +954,77 @@ export function createToolRunner(deps: ToolRunnerDeps) {
         note: 'Its case folder stays on disk.',
       });
     },
+
+    // ── AgentMeet agent tools ──
+    async memory_view(args, signal) {
+      const target = readEnum(args, 'target', MEMORY_TARGETS, 'memory');
+      return agentCall({ method: 'GET', path: `/api/agents/self/memory?target=${target}` }, signal);
+    },
+    async memory_add(args, signal) {
+      const target = readEnum(args, 'target', MEMORY_TARGETS, 'memory');
+      const text = readString(args, 'text', { required: true, max: 2000 })!;
+      return agentCall({ method: 'POST', path: '/api/agents/self/memory', body: { target, op: 'add', text } }, signal);
+    },
+    async memory_replace(args, signal) {
+      const target = readEnum(args, 'target', MEMORY_TARGETS, 'memory');
+      const match = readString(args, 'match', { required: true, max: 500 })!;
+      const text = readString(args, 'text', { required: true, max: 2000 })!;
+      return agentCall(
+        { method: 'POST', path: '/api/agents/self/memory', body: { target, op: 'replace', match, text } },
+        signal
+      );
+    },
+    async memory_remove(args, signal) {
+      const target = readEnum(args, 'target', MEMORY_TARGETS, 'memory');
+      const match = readString(args, 'match', { required: true, max: 500 })!;
+      return agentCall(
+        { method: 'POST', path: '/api/agents/self/memory', body: { target, op: 'remove', match } },
+        signal
+      );
+    },
+    async skill_list(_args, signal) {
+      return agentCall({ method: 'GET', path: '/api/agents/self/skills' }, signal);
+    },
+    async skill_view(args, signal) {
+      const name = readString(args, 'name', { required: true, max: 64 })!;
+      const res = await call({ method: 'GET', path: `/api/agents/self/skills/${encodeURIComponent(name)}` }, signal);
+      ensureOk(res);
+      const s = res.json?.data as { name: string; description: string; body: string } | undefined;
+      return { text: s ? `# ${s.name}\n${s.description}\n\n${s.body}` : '(empty)' };
+    },
+    async skill_create(args, signal) {
+      const body: Record<string, unknown> = {
+        name: readString(args, 'name', { required: true, max: 64 }),
+        description: readString(args, 'description', { required: true, max: 300 }),
+        body: readString(args, 'body', { required: true, max: 20000 }),
+      };
+      if (Array.isArray(args.related_skills))
+        body.related_skills = args.related_skills.filter((x) => typeof x === 'string');
+      return agentCall({ method: 'POST', path: '/api/agents/self/skills', body }, signal);
+    },
+    async skill_patch(args, signal) {
+      const name = readString(args, 'name', { required: true, max: 64 })!;
+      const body: Record<string, unknown> = {};
+      const description = readString(args, 'description', { max: 300 });
+      const text = readString(args, 'body', { max: 20000 });
+      if (description) body.description = description;
+      if (text) body.body = text;
+      return agentCall({ method: 'PATCH', path: `/api/agents/self/skills/${encodeURIComponent(name)}`, body }, signal);
+    },
   };
+
+  /** Agent tools need the session header: refuse early outside a Codeman pane. */
+  async function agentCall(options: RequestOptions, signal?: AbortSignal): Promise<ToolResult> {
+    if (!config.selfId) {
+      throw new ToolError('Agent memory tools work only inside a Codeman session started as an AgentMeet agent.');
+    }
+    const res = await call(options, signal);
+    ensureOk(res);
+    const data = res.json?.data;
+    return structuredResult(
+      Array.isArray(data) ? { items: data, count: data.length } : ((data ?? {}) as Record<string, unknown>)
+    );
+  }
 
   return {
     has(name: string): boolean {

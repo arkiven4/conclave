@@ -154,6 +154,7 @@ const CLAUDE: CliEntry = {
       effortJson: { type: 'engine', source: 'effortSettingsJson' },
       discordHint: { type: 'engine', source: 'appendSystemPrompt' },
       agentSnapshot: { type: 'engine', source: 'agentSnapshotFile' },
+      agentMcp: { type: 'engine', source: 'agentMcpConfigFile' },
       sessionId: { type: 'engine', source: 'sessionId' },
       sessionName: { type: 'engine', source: 'sessionName' },
     },
@@ -193,6 +194,7 @@ const CLAUDE: CliEntry = {
             quote: 'single',
             when: { param: 'agentSnapshot', state: 'set' },
           },
+          { flag: '--mcp-config', valueFrom: 'agentMcp', quote: 'single', when: { param: 'agentMcp', state: 'set' } },
         ],
       },
       {
@@ -229,6 +231,7 @@ const CLAUDE: CliEntry = {
             quote: 'single',
             when: { param: 'agentSnapshot', state: 'set' },
           },
+          { flag: '--mcp-config', valueFrom: 'agentMcp', quote: 'single', when: { param: 'agentMcp', state: 'set' } },
         ],
       },
     ],

@@ -55,6 +55,7 @@ export function agentErrorReply(reply: FastifyReply, err: unknown) {
       conflict: [409, ApiErrorCode.CONFLICT],
       invalid: [400, ApiErrorCode.INVALID_INPUT],
       refused: [409, ApiErrorCode.CONFLICT],
+      forbidden: [403, ApiErrorCode.FORBIDDEN],
     } as const;
     const [status, code] = map[err.code];
     reply.code(status);

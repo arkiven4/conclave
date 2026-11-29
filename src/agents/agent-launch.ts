@@ -10,7 +10,8 @@
 import { getCli } from '../config/cli-registry/index.js';
 import { getErrorMessage } from '../types.js';
 import { type AgentProfile, recordAgentSession } from './agent-store.js';
-import { buildSnapshot, firstPromptText, writeSnapshot } from './snapshot.js';
+import { buildSnapshot, firstPromptText, writeMcpConfig, writeSnapshot } from './snapshot.js';
+import { skillIndex } from './skill-store.js';
 
 export interface AgentLaunchContext {
   mode: string;
@@ -29,7 +30,16 @@ export async function prepareAgentLaunch(
     mode: launch.mode,
     caseName: launch.caseName,
   });
-  await writeSnapshot(sessionId, await buildSnapshot({ agent, caseName: launch.caseName }));
+  const skills = await skillIndex(agent.id).catch(() => [] as string[]);
+  await writeSnapshot(
+    sessionId,
+    await buildSnapshot({
+      agent,
+      caseName: launch.caseName,
+      extra: [{ title: 'Your skills (load one with skill_view before using it)', items: skills }],
+    })
+  );
+  await writeMcpConfig(sessionId);
 }
 
 /** True when the CLI's launch template takes the snapshot file (registry data, no id check). */
