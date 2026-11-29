@@ -27,7 +27,7 @@
  * @module web/server
  */
 
-import { createDelegationDeps } from './delegation-deps.js';
+import { createAgentMeetRuntime } from './delegation-deps.js';
 import Fastify, { FastifyInstance } from 'fastify';
 import fastifyCompress from '@fastify/compress';
 import fastifyCookie from '@fastify/cookie';
@@ -1446,10 +1446,17 @@ export class WebServer extends EventEmitter {
     registerDeviceTokenRoutes(this.app);
     registerAgentRoutes(this.app, ctx);
     registerAgentKnowledgeRoutes(this.app);
-    registerAgentOrgRoutes(
-      this.app,
-      createDelegationDeps(this.app, { sessions: this.sessions, broadcast: (e, d) => this.broadcast(e, d) })
-    );
+    {
+      const rt = createAgentMeetRuntime(this.app, {
+        sessions: this.sessions,
+        broadcast: (e, d) => this.broadcast(e, d),
+        screen: (id) => {
+          const muxName = this.sessions.get(id)?.muxName;
+          return muxName ? (this.mux.capturePaneText?.(muxName) ?? null) : null;
+        },
+      });
+      registerAgentOrgRoutes(this.app, rt.deps, rt.monitor);
+    }
     registerAgentSkillRoutes(this.app);
     // "What agents learned": every non-human skill save reaches the page and the notification channels.
     onSkillLearned((e) => {

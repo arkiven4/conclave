@@ -54,7 +54,9 @@ export interface Task {
   workerSessionId?: string;
   cli?: string;
   model?: string;
-  /** CLIs tried and benched for this task (auto-router). */
+  /** Custom endpoint the worker ran on (auto-router source). */
+  endpoint?: string;
+  /** Sources (endpoint id, else CLI id) tried and benched for this task (auto-router). */
   triedClis?: string[];
   result?: TaskResult;
   attempts: number;
@@ -66,7 +68,15 @@ export interface Task {
 }
 
 export type TaskEvent =
-  | { type: 'start'; sessionId: string; cli: string; model?: string; worktreePath?: string; now: number }
+  | {
+      type: 'start';
+      sessionId: string;
+      cli: string;
+      model?: string;
+      endpoint?: string;
+      worktreePath?: string;
+      now: number;
+    }
   | { type: 'result'; result: TaskResult; now: number }
   | { type: 'fail'; reason: string; now: number }
   | { type: 'cancel'; reason: string; now: number }
@@ -98,6 +108,7 @@ export function reduceTask(t: Task, e: TaskEvent): Task {
         workerSessionId: e.sessionId,
         cli: e.cli,
         model: e.model,
+        endpoint: e.endpoint,
         worktreePath: e.worktreePath ?? t.worktreePath,
         startedAt: e.now,
         deadlineAt: t.deadlineMinutes ? e.now + t.deadlineMinutes * 60_000 : undefined,

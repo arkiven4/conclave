@@ -29,7 +29,7 @@
 - [x] 4. Watcher (deadline, budget, lost worker, e-stop) + worker cap queue
 - [x] 5. Task board in the Agents panel
 - [x] 6. Worktree workers (`worktree: true` → managed worktree `<case>/.claude/worktrees/<taskId>`)
-- [ ] 7. Usage monitor + auto-router + cursor-agent CLI entry
+- [x] 7. Usage monitor (10 min; plan-usage feed, OpenRouter key, endpoint health, `/usage` probe for agy/cursor) + auto-router (`cliChain`, floor + bench in `agents/_quota.json`, limit-hit reroute) + cursor-agent as a `clis.json` custom entry (`config/agentmeet/clis.cursor-agent.json`, turn-end via `.cursor/hooks.json`)
 - [ ] 8. Hub + members
 - [ ] 9. Org memory + task history in search/insights
 

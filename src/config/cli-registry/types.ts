@@ -536,7 +536,7 @@ export interface CliCapabilities {
    *   'opencode-plugin' — `<workspace>/.opencode/plugin/agentmeet-turn-end.js` on `session.idle`.
    * Only sessions started as an agent count (`sessionHookOptions` checks), never adopted/remote/docker.
    */
-  agentStopHook?: 'launch' | 'agy-hooks-json' | 'opencode-plugin';
+  agentStopHook?: 'launch' | 'agy-hooks-json' | 'opencode-plugin' | 'cursor-hooks-json';
   /** No direct-PTY fallback: the CLI must run inside tmux (secrets ride tmux setenv). */
   requiresMux: boolean;
   /**

@@ -61,6 +61,34 @@ async function ensureAgyHook(workingDir: string): Promise<boolean> {
   return true;
 }
 
+/** cursor-agent: `.cursor/hooks.json` `{ version: 1, hooks: { stop: [{ command }] } }`; ours is found by its command. */
+async function ensureCursorHook(workingDir: string): Promise<boolean> {
+  if (!(await plainDirs(workingDir, ['.cursor']))) return false;
+  const file = join(workingDir, '.cursor', 'hooks.json');
+  const st = await fs.lstat(file).catch(() => undefined);
+  if (st && !st.isFile()) return false;
+  let doc: { version?: unknown; hooks?: Record<string, unknown> } = { version: 1 };
+  if (st) {
+    try {
+      const parsed = JSON.parse(await fs.readFile(file, 'utf-8')) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+      doc = parsed as typeof doc;
+    } catch {
+      return false;
+    }
+  }
+  const hooks = doc.hooks ?? {};
+  if (typeof hooks !== 'object' || Array.isArray(hooks)) return false;
+  const stop = hooks.stop ?? [];
+  if (!Array.isArray(stop)) return false;
+  const command = agentStopHookCommand();
+  if (stop.some((h) => (h as { command?: unknown })?.command === command)) return true;
+  doc.hooks = { ...hooks, stop: [...stop, { command }] };
+  await fs.mkdir(join(workingDir, '.cursor'), { recursive: true });
+  await writeFileAtomic(file, JSON.stringify(doc, null, 2) + '\n');
+  return true;
+}
+
 async function ensureOpencodePlugin(workingDir: string): Promise<boolean> {
   const parts = ['.opencode', 'plugin'];
   if (!(await plainDirs(workingDir, parts))) return false;
@@ -82,5 +110,6 @@ export async function ensureTurnEndHook(mode: string, workingDir: string): Promi
   const kind = getCli(mode)?.capabilities.agentStopHook;
   if (kind === 'agy-hooks-json') return ensureAgyHook(workingDir).catch(() => false);
   if (kind === 'opencode-plugin') return ensureOpencodePlugin(workingDir).catch(() => false);
+  if (kind === 'cursor-hooks-json') return ensureCursorHook(workingDir).catch(() => false);
   return false;
 }

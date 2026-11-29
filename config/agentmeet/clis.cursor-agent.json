@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "clis": {
+    "cursor": {
+      "id": "cursor",
+      "label": "Cursor Agent",
+      "shortBadge": "CU",
+      "accent": "#a78bfa",
+      "enabled": true,
+      "order": 200,
+      "kind": "agent",
+      "discovery": {
+        "binaries": ["cursor-agent"],
+        "searchDirs": ["~/.local/bin", "/usr/local/bin", "~/.bun/bin", "~/.npm-global/bin", "~/bin"],
+        "version": {
+          "arg": "--version",
+          "regex": "^(\\d+\\.\\d+\\.\\d+)"
+        },
+        "install": {
+          "docsUrl": "https://cursor.com/cli",
+          "command": {}
+        }
+      },
+      "launch": {
+        "params": {
+          "model": {
+            "type": "token",
+            "pattern": "model"
+          },
+          "resumeId": {
+            "type": "token",
+            "pattern": "path-segment"
+          }
+        },
+        "variants": [
+          {
+            "id": "default",
+            "args": [
+              {
+                "lit": "cursor-agent"
+              },
+              {
+                "lit": "--trust"
+              },
+              {
+                "lit": "--approve-mcps"
+              },
+              {
+                "flag": "--model",
+                "valueFrom": "model",
+                "when": {
+                  "param": "model",
+                  "state": "set"
+                }
+              },
+              {
+                "flag": "--resume",
+                "valueFrom": "resumeId",
+                "when": {
+                  "param": "resumeId",
+                  "state": "set"
+                }
+              }
+            ]
+          }
+        ],
+        "resumeAppend": {
+          "style": "flag",
+          "flag": "--resume"
+        }
+      },
+      "env": {
+        "exports": [
+          {
+            "name": "COLORTERM",
+            "value": "truecolor"
+          }
+        ],
+        "unset": ["NO_COLOR"],
+        "tmuxSetenvKeys": [],
+        "dockerExecEnvNames": [],
+        "allowedPrefixes": [],
+        "allowedKeys": []
+      },
+      "capabilities": {
+        "external": true,
+        "requiresMux": true,
+        "hooks": "none",
+        "transcript": "none",
+        "altScreen": "strip-mux-only",
+        "wheelForward": {
+          "mode": "never"
+        },
+        "keyboardAccessory": "agent",
+        "privilegedCommandGate": false,
+        "startMode": "interactive",
+        "stripInkBloat": true,
+        "ralph": false,
+        "respawn": false,
+        "effort": false,
+        "agentSkillInjection": false,
+        "statusLineTelemetry": false,
+        "model": {
+          "source": "flag",
+          "param": "model"
+        },
+        "gates": {},
+        "echo": {
+          "policy": "buffer",
+          "anchor": {
+            "kind": "cursor"
+          }
+        },
+        "customModelInjection": {
+          "kind": "unsupported"
+        },
+        "agentStopHook": "cursor-hooks-json",
+        "mcpConfig": {
+          "path": ".cursor/mcp.json",
+          "format": "claude-json"
+        },
+        "privilegedParams": [],
+        "privilegedEnvKeys": []
+      },
+      "overlays": {}
+    }
+  }
+}

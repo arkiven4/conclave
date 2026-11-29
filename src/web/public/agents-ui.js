@@ -246,6 +246,7 @@ Object.assign(CodemanApp.prototype, {
         <button class="btn-toolbar btn-sm" data-act="learn">Learn from text…</button>
         <button class="btn-toolbar btn-sm" data-act="seed">Seed from case…</button>
         <button class="btn-toolbar btn-sm" data-act="curate">Run curator</button>
+        <button class="btn-toolbar btn-sm" data-act="chain" title="CLIs to try in order when one runs out of quota (subscription, then free, then local)">CLI chain…</button>
         <button class="btn-toolbar btn-sm" data-act="delete">Delete agent</button>
       </div>
       <div class="cron-job-meta">Sessions ${escapeHtml(String(i.sessions?.total ?? 0))} (${escapeHtml(String(i.sessions?.live ?? 0))} live)
@@ -283,6 +284,22 @@ Object.assign(CodemanApp.prototype, {
           return this._agentsNote('Organization JSON does not parse', true);
         }
         r = await this._agentCall('/api/org', 'PUT', body);
+        break;
+      }
+      case 'chain': {
+        const cur = this._agents.find((a) => a.id === id);
+        const txt = prompt(
+          'CLI chain as JSON, tried in order, e.g. [{"cli":"claude"},{"cli":"copilot"},{"cli":"opencode","endpoint":"openrouter","model":"openrouter/free"}]',
+          JSON.stringify(cur?.cliChain || [])
+        );
+        if (txt === null) return;
+        let chain;
+        try {
+          chain = JSON.parse(txt || '[]');
+        } catch {
+          return this._agentsNote('CLI chain JSON does not parse', true);
+        }
+        r = await this._agentCall(base, 'PATCH', { cliChain: chain });
         break;
       }
       case 'task-new': {

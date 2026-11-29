@@ -5,6 +5,8 @@
  * - GET/PUT /api/org                       org chart + limits
  * - POST    /api/tasks { to, title, brief, caseName?, worktree?, deadlineMinutes?, budgetUsd? }
  * - POST    /api/tasks/:id/retry
+ * - POST    /api/agents/usage/refresh       read every quota source now
+ * - GET     /api/agents/usage               last readings (usage monitor, P3 §7b)
  * Human or agent:
  * - GET     /api/tasks                     the user: all; an agent: tasks it sent or received
  * - GET     /api/tasks/:id                 same scope
@@ -22,6 +24,7 @@ import { AgentStoreError, getAgent, listAgents } from '../../agents/agent-store.
 import { cancelTask, delegate, reportResult, tick, type DelegationDeps } from '../../agents/delegation.js';
 import { delegatesOf, ORG_ROOT, readOrg, writeOrg } from '../../agents/org-store.js';
 import { applyTaskEvent, getTask, listTasks, type Task } from '../../agents/task-store.js';
+import type { UsageMonitor } from '../../agents/usage-monitor.js';
 import { agentErrorReply, agentGate } from './agent-routes.js';
 import { resolveCaller } from './agent-knowledge-routes.js';
 
@@ -54,12 +57,34 @@ async function asker(req: FastifyRequest): Promise<{ id: string; sessionId?: str
 
 const visible = (t: Task, who: string) => who === ORG_ROOT || t.from === who || t.to === who;
 
-export function registerAgentOrgRoutes(app: FastifyInstance, deps: DelegationDeps): void {
+export function registerAgentOrgRoutes(app: FastifyInstance, deps: DelegationDeps, monitor?: UsageMonitor): void {
   if (!process.env.VITEST) {
     const timer = setInterval(() => void tick(deps).catch(() => {}), 15_000);
-    timer.unref();
-    app.addHook('onClose', async () => clearInterval(timer));
+    // Human decision 2026-11-29: every quota source every 10 min, first read shortly after boot.
+    const usage = setInterval(() => void monitor?.refresh().catch(() => {}), 10 * 60_000);
+    const first = setTimeout(() => void monitor?.refresh().catch(() => {}), 30_000);
+    for (const t of [timer, usage, first]) t.unref();
+    app.addHook('onClose', async () => {
+      clearInterval(timer);
+      clearInterval(usage);
+      clearTimeout(first);
+    });
   }
+
+  app.get('/api/agents/usage', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    return { success: true, data: monitor?.list() ?? [] };
+  });
+
+  app.post('/api/agents/usage/refresh', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      humanOnly(req, 'refreshes usage');
+      return { success: true, data: (await monitor?.refresh()) ?? [] };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
 
   app.get('/api/org', async (req, reply) => {
     if (!agentGate(req, reply)) return;

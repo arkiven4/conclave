@@ -41,6 +41,10 @@ export interface DelegationDeps {
   /** Auto-router (P3 §7): which CLI to run, or why the task must wait. */
   pickCli(task: Task, agent: AgentProfile): Promise<CliChoice | { hold: string }>;
   notify(task: Task, change: string): void;
+  /** The worker's screen shows a plan limit (P3 §7b): why, and when it resets if the CLI said. */
+  limitHit?(sessionId: string): { reason: string; resetAt?: number } | null;
+  /** Benches a source (endpoint id, else CLI id) until `until`. */
+  bench?(source: string, until: number, reason: string): Promise<unknown>;
   now?: () => number;
 }
 
@@ -133,6 +137,7 @@ export function pump(deps: DelegationDeps): Promise<void> {
             sessionId: w.sessionId,
             cli: choice.cli,
             model: choice.model,
+            endpoint: choice.endpoint,
             worktreePath: w.worktreePath,
             now: now(deps),
           });
@@ -165,6 +170,24 @@ export async function tick(deps: DelegationDeps): Promise<string[]> {
       if (!deps.sessionAlive(sid)) reason = 'worker session ended without a result';
       else if (t.deadlineAt && t0 > t.deadlineAt) reason = 'timeout';
       else if (t.budgetUsd !== undefined && (deps.sessionCostUsd(sid) ?? 0) > t.budgetUsd) reason = 'budget';
+    }
+    if (!reason && t.state === 'running' && deps.limitHit) {
+      const hit = deps.limitHit(t.workerSessionId!);
+      if (hit) {
+        // Another CLI of the chain takes the task over; the agent (memory, skills) stays the same.
+        const source = t.endpoint ?? t.cli ?? '';
+        await deps.bench?.(source, hit.resetAt ?? t0 + 60 * 60_000, hit.reason).catch(() => {});
+        const next = await applyTaskEvent(t.id, {
+          type: 'requeue',
+          reason: `limit on ${source}: ${hit.reason}`,
+          benchCli: source,
+          now: t0,
+        });
+        await deps.stopSession(t.workerSessionId!).catch(() => {});
+        deps.notify(next, 'rerouted');
+        changed.push(t.id);
+        continue;
+      }
     }
     if (!reason) continue;
     const next = await applyTaskEvent(t.id, { type: kind, reason, now: t0 });

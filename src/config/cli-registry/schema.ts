@@ -377,7 +377,7 @@ const capabilitiesSchema = z
       })
       .strict()
       .optional(),
-    agentStopHook: z.enum(['launch', 'agy-hooks-json', 'opencode-plugin']).optional(),
+    agentStopHook: z.enum(['launch', 'agy-hooks-json', 'opencode-plugin', 'cursor-hooks-json']).optional(),
     agentMcpRegister: z
       .object({
         add: z.array(z.string().min(1).max(200)).min(1).max(20),
