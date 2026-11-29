@@ -617,6 +617,9 @@ const AGENT_TOOL_DEFINITIONS: ToolDefinition[] = [
 ];
 
 /** Run modes start_session offers: every enabled registry entry, in registry order. */
+/** The agent tools' names (a CLI's allow list for the agentmeet server is seeded from these). */
+export const AGENT_TOOL_NAMES: readonly string[] = AGENT_TOOL_DEFINITIONS.map((t) => t.name);
+
 export function registryModes(): string[] {
   return listClis()
     .filter((cli) => cli.enabled !== false)

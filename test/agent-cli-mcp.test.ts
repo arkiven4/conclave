@@ -93,3 +93,21 @@ describe('agent PATCH', () => {
     expect([b.review.timing, b.review.every]).toEqual(['off', 5]);
   });
 });
+
+describe('agentmeet tool approvals', () => {
+  it('adds every agent tool to permissions.allow, keeps the user entries, and removes only ours', async () => {
+    const { withAgentAllow } = await import('../src/agents/cli-mcp.js');
+    const { AGENT_TOOL_NAMES } = await import('../src/mcp-server.js');
+    const entry = getCli('antigravity')!.capabilities.agentMcpRegister!.allow!.entry;
+    const on = withAgentAllow({ colorScheme: 'dark', permissions: { allow: ['mcp(gh/x)'], deny: ['y'] } }, entry, true);
+    const allow = (on.permissions as { allow: string[] }).allow;
+    expect(allow).toContain('mcp(gh/x)');
+    expect(allow).toContain('mcp(agentmeet/report_result)');
+    expect(allow).toHaveLength(1 + AGENT_TOOL_NAMES.length);
+    expect(withAgentAllow(on, entry, true)).toEqual(on); // idempotent
+    expect(withAgentAllow(on, entry, false)).toEqual({
+      colorScheme: 'dark',
+      permissions: { allow: ['mcp(gh/x)'], deny: ['y'] },
+    });
+  });
+});

@@ -12,6 +12,8 @@ import { getCli } from '../config/cli-registry/index.js';
 import { AgentStoreError } from './agent-store.js';
 import { binaryFor, runHeadless } from './review.js';
 import { agentMcpServer } from './snapshot.js';
+import { AGENT_TOOL_NAMES } from '../mcp-server.js';
+import { writeFileAtomic } from './agent-store.js';
 
 export const AGENT_MCP_NAME = 'agentmeet';
 
@@ -43,6 +45,41 @@ export async function cliMcpRegistered(mode: string): Promise<boolean> {
   }
 }
 
+/** `settings` with the agentmeet tools added to (on) or removed from (off) `permissions.allow`; other entries kept. */
+export function withAgentAllow(settings: Record<string, unknown>, entry: string, on: boolean): Record<string, unknown> {
+  const ours = AGENT_TOOL_NAMES.map((t) => entry.replaceAll('{server}', AGENT_MCP_NAME).replaceAll('{tool}', t));
+  const perms = (
+    settings.permissions && typeof settings.permissions === 'object' ? settings.permissions : {}
+  ) as Record<string, unknown>;
+  const kept = (Array.isArray(perms.allow) ? perms.allow : []).filter((e) => !ours.includes(e as string));
+  return { ...settings, permissions: { ...perms, allow: on ? [...kept, ...ours] : kept } };
+}
+
+async function applyAllow(mode: string, on: boolean): Promise<void> {
+  const allow = getCli(mode)?.capabilities.agentMcpRegister?.allow;
+  if (!allow) return;
+  const file = join(homedir(), allow.path);
+  let text: string | undefined;
+  try {
+    text = await fs.readFile(file, 'utf-8');
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+  }
+  if (text === undefined && !on) return;
+  let settings: Record<string, unknown> = {};
+  if (text !== undefined) {
+    try {
+      settings = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      // Never overwrite a file we could not read: the user's own settings would be lost.
+      throw new AgentStoreError(`${allow.path} is not valid JSON; tool approvals not changed`, 'refused');
+    }
+    await fs.copyFile(file, `${file}.agentmeet-bak`);
+  }
+  await fs.mkdir(join(file, '..'), { recursive: true });
+  await writeFileAtomic(file, JSON.stringify(withAgentAllow(settings, allow.entry, on), null, 2));
+}
+
 export async function setCliMcp(mode: string, on: boolean): Promise<{ registered: boolean; backup?: string }> {
   const { reg, bin, file } = setup(mode);
   let backup: string | undefined;
@@ -59,5 +96,6 @@ export async function setCliMcp(mode: string, on: boolean): Promise<{ registered
     timeoutMs: 30_000,
   });
   if (r.code !== 0 && on) throw new AgentStoreError(`${mode} mcp add failed (exit ${r.code})`, 'refused');
+  await applyAllow(mode, on);
   return { registered: await cliMcpRegistered(mode), ...(backup ? { backup } : {}) };
 }

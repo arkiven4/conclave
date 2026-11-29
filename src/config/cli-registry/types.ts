@@ -526,7 +526,7 @@ export interface CliCapabilities {
    * server command plus its args are spliced in where `{serverArgv}` stands. Run only on the user's
    * explicit opt-in (POST /api/agents/cli-mcp); `mcpConfig.path` is backed up first.
    */
-  agentMcpRegister?: { add: string[]; remove: string[] };
+  agentMcpRegister?: { add: string[]; remove: string[]; allow?: { path: string; entry: string } };
   /**
    * AgentMeet: how an AGENT session of this CLI reports the end of a turn to POST /api/hook-event
    * (event `stop`), so `wait until=stop` works without reading the screen.

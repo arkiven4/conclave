@@ -382,6 +382,15 @@ const capabilitiesSchema = z
       .object({
         add: z.array(z.string().min(1).max(200)).min(1).max(20),
         remove: z.array(z.string().min(1).max(200)).min(1).max(20),
+        // A per-tool approval list the CLI asks about at every call otherwise: `path` (under HOME) is a
+        // JSON file, `entry` the string per tool with `{server}`/`{tool}`, kept in `permissions.allow`.
+        allow: z
+          .object({
+            path: z.string().min(1).max(200),
+            entry: z.string().min(1).max(100).includes('{tool}'),
+          })
+          .strict()
+          .optional(),
       })
       .strict()
       .optional(),

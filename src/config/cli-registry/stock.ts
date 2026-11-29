@@ -1229,7 +1229,13 @@ const ANTIGRAVITY: CliEntry = {
     // No relocation var: `agy` 1.1.12 resolves `~/.gemini/config` from $HOME only.
     mcpConfig: { path: '.gemini/config/mcp_config.json', format: 'antigravity-json' },
     // agy 1.1.x has no per-launch MCP flag (`--settings` rejects mcpServers): register in its user config.
-    agentMcpRegister: { add: ['mcp', 'add', '{server}', '--', '{serverArgv}'], remove: ['mcp', 'remove', '{server}'] },
+    // `allow`: agy 1.5.20 asks before every MCP tool call; its "always allow (persist)" answer writes
+    // `mcp(<server>/<tool>)` into this file's permissions.allow (measured on the member PC).
+    agentMcpRegister: {
+      add: ['mcp', 'add', '{server}', '--', '{serverArgv}'],
+      remove: ['mcp', 'remove', '{server}'],
+      allow: { path: '.gemini/antigravity-cli/settings.json', entry: 'mcp({server}/{tool})' },
+    },
     // No known CLI/env/config mechanism — Antigravity's own docs describe a GUI-only
     // custom-endpoint setting and explicitly say it "cannot currently" become the core
     // reasoning model. Toolbar entry stays disabled for this mode.
