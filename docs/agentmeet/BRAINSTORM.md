@@ -231,3 +231,39 @@ Deferred to P3 (needs the org chart and tasks): organizational memory, task hist
 7. **Goals** (agent + Ralph Loop + deadline) + **emergency stop**.
 8. Insights + graph API + provider interface.
 9. Web UI panels.
+
+### Hermes audit 3: every module group (2026-11-29)
+
+All 367 groups (`agent/`, `tools/`, `hermes_cli/`) plus plugins/gateway/cron/skills now have one verdict each in
+`docs/agentmeet/HERMES_COVERAGE.md` (checked by script: no group unlisted). New items this pass:
+
+| Item (Hermes source) | Phase |
+|---|---|
+| Seed an agent from an existing CLAUDE.md / AGENTS.md / Claude auto-memory, read only (`hermes_cli/agent*`, `foreign*`) | P2 |
+| Agents store included in backup/export (`hermes_cli/backup`) | P2 |
+| Project verify recipe: `verify:` line in PROJECT.md, used by the verification guard (`hermes_cli/verify`) | P2 |
+| Optional starter skills: hand-picked from Hermes bundled `skills/` (MIT), reviewed, imported as drafts | P2 (optional) |
+| Delegated workers in their own git worktree (`tools/subagent_worktree`) | P3 |
+| Cross-host agent membership (Hermes RoomLink/A2A); ours over SSH + MCP | P3 |
+| Approval-history allowlist suggestions (`hermes_cli/approvals` suggest) | P5 |
+
+### Budget mode (human approved, 2026-11-29)
+
+Human's setup: Claude/Codex for ~2 months, then a Google AI subscription (~Rp 80k/month, small weekly quota) plus a
+local Qwen 3.6 on the laptop (up to 128k context). Scarce premium quota → premium model orchestrates, local model works.
+
+| Item | Phase |
+|---|---|
+| Context budget per agent: snapshot (memory + skill index) scaled to the model's context and the agent's `budget` setting | P2 |
+| Reviews and curator may run on a different model/CLI (e.g. local Qwen) than the session: `review.cli` / `review.model` | P2 |
+| Premium manager, local workers: manager plans, splits and checks; workers do token-heavy work | P3 |
+| Short structured results: workers return `{status, summary, files, evidence}`, never their full log | P3 |
+| Quota-aware routing: past a usage threshold, new tasks go to local agents + notification | P3 |
+
+Notes:
+- Google consumer accounts: Codeman marks Gemini CLI enterprise-only since the June 2026 cutover; the consumer path is
+  **Antigravity (`agy`)**, already a Codeman mode. To verify with the human's account when we get there.
+- Codeman reads real quota only for Claude, Codex and Copilot. For Google, routing must use our own counter
+  (turns/tokens per week from Codeman's session counters) against a limit the human sets.
+- Local Qwen via Codeman Custom Model Endpoints (OpenCode or Pi → OpenAI-compatible llama-server). Local workers get
+  few MCP tools and the verification guard on, since small models are weaker at tool calls.

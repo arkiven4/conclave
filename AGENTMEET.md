@@ -29,7 +29,7 @@ Do not rebuild functionality that Codeman already provides. Extend its existing 
 ```text
 (repo root)        our Codeman fork: src/, test/, docs/, ... (branch `agentmeet`, remote `upstream` = Ark0N/Codeman)
 AGENTMEET.md       this file (project spec + rules)
-docs/agentmeet/    ARCHITECTURE, GAP_ANALYSIS, IMPLEMENTATION_PLAN, ROADMAP, BRAINSTORM
+docs/agentmeet/    ARCHITECTURE, GAP_ANALYSIS, IMPLEMENTATION_PLAN, ROADMAP, BRAINSTORM, HERMES_COVERAGE
 deploy/android/    native Kotlin client (primary tablet UI)
 code_reference/    upstream clones at pinned tags, READ-ONLY, git-ignored
   hermes-agent/    v2026.9.24
