@@ -39,6 +39,13 @@ describe('usage readers', () => {
   it('reads /usage screens and the OpenRouter key answer', () => {
     expect(parseUsageScreen('Weekly  40% used\n5-hour 92% left')).toBe(60);
     expect(parseUsageScreen('Included: 12.5% used · Auto 3% used')).toBe(87.5);
+    // agy 1.5.20 Models & Quota
+    expect(
+      parseUsageScreen(
+        'GEMINI MODELS\n  Weekly Limit Remaining\n    [█████░] 98.57%\n  Five Hour Limit Remaining\n    [████░░] 95.37%\n' +
+          'CLAUDE AND GPT MODELS\n  Weekly Limit Remaining\n    [██░░░░] 50.00%'
+      )
+    ).toBe(50);
     expect(parseUsageScreen('nothing here 300% used')).toBeUndefined();
     expect(parseOpenRouterKey({ data: { free_model_daily_requests: { used: 40, limit: 50, remaining: 10 } } })).toEqual(
       {

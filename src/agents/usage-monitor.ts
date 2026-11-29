@@ -98,6 +98,12 @@ export function parseUsageScreen(text: string): number | undefined {
     const left = m[2].toLowerCase() === 'used' ? 100 - n : n;
     best = best === undefined ? left : Math.min(best, left);
   }
+  // agy 1.5.20: `Weekly Limit Remaining` with the percent after a bar on the next line.
+  // shortcut: the lowest of every model group, not the group the agent runs on; read the group when one gets tight.
+  for (const m of text.matchAll(/Remaining\s*\n\s*\[[^\]\n]*\]\s*(\d{1,3}(?:\.\d+)?)\s*%/gi)) {
+    const n = Number(m[1]);
+    if (n <= 100) best = best === undefined ? n : Math.min(best, n);
+  }
   return best;
 }
 
