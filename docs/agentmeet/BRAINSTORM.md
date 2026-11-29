@@ -400,6 +400,29 @@ keep no agent data of their own. Single store, so nothing is synced or merged.
   (`agent:taskRerouted`). Otherwise the task is `queued` with reason `quota` (Hermes `quota_hold`), not started.
 - Local workers (Qwen via OpenCode/Pi custom endpoint) get only the delegation worker tools + memory_view.
 
+### 7b. Auto-router: 4 tiers (human request 2026-11-29)
+The AGENT stays, its CLI changes: memory and skills belong to the agent, so a switch keeps everything it learned.
+Profile gains `cliChain: [{cli, model?, endpoint?}]` (ordered); `preferredCli` becomes the chain's first entry.
+
+| Tier | Sources (this machine, measured 2026-11-29) | Quota known by |
+|---|---|---|
+| subscription | claude; codex (7% weekly left); agy Google AI Pro (Gemini group, Claude+GPT group); copilot student (default model only, 1 premium request per prompt, 200/month, used LAST) | statusline `rate_limits`; `account/rateLimits/read`; agy `/usage` screen; `copilot_internal/user` |
+| free | opencode `-free` models; cursor-agent Hobby (logged in, limit unpublished); OpenRouter `:free` via Custom Model Endpoint (50/day, 1000/day after $10 lifetime purchase, 20/min) | none / none / `GET /api/v1/key` `free_model_daily_requests` |
+| paid (off by default) | OpenRouter paid models via the same endpoint | daily USD cap, P2 budget mode |
+| local | llama-server :8080 gpt-oss-20b via Custom Model Endpoint | always; one task at a time (busy = queue) |
+
+- **Pick (at task start):** first chain entry whose tier is allowed and whose quota is above threshold (default
+  10% left). Unknown quota = try it. Tier order is the chain order; the default chain is subscription → free → local.
+- **Limit hit mid-task** (per-CLI measured screen pattern, `capabilities.workDetect`-style registry data, plus the
+  existing claude usage-limit parser): that CLI+model is benched until its reset time (parsed) or 30 min; the task
+  restarts on the next entry with the original brief + the worker's progress so far; human notified
+  (`agent:taskRerouted`). Inside free, the next free model of the same CLI is tried before the next CLI.
+- **All benched:** local; local busy → task `queued` reason `quota`, never dropped.
+- Bench state in memory + `agents/_quota.json` (survives restart, reset times only, no secrets).
+- New CLI entry: `cursor-agent` (registry data, measured ready mark + limit pattern). Qwen and gemini skipped
+  (human 2026-11-29: qwen free login closed; gemini enterprise only).
+- OpenRouter key lives only in the custom endpoint store (0600, never returned), sent only to openrouter.ai.
+
 ### 8. E-stop and budgets for delegation
 - E-stop also: refuses `delegate_task`, stops every `running` task's worker (status `cancelled:estop`), keeps
   `queued`. Clearing it does NOT restart workers (the human re-runs tasks).
@@ -424,7 +447,8 @@ keep no agent data of their own. Single store, so nothing is synced or merged.
 4. Watcher: deadline, budget, timeout, e-stop extension.
 5. Kanban board in the Agents panel.
 6. Worktree workers.
-7. Quota: agy `/usage` reader + existing plan-usage reads + routing + `tier`.
+7. Quota + auto-router: agy `/usage` reader, OpenRouter key reader, limit-hit patterns, `cliChain`, bench store,
+   cursor-agent CLI entry.
 8. Hub + members: member token, job long-poll, hub-proxy store, transcript upload, member allowlist, UI.
 9. Org memory + task history in search/insights.
 
