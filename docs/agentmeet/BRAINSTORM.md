@@ -506,3 +506,28 @@ All 9 steps are built and unit tested; nothing is live-tested yet. Where the bui
 - **Budgets**: per task USD only (`budgetUsd`); turns/tokens, root-task totals and `maxTasksPerHour` are not built.
 - **API**: `accept`/`revise` task verbs, `GET/PUT /api/agents/quota` and `agent:taskRerouted` are not built.
   Reroutes arrive as `agent:task` with change `rerouted`; quota floors are edited in `agents/_quota.json`.
+
+### P3 acceptance results (live, 2026-11-30)
+Hub on this PC (`agentdev`), member on computer B (`v-fourier-pc1`, tailnet) in member mode.
+1. **Pass.** Claude manager → analyst on agy (member) reported `{status, summary, files, evidence}` (2 bugs found);
+   manager then delegated the fix to a coder on opencode + OpenRouter `openrouter/free` in a task worktree; commit
+   landed, `python3 test_stats.py` OK. About 2.5 min, no human step. AGENTMEET §15 items 8 and 9 covered by this run.
+2. **Pass.** Out-of-slice (`lv-a` → `lv-x`) and upward (`lv-c` → `lv-a`) refused; depth 3 refused ("Hand-off chain
+   too deep (limit 2)"); the same delegation twice returned one id (`duplicate: true`).
+3. **Pass.** E-stop with a 3-deep running chain: all three `cancelled` reason `estop`, worker sessions stopped, a new
+   task refused while on.
+4. **Pass.** agy floor 60%, reading 50%: the task started on the next chain entry with reason
+   `rerouted to openrouter: antigravity has 50% left (floor 60%)`, SSE change `rerouted`, and a warning toast.
+5. **Pass.** Member `memory_add` lands only in the hub's `PROJECT.md`; hub stopped → `POST /api/member/offline-session`
+   starts agy with the cached snapshot (it recalled the project fact) and `memory_add` fails with
+   "hub unreachable (HTTP 503)"; revoked token → member status "token refused by hub", tasks to it fail.
+
+Fixes found by the live run: agent PATCH reset omitted fields (zod defaults); opencode composer mark; agy first-prompt
+banner (`'retyped'`); agy per-tool approval (persisted `permissions.allow`); opencode MCP via `OPENCODE_CONFIG` file
+(custom endpoint replaced `OPENCODE_CONFIG_CONTENT`); usage probe leaked sessions and agy `/usage` screen parse;
+offline member start; agent sessions refused for shell-kind CLIs; quota reroute now notifies.
+
+Known limits:
+- A session started offline keeps `hubSessionId: offline`: once the hub is back, its saves get the hub's 403
+  "Not a live session". Start a new session after the hub returns.
+- agy asked once for approval before the allow-list fix; that one press was manual.
