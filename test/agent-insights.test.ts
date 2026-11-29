@@ -174,3 +174,16 @@ describe('snapshot cleanup', () => {
     expect((await fs.readdir(dir)).sort()).toEqual(['keep.md']);
   });
 });
+
+describe('agent PATCH', () => {
+  it('changes only the fields sent (zod defaults must not reset the rest)', async () => {
+    const { app } = await createRouteTestHarness(registerAgentRoutes);
+    await createAgent({ id: 'patchy', name: 'Patchy', role: 'analyst', preferredCli: 'antigravity', tier: 'local' });
+    const r = await app.inject({ method: 'PATCH', url: '/api/agents/patchy', payload: { host: 'local' } });
+    expect(r.json().data).toMatchObject({ role: 'analyst', preferredCli: 'antigravity', tier: 'local', host: 'local' });
+    expect((await app.inject({ method: 'PATCH', url: '/api/agents/patchy', payload: { bogus: 1 } })).statusCode).toBe(
+      400
+    );
+    await app.close();
+  });
+});

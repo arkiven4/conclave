@@ -34,7 +34,6 @@ import { isMultiUserMode } from '../../config/multiuser.js';
 import {
   AgentCreateSchema,
   AgentStoreError,
-  AgentUpdateSchema,
   createAgent,
   deleteAgent,
   allAgentSessions,
@@ -330,7 +329,10 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & Res
   app.patch<{ Params: { id: string } }>('/api/agents/:id', async (req, reply) => {
     if (!agentGate(req, reply)) return;
     try {
-      return { success: true, data: await updateAgent(req.params.id, AgentUpdateSchema.parse(req.body ?? {})) };
+      return {
+        success: true,
+        data: await updateAgent(req.params.id, (req.body ?? {}) as Parameters<typeof updateAgent>[1]),
+      };
     } catch (err) {
       return agentErrorReply(reply, err);
     }
