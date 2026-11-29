@@ -328,6 +328,7 @@ import {
   CRON_TICK_INTERVAL,
   GIT_FETCH_TICK_INTERVAL_MS,
 } from '../config/server-timing.js';
+import { updateAgentSession } from '../agents/agent-store.js';
 import { onSkillLearned } from '../agents/skill-store.js';
 import { startCuratorScheduler, stopCuratorScheduler } from '../agents/learning.js';
 
@@ -1937,6 +1938,18 @@ export class WebServer extends EventEmitter {
         // The per-session custom-model config dir carries the endpoint's API key (pi and
         // omp embed it literally); it must not outlive the session it was written for.
         removeConfigDir(customModelConfigDir(sessionId));
+      }
+      if (killMux) {
+        // AgentMeet insights: the session's record leaves state.json below, so keep its counters
+        // on the agent's session entry (a no-op for a session that is not an agent's).
+        void updateAgentSession(sessionId, {
+          usage: {
+            inputTokens: session.inputTokens,
+            outputTokens: session.outputTokens,
+            totalCost: session.totalCost,
+            endedAt: Date.now(),
+          },
+        }).catch(() => {});
       }
       await session.stop(killMux);
       this.sessions.delete(sessionId);

@@ -12,6 +12,11 @@
  *                                       With { goal, finishLine?, maxIterations?, deadlineMinutes? } it goes
  *                                       through POST /api/ralph-loop/start instead (Ralph Loop + respawn);
  *                                       the goal watcher stops the loop at the deadline.
+ * - GET    /api/agents/:id/insights      sessions, tokens, cost, reviews, skill use
+ * - GET    /api/agents/:id/graph         skill + memory nodes, related/keyword edges
+ * - GET    /api/agents/backup            whole agents store as a JSON bundle (human only)
+ * - POST   /api/agents/backup            restore a bundle: adds missing files, never overwrites (human only)
+ * - POST   /api/agents/:id/seed { path | caseName }  memory from CLAUDE.md/AGENTS.md/auto-memory (human)
  * - GET    /api/agents/estop             emergency stop state
  * - POST   /api/agents/estop { on, reason? }  on: pause every agent session's respawn loop, end review
  *                                       forks, refuse new agent sessions; off: resume what it paused. Human only.
@@ -42,6 +47,11 @@ import type { RespawnPort, SessionPort } from '../ports/index.js';
 import { getCli } from '../../config/cli-registry/index.js';
 import { isEstopActive, readEstop, setEstop } from '../../agents/estop.js';
 import { cancelHeadlessRuns } from '../../agents/review.js';
+import { agentGraph, agentInsights } from '../../agents/insights.js';
+import { exportAgents, restoreAgents } from '../../agents/agent-backup.js';
+import { seedAgent } from '../../agents/agent-seed.js';
+import { getCasesDir } from '../../config/cases-dir.js';
+import { join } from 'node:path';
 
 const StartSchema = z
   .object({
@@ -184,6 +194,89 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & Res
       }
       const sessions = (await sessionsOfAgent(agent.id)).map((s) => ({ ...s, live: ctx.sessions.has(s.sessionId) }));
       return { success: true, data: { ...agent, sessions } };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  // The whole store as one bundle: every memory entry is in it, so the user's call only.
+  app.get('/api/agents/backup', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      if (req.headers['x-codeman-parent-session'])
+        throw new AgentStoreError('Only the user exports the agents store', 'forbidden');
+      return { success: true, data: await exportAgents() };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.post('/api/agents/backup', { bodyLimit: 60 * 1024 * 1024 }, async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      if (req.headers['x-codeman-parent-session'])
+        throw new AgentStoreError('Only the user restores the agents store', 'forbidden');
+      const b = z
+        .object({
+          version: z.number().int(),
+          createdAt: z.number().optional(),
+          files: z.record(z.string(), z.string()),
+        })
+        .parse(req.body ?? {});
+      return { success: true, data: await restoreAgents({ createdAt: 0, ...b }) };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  // Seed memory from a folder's CLAUDE.md / AGENTS.md / Claude auto-memory (read only).
+  app.post<{ Params: { id: string } }>('/api/agents/:id/seed', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      if (req.headers['x-codeman-parent-session'])
+        throw new AgentStoreError('Only the user seeds an agent', 'forbidden');
+      const agent = await getAgent(req.params.id);
+      if (!agent) throw new AgentStoreError(`Agent "${req.params.id}" not found`, 'not_found');
+      const b = z
+        .object({
+          path: z.string().min(1).max(4096).optional(),
+          caseName: z
+            .string()
+            .regex(/^[a-zA-Z0-9_-]+$/)
+            .max(100)
+            .optional(),
+        })
+        .strict()
+        .refine((v) => v.path || v.caseName, 'Give a path or a caseName')
+        .parse(req.body ?? {});
+      const folder = b.path ?? join(getCasesDir(), b.caseName!);
+      return { success: true, data: await seedAgent(agent, folder, b.caseName) };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.get<{ Params: { id: string } }>('/api/agents/:id/insights', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      const agent = await getAgent(req.params.id);
+      if (!agent) throw new AgentStoreError(`Agent "${req.params.id}" not found`, 'not_found');
+      const live = (id: string) => {
+        const s = ctx.sessions.get(id);
+        return s ? { inputTokens: s.inputTokens, outputTokens: s.outputTokens, totalCost: s.totalCost } : undefined;
+      };
+      return { success: true, data: await agentInsights(agent.id, live) };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.get<{ Params: { id: string } }>('/api/agents/:id/graph', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      const agent = await getAgent(req.params.id);
+      if (!agent) throw new AgentStoreError(`Agent "${req.params.id}" not found`, 'not_found');
+      return { success: true, data: await agentGraph(agent.id) };
     } catch (err) {
       return agentErrorReply(reply, err);
     }

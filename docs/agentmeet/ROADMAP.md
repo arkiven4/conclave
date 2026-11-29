@@ -18,7 +18,7 @@
 - [x] 5. Review modes + verification guard (fork / one-shot / Stop-hook / typed; `verify:` line in PROJECT.md; daily budget, e-stop flag)
 - [x] 6. Skills lifecycle, versions, shared library, import/export, /learn, curator (starter skills deferred; no URL learn sources)
 - [x] 7. Goals + e-stop (goal = Ralph Loop + respawn, deadline watcher; e-stop pauses loops, kills review forks, refuses agent sessions)
-- [ ] 8. Insights, graph, provider interface, seed-from-CLAUDE.md, backup
+- [x] 8. Insights, graph, provider interface, seed-from-CLAUDE.md, backup (cost from statusline, tokens from transcripts; restore adds, never overwrites)
 - [ ] 9. Web UI panels
 
 Later: remaining meeting modes, voice, vector memory (optional local embeddings), remote GPU/VRAM stats.

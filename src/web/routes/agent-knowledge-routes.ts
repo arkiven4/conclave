@@ -35,7 +35,8 @@ import {
   setSkillState,
 } from '../../agents/skill-store.js';
 import { agentErrorReply, agentGate } from './agent-routes.js';
-import { addSummary, searchAgentSessions } from '../../agents/session-index.js';
+import { addSummary } from '../../agents/session-index.js';
+import { getMemoryProvider } from '../../agents/memory-provider.js';
 
 const caseNameSchema = z
   .string()
@@ -284,7 +285,7 @@ export function registerAgentKnowledgeRoutes(app: FastifyInstance): void {
           .max(500)
           .parse(req.query.q ?? '');
         const limit = z.coerce.number().int().min(1).max(25).default(8).parse(req.query.limit);
-        return { success: true, data: await searchAgentSessions(c.agent.id, q, limit) };
+        return { success: true, data: await getMemoryProvider().search(c.agent.id, q, limit) };
       } catch (err) {
         return agentErrorReply(reply, err);
       }

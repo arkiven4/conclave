@@ -611,6 +611,8 @@ export class Session extends EventEmitter {
   // predecessor id exists nowhere else once the pane moves on.
   private _claudeSessionChain: string[] = [];
   private _totalCost: number = 0;
+  /** Last statusline cost report; the CLI's counter restarts with its process (respawn, relaunch). */
+  private _lastReportedCost: number = 0;
   private _messages: ClaudeMessage[] = [];
   private _lineBuffer: string = '';
   private _lineBufferFlushTimer: NodeJS.Timeout | null = null;
@@ -2168,6 +2170,16 @@ export class Session extends EventEmitter {
   }
 
   // Token tracking getters and setters
+  /**
+   * Fold a statusline `cost.total_cost_usd` report into the session's cost. The report is the CLI
+   * process's running total, so only the increase is added, and a smaller value means a new process.
+   */
+  noteReportedCost(usd: number): void {
+    if (!Number.isFinite(usd) || usd < 0 || usd > 1e6) return;
+    this._totalCost += usd >= this._lastReportedCost ? usd - this._lastReportedCost : usd;
+    this._lastReportedCost = usd;
+  }
+
   get totalTokens(): number {
     return this._totalInputTokens + this._totalOutputTokens;
   }

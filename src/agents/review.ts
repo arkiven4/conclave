@@ -103,10 +103,15 @@ const today = () => new Date().toISOString().slice(0, 10);
 export async function takeBudget(agentId: string): Promise<boolean> {
   return serialized(async () => {
     const p = join(agentDir(agentId), 'review-state.json');
-    const cur = ((await readJsonFile(p).catch(() => undefined)) ?? {}) as { day?: string; count?: number };
+    const cur = ((await readJsonFile(p).catch(() => undefined)) ?? {}) as {
+      day?: string;
+      count?: number;
+      total?: number;
+    };
     const count = cur.day === today() ? (cur.count ?? 0) : 0;
     if (count >= DAILY_REVIEW_BUDGET) return false;
-    await writeFileAtomic(p, JSON.stringify({ day: today(), count: count + 1, lastReviewAt: Date.now() }, null, 2));
+    const next = { day: today(), count: count + 1, total: (cur.total ?? 0) + 1, lastReviewAt: Date.now() };
+    await writeFileAtomic(p, JSON.stringify(next, null, 2));
     return true;
   });
 }
@@ -196,7 +201,7 @@ const ONE_SHOT_INSTRUCTIONS =
   '"skills":[{"name":"kebab-name","description":"one line","body":"markdown steps"}],"summary":"2-5 sentences"}\n' +
   'Only durable facts, preferences and reusable procedures; no task progress, no secrets. Empty arrays are fine.\n';
 
-interface OneShotOps {
+export interface OneShotOps {
   memory?: Array<{ target?: string; op?: string; text?: string }>;
   skills?: Array<{ name?: string; description?: string; body?: string }>;
   summary?: string;

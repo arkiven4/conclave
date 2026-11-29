@@ -20,7 +20,7 @@ import { dataPath } from '../config/instance.js';
 
 export const AGENT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** Ids that would collide with fixed `/api/agents/<x>` routes. */
-const RESERVED_IDS = new Set(['estop', 'user-profile', 'projects', 'shared', 'learned']);
+const RESERVED_IDS = new Set(['estop', 'user-profile', 'projects', 'shared', 'learned', 'backup']);
 
 export const ReviewSettingsSchema = z
   .object({
@@ -252,6 +252,8 @@ export interface AgentSessionEntry {
   caseName?: string;
   workingDir?: string;
   /** Set when started with a goal (Ralph Loop). `stoppedAt` once the deadline or e-stop ended it. */
+  /** Token/cost counters, saved when the session is closed (its state.json record goes then). */
+  usage?: { inputTokens: number; outputTokens: number; totalCost: number; endedAt: number };
   goal?: { text: string; finishLine: string; deadlineAt?: number; stoppedAt?: number; stopReason?: string };
 }
 type SessionMap = Record<string, AgentSessionEntry>;

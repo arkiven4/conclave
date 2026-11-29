@@ -70,7 +70,7 @@ function reviewBinary(agent: AgentProfile): { bin: string; args: (p: string) => 
   return { bin, args: (prompt) => [...fill(caps.oneShot!, { prompt }), ...model] };
 }
 
-async function oneShot(agent: AgentProfile, prompt: string): Promise<Record<string, unknown>> {
+export async function oneShot(agent: AgentProfile, prompt: string): Promise<Record<string, unknown>> {
   const { bin, args } = reviewBinary(agent);
   const r = await runHeadless(bin, args(prompt), { cwd: agentDir(agent.id), env: { ...process.env } });
   const out = extractJsonObject(r.stdout) as Record<string, unknown> | undefined;

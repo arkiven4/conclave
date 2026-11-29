@@ -63,6 +63,9 @@ export function registerStatusTelemetryRoutes(app: FastifyInstance, ctx: Session
     // broadcasts only a change.
     if (session && reportsStatusLine) {
       session.noteReportedModel('statusline', payload?.model?.display_name);
+      // The interactive CLI never prints its cost to the terminal any more; this is the one source.
+      const usd = payload?.cost?.total_cost_usd;
+      if (typeof usd === 'number') session.noteReportedCost(usd);
     }
 
     // The context size drives auto-compact and auto-clear. A render without one (the exporter
