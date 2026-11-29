@@ -47,6 +47,8 @@ import {
 import { requireAdmin } from '../route-helpers.js';
 import type { RespawnPort, SessionPort } from '../ports/index.js';
 import { enabledCliIds, getCli } from '../../config/cli-registry/index.js';
+import { cliTakesSessionModel } from '../../session.js';
+import type { SessionMode } from '../../types/index.js';
 import { cliMcpRegistered, setCliMcp } from '../../agents/cli-mcp.js';
 import { isEstopActive, readEstop, setEstop } from '../../agents/estop.js';
 import { cancelHeadlessRuns } from '../../agents/review.js';
@@ -56,6 +58,15 @@ import { seedAgent } from '../../agents/agent-seed.js';
 import { getCasesDir } from '../../config/cases-dir.js';
 import { join } from 'node:path';
 
+/** The model as quick-start takes it for this CLI: top-level `model` (claude) or `<legacyConfigField>.model`. */
+export function modelPayload(mode: string, model: string | undefined): Record<string, unknown> {
+  if (!model) return {};
+  if (cliTakesSessionModel(mode as SessionMode)) return { model };
+  const launch = getCli(mode)?.launch;
+  if (launch?.legacyConfigField && launch.params.model) return { [launch.legacyConfigField]: { model } };
+  throw new AgentStoreError(`"${mode}" takes no model choice`, 'invalid');
+}
+
 const StartSchema = z
   .object({
     caseName: z
@@ -63,6 +74,11 @@ const StartSchema = z
       .regex(/^[a-zA-Z0-9_-]+$/)
       .optional(),
     mode: z.string().max(20).optional(),
+    model: z
+      .string()
+      .max(100)
+      .regex(/^[a-zA-Z0-9._:\-/]+$/)
+      .optional(),
     sessionName: z.string().max(128).optional(),
     goal: z.string().min(1).max(20_000).optional(),
     finishLine: z
@@ -356,7 +372,13 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & Res
           method: 'POST',
           url: '/api/quick-start',
           headers,
-          payload: { agentId: agent.id, mode, caseName, sessionName: body.sessionName ?? agent.name },
+          payload: {
+            agentId: agent.id,
+            mode,
+            caseName,
+            sessionName: body.sessionName ?? agent.name,
+            ...modelPayload(mode, body.model ?? agent.preferredModel),
+          },
         });
         reply.code(res.statusCode);
         return res.json();

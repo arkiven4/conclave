@@ -42,6 +42,12 @@ export const AgentProfileSchema = z
     role: z.string().max(200).default(''),
     avatar: z.string().max(200).optional(),
     preferredCli: z.string().max(20).default('claude'),
+    /** Model for the agent's sessions (e.g. `opencode/qwen4-max-free`); unset = the CLI's own default. */
+    preferredModel: z
+      .string()
+      .max(100)
+      .regex(/^[a-zA-Z0-9._:\-/]+$/)
+      .optional(),
     preferredCase: z
       .string()
       .regex(/^[a-zA-Z0-9_-]+$/)
@@ -206,7 +212,8 @@ export function updateAgent(id: string, patch: z.input<typeof AgentUpdateSchema>
   return serialized(async () => {
     const current = await getAgent(id);
     if (!current) throw new AgentStoreError(`Agent "${id}" not found`, 'not_found');
-    const body = AgentUpdateSchema.parse(patch);
+    AgentUpdateSchema.parse(patch); // validates; merge the RAW patch, since zod defaults would fill omitted keys
+    const body = patch;
     const next = AgentProfileSchema.parse({
       ...current,
       ...body,

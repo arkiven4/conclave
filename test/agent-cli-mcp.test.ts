@@ -52,3 +52,44 @@ describe('codex gets the agentmeet server per launch', () => {
     expect(cmd).toMatch(/mcp_servers\.agentmeet\.env_vars=\["CODEMAN_API_URL","CODEMAN_SESSION_ID"/);
   });
 });
+
+describe('opencode gets the agentmeet server through its config-content env', () => {
+  it('only for an agent session (an mcp file exists), in opencode shape', async () => {
+    const { opencodeAgentMcp } = await import('../src/tmux-manager.js');
+    const { writeMcpConfig } = await import('../src/agents/snapshot.js');
+    expect(opencodeAgentMcp('oc-1', 'opencode-json')).toBeUndefined();
+    await writeMcpConfig('oc-1');
+    expect(opencodeAgentMcp('oc-1', 'codex-toml')).toBeUndefined();
+    const m = opencodeAgentMcp('oc-1', 'opencode-json')!;
+    expect(m).toMatchObject({ type: 'local', enabled: true });
+    expect((m.command as string[]).at(-1)).toBe('mcp');
+  });
+});
+
+describe('agent model choice', () => {
+  it('maps to quick-start per the registry, never by CLI id', async () => {
+    const { modelPayload } = await import('../src/web/routes/agent-routes.js');
+    expect(modelPayload('opencode', undefined)).toEqual({});
+    expect(modelPayload('claude', 'sonnet')).toEqual({ model: 'sonnet' });
+    expect(modelPayload('opencode', 'opencode/qwen4-max-free')).toEqual({
+      openCodeConfig: { model: 'opencode/qwen4-max-free' },
+    });
+    expect(() => modelPayload('shell', 'x')).toThrow(/no model/);
+  });
+});
+
+describe('agent PATCH', () => {
+  it('keeps fields the patch leaves out (zod defaults must not reset them)', async () => {
+    const { createAgent, updateAgent } = await import('../src/agents/agent-store.js');
+    await createAgent({ id: 'pt', name: 'Pt', preferredCli: 'opencode', review: { timing: 'off', every: 3 } });
+    const a = await updateAgent('pt', { preferredModel: 'opencode/x-free' });
+    expect([a.preferredCli, a.preferredModel, a.review.timing, a.review.every]).toEqual([
+      'opencode',
+      'opencode/x-free',
+      'off',
+      3,
+    ]);
+    const b = await updateAgent('pt', { review: { every: 5 } });
+    expect([b.review.timing, b.review.every]).toEqual(['off', 5]);
+  });
+});
