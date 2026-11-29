@@ -410,6 +410,22 @@ Profile gains `cliChain: [{cli, model?, endpoint?}]` (ordered); `preferredCli` b
 | free | opencode `-free` models; cursor-agent Hobby (logged in, limit unpublished); OpenRouter `:free` via Custom Model Endpoint (50/day, 1000/day after $10 lifetime purchase, 20/min) | none / none / `GET /api/v1/key` `free_model_daily_requests` |
 | local | llama-server :8080 gpt-oss-20b via Custom Model Endpoint | always; one task at a time (busy = queue) |
 
+- **Usage monitor (human request 2026-11-29): know the quota BEFORE a limit is hit.** One service polls every
+  source every 10 min (setting) and on demand, caches `{cli, group, remainingPct, resetsAt, readAt}`, shows them in an
+  Agents → Usage view, and the router reads only that cache:
+  | Source | How (no tokens spent; a probe pane sends no prompt) |
+  |---|---|
+  | claude | statusline `rate_limits` from live sessions (exists); none fresh → `/usage` probe pane |
+  | codex | `account/rateLimits/read` (exists) |
+  | copilot | `copilot_internal/user` premium_interactions (exists) |
+  | agy | `/usage` probe pane: Gemini group + Claude/GPT group, weekly + 5-hour |
+  | cursor-agent | `/usage` probe pane: "Included / Auto / API % used", monthly reset |
+  | OpenRouter | `GET /api/v1/key` `free_model_daily_requests` |
+  | opencode free | no source: error-bench only |
+  | local | `GET :8080/health` + Codeman's own busy flag |
+  Probe pane: the CLI started in a hidden tmux on Codeman's socket in a probe folder under `dataPath('agents/_probe')`
+  (trust dialog answered once there), `/usage` typed, screen parsed, pane killed. One probe at a time per CLI.
+  A reading that does not parse is "unknown", never "full".
 - **Pick (at task start):** first chain entry whose tier is allowed and whose quota is above threshold (default
   10% left). Unknown quota = try it. Tier order is the chain order; the default chain is subscription → free → local.
 - **Limit hit mid-task** (per-CLI measured screen pattern, `capabilities.workDetect`-style registry data, plus the
@@ -450,7 +466,7 @@ Profile gains `cliChain: [{cli, model?, endpoint?}]` (ordered); `preferredCli` b
 4. Watcher: deadline, budget, timeout, e-stop extension.
 5. Kanban board in the Agents panel.
 6. Worktree workers.
-7. Quota + auto-router: agy `/usage` reader, OpenRouter key reader, limit-hit patterns, `cliChain`, bench store,
+7. Usage monitor + auto-router: probe panes (claude/agy/cursor `/usage`), API readers, Usage view, OpenRouter key reader, limit-hit patterns, `cliChain`, bench store,
    cursor-agent CLI entry.
 8. Hub + members: member token, job long-poll, hub-proxy store, transcript upload, member allowlist, UI.
 9. Org memory + task history in search/insights.
