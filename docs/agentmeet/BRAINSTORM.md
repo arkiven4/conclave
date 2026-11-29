@@ -359,12 +359,31 @@ stop hook), the task goes to `review` with the last-response text cut to the sam
 worktree routes, start the worker there. Result `files` are relative to it; merging stays a human/manager action
 (`approvalNeeded: merge`). Removed (no `--force`) when the task is accepted or cancelled, only if clean.
 
-### 6. Cross-host
-`host` picks a remote case on that host (the agent's preferred CLI must be installed there; checked via the remote
-probe, refused otherwise). Codeman on computer A is the only brain: memory, tasks and org live there; the remote pane
-gets the snapshot by first-prompt delivery and MCP via ssh-forwarded `codeman mcp` is NOT attempted in P3 — remote
-workers report through the marker/last-response path. `shortcut: remote workers have no MCP tools, add an ssh
-reverse tunnel for CODEMAN_API_URL if structured results from remote hosts are needed.`
+### 6. Cross-host: hub + members (human decision 2026-11-29, replaces "remote workers via ssh, no MCP")
+Every computer runs Codeman. ONE is the **hub** (holds `agents/`: profiles, memory, skills, org, tasks, quota,
+search index). The others run in **member mode** (`CODEMAN_HUB_URL` + a member token): they run sessions locally and
+keep no agent data of their own. Single store, so nothing is synced or merged.
+
+- **Connection is member → hub only** (outbound HTTPS over Tailscale/LAN; works behind NAT, no port opened on the
+  member). The member long-polls `GET /api/hub/jobs?wait=` (same parking pattern as the agent inbox) for
+  "start agent X, task T, folder F, CLI C". The hub never connects to a member.
+- **Auth:** each member has its own token (P1 device-token store, revocable, admin-issued, shown once). Hub routes
+  for members accept only member tokens, scoped to that member's id. Tokens stored 0600 under `dataPath()`.
+- **Member allowlist (local, the hub cannot widen it):** which CLIs and which folders the hub may use, in
+  `member.json` on the member, edited in its own Settings. A job outside it is refused and reported to the hub.
+- **Session on a member:** the member starts the CLI in its own tmux exactly like a local agent session today
+  (snapshot, MCP, turn-end hook all local). Its memory/skill store is a **hub proxy**: `MemoryProvider`-style switch
+  for memory, skills, and snapshot reads, every call one HTTPS request to the hub. Turn-end `stop` and the task
+  result are forwarded to the hub.
+- **Transcripts:** at session end the member posts the transcript to the hub (`POST /api/hub/transcripts`, size
+  capped) so review, search and insights work. It is conversation content: stored on the hub like local transcripts'
+  derived data (0600, never in `/api/search` raw). `shortcut: whole transcript sent, trim to review fields if size hurts.`
+- **Hub offline:** the member keeps the last snapshot per agent (read-only). Sessions still start with memory; any
+  write fails with "hub unreachable" and is NOT queued (a queue would need merging).
+- **Safety:** member refuses all jobs while the hub reports e-stop, and has its own local e-stop. CLI credentials
+  never leave the member. The hub sees a member's CLIs and folders only as the allowlist names.
+- **UI:** hub Settings → Members (issue/revoke token, last seen, CLIs, busy); member Settings → Hub (URL, token,
+  allowlist, connected/offline). The Agents panel shows the host on each session and task.
 
 ### 7. Premium manager, local workers, quota routing
 - Agent profile gains `tier: premium | local`. `list_agents` shows it; the snapshot tells a premium manager to plan,
@@ -402,7 +421,7 @@ reverse tunnel for CODEMAN_API_URL if structured results from remote hosts are n
 5. Kanban board in the Agents panel.
 6. Worktree workers.
 7. Quota: own counter + plan-usage read + routing + `tier`.
-8. Cross-host workers (remote case launch + marker results).
+8. Hub + members: member token, job long-poll, hub-proxy store, transcript upload, member allowlist, UI.
 9. Org memory + task history in search/insights.
 
 ### Acceptance (P3)
@@ -413,11 +432,13 @@ AGENTMEET §15 items 8-10, on one machine first, then two:
    returns one id.
 3. E-stop during a running delegation stops the worker; tasks show `cancelled:estop`.
 4. agy weekly counter over threshold → next task reroutes to the local agent with a notification.
-5. Same as 1 with the worker on computer B (remote case).
+5. Same as 1 with the worker on computer B in member mode; the worker's `memory_add` lands in the hub's store;
+   hub stopped → member session still starts with memory, a save fails clearly; revoked token → member refused.
 
 ### Open questions for the human
 1. Default delegation rule: subordinates + peers only (proposed), or anyone in the org unless blocked?
 2. `maxDepth` 2 and `maxConcurrentWorkers` 4 OK for your laptop (local Qwen is one model at a time: local workers
    would effectively run one by one)?
-3. Remote workers without MCP in P3 (marker results only), MCP over ssh later: OK?
+3. (Resolved: hub + members.) Should the hub also keep the old SSH remote-case path for agents, for a computer that
+   has no Codeman installed (no memory tools there), or members only?
 4. Your agy weekly limit: do you know the number (turns or tokens), or start with a guess and adjust?
