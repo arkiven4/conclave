@@ -531,3 +531,151 @@ Known limits:
 - A session started offline keeps `hubSessionId: offline`: once the hub is back, its saves get the hub's 403
   "Not a live session". Start a new session after the hub returns.
 - agy asked once for approval before the allow-list fix; that one press was manual.
+
+## P4: New web UI + meeting room (2026-11-30). Waiting for human OK to build
+
+Human direction (2026-11-30): web UI first, Android later. Do NOT build on Codeman's UI; write a new
+one. Codeman's UI is listed below so nothing is lost by accident.
+
+### A. What Codeman's web UI has today (`src/web/public/`, 62 files, ~3.6 MB JS)
+
+Column "v1" = the new UI has it in P4. "classic" = stays reachable only in the old UI until ported.
+"drop" = not ported (Codeman-specific or not needed for AgentMeet).
+
+| Area | Codeman feature (module) | v1 | Note |
+|---|---|---|---|
+| Sessions | tab strip / vertical rail / tab groups, Focus (`app.js`, `tab-layout-browser.js`, `tab-rail-resize.js`) | simple list | no groups in v1 |
+| | live terminal, xterm + WS, link provider, scroll/history replay (`terminal-ui.js`) | yes | reuse vendored xterm + WS protocol; no local-echo overlay |
+| | quick start / Run menu: case, CLI, model, effort, custom endpoint (`session-ui.js`) | yes | agent sessions only; plain sessions via classic |
+| | session options modal: respawn, auto-compact/clear, keep-warm, auto-resume (`session-ui.js`, `respawn-ui.js`) | classic | |
+| | tile grid (6 terminals), split pane (`tile-grid.js`, `terminal-split.js`, `terminal-tile.js`) | classic | meeting gallery replaces it |
+| | Session Manager Cmd+K, unified history, resume (`session-ui.js`) | yes | = "Sessions" view (active + history) |
+| | home screen, phone overview, lineage lines (`home-sessions.js`, `mobile-overview.js`, `session-lineage.js`) | drop | meeting room is the home |
+| | adopt foreign tmux, reboot restore, host wake (`foreign-sessions.js`, `reboot-restore-ui.js`, `host-wake-ui.js`) | classic | |
+| Files | file browser, preview (md/xlsx/video/html-view), edit, delete (`panels-ui.js`, `spreadsheet-*`) | classic | |
+| | git status + fetch, edit history (`git-status-ui.js`, `edit-history-ui.js`) | classic | |
+| Agents (Codeman) | subagent panel + floating windows, agent teams, ultracode, Ralph, orchestrator (`panels-ui.js`, `subagent-windows.js`, `ultracode-*`, `ralph-panel.js`, `orchestrator-panel.js`) | classic | ours replace orchestrator |
+| | approvals inbox (`approvals-ui.js`) | yes | tile "needs approval" badge + inbox list |
+| | notifications: tab badge, title, sound, web push (`notification-manager.js`, `sw.js`) | badge + toast | push later |
+| | cron jobs, respawn presets, Read My Mind, web tabs, worktrees (`cron-ui.js`, `readmymind-ui.js`, `webview-tabs.js`) | classic | |
+| | project insights, monitor, search, token stats, away digest, run summary | classic | search later |
+| Cases | create / clone / link / rename case (`session-ui.js`) | pick only | create via classic |
+| Settings | app settings, tunnel/QR, lifecycle log, config backups, CLI mgmt, MCP sync, Discord, webhook (`settings-ui.js`) | classic | v1 Settings = link to classic + ours |
+| | multi-user admin (`admin-ui.js`) | classic | |
+| | local model on Mac, voice input, gesture, skins/fonts, i18n (`local-model-ui.js`, `voice-*`, `gesture/`, `i18n.js`) | drop/classic | English only in v1 |
+| Mobile | keyboard accessory, IME fixes, swipe (`keyboard-accessory.js`, `mobile-*`, `input-cjk.js`, `terminal-ios-*`, `terminal-keycode229-*`) | drop | Android app covers tablets |
+| Ours (P2/P3) | agents panel: list/create, memory, skills, goals, learned, usage, e-stop, backup, org, tasks (`agents-ui.js`) | yes | rebuilt as views, then removed from classic |
+
+Classic UI: see section G (not shipped in the end product; a dev-flag reference until replaced).
+
+### B. New UI: views (AGENTMEET §11)
+
+Meeting Room (home) · Agents · Organization · Sessions · Tasks · Hosts · Memory · Skills · Settings.
+All data comes from existing routes (`/api/agents*`, `/api/org`, `/api/tasks*`, `/api/sessions*`,
+members, `/api/events` SSE). New server code only for meetings (section D).
+
+### C. Tech options
+
+| | Option | For | Against |
+|---|---|---|---|
+| 1 | Plain ES modules + DOM, no deps | zero supply chain | hand-written re-render; grows like Codeman's 580 KB app.js |
+| 2 | **Preact + htm, vendored, no build step** | ~13 KB, components + state, no bundler, loads fast on the 2 GB tablet | two pinned deps |
+| 3 | React/Vue/Svelte + Vite | biggest ecosystem | build step, hundreds of dev deps, heavier |
+
+Recommendation: **2**. Pinned versions, `npm install --ignore-scripts`, files copied into `vendor/`
+by `scripts/build.mjs` like xterm today. xterm.js is reused for the terminal.
+
+Paths: new UI at `/` and classic at `/classic/`, or new at `/meet/` and classic stays at `/`.
+Recommendation: new at `/meet/` during P4 (zero risk to classic, no base-path changes), swap to `/`
+when it covers daily use.
+
+### D. Meeting coordinator (server, `src/agents/meeting*.ts`)
+
+- **Model**: `agents/_meetings/<id>.json` (one serialized writer, same pattern as tasks):
+  mode, topic, participants (agent ids), moderator, state `draft|running|paused|ended`, round,
+  limits, transcript, summary, decisions.
+- **Turn delivery**: the coordinator types a short turn prompt into the agent's own live session
+  (started if needed, same `startWorker` path as delegation) with the topic, the rolling summary
+  and the last few turns. The agent answers through a new MCP tool `meeting_say({text, pass?})`,
+  like `report_result`. No screen scraping.
+- **Turn order per mode**: standup = round robin, 1 round; brainstorm = round 1 all at once
+  (independent ideas, no anchoring) then round robin; debate = alternating sides; technical review /
+  research = round robin with the moderator closing; planning = ends with tasks; free = moderator
+  picks the next speaker.
+- **Moderator**: an agent (it gets a `meeting_next(agentId)` / `meeting_end` tool) or "coordinator"
+  (plain round robin, no extra LLM cost). Default: coordinator.
+- **Loop + context limits**: max rounds (default 3), per-turn char cap (default 2,000, longer text
+  cut), per-turn timeout (default 5 min, then skipped), meeting wall-clock cap, all-pass ends it,
+  e-stop ends it. The prompt carries the rolling summary + last N turns only, never the whole
+  transcript; the summary is rewritten after each round by the moderator, or by the cheapest
+  available agent when the coordinator moderates.
+- **Controls**: create, invite/remove, start, pause, resume, end, broadcast instruction, private
+  instruction (goes into that agent's next turn only), summary, "make tasks from decisions" (uses
+  `delegate()` so org rules, depth and e-stop all apply).
+- **Events**: one SSE event `agent:meeting` with `change`, like `agent:task`.
+- **Tile state** (from what we already have): online/offline (session alive / member connected),
+  working (workDetect), speaking (holds the turn), approval (approvals inbox item), error (task
+  failed / pane exited), current task (task-store).
+
+### E. Build order (each step testable)
+
+1. Vendor Preact+htm; `/meet/` shell: login reuse (cookie), SSE client, router, nav.
+2. Agents, Organization, Tasks, Memory, Skills views over existing routes (port `agents-ui.js`).
+3. Sessions view + terminal component (xterm over the WS); agent panel (terminal + tasks + memory +
+   skills + org + host + usage).
+4. Meeting store + coordinator + `meeting_say`, unit tested with fake sessions.
+5. Meeting Room gallery + controls + transcript; live acceptance with 4 agents.
+6. Hosts view (members + remote hosts), Settings view (links to classic).
+
+### F. Acceptance (P4)
+
+1. Four agents (claude, agy on computer B, opencode, codex or copilot) as tiles; states change live.
+2. A standup with 4 agents ends by itself within its limits; transcript + summary saved.
+3. A brainstorm's round 1 runs in parallel; a planning meeting turns decisions into tasks that obey
+   org rules.
+4. Pause, private instruction and e-stop work mid-meeting.
+5. Click a tile: the real terminal of that agent, typing works.
+6. Classic UI still works unchanged.
+
+### G. Identity: AgentMeet is its own project, not a Codeman fork (human, 2026-11-30)
+
+The new UI is a remake. The project is **inspired by and takes reference code from** Codeman (server
+core), Hermes Agent (memory, skills, learning loop) and Agent Standup (meeting UI); it is not a fork
+of any of them. So the name changes everywhere a user sees it.
+
+Licence: all three are MIT. Copied code keeps its copyright line. One `THIRD_PARTY_NOTICES.md`
+lists Codeman, Hermes Agent and Agent Standup with their MIT texts, and the README says "inspired by".
+This is required by MIT and is not optional.
+
+What carries the name today, and the proposal:
+
+| Surface | Today | Proposal | Cost / risk |
+|---|---|---|---|
+| Product name in UI, README, docs, page title, PWA manifest | Codeman | AgentMeet | low (new UI is ours anyway) |
+| npm package / bin | `aicodeman`, `codeman` | `agentmeet`; bin `agentmeet` (+ `codeman` alias for one release?) | low |
+| MCP server name agents see | `codeman mcp`, server `agentmeet` already | `agentmeet mcp` | low; CLI registrations re-written once |
+| Env vars | `CODEMAN_*` (~100 names: password, port, instance, API URL, MUX, …) | `AGENTMEET_*`, reading `CODEMAN_*` as a fallback | medium: every pane exports them, hooks and skills read them |
+| Data dir / tmux socket | `~/.codeman`, `tmux -L codeman` | `~/.agentmeet`, `tmux -L agentmeet` | medium: one-time move of data; live sessions do not survive the move |
+| HTTP headers, cookie | `X-Codeman-*`, `codeman_session` | `X-AgentMeet-*`, `agentmeet_session` | medium: Android app + member protocol change together |
+| Code identifiers, file names (`CodemanApp`, `codeman-*`) | Codeman | leave; rename only what we touch | none |
+| Upstream remote / git history | Codeman history kept | keep history (provenance), drop the `upstream` merge plan | upstream merges stop being easy (accepted by "not a fork") |
+| Codeman's classic UI (section A) | served | not shipped in the end product; kept on a dev flag as a reference until the new UI covers what we need, then removed | removes ~3.6 MB of JS we do not maintain |
+
+Recommendation: do it in two steps. **Step 1 (with P4 step 1):** the user-facing names (UI, docs,
+package, bin, MCP, notices). **Step 2 (its own commit, after P4):** env vars, data dir, socket,
+headers, cookie, with the `CODEMAN_*` fallback and a one-shot data move, tested on both PCs and the
+tablet at once.
+
+Questions:
+6. Name: keep "AgentMeet"? (bin `agentmeet`)
+7. Rename env vars, data dir and headers too (step 2), or keep those internal names?
+8. Classic UI: dev flag then remove (rec.), or keep serving it?
+
+### Open questions for the human
+
+1. Tech: Preact + htm (rec.), or plain DOM, or React+Vite?
+2. Path: new UI at `/meet/` first (rec.), or take `/` now and move classic to `/classic/`?
+3. Meetings use each agent's own live session (rec.: it keeps its context and memory), or a fresh
+   session per meeting?
+4. Default moderator: coordinator round robin (rec., no extra cost) or a chosen agent?
+5. Any "classic" row above you want in v1 (file browser? cron? approvals?)
