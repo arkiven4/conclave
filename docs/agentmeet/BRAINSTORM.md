@@ -422,6 +422,10 @@ Profile gains `cliChain: [{cli, model?, endpoint?}]` (ordered); `preferredCli` b
 - New CLI entry: `cursor-agent` (registry data, measured ready mark + limit pattern). Qwen and gemini skipped
   (human 2026-11-29: qwen free login closed; gemini enterprise only).
 - OpenRouter key lives only in the custom endpoint store (0600, never returned), sent only to openrouter.ai.
+- Measured 2026-11-29 (dev instance): endpoint `openrouter`, baseUrl `https://openrouter.ai/api` (Codeman appends
+  `/v1/models`), bearer; models set by hand to the 11 free text models + `openrouter/free` (OpenRouter's own free
+  picker, default), because discovery listed 433 of 475 and missed most `:free` ids. opencode on `openrouter/free`
+  answered in 5.6 s; `free_model_daily_requests` went 50 → 49, usage $0. Key has a $1 credit limit.
 
 ### 8. E-stop and budgets for delegation
 - E-stop also: refuses `delegate_task`, stops every `running` task's worker (status `cancelled:estop`), keeps
