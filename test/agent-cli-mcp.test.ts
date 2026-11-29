@@ -32,3 +32,23 @@ describe('agentmeet MCP registration for user-config-only CLIs', () => {
     await app.close();
   });
 });
+
+describe('codex gets the agentmeet server per launch', () => {
+  it('renders two --config overrides only when the engine values are set', async () => {
+    const { renderLaunch } = await import('../src/config/cli-registry/argv.js');
+    const launch = getCli('codex')!.launch;
+    expect(renderLaunch(launch, {}, {})).not.toContain('mcp_servers');
+    const cmd = renderLaunch(
+      launch,
+      {},
+      {
+        agentMcpTomlCommand: 'mcp_servers.agentmeet.command="/usr/bin/node"',
+        agentMcpTomlArgs: 'mcp_servers.agentmeet.args=["/x/index.js","mcp"]',
+        agentMcpTomlEnvVars: 'mcp_servers.agentmeet.env_vars=["CODEMAN_API_URL","CODEMAN_SESSION_ID"]',
+      }
+    );
+    expect(cmd).toContain(`--config 'mcp_servers.agentmeet.command="/usr/bin/node"'`);
+    expect(cmd).toContain(`--config 'mcp_servers.agentmeet.args=["/x/index.js","mcp"]'`);
+    expect(cmd).toMatch(/mcp_servers\.agentmeet\.env_vars=\["CODEMAN_API_URL","CODEMAN_SESSION_ID"/);
+  });
+});

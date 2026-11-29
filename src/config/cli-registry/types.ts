@@ -35,6 +35,10 @@ export type EngineValue =
   | 'agentSnapshotFile'
   /** AgentMeet: path of the session's `--mcp-config` file (the codeman MCP server with the agent tools). */
   | 'agentMcpConfigFile'
+  /** AgentMeet: `-c` overrides adding the codeman MCP server for CLIs that take TOML config per launch (codex). */
+  | 'agentMcpTomlCommand'
+  | 'agentMcpTomlArgs'
+  | 'agentMcpTomlEnvVars'
   /** `sessionId` prefixed `codeman_<id>` — codex's unique per-pane rollout originator. */
   | 'codemanPrefixedSessionId'
   /**

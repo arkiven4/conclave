@@ -18,7 +18,7 @@
  */
 
 import { getDiscordStartupHint } from './discord-bridge.js';
-import { existingMcpConfigPath, existingSnapshotPath } from './agents/snapshot.js';
+import { existingMcpConfigPath, existingSnapshotPath, agentMcpServer } from './agents/snapshot.js';
 import type { CliEntry } from './config/cli-registry/types.js';
 import { renderLaunch, type EngineValues, type ParamValues } from './config/cli-registry/argv.js';
 import { matchesPattern } from './config/cli-registry/patterns.js';
@@ -268,6 +268,15 @@ export function buildSpawnCommandFromRegistry(entry: CliEntry, options: SpawnBri
   // AgentMeet: the frozen agent snapshot, present only for a session started as an agent.
   engineValues.agentSnapshotFile = existingSnapshotPath(options.sessionId);
   engineValues.agentMcpConfigFile = existingMcpConfigPath(options.sessionId);
+  if (engineValues.agentMcpConfigFile) {
+    // Same server, as codex `--config` TOML values (JSON strings/arrays are valid TOML). Never written to disk.
+    const mcp = agentMcpServer();
+    engineValues.agentMcpTomlCommand = `mcp_servers.agentmeet.command=${JSON.stringify(mcp.command)}`;
+    engineValues.agentMcpTomlArgs = `mcp_servers.agentmeet.args=${JSON.stringify(mcp.args)}`;
+    // Forwarded by NAME, so the password never lands in argv.
+    const vars = ['CODEMAN_API_URL', 'CODEMAN_SESSION_ID', 'CODEMAN_MUX', 'CODEMAN_USERNAME', 'CODEMAN_PASSWORD'];
+    engineValues.agentMcpTomlEnvVars = `mcp_servers.agentmeet.env_vars=${JSON.stringify(vars)}`;
+  }
 
   // Preserves buildSpawnCommand's original fallback: an EXPLICIT `undefined` probes the
   // entry's own local CLI (gateVersion: claude's probe for claude, the registry resolver for

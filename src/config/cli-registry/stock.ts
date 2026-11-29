@@ -697,6 +697,9 @@ const CODEX: CliEntry = {
       // `:` (`qwen3:32b`). A leading alphanumeric still keeps `--yolo` from riding a flag.
       model: { type: 'token', pattern: 'model-plain-colon' },
       reasoningEffort: { type: 'enum', values: [...CODEX_REASONING_EFFORTS] },
+      agentMcpCommand: { type: 'engine', source: 'agentMcpTomlCommand' },
+      agentMcpArgs: { type: 'engine', source: 'agentMcpTomlArgs' },
+      agentMcpEnv: { type: 'engine', source: 'agentMcpTomlEnvVars' },
       resumeId: { type: 'token', pattern: 'id' },
     },
     variants: [
@@ -747,6 +750,21 @@ const CODEX: CliEntry = {
             value: `model_reasoning_effort=${level}`,
             when: { param: 'reasoningEffort', is: level },
           })),
+          // AgentMeet memory/skill tools for an agent session: per-launch overrides, ~/.codex/config.toml untouched.
+          {
+            flag: '--config',
+            valueFrom: 'agentMcpCommand',
+            quote: 'single',
+            when: { param: 'agentMcpCommand', state: 'set' },
+          },
+          {
+            flag: '--config',
+            valueFrom: 'agentMcpArgs',
+            quote: 'single',
+            when: { param: 'agentMcpArgs', state: 'set' },
+          },
+          // codex hands an MCP server none of its own env unless named: forward the pane's Codeman variables by NAME.
+          { flag: '--config', valueFrom: 'agentMcpEnv', quote: 'single', when: { param: 'agentMcpEnv', state: 'set' } },
           { lit: 'resume', when: { param: 'resumeId', state: 'set' } },
           { valueFrom: 'resumeId', when: { param: 'resumeId', state: 'set' } },
         ],
