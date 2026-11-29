@@ -111,14 +111,15 @@ export function existingMcpConfigPath(sessionId: string): string | undefined {
   const p = mcpConfigPath(sessionId);
   return existsSync(p) ? p : undefined;
 }
+/** The `codeman mcp` server, launched the way this server was (tsx loader in dev, dist in production). */
+export function agentMcpServer(): { command: string; args: string[] } {
+  return { command: process.execPath, args: [...process.execArgv, process.argv[1], 'mcp'] };
+}
+
 export async function writeMcpConfig(sessionId: string): Promise<string> {
   // execArgv carries tsx's loader in dev; argv[1] is the entry (dist/index.js in production).
   // The pane's env already holds CODEMAN_API_URL / CODEMAN_SESSION_ID / CODEMAN_MUX.
-  const config = {
-    mcpServers: {
-      agentmeet: { command: process.execPath, args: [...process.execArgv, process.argv[1], 'mcp'] },
-    },
-  };
+  const config = { mcpServers: { agentmeet: agentMcpServer() } };
   const p = mcpConfigPath(sessionId);
   await writeFileAtomic(p, JSON.stringify(config, null, 2));
   return p;

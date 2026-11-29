@@ -20,7 +20,7 @@ import { dataPath } from '../config/instance.js';
 
 export const AGENT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** Ids that would collide with fixed `/api/agents/<x>` routes. */
-const RESERVED_IDS = new Set(['estop', 'user-profile', 'projects', 'shared', 'learned', 'backup']);
+const RESERVED_IDS = new Set(['estop', 'user-profile', 'projects', 'shared', 'learned', 'backup', 'cli-mcp']);
 
 export const ReviewSettingsSchema = z
   .object({

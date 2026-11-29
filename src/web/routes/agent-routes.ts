@@ -14,6 +14,8 @@
  *                                       the goal watcher stops the loop at the deadline.
  * - GET    /api/agents/:id/insights      sessions, tokens, cost, reviews, skill use
  * - GET    /api/agents/:id/graph         skill + memory nodes, related/keyword edges
+ * - GET/POST /api/agents/cli-mcp { cli, on }  register the agentmeet MCP server in a CLI's user config
+ *                                       (capabilities.agentMcpRegister; human only, config backed up first)
  * - GET    /api/agents/backup            whole agents store as a JSON bundle (human only)
  * - POST   /api/agents/backup            restore a bundle: adds missing files, never overwrites (human only)
  * - POST   /api/agents/:id/seed { path | caseName }  memory from CLAUDE.md/AGENTS.md/auto-memory (human)
@@ -44,7 +46,8 @@ import {
 } from '../../agents/agent-store.js';
 import { requireAdmin } from '../route-helpers.js';
 import type { RespawnPort, SessionPort } from '../ports/index.js';
-import { getCli } from '../../config/cli-registry/index.js';
+import { enabledCliIds, getCli } from '../../config/cli-registry/index.js';
+import { cliMcpRegistered, setCliMcp } from '../../agents/cli-mcp.js';
 import { isEstopActive, readEstop, setEstop } from '../../agents/estop.js';
 import { cancelHeadlessRuns } from '../../agents/review.js';
 import { agentGraph, agentInsights } from '../../agents/insights.js';
@@ -194,6 +197,32 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & Res
       }
       const sessions = (await sessionsOfAgent(agent.id)).map((s) => ({ ...s, live: ctx.sessions.has(s.sessionId) }));
       return { success: true, data: { ...agent, sessions } };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  // MCP registration for CLIs that only read their user-level MCP config (capabilities.agentMcpRegister).
+  app.get('/api/agents/cli-mcp', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    const ids = enabledCliIds().filter((id) => getCli(id)?.capabilities.agentMcpRegister);
+    const data = await Promise.all(
+      ids.map(async (cli) => ({ cli, name: getCli(cli)!.label, registered: await cliMcpRegistered(cli) }))
+    );
+    return { success: true, data };
+  });
+
+  app.post('/api/agents/cli-mcp', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      // It writes a CLI's real user config: the user's call, never an agent's.
+      if (req.headers['x-codeman-parent-session'])
+        throw new AgentStoreError("Only the user changes a CLI's MCP config", 'forbidden');
+      const b = z
+        .object({ cli: z.string().min(1).max(40), on: z.boolean() })
+        .strict()
+        .parse(req.body ?? {});
+      return { success: true, data: await setCliMcp(b.cli, b.on) };
     } catch (err) {
       return agentErrorReply(reply, err);
     }

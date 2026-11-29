@@ -57,11 +57,24 @@ Object.assign(CodemanApp.prototype, {
   },
 
   async refreshAgents() {
-    const [agents, estop, learned] = await Promise.all([
+    const [agents, estop, learned, cliMcp] = await Promise.all([
       this._agentCall('/api/agents'),
       this._agentCall('/api/agents/estop'),
       this._agentCall('/api/agents/learned?limit=15'),
+      this._agentCall('/api/agents/cli-mcp'),
     ]);
+    const mcpBox = document.getElementById('agentsCliMcp');
+    if (mcpBox) {
+      mcpBox.innerHTML = (cliMcp.ok && Array.isArray(cliMcp.data) ? cliMcp.data : [])
+        .map(
+          (
+            c
+          ) => `<label class="cron-job-meta" title="Adds one agentmeet entry to this CLI's own MCP config (backed up first), so its sessions can save memory and skills">
+            <input type="checkbox" data-act="cli-mcp" data-cli="${escapeHtml(c.cli)}"${c.registered ? ' checked' : ''}>
+            Memory tools for ${escapeHtml(c.name)}</label>`
+        )
+        .join(' ');
+    }
     this._agents = agents.ok && Array.isArray(agents.data) ? agents.data : [];
     if (!this._agents.some((a) => a.id === this._agentSel)) this._agentSel = this._agents[0]?.id;
     this._renderAgentsTop(estop.ok ? estop.data : null, learned.ok ? learned.data : []);
@@ -183,6 +196,9 @@ Object.assign(CodemanApp.prototype, {
         if (r.ok) this._agentSel = r.data.id;
         break;
       }
+      case 'cli-mcp':
+        r = await this._agentCall('/api/agents/cli-mcp', 'POST', { cli: t.dataset.cli, on: t.checked });
+        break;
       case 'estop-on':
         r = await this._agentCall('/api/agents/estop', 'POST', { on: true, reason: prompt('Reason (optional)') || '' });
         break;

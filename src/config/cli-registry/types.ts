@@ -514,6 +514,13 @@ export interface CliCapabilities {
    * appended when a review model is set. Absent = the CLI is reviewed by a typed nudge.
    */
   review?: { fork?: string[]; oneShot?: string[]; modelArgs?: string[] };
+  /**
+   * AgentMeet: for a CLI that reads MCP servers only from its user-level config (no per-launch flag),
+   * the CLI's own argv to add and remove the `agentmeet` server there. `{server}` is one token, the
+   * server command plus its args are spliced in where `{serverArgv}` stands. Run only on the user's
+   * explicit opt-in (POST /api/agents/cli-mcp); `mcpConfig.path` is backed up first.
+   */
+  agentMcpRegister?: { add: string[]; remove: string[] };
   /** No direct-PTY fallback: the CLI must run inside tmux (secrets ride tmux setenv). */
   requiresMux: boolean;
   /**
