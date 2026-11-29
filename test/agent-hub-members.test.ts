@@ -15,7 +15,14 @@ import {
   verifyMemberToken,
   type StartJob,
 } from '../src/agents/hub-members.js';
-import { createMemberClient, writeMemberConfig, isForwardedAgentPath } from '../src/agents/member-client.js';
+import {
+  cachedAgents,
+  createMemberClient,
+  isForwardedAgentPath,
+  memberSessionFor,
+  prepareMemberLaunch,
+  writeMemberConfig,
+} from '../src/agents/member-client.js';
 import { registerHubRoutes } from '../src/web/routes/hub-routes.js';
 
 const startJob = (over: Partial<StartJob> = {}) => ({
@@ -147,6 +154,62 @@ describe('member client', () => {
       memberAgent: { snapshot: 'SNAP', jobId: 'j-000000000003' },
     });
     expect(hub.every((h) => !h.includes('amm_x'))).toBe(true); // the token rides the header, never a body
+  });
+});
+
+describe('member offline start (hub down)', () => {
+  it('starts an agent from the snapshot of its last hub job, inside the allowlist, and never reports it', async () => {
+    await writeMemberConfig({ hubUrl: 'http://hub.test:3000', token: 'amm_x', clis: ['claude'], cases: ['proj'] });
+    const hub: string[] = [];
+    const local: Array<[string, string, unknown]> = [];
+    let alive = true;
+    const client = createMemberClient({
+      local: async (method, url, body) => (
+        local.push([method, url, body]),
+        { success: true, data: { sessionId: 'L9' } }
+      ),
+      sessionAlive: () => alive,
+      transcriptOf: () => 'pane',
+      localEstop: () => false,
+      fetch: (async (u: URL) => {
+        hub.push(u.pathname);
+        throw new Error('ECONNREFUSED');
+      }) as unknown as typeof fetch,
+    });
+    const start = (agentId: string, mode = 'claude') => client.startOffline({ agentId, mode, caseName: 'proj' });
+    await expect(start('coder')).rejects.toThrow(/No saved memory/);
+
+    await prepareMemberLaunch(
+      'J1',
+      {
+        jobId: 'j-000000000009',
+        hubSessionId: 'm-mb-aaaaaaaa-j-000000000009',
+        agentId: 'coder',
+        taskId: 't-aaaaaaaa',
+        snapshot: 'MEM',
+      },
+      { mode: 'claude', workingDir: '/tmp', local: false }
+    );
+    expect(await cachedAgents()).toEqual(['coder']);
+    await expect(start('coder', 'codex')).rejects.toThrow(/CLI codex is not allowed/);
+    expect(await start('coder')).toBe('L9');
+    expect(local[0][2]).toMatchObject({ memberAgent: { jobId: 'offline', agentId: 'coder', snapshot: 'MEM' } });
+
+    // A save from that session goes to the hub like always, so with the hub down it says so.
+    await prepareMemberLaunch('L9', (local[0][2] as { memberAgent: never }).memberAgent, {
+      mode: 'claude',
+      workingDir: '/tmp',
+      local: false,
+    });
+    const r = await client.forward('L9', 'POST', '/api/agents/self/memory', { op: 'add', text: 'x' });
+    expect(r).toMatchObject({ status: 503, json: { error: 'hub unreachable' } });
+
+    // Its end is never reported (the hub has no job for it); the entry is just dropped.
+    alive = false;
+    hub.length = 0;
+    await client.round();
+    expect(hub).toEqual(['/api/hub/m/hello']);
+    expect(await memberSessionFor('L9')).toBeDefined(); // sweep runs only after a hello that worked
   });
 });
 

@@ -13,7 +13,8 @@
  * - POST   /api/hub/m/transcripts { sessionId, text }    pane output of an ended member session (2 MB)
  * - ANY    /api/hub/m/proxy/api/(agents/self|tasks)…     a member session's agent call, run as that agent
  * Member, for the human:
- * - GET/PUT /api/member                                  hub URL, token (write only), allowlist, status
+ * - GET/PUT /api/member                                  hub URL, token (write only), allowlist, status, cachedAgents
+ * - POST    /api/member/offline-session { agentId, mode, caseName }  start an agent here from its cached snapshot
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -34,6 +35,7 @@ import {
   type MemberRecord,
 } from '../../agents/hub-members.js';
 import {
+  cachedAgents,
   isForwardedAgentPath,
   memberSessionFor,
   readMemberConfig,
@@ -211,9 +213,25 @@ export function registerHubRoutes(app: FastifyInstance, member?: MemberClient): 
               cases: cfg.cases,
               hasToken: !!cfg.token,
               status: member?.status(),
+              cachedAgents: await cachedAgents(),
             }
           : { configured: false, status: member?.status() },
       };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.post('/api/member/offline-session', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      if (req.headers['x-codeman-parent-session']) throw new AgentStoreError('Only the user starts these', 'forbidden');
+      if (!member) throw new AgentStoreError('Member mode is not running', 'refused');
+      const b = z
+        .object({ agentId: z.string().max(40), mode: z.string().max(24), caseName: z.string().max(100) })
+        .strict()
+        .parse(req.body ?? {});
+      return { success: true, data: { sessionId: await member.startOffline(b) } };
     } catch (err) {
       return agentErrorReply(reply, err);
     }

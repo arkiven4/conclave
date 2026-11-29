@@ -7,12 +7,15 @@
  *   cannot widen it: a job outside it is refused and reported.
  * - Session map `member-sessions.json` (0600): local session id → hub job, so forwarding survives a restart.
  * - Hub offline: forwarded calls fail with "hub unreachable"; nothing is queued (a queue would need merging).
- *   shortcut: no cached snapshot for a user-started agent session while the hub is offline; add when wanted.
+ *   Every hub job's snapshot is cached per agent (`member-snapshots/<agent>.md`, 0600, read-only copy), so the
+ *   user can still start that agent here (`startOffline`, jobId `offline`): it starts with that memory, and any
+ *   save is forwarded like always, so it fails with "hub unreachable" while the hub is down.
  * - Transcripts: at session end the pane output tail (not the CLI's own transcript) goes to the hub, capped.
  */
 import { z } from 'zod';
 import { dataPath } from '../config/instance.js';
-import { AgentStoreError, readJsonFile, serialized, writeFileAtomic } from './agent-store.js';
+import { AGENT_ID_PATTERN, AgentStoreError, readJsonFile, serialized, writeFileAtomic } from './agent-store.js';
+import fs from 'node:fs/promises';
 import type { MemberJob, StartJob } from './hub-members.js';
 import { writeMcpConfig, writeSnapshot } from './snapshot.js';
 import { ensureTurnEndHook } from './turn-end-hooks.js';
@@ -86,6 +89,19 @@ function setSession(localId: string, entry: MemberSessionEntry | undefined): Pro
   });
 }
 
+/** jobId of a session the user started here from the cached snapshot; the hub never hears of it. */
+export const OFFLINE_JOB = 'offline';
+const cachedSnapshotPath = (agentId: string) => dataPath('member-snapshots', `${agentId}.md`);
+
+export async function cachedSnapshot(agentId: string): Promise<string | undefined> {
+  if (!AGENT_ID_PATTERN.test(agentId)) return undefined;
+  return fs.readFile(cachedSnapshotPath(agentId), 'utf-8').catch(() => undefined);
+}
+export async function cachedAgents(): Promise<string[]> {
+  const files = await fs.readdir(dataPath('member-snapshots')).catch(() => [] as string[]);
+  return files.filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3));
+}
+
 /** Quick-start's `memberAgent` path: the hub's snapshot, the local MCP config and turn-end hook. */
 export async function prepareMemberLaunch(
   sessionId: string,
@@ -95,6 +111,10 @@ export async function prepareMemberLaunch(
   if (!(await readMemberConfig())) throw new AgentStoreError('This computer is not a member of a hub', 'forbidden');
   await setSession(sessionId, { jobId: m.jobId, hubSessionId: m.hubSessionId, agentId: m.agentId, taskId: m.taskId });
   await writeSnapshot(sessionId, m.snapshot);
+  if (m.jobId !== OFFLINE_JOB && AGENT_ID_PATTERN.test(m.agentId)) {
+    await fs.mkdir(dataPath('member-snapshots'), { recursive: true, mode: 0o700 });
+    await writeFileAtomic(cachedSnapshotPath(m.agentId), m.snapshot);
+  }
   await writeMcpConfig(sessionId);
   if (launch.local) await ensureTurnEndHook(launch.mode, launch.workingDir);
 }
@@ -149,6 +169,7 @@ export function createMemberClient(deps: MemberDeps) {
   }
 
   async function endSession(cfg: MemberConfig, localId: string, e: MemberSessionEntry, reason: string) {
+    if (e.jobId === OFFLINE_JOB) return setSession(localId, undefined);
     const text = deps.transcriptOf(localId);
     if (text)
       await hubCall(cfg, deps.fetch, 'POST', '/api/hub/m/transcripts', {
@@ -247,6 +268,28 @@ export function createMemberClient(deps: MemberDeps) {
   return {
     status: () => status,
     round,
+    /** The user starts an agent here from its cached snapshot (the hub may be down); same local allowlist as a job. */
+    async startOffline(b: { agentId: string; mode: string; caseName: string }): Promise<string> {
+      const cfg = await readMemberConfig();
+      if (!cfg) throw new AgentStoreError('This computer is not a member of a hub', 'forbidden');
+      if (deps.localEstop()) throw new AgentStoreError('emergency stop is on', 'refused');
+      if (!cfg.clis.includes(b.mode))
+        throw new AgentStoreError(`CLI ${b.mode} is not allowed on this member`, 'refused');
+      if (!cfg.cases.includes(b.caseName))
+        throw new AgentStoreError(`case ${b.caseName} is not allowed on this member`, 'refused');
+      const snapshot = await cachedSnapshot(b.agentId);
+      if (!snapshot)
+        throw new AgentStoreError(`No saved memory for agent "${b.agentId}" on this computer`, 'not_found');
+      const res = await deps.local('POST', '/api/quick-start', {
+        mode: b.mode,
+        caseName: b.caseName,
+        sessionName: `${b.agentId} (offline copy)`,
+        memberAgent: { jobId: OFFLINE_JOB, hubSessionId: OFFLINE_JOB, agentId: b.agentId, taskId: '', snapshot },
+      });
+      const id = (res.data as { sessionId?: string } | undefined)?.sessionId;
+      if (!id) throw new AgentStoreError('quick-start returned no session', 'refused');
+      return id;
+    },
     async run(): Promise<void> {
       while (!stopped) {
         const wait = await round();
