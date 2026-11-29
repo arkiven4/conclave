@@ -291,7 +291,7 @@ Steps 1-9 built and committed on `agentmeet`. Acceptance check passed on a dev s
   (`<workspace>/.opencode/plugin/`) post `stop` to `/api/hook-event`, so `wait until=stop` works like claude
   (measured: stop 2.5-3.3 s after a one-word reply on all three). Markers are no longer needed; P3 waits use it.
 
-## P3: Organization + delegation (2026-11-29). DRAFT, waiting for human OK
+## P3: Organization + delegation (2026-11-29). Questions answered, waiting for human OK to build
 
 Goal: a manager agent hands work to other agents (another CLI, another host), watches it, and gets back a short,
 structured result. Nothing recurses out of control, and premium quota is spent on planning and checking, not grinding.
@@ -389,8 +389,12 @@ keep no agent data of their own. Single store, so nothing is synced or merged.
 - Agent profile gains `tier: premium | local`. `list_agents` shows it; the snapshot tells a premium manager to plan,
   split and check, and delegate token-heavy work to `local` agents.
 - Quota sources: claude statusline `rate_limits`, codex `account/rateLimits/read`, copilot quota (existing), plus
-  **our own counter for agy/other**: turns + tokens per ISO week per CLI from the P2 session usage records, against a
-  limit the human sets (`agents/_quota.json {cli: {weeklyTurns, weeklyTokens, threshold: 0.8}}`).
+  **agy `/usage`** (human decision 2026-11-29: read the CLI's own numbers, no own counter): Codeman types `/usage`
+  in an idle agy pane of that agent before a delegation, parses the per-group "Weekly / Five Hour Limit Remaining"
+  percentages (Gemini group, Claude+GPT group: the group is picked from the session's model), presses Esc, caches
+  the reading 10 min. Threshold per CLI in `agents/_quota.json {cli: {minRemainingPct: 10}}`. A screen that does not
+  parse reads as "unknown" (never as "full"): the task is delegated and the UI says quota unknown.
+  `shortcut: screen-read parser, breaks if agy changes the /usage layout; switch to an API if agy exposes one.`
 - Routing rule (in `delegate_task` only, never mid-session): if the target agent's CLI is over threshold, and a
   `local` agent with the same role exists, the task goes there and the manager + human get a notification
   (`agent:taskRerouted`). Otherwise the task is `queued` with reason `quota` (Hermes `quota_hold`), not started.
@@ -420,7 +424,7 @@ keep no agent data of their own. Single store, so nothing is synced or merged.
 4. Watcher: deadline, budget, timeout, e-stop extension.
 5. Kanban board in the Agents panel.
 6. Worktree workers.
-7. Quota: own counter + plan-usage read + routing + `tier`.
+7. Quota: agy `/usage` reader + existing plan-usage reads + routing + `tier`.
 8. Hub + members: member token, job long-poll, hub-proxy store, transcript upload, member allowlist, UI.
 9. Org memory + task history in search/insights.
 
@@ -435,10 +439,8 @@ AGENTMEET §15 items 8-10, on one machine first, then two:
 5. Same as 1 with the worker on computer B in member mode; the worker's `memory_add` lands in the hub's store;
    hub stopped → member session still starts with memory, a save fails clearly; revoked token → member refused.
 
-### Open questions for the human
-1. Default delegation rule: subordinates + peers only (proposed), or anyone in the org unless blocked?
-2. `maxDepth` 2 and `maxConcurrentWorkers` 4 OK for your laptop (local Qwen is one model at a time: local workers
-   would effectively run one by one)?
-3. (Resolved: hub + members.) Should the hub also keep the old SSH remote-case path for agents, for a computer that
-   has no Codeman installed (no memory tools there), or members only?
-4. Your agy weekly limit: do you know the number (turns or tokens), or start with a guess and adjust?
+### Decisions (human, 2026-11-29)
+1. Delegation: subordinates + peers only (down and sideways; never upward, never into another manager's team).
+2. `maxDepth` 2, `maxConcurrentWorkers` 4.
+3. Cross-host: hub + members only; no SSH remote-case path for agents.
+4. agy limit: read from agy's own `/usage`, no guessed number.
