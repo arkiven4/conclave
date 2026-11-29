@@ -12,7 +12,7 @@
 ## P2 build steps
 
 - [x] 1. Agent store + profile CRUD + session→agent map + start-session-as-agent (`/api/agents`)
-- [ ] 2. Snapshot + injection scan + secret redaction + delivery
+- [x] 2. Snapshot + injection scan + secret redaction + delivery (claude: `--append-system-prompt-file`; others: first prompt)
 - [ ] 3. MCP memory/skill tools with write gate
 - [ ] 4. FTS5 search + episodic summaries
 - [ ] 5. Review modes + verification guard

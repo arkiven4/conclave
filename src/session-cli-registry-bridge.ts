@@ -18,6 +18,7 @@
  */
 
 import { getDiscordStartupHint } from './discord-bridge.js';
+import { existingSnapshotPath } from './agents/snapshot.js';
 import type { CliEntry } from './config/cli-registry/types.js';
 import { renderLaunch, type EngineValues, type ParamValues } from './config/cli-registry/argv.js';
 import { matchesPattern } from './config/cli-registry/patterns.js';
@@ -264,6 +265,8 @@ export function buildSpawnCommandFromRegistry(entry: CliEntry, options: SpawnBri
   // The Discord bridge's startup hint: undefined (so the flag is omitted) unless the bridge and its
   // `startupHint` setting are on. Claude-only in practice, like the settings object above.
   engineValues.appendSystemPrompt = getDiscordStartupHint();
+  // AgentMeet: the frozen agent snapshot, present only for a session started as an agent.
+  engineValues.agentSnapshotFile = existingSnapshotPath(options.sessionId);
 
   // Preserves buildSpawnCommand's original fallback: an EXPLICIT `undefined` probes the
   // entry's own local CLI (gateVersion: claude's probe for claude, the registry resolver for

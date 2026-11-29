@@ -5,7 +5,8 @@
  */
 
 import { getAgent } from '../../agents/agent-store.js';
-import { prepareAgentLaunch } from '../../agents/agent-launch.js';
+import { deliverSnapshotIfNeeded, prepareAgentLaunch } from '../../agents/agent-launch.js';
+import { snapshotPath } from '../../agents/snapshot.js';
 import { claudeProjectDirName } from '../../case-rename.js';
 import { FastifyInstance, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -5091,6 +5092,13 @@ export function registerSessionRoutes(
         ctx.broadcast(SseEvent.SessionInteractive, { id: session.id, mode });
       }
       ctx.broadcast(SseEvent.SessionUpdated, { session: ctx.getSessionStateWithRespawn(session) });
+      if (qsAgent) {
+        void deliverSnapshotIfNeeded(
+          mode,
+          () => fs.readFile(snapshotPath(session.id), 'utf-8'),
+          () => ctx.sessions.get(session.id)
+        );
+      }
 
       // Docker + claude: the pane command pins the conversation id (--session-id /
       // --resume, claudeDockerPaneCommand), so persist it as the case's resume seed

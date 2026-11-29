@@ -153,6 +153,7 @@ const CLAUDE: CliEntry = {
       effortLevel: { type: 'engine', source: 'effortLevel' },
       effortJson: { type: 'engine', source: 'effortSettingsJson' },
       discordHint: { type: 'engine', source: 'appendSystemPrompt' },
+      agentSnapshot: { type: 'engine', source: 'agentSnapshotFile' },
       sessionId: { type: 'engine', source: 'sessionId' },
       sessionName: { type: 'engine', source: 'sessionName' },
     },
@@ -186,6 +187,12 @@ const CLAUDE: CliEntry = {
             quote: 'single',
             when: { param: 'discordHint', state: 'set' },
           },
+          {
+            flag: '--append-system-prompt-file',
+            valueFrom: 'agentSnapshot',
+            quote: 'single',
+            when: { param: 'agentSnapshot', state: 'set' },
+          },
         ],
       },
       {
@@ -215,6 +222,12 @@ const CLAUDE: CliEntry = {
             valueFrom: 'discordHint',
             quote: 'single',
             when: { param: 'discordHint', state: 'set' },
+          },
+          {
+            flag: '--append-system-prompt-file',
+            valueFrom: 'agentSnapshot',
+            quote: 'single',
+            when: { param: 'agentSnapshot', state: 'set' },
           },
         ],
       },

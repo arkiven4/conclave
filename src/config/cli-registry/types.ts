@@ -31,6 +31,8 @@ export type EngineValue =
   | 'effortSettingsJson'
   /** The Discord bridge's startup hint, passed to Claude as `--append-system-prompt`. */
   | 'appendSystemPrompt'
+  /** AgentMeet: path of the agent's frozen snapshot file for this session (src/agents/snapshot.ts). */
+  | 'agentSnapshotFile'
   /** `sessionId` prefixed `codeman_<id>` — codex's unique per-pane rollout originator. */
   | 'codemanPrefixedSessionId'
   /**
