@@ -24061,3 +24061,8 @@ html[data-header-stats='tiles'] .header-plan-usage:not(:has(.pu-row)) {
 body.keyboard-visible .terminal-container .xterm-screen {
   transform: translateY(calc(-1 * var(--kb-clip, 0px)));
 }
+
+/* AgentMeet Agents panel (agents-ui.js): reuses the cron list styles. */
+#agentsList .cron-job-row { cursor: pointer; }
+#agentsList .cron-job-row.agents-sel { outline: 1px solid var(--accent); }
+#agentsDetail .agents-text { white-space: pre-wrap; word-break: break-word; }

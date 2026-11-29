@@ -207,6 +207,9 @@ const _SSE_HANDLER_MAP = [
   [SSE_EVENTS.CRON_RUN_CREATED, '_onCronRunChanged'],
   [SSE_EVENTS.CRON_RUN_UPDATED, '_onCronRunChanged'],
 
+  // AgentMeet
+  [SSE_EVENTS.AGENT_SKILL_LEARNED, '_onAgentSkillLearned'],
+
   // Respawn
   [SSE_EVENTS.RESPAWN_STARTED, '_onRespawnStarted'],
   [SSE_EVENTS.RESPAWN_STOPPED, '_onRespawnStopped'],

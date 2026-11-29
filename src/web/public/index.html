@@ -930,6 +930,7 @@
       <div class="toolbar-right">
         <!-- Orchestrator button hidden until feature is ready -->
         <!-- <button class="btn-toolbar btn-sm" onclick="app.toggleOrchestratorPanel()" title="Orchestrator Loop">&#x2699; Orchestrator</button> -->
+        <button class="btn-toolbar btn-sm btn-agents" onclick="app.openAgents()" title="AgentMeet agents: memory, skills, goals">Agents</button>
         <button class="btn-toolbar btn-sm btn-cron btn-cron--hidden" onclick="app.openCron()" title="Cron Jobs">&#x23F0; Cron</button>
         <!-- Git status of the active session's repository (git-status-ui.js). Optional and per-device
              (App Settings → Header & Panels → Bottom bar, default OFF), so it is hidden until that
@@ -1143,6 +1144,27 @@
     </div>
 
     <!-- Cron Jobs Modal -->
+    <div class="modal" id="agentsModal">
+      <div class="modal-backdrop" onclick="app.closeAgents()"></div>
+      <div class="modal-content modal-lg">
+        <div class="modal-header">
+          <h3>Agents</h3>
+          <button class="modal-close" onclick="app.closeAgents()" aria-label="Close agents">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="cron-toolbar">
+            <button class="btn-toolbar btn-primary btn-sm" data-act="new">+ New agent</button>
+            <span id="agentsEstop"></span>
+          </div>
+          <div id="agentsNote" class="form-hint" role="status" aria-live="polite"></div>
+          <div id="agentsList" class="cron-job-list"></div>
+          <div id="agentsDetail"></div>
+          <div class="form-section-header">What agents learned</div>
+          <div id="agentsLearned"></div>
+        </div>
+      </div>
+    </div>
+
     <div class="modal" id="cronModal">
       <div class="modal-backdrop" onclick="app.closeCron()"></div>
       <div class="modal-content modal-lg">
@@ -4570,6 +4592,7 @@
   <script defer src="ralph-panel.js"></script>
   <script defer src="orchestrator-panel.js"></script>
   <script defer src="cron-ui.js"></script>
+  <script defer src="agents-ui.js"></script>
   <script defer src="settings-ui.js"></script>
   <script defer src="panels-ui.js"></script>
   <script defer src="readmymind-ui.js"></script>

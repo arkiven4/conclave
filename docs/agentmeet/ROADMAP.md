@@ -19,6 +19,6 @@
 - [x] 6. Skills lifecycle, versions, shared library, import/export, /learn, curator (starter skills deferred; no URL learn sources)
 - [x] 7. Goals + e-stop (goal = Ralph Loop + respawn, deadline watcher; e-stop pauses loops, kills review forks, refuses agent sessions)
 - [x] 8. Insights, graph, provider interface, seed-from-CLAUDE.md, backup (cost from statusline, tokens from transcripts; restore adds, never overwrites)
-- [ ] 9. Web UI panels
+- [x] 9. Web UI panels (Agents button + modal, agents-ui.js)
 
 Later: remaining meeting modes, voice, vector memory (optional local embeddings), remote GPU/VRAM stats.
