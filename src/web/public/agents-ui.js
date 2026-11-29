@@ -107,7 +107,10 @@ Object.assign(CodemanApp.prototype, {
     for (const a of this._agents) if (!rows.some((r) => r.a.id === a.id)) rows.push({ a, depth: 0 });
     const opts = (self) =>
       ['human', ...this._agents.map((x) => x.id).filter((x) => x !== self)]
-        .map((o) => `<option value="${escapeHtml(o)}"${o === boss(self) ? ' selected' : ''}>${escapeHtml(o === 'human' ? 'you' : o)}</option>`)
+        .map(
+          (o) =>
+            `<option value="${escapeHtml(o)}"${o === boss(self) ? ' selected' : ''}>${escapeHtml(o === 'human' ? 'you' : o)}</option>`
+        )
         .join('');
     box.innerHTML =
       rows
