@@ -400,7 +400,7 @@ keep no agent data of their own. Single store, so nothing is synced or merged.
   (`agent:taskRerouted`). Otherwise the task is `queued` with reason `quota` (Hermes `quota_hold`), not started.
 - Local workers (Qwen via OpenCode/Pi custom endpoint) get only the delegation worker tools + memory_view.
 
-### 7b. Auto-router: 4 tiers (human request 2026-11-29)
+### 7b. Auto-router: 3 tiers (human request 2026-11-29; no paid tier, human decision same day)
 The AGENT stays, its CLI changes: memory and skills belong to the agent, so a switch keeps everything it learned.
 Profile gains `cliChain: [{cli, model?, endpoint?}]` (ordered); `preferredCli` becomes the chain's first entry.
 
@@ -408,7 +408,6 @@ Profile gains `cliChain: [{cli, model?, endpoint?}]` (ordered); `preferredCli` b
 |---|---|---|
 | subscription | claude; codex (7% weekly left); agy Google AI Pro (Gemini group, Claude+GPT group); copilot student (default model only, 1 premium request per prompt, 200/month, used LAST) | statusline `rate_limits`; `account/rateLimits/read`; agy `/usage` screen; `copilot_internal/user` |
 | free | opencode `-free` models; cursor-agent Hobby (logged in, limit unpublished); OpenRouter `:free` via Custom Model Endpoint (50/day, 1000/day after $10 lifetime purchase, 20/min) | none / none / `GET /api/v1/key` `free_model_daily_requests` |
-| paid (off by default) | OpenRouter paid models via the same endpoint | daily USD cap, P2 budget mode |
 | local | llama-server :8080 gpt-oss-20b via Custom Model Endpoint | always; one task at a time (busy = queue) |
 
 - **Pick (at task start):** first chain entry whose tier is allowed and whose quota is above threshold (default
@@ -472,3 +471,5 @@ AGENTMEET §15 items 8-10, on one machine first, then two:
 2. `maxDepth` 2, `maxConcurrentWorkers` 4.
 3. Cross-host: hub + members only; no SSH remote-case path for agents.
 4. agy limit: read from agy's own `/usage`, no guessed number.
+5. Router tiers: subscription → free → local. No paid tier: OpenRouter is used for `:free` models only (the
+   endpoint lists only free ids; the key's $1 credit limit is a second guard).
