@@ -1,5 +1,7 @@
 # Repository Guidelines
 
+> **AgentMeet fork:** read [`AGENTMEET.md`](AGENTMEET.md) first: project spec, working rules, and `docs/agentmeet/` design docs. Codeman's rules below still apply to its code.
+
 Canonical agent/contributor guidance for this repository lives in [CLAUDE.md](CLAUDE.md) —
 project structure, build/test/lint commands, code style, testing safety rules
 (`npm test` is the CI gate and is safe to run bare; the three excluded suites

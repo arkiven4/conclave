@@ -133,3 +133,12 @@ readme-preview.mjs
 # Local-LLM harness smoke-test config (real IPs/keys) — see the .example.json
 # alongside it in scripts/, which IS tracked as the template.
 scripts/local-llm-test.config.json
+
+# AgentMeet fork
+code_reference/
+deploy/android/.gradle/
+deploy/android/.kotlin/
+deploy/android/build/
+deploy/android/app/build/
+deploy/android/local.properties
+*.apk
