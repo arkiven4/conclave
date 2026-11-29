@@ -20,7 +20,19 @@ import { dataPath } from '../config/instance.js';
 
 export const AGENT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** Ids that would collide with fixed `/api/agents/<x>` routes. */
-const RESERVED_IDS = new Set(['estop', 'user-profile', 'projects', 'shared', 'learned', 'backup', 'cli-mcp']);
+const RESERVED_IDS = new Set([
+  'estop',
+  'user-profile',
+  'projects',
+  'shared',
+  'learned',
+  'backup',
+  'cli-mcp',
+  'org',
+  'tasks',
+  'usage',
+  'quota',
+]);
 
 export const ReviewSettingsSchema = z
   .object({
@@ -47,6 +59,29 @@ export const AgentProfileSchema = z
       .string()
       .max(100)
       .regex(/^[a-zA-Z0-9._:\-/]+$/)
+      .optional(),
+    /** P3 §7: premium agents plan and check; local ones take token-heavy work. */
+    tier: z.enum(['premium', 'local']).default('premium'),
+    /** P3 §7b: CLIs to try in order (auto-router); unset = preferredCli/preferredModel only. */
+    cliChain: z
+      .array(
+        z
+          .object({
+            cli: z.string().max(20),
+            model: z
+              .string()
+              .max(200)
+              .regex(/^[a-zA-Z0-9._:\-/]+$/)
+              .optional(),
+            endpoint: z
+              .string()
+              .regex(/^[a-zA-Z0-9_-]+$/)
+              .max(100)
+              .optional(),
+          })
+          .strict()
+      )
+      .max(12)
       .optional(),
     preferredCase: z
       .string()

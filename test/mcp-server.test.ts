@@ -190,6 +190,12 @@ describe('protocol: both eras', () => {
       'skill_write_file',
       'session_search',
       'session_summary_save',
+      'list_agents',
+      'delegate_task',
+      'task_status',
+      'task_result',
+      'cancel_task',
+      'report_result',
     ];
     expect(legacy.tools.map((t) => t.name)).toEqual(names);
     expect(modern.tools.map((t) => t.name)).toEqual(names);

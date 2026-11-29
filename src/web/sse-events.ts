@@ -502,6 +502,10 @@ export const TabLayoutChanged = 'tab:layoutChanged' as const;
 
 /** AgentMeet: an agent, its review or the curator saved a skill (`{ agentId, name, version, status, writer, blocked? }`). */
 export const AgentSkillLearned = 'agent:skillLearned' as const;
+/** AgentMeet: a delegated task changed (`{ task, change }`; created, started, held, done, failed, cancelled, rerouted). */
+export const AgentTask = 'agent:task' as const;
+/** AgentMeet: the usage monitor has a new reading (`{ readings }`). */
+export const AgentUsage = 'agent:usage' as const;
 
 // ─── Namespace Re-export ─────────────────────────────────────────────────────
 
@@ -731,4 +735,6 @@ export const SseEvent = {
 
   // AgentMeet
   AgentSkillLearned,
+  AgentTask,
+  AgentUsage,
 } as const;

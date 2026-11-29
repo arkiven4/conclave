@@ -1944,6 +1944,8 @@ const SSE_EVENTS = {
   TAB_LAYOUT_CHANGED: 'tab:layoutChanged',
   // AgentMeet
   AGENT_SKILL_LEARNED: 'agent:skillLearned',
+  AGENT_TASK: 'agent:task',
+  AGENT_USAGE: 'agent:usage',
 };
 
 // ═══════════════════════════════════════════════════════════════

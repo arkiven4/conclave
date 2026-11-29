@@ -24065,4 +24065,7 @@ body.keyboard-visible .terminal-container .xterm-screen {
 /* AgentMeet Agents panel (agents-ui.js): reuses the cron list styles. */
 #agentsList .cron-job-row { cursor: pointer; }
 #agentsList .cron-job-row.agents-sel { outline: 1px solid var(--accent); }
+.agents-board { display: flex; gap: 8px; overflow-x: auto; }
+.agents-col { flex: 1 0 160px; min-width: 160px; }
+.agents-card { border: 1px solid var(--border); border-radius: 6px; padding: 6px; margin: 4px 0; }
 #agentsDetail .agents-text { white-space: pre-wrap; word-break: break-word; }

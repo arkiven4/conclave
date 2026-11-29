@@ -72,9 +72,12 @@ export function deliverSnapshotIfNeeded(
   mode: string,
   snapshot: () => Promise<string>,
   getTarget: () => SnapshotTarget | undefined,
-  wait: (ms: number) => Promise<void> = sleep
+  wait: (ms: number) => Promise<void> = sleep,
+  /** A delegated task's first prompt: typed for every CLI (after the snapshot, unless the CLI read it from file). */
+  task?: string
 ): Promise<'file' | 'typed' | 'gone' | 'failed'> {
-  if (cliReadsSnapshotFile(mode)) return Promise.resolve('file');
+  const fromFile = cliReadsSnapshotFile(mode);
+  if (fromFile && !task) return Promise.resolve('file');
   const cli = getCli(mode);
   const mark = cli?.capabilities.composerReadyMark;
   return (async () => {
@@ -97,7 +100,7 @@ export function deliverSnapshotIfNeeded(
     const t = getTarget();
     if (!t) return 'gone';
     try {
-      const text = firstPromptText(await snapshot()).replace(/\r/g, '');
+      const text = (fromFile && task ? task : firstPromptText(await snapshot(), task)).replace(/\r/g, '');
       return (await t.writeViaMux(`${text}\r`)) ? 'typed' : 'failed';
     } catch (err) {
       console.warn(`[agents] snapshot delivery failed: ${getErrorMessage(err)}`);

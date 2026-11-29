@@ -23,6 +23,7 @@ Object.assign(CodemanApp.prototype, {
     if (!this._agentsBound) {
       this._agentsBound = true;
       el.addEventListener('click', (e) => this._onAgentsClick(e));
+      el.addEventListener('change', (e) => e.target.dataset?.act === 'org-boss' && this._onAgentsClick(e));
     }
     this.refreshAgents();
   },
@@ -57,11 +58,14 @@ Object.assign(CodemanApp.prototype, {
   },
 
   async refreshAgents() {
-    const [agents, estop, learned, cliMcp] = await Promise.all([
+    const [agents, estop, learned, cliMcp, org, tasks, usage] = await Promise.all([
       this._agentCall('/api/agents'),
       this._agentCall('/api/agents/estop'),
       this._agentCall('/api/agents/learned?limit=15'),
       this._agentCall('/api/agents/cli-mcp'),
+      this._agentCall('/api/org'),
+      this._agentCall('/api/tasks'),
+      this._agentCall('/api/agents/usage'),
     ]);
     const mcpBox = document.getElementById('agentsCliMcp');
     if (mcpBox) {
@@ -78,7 +82,79 @@ Object.assign(CodemanApp.prototype, {
     this._agents = agents.ok && Array.isArray(agents.data) ? agents.data : [];
     if (!this._agents.some((a) => a.id === this._agentSel)) this._agentSel = this._agents[0]?.id;
     this._renderAgentsTop(estop.ok ? estop.data : null, learned.ok ? learned.data : []);
+    this._org = org.ok ? org.data : null;
+    this._renderAgentsOrg();
+    this._renderAgentsTasks(tasks.ok && Array.isArray(tasks.data) ? tasks.data : []);
+    this._renderAgentsUsage(usage.ok && Array.isArray(usage.data) ? usage.data : []);
     await this._renderAgentDetail();
+  },
+
+  /** Tree of reporting lines; each agent's boss is a select. Peers, limits: the JSON editor below it. */
+  _renderAgentsOrg() {
+    const box = document.getElementById('agentsOrg');
+    if (!box) return;
+    const org = this._org?.nodes ? this._org : { nodes: {}, peers: [] };
+    const boss = (id) => org.nodes[id]?.reportsTo || 'human';
+    const rows = [];
+    const walk = (parent, depth) => {
+      for (const a of this._agents.filter((x) => boss(x.id) === parent)) {
+        if (rows.some((r) => r.a.id === a.id)) continue;
+        rows.push({ a, depth });
+        walk(a.id, depth + 1);
+      }
+    };
+    walk('human', 0);
+    for (const a of this._agents) if (!rows.some((r) => r.a.id === a.id)) rows.push({ a, depth: 0 });
+    const opts = (self) =>
+      ['human', ...this._agents.map((x) => x.id).filter((x) => x !== self)]
+        .map((o) => `<option value="${escapeHtml(o)}"${o === boss(self) ? ' selected' : ''}>${escapeHtml(o === 'human' ? 'you' : o)}</option>`)
+        .join('');
+    box.innerHTML =
+      rows
+        .map(
+          ({ a, depth }) => `<div class="cron-job-meta" style="padding-left:${depth * 1.2}em">
+            <b>${escapeHtml(a.name)}</b> ${escapeHtml(a.role || '')} · reports to
+            <select data-act="org-boss" data-id="${escapeHtml(a.id)}">${opts(a.id)}</select></div>`
+        )
+        .join('') +
+      `<details><summary class="cron-job-meta">Peers, responsibilities, limits (JSON)</summary>
+        <textarea id="agentsOrgJson" rows="8" style="width:100%;font-family:monospace">${escapeHtml(JSON.stringify(org, null, 2))}</textarea>
+        <button class="btn-toolbar btn-sm" data-act="org-save">Save organization</button></details>`;
+  },
+
+  _renderAgentsTasks(tasks) {
+    const box = document.getElementById('agentsTasks');
+    if (!box) return;
+    const cols = ['queued', 'running', 'done', 'failed', 'cancelled'];
+    const card = (t) => `<div class="agents-card">
+        <div class="cron-job-name">${escapeHtml(t.title)}</div>
+        <div class="cron-job-meta">${escapeHtml(t.from)} → ${escapeHtml(t.to)}${t.cli ? ` · ${escapeHtml(t.cli)}` : ''}${t.reason ? ` · ${escapeHtml(t.reason)}` : ''}</div>
+        ${t.result ? `<div class="cron-job-meta">${escapeHtml(t.result.status)}: ${escapeHtml(t.result.summary)}</div>` : ''}
+        ${['queued', 'running'].includes(t.state) ? `<button class="btn-toolbar btn-sm" data-act="task-cancel" data-task="${escapeHtml(t.id)}">Cancel</button>` : ''}
+        ${['failed', 'cancelled'].includes(t.state) ? `<button class="btn-toolbar btn-sm" data-act="task-retry" data-task="${escapeHtml(t.id)}">Retry</button>` : ''}
+      </div>`;
+    box.innerHTML = cols
+      .map((c) => {
+        const list = tasks.filter((t) => t.state === c).slice(0, 30);
+        return `<div class="agents-col"><div class="cron-job-meta"><b>${c}</b> (${list.length})</div>${list.map(card).join('')}</div>`;
+      })
+      .join('');
+  },
+
+  _renderAgentsUsage(readings) {
+    const box = document.getElementById('agentsUsage');
+    if (!box) return;
+    box.innerHTML = readings.length
+      ? readings
+          .map(
+            (u) => `<div class="cron-job-meta"><b>${escapeHtml(u.label)}</b> · ${escapeHtml(u.tier)} ·
+              ${u.remainingPct == null ? 'unknown' : `${escapeHtml(String(Math.round(u.remainingPct)))}% left`}
+              ${u.resetsAt ? ` · resets ${escapeHtml(new Date(u.resetsAt).toLocaleString())}` : ''}
+              ${u.benchedUntil ? ` · <span class="cron-badge cron-badge-off">benched</span>` : ''}
+              ${u.note ? ` · ${escapeHtml(u.note)}` : ''}</div>`
+          )
+          .join('')
+      : '<div class="form-hint">No readings yet.</div>';
   },
 
   _renderAgentsTop(estop, learned) {
@@ -189,6 +265,39 @@ Object.assign(CodemanApp.prototype, {
       case 'select':
         this._agentSel = t.dataset.id;
         return this.refreshAgents();
+      case 'org-boss': {
+        if (e.type !== 'change') return;
+        const org = this._org?.nodes ? this._org : { nodes: {}, peers: [] };
+        org.nodes[t.dataset.id] = { ...(org.nodes[t.dataset.id] || {}), reportsTo: t.value };
+        r = await this._agentCall('/api/org', 'PUT', org);
+        break;
+      }
+      case 'org-save': {
+        let body;
+        try {
+          body = JSON.parse(document.getElementById('agentsOrgJson')?.value || '{}');
+        } catch {
+          return this._agentsNote('Organization JSON does not parse', true);
+        }
+        r = await this._agentCall('/api/org', 'PUT', body);
+        break;
+      }
+      case 'task-new': {
+        const to = prompt(`Hand a task to which agent? (${this._agents.map((a) => a.id).join(', ')})`);
+        if (!to) return;
+        const title = prompt('Title');
+        const brief = title && prompt('Brief (what to do, self-contained)');
+        if (!brief) return;
+        r = await this._agentCall('/api/tasks', 'POST', { to, title, brief });
+        break;
+      }
+      case 'task-cancel':
+      case 'task-retry':
+        r = await this._agentCall(`/api/tasks/${encodeURIComponent(t.dataset.task)}/${act.slice(5)}`, 'POST', {});
+        break;
+      case 'usage-refresh':
+        r = await this._agentCall('/api/agents/usage/refresh', 'POST', {});
+        break;
       case 'new': {
         const nm = prompt('Agent name');
         if (!nm) return;

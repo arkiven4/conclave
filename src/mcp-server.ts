@@ -527,6 +527,93 @@ const AGENT_TOOL_DEFINITIONS: ToolDefinition[] = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   },
+  // ── P3 delegation ──
+  {
+    name: 'list_agents',
+    title: 'List agents you may hand work to',
+    description:
+      'Agents you may hand work to with delegate_task (your direct reports and peers): id, name, role, CLI and tier.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'delegate_task',
+    title: 'Hand a task to another agent',
+    description:
+      'Start a task for one of your reports or peers. It runs in its own session; you get a task id at once. ' +
+      'Poll task_status, then read task_result (a short structured answer, not the worker transcript). ' +
+      'Give a self-contained brief: the worker sees only this text plus its own memory.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        to: { type: 'string', maxLength: 40, description: 'Agent id from list_agents.' },
+        title: { type: 'string', minLength: 1, maxLength: 200 },
+        brief: { type: 'string', minLength: 1, maxLength: 20000 },
+        worktree: { type: 'boolean', description: 'Run in its own git worktree (code changes).' },
+        deadline_minutes: { type: 'integer', minimum: 1, maximum: 1440 },
+        budget_usd: { type: 'number', minimum: 0, maximum: 1000 },
+      },
+      required: ['to', 'title', 'brief'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: 'task_status',
+    title: 'Task status',
+    description: 'State of one task you sent (queued, running, done, failed, cancelled) and why; or all of yours.',
+    inputSchema: {
+      type: 'object',
+      properties: { task_id: { type: 'string', maxLength: 60 } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'task_result',
+    title: 'Task result',
+    description:
+      'The structured result of a finished task you sent: status, summary, files and evidence, as the worker reported it.',
+    inputSchema: {
+      type: 'object',
+      properties: { task_id: { type: 'string', maxLength: 60 } },
+      required: ['task_id'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'cancel_task',
+    title: 'Cancel a task',
+    description:
+      'Cancel a task you sent that is still queued or running; its worker session is closed and its state reads cancelled.',
+    inputSchema: {
+      type: 'object',
+      properties: { task_id: { type: 'string', maxLength: 60 } },
+      required: ['task_id'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+  },
+  {
+    name: 'report_result',
+    title: 'Report your task result',
+    description:
+      'Workers only: hand back the result of the task you were given, once, when done or blocked. Your session ' +
+      'is closed afterwards.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['done', 'partial', 'blocked', 'failed'] },
+        summary: { type: 'string', minLength: 1, maxLength: 4000 },
+        files: { type: 'array', items: { type: 'string', maxLength: 500 }, maxItems: 100 },
+        evidence: { type: 'array', items: { type: 'string', maxLength: 1000 }, maxItems: 50 },
+      },
+      required: ['status', 'summary'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
 ];
 
 /** Run modes start_session offers: every enabled registry entry, in registry order. */
@@ -1094,6 +1181,63 @@ export function createToolRunner(deps: ToolRunnerDeps) {
     async session_summary_save(args, signal) {
       const text = readString(args, 'summary', { required: true, max: 4000 })!;
       return agentCall({ method: 'POST', path: '/api/agents/self/summaries', body: { text } }, signal);
+    },
+    async list_agents(_args, signal) {
+      return agentCall({ method: 'GET', path: '/api/agents/self/team' }, signal);
+    },
+    async delegate_task(args, signal) {
+      const body: Record<string, unknown> = {
+        to: readString(args, 'to', { required: true, max: 40 }),
+        title: readString(args, 'title', { required: true, max: 200 }),
+        brief: readString(args, 'brief', { required: true, max: 20000 }),
+      };
+      if (args.worktree !== undefined) body.worktree = readBool(args, 'worktree', false);
+      if (args.deadline_minutes !== undefined) body.deadlineMinutes = readInt(args, 'deadline_minutes', 60, 1, 1440);
+      if (typeof args.budget_usd === 'number') body.budgetUsd = args.budget_usd;
+      return agentCall({ method: 'POST', path: '/api/agents/self/delegate', body }, signal);
+    },
+    async task_status(args, signal) {
+      const id = readString(args, 'task_id', { max: 60 });
+      const res = await agentCall(
+        { method: 'GET', path: id ? `/api/tasks/${encodeURIComponent(id)}` : '/api/tasks' },
+        signal
+      );
+      const brief = (t: Record<string, unknown>) => ({
+        id: t.id,
+        to: t.to,
+        title: t.title,
+        state: t.state,
+        reason: t.reason,
+        cli: t.cli,
+      });
+      const s = res.structured as Record<string, unknown> | undefined;
+      const out = Array.isArray(s?.items)
+        ? { items: (s!.items as Record<string, unknown>[]).map(brief) }
+        : brief(s ?? {});
+      return structuredResult(out as Record<string, unknown>);
+    },
+    async task_result(args, signal) {
+      const id = readString(args, 'task_id', { required: true, max: 60 })!;
+      const res = await agentCall({ method: 'GET', path: `/api/tasks/${encodeURIComponent(id)}` }, signal);
+      const t = (res.structured ?? {}) as Record<string, unknown>;
+      if (!t.result)
+        throw new ToolError(
+          `Task ${id} has no result yet (state: ${String(t.state)}${t.reason ? `, ${String(t.reason)}` : ''}).`
+        );
+      return structuredResult({ id, state: t.state, ...(t.result as Record<string, unknown>) });
+    },
+    async cancel_task(args, signal) {
+      const id = readString(args, 'task_id', { required: true, max: 60 })!;
+      return agentCall({ method: 'POST', path: `/api/tasks/${encodeURIComponent(id)}/cancel`, body: {} }, signal);
+    },
+    async report_result(args, signal) {
+      const body: Record<string, unknown> = {
+        status: readString(args, 'status', { required: true, max: 20 }),
+        summary: readString(args, 'summary', { required: true, max: 4000 }),
+        files: Array.isArray(args.files) ? args.files.filter((f) => typeof f === 'string').slice(0, 100) : [],
+        evidence: Array.isArray(args.evidence) ? args.evidence.filter((f) => typeof f === 'string').slice(0, 50) : [],
+      };
+      return agentCall({ method: 'POST', path: '/api/agents/self/report', body }, signal);
     },
   };
 

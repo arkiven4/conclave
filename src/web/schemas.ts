@@ -1358,6 +1358,8 @@ export const QuickStartSchema = z.object({
     .string()
     .regex(/^[a-z0-9][a-z0-9-]{0,39}$/, 'Invalid agent id')
     .optional(),
+  /** AgentMeet: a delegated task's first prompt (with `agentId` only). */
+  agentFirstPrompt: z.string().min(1).max(30_000).optional(),
 });
 
 // ========== Hook Events ==========

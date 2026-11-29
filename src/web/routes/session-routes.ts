@@ -4335,6 +4335,7 @@ export function registerSessionRoutes(
       tabGroupId,
       worktree,
       agentId,
+      agentFirstPrompt,
     } = parseBody(QuickStartSchema, req.body);
     // AgentMeet: refuse an unknown agent before anything is created.
     const qsAgent = agentId ? await getAgent(agentId).catch(() => undefined) : undefined;
@@ -5105,7 +5106,9 @@ export function registerSessionRoutes(
         void deliverSnapshotIfNeeded(
           mode,
           () => fs.readFile(snapshotPath(session.id), 'utf-8'),
-          () => ctx.sessions.get(session.id)
+          () => ctx.sessions.get(session.id),
+          undefined,
+          agentFirstPrompt
         );
       }
 

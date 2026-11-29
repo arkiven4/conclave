@@ -20,6 +20,8 @@ import { join } from 'node:path';
 import { type AgentProfile, agentsRoot, writeFileAtomic } from './agent-store.js';
 import { readMemory, readSoul, type MemoryTarget } from './memory-store.js';
 import { scanThreats } from './text-safety.js';
+import { orgSliceItems, readOrg } from './org-store.js';
+import { listAgents } from './agent-store.js';
 
 const SESSION_ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
 
@@ -65,10 +67,14 @@ export async function buildSnapshot({ agent, caseName, extra = [] }: SnapshotInp
       dropped
     );
   const soul = await readSoul(agent.id).catch(() => '');
+  const org = await readOrg().catch(() => undefined);
+  const names = new Map((await listAgents().catch(() => [])).map((a) => [a.id, a.name]));
+  const orgItems = org ? orgSliceItems(org, agent.id, (id) => names.get(id) ?? id) : [];
   const sections: Section[] = [
     { title: 'Who you are (SOUL.md)', items: soul ? safeItems([soul], dropped) : [], prose: true },
     { title: 'Your memory (MEMORY.md)', items: await mem('memory') },
     { title: 'About the user (USER.md, shared by all agents)', items: await mem('user') },
+    { title: 'Your organization', items: orgItems },
     ...(caseName ? [{ title: `Project "${caseName}" (PROJECT.md, shared)`, items: await mem('project') }] : []),
     ...extra,
   ];
@@ -149,7 +155,8 @@ export async function writeSnapshot(sessionId: string, text: string): Promise<st
 }
 
 /** Text typed into a CLI that cannot take a system-prompt file. One paste, then Enter. */
-export function firstPromptText(snapshot: string): string {
+export function firstPromptText(snapshot: string, task?: string): string {
+  if (task) return `Context from AgentMeet (your persistent memory) first, then your task.\n\n${snapshot}\n${task}`;
   return (
     'Context from AgentMeet (your persistent memory). Read it, reply only "ready", then wait for my next message.\n\n' +
     snapshot
