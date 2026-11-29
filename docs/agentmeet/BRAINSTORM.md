@@ -528,8 +528,9 @@ banner (`'retyped'`); agy per-tool approval (persisted `permissions.allow`); ope
 offline member start; agent sessions refused for shell-kind CLIs; quota reroute now notifies.
 
 Known limits:
-- A session started offline keeps `hubSessionId: offline`: once the hub is back, its saves get the hub's 403
-  "Not a live session". Start a new session after the hub returns.
+- ~~A session started offline keeps `hubSessionId: offline`, so its saves get 403 once the hub is back.~~
+  Fixed 2026-11-30 (ee9c55aa): the member asks `POST /api/hub/m/adopt` after each hello and swaps in a hub id;
+  live on computer B, a save that failed with "hub unreachable" landed in the hub's store once it was back.
 - agy asked once for approval before the allow-list fix; that one press was manual.
 
 ## P4: New web UI + meeting room (2026-11-30). Waiting for human OK to build
