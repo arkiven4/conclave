@@ -225,6 +225,7 @@ export function createMemberClient(deps: MemberDeps) {
       });
       if (!hello.ok)
         throw new Error(hello.status === 401 || hello.status === 403 ? 'token refused by hub' : `HTTP ${hello.status}`);
+      status = { state: 'connected', hubEstop: status.hubEstop, at: Date.now() };
       await sweep(cfg);
       const res = await hubCall(cfg, deps.fetch, 'GET', '/api/hub/m/jobs?wait=25000', undefined, {}, 40_000);
       if (!res.ok) throw new Error(`jobs HTTP ${res.status}`);

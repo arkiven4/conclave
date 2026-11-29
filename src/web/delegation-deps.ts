@@ -53,9 +53,11 @@ export function createAgentMeetRuntime(
   app: FastifyInstance,
   ctx: Ctx
 ): { deps: DelegationDeps; monitor: UsageMonitor } {
-  const headers = () => ({ 'content-type': 'application/json', ...internalAuthHeaders() });
+  // Fastify refuses an empty body under a JSON content-type, so a bodyless call (DELETE) must not send one.
+  const headers = (body?: unknown) =>
+    body === undefined ? internalAuthHeaders() : { 'content-type': 'application/json', ...internalAuthHeaders() };
   const call = async (method: 'GET' | 'POST' | 'DELETE', url: string, payload?: unknown) => {
-    const res = await app.inject({ method, url, headers: headers(), payload: payload as object | undefined });
+    const res = await app.inject({ method, url, headers: headers(payload), payload: payload as object | undefined });
     const json = res.json() as { success?: boolean; error?: string; data?: Record<string, unknown> } & Record<
       string,
       unknown

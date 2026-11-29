@@ -1466,7 +1466,10 @@ export class WebServer extends EventEmitter {
           const res = await this.app.inject({
             method,
             url,
-            headers: { 'content-type': 'application/json', ...internalAuthHeaders() },
+            headers:
+              body === undefined
+                ? internalAuthHeaders()
+                : { 'content-type': 'application/json', ...internalAuthHeaders() },
             payload: body as object | undefined,
           });
           const json = res.json() as Record<string, unknown> & { success?: boolean; error?: string };
