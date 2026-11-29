@@ -18,9 +18,16 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { AgentStoreError, agentsRoot, writeFileAtomic } from '../../agents/agent-store.js';
+import {
+  AgentStoreError,
+  agentsRoot,
+  getAgent,
+  recordAgentSession,
+  writeFileAtomic,
+} from '../../agents/agent-store.js';
 import { isEstopActive } from '../../agents/estop.js';
 import {
+  adoptJob,
   createMember,
   jobForSession,
   listMembers,
@@ -70,6 +77,9 @@ const HelloSchema = z
   .strict();
 const StatusSchema = z
   .object({ state: z.enum(['started', 'refused', 'ended']), reason: z.string().max(500).optional() })
+  .strict();
+const AdoptSchema = z
+  .object({ agentId: z.string().max(64), cli: z.string().max(24), caseName: z.string().max(100).optional() })
   .strict();
 const TranscriptSchema = z.object({ sessionId: z.string().max(80), text: z.string().max(2 * 1024 * 1024) }).strict();
 
@@ -153,6 +163,30 @@ export function registerHubRoutes(app: FastifyInstance, member?: MemberClient): 
       const b = StatusSchema.parse(req.body ?? {});
       reportJob(m.id, req.params.id, b.state, b.reason);
       return { success: true };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  // A session the member started offline (cached snapshot) joins the hub once it is back.
+  app.post('/api/hub/m/adopt', async (req, reply) => {
+    const m = memberAuth(req, reply);
+    if (!m) return;
+    try {
+      const b = AdoptSchema.parse(req.body ?? {});
+      if (await isEstopActive()) throw new AgentStoreError('emergency stop is on', 'refused');
+      const agent = await getAgent(b.agentId);
+      if (!agent || agent.host !== m.id)
+        throw new AgentStoreError(`Agent ${b.agentId} is not hosted on this member`, 'forbidden');
+      const job = adoptJob(m.id, { agentId: agent.id, agentName: agent.name, cli: b.cli, caseName: b.caseName });
+      await recordAgentSession(job.sessionId, {
+        agentId: agent.id,
+        startedAt: Date.now(),
+        mode: b.cli,
+        caseName: b.caseName,
+        workingDir: `member:${m.name}`,
+      });
+      return { success: true, data: { jobId: job.id, sessionId: job.sessionId } };
     } catch (err) {
       return agentErrorReply(reply, err);
     }

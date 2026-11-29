@@ -178,6 +178,34 @@ export function enqueueJob(
   return full;
 }
 
+/**
+ * A session the member started from its cached snapshot while the hub was down: give it a placeholder id
+ * now, as an already-started job, so its agent calls are forwarded again. Nothing is delivered.
+ */
+export function adoptJob(
+  memberId: string,
+  b: { agentId: string; agentName: string; cli: string; caseName?: string }
+): StartJob {
+  if (!MEMBER_ID_RE.test(memberId) || !getMember(memberId))
+    throw new AgentStoreError(`Member ${memberId} not found`, 'not_found');
+  const id = `j-${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+  const job: StartJob = {
+    kind: 'start',
+    id,
+    sessionId: placeholderSessionId(memberId, id),
+    agentId: b.agentId,
+    agentName: b.agentName,
+    taskId: '',
+    cli: b.cli,
+    caseName: b.caseName,
+    sessionName: `${b.agentName} (offline copy)`,
+    snapshot: '',
+    firstPrompt: '',
+  };
+  jobStates.set(id, { member: memberId, state: 'started', job });
+  return job;
+}
+
 /** Long-poll: queued jobs at once, else parks up to `waitMs`. */
 export function takeJobs(memberId: string, waitMs: number, signal?: AbortSignal): Promise<MemberJob[]> {
   const q = queues.get(memberId);

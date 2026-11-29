@@ -233,3 +233,62 @@ describe('member token through the real auth middleware', () => {
     }
   });
 });
+
+describe('offline session rejoins the hub', () => {
+  it('gets a hub id at the next round, so its saves forward again; another agent is refused', async () => {
+    const { createAgent, agentsRoot } = await import('../src/agents/agent-store.js');
+    await fs.rm(agentsRoot(), { recursive: true, force: true });
+    const app = Fastify();
+    app.get('/api/agents/self/ping', async (req) => ({
+      success: true,
+      data: { as: req.headers['x-codeman-parent-session'] },
+    }));
+    registerHubRoutes(app);
+    const a = createMember('b-pc');
+    await createAgent({ id: 'coder', name: 'Coder', host: a.member.id });
+    await createAgent({ id: 'other', name: 'Other' });
+    await writeMemberConfig({ hubUrl: 'http://hub.test:3000', token: a.token, clis: ['claude'], cases: ['proj'] });
+    for (const agentId of ['coder', 'other'])
+      await prepareMemberLaunch(
+        `J-${agentId}`,
+        { jobId: 'j-000000000009', hubSessionId: 'm-x', agentId, taskId: '', snapshot: 'MEM' },
+        { mode: 'claude', workingDir: '/tmp', local: false }
+      );
+    let n = 0;
+    const client = createMemberClient({
+      // quick-start records the session the way the real route does (prepareMemberLaunch)
+      local: async (_m, _u, body) => {
+        const id = `L${++n}`;
+        const ma = (body as { memberAgent: Parameters<typeof prepareMemberLaunch>[1] }).memberAgent;
+        await prepareMemberLaunch(id, ma, { mode: 'claude', workingDir: '/tmp', local: false });
+        return { success: true, data: { sessionId: id } };
+      },
+      sessionAlive: (id) => id.startsWith('L'),
+      transcriptOf: () => null,
+      localEstop: () => false,
+      fetch: (async (u: URL, init: RequestInit) => {
+        if (u.pathname === '/api/hub/m/jobs')
+          return new Response(JSON.stringify({ success: true, data: { jobs: [] } }));
+        const r = await app.inject({
+          method: init.method as 'GET',
+          url: u.pathname,
+          headers: init.headers as Record<string, string>,
+          payload: init.body as string | undefined,
+        });
+        return new Response(r.body, { status: r.statusCode });
+      }) as unknown as typeof fetch,
+    });
+    const mine = await client.startOffline({ agentId: 'coder', mode: 'claude', caseName: 'proj' });
+    const theirs = await client.startOffline({ agentId: 'other', mode: 'claude', caseName: 'proj' });
+    expect((await client.forward(mine, 'GET', '/api/agents/self/ping', undefined))?.status).toBe(403);
+
+    await client.round();
+    const e = (await memberSessionFor(mine))!;
+    expect(e.jobId).toMatch(/^j-/);
+    expect(e.hubSessionId).toBe(`m-${a.member.id}-${e.jobId}`);
+    const r = await client.forward(mine, 'GET', '/api/agents/self/ping', undefined);
+    expect(r).toMatchObject({ status: 200, json: { data: { as: e.hubSessionId } } });
+    expect(await memberSessionFor(theirs)).toMatchObject({ jobId: 'offline', cli: undefined }); // 403: not asked again
+    await app.close();
+  });
+});

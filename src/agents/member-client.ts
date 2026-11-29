@@ -66,6 +66,9 @@ export interface MemberSessionEntry {
   hubSessionId: string;
   agentId: string;
   taskId: string;
+  /** Offline-started sessions only: what the hub needs to adopt it once it is back. */
+  cli?: string;
+  caseName?: string;
 }
 type SessionFile = Record<string, MemberSessionEntry>;
 let sessionCache: SessionFile | null = null;
@@ -231,6 +234,23 @@ export function createMemberClient(deps: MemberDeps) {
       if (!deps.sessionAlive(localId)) await endSession(cfg, localId, e, 'session ended');
   }
 
+  /** Sessions started offline get a hub id once the hub answers, so their memory saves forward again. */
+  async function adoptOffline(cfg: MemberConfig): Promise<void> {
+    for (const [localId, e] of Object.entries(await readSessions())) {
+      if (e.jobId !== OFFLINE_JOB || !e.cli || !deps.sessionAlive(localId)) continue;
+      const res = await hubCall(cfg, deps.fetch, 'POST', '/api/hub/m/adopt', {
+        agentId: e.agentId,
+        cli: e.cli,
+        ...(e.caseName ? { caseName: e.caseName } : {}),
+      }).catch(() => undefined);
+      const d = res?.ok ? ((await res.json()) as { data?: { jobId?: string; sessionId?: string } }).data : undefined;
+      if (d?.jobId && d.sessionId) await setSession(localId, { ...e, jobId: d.jobId, hubSessionId: d.sessionId });
+      else if (res?.status === 403)
+        await setSession(localId, { ...e, cli: undefined }); // refused for good: stop asking
+      else deps.log?.(`[agentmeet member] hub did not adopt offline session ${localId}: HTTP ${res?.status ?? '-'}`);
+    }
+  }
+
   /** One hello + long-poll round. Returns how long to wait before the next one. */
   async function round(): Promise<number> {
     const cfg = await readMemberConfig().catch(() => undefined);
@@ -248,6 +268,7 @@ export function createMemberClient(deps: MemberDeps) {
         throw new Error(hello.status === 401 || hello.status === 403 ? 'token refused by hub' : `HTTP ${hello.status}`);
       status = { state: 'connected', hubEstop: status.hubEstop, at: Date.now() };
       await sweep(cfg);
+      await adoptOffline(cfg);
       const res = await hubCall(cfg, deps.fetch, 'GET', '/api/hub/m/jobs?wait=25000', undefined, {}, 40_000);
       if (!res.ok) throw new Error(`jobs HTTP ${res.status}`);
       const json = (await res.json()) as { data?: { jobs?: MemberJob[]; estop?: boolean } };
@@ -288,6 +309,8 @@ export function createMemberClient(deps: MemberDeps) {
       });
       const id = (res.data as { sessionId?: string } | undefined)?.sessionId;
       if (!id) throw new AgentStoreError('quick-start returned no session', 'refused');
+      const e = await memberSessionFor(id);
+      if (e) await setSession(id, { ...e, cli: b.mode, caseName: b.caseName });
       return id;
     },
     async run(): Promise<void> {
