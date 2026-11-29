@@ -13,6 +13,7 @@
  * instructions (Hermes memory_context fences).
  */
 
+import { agentStopHookCommand } from '../hooks-config.js';
 import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -116,12 +117,28 @@ export function agentMcpServer(): { command: string; args: string[] } {
   return { command: process.execPath, args: [...process.execArgv, process.argv[1], 'mcp'] };
 }
 
+/**
+ * The turn-end hook as a script file. A launch line is parsed by a shell, which would expand the
+ * hook's `$CODEMAN_*` at launch time (empty session id), so a CLI given the hook in argv (codex)
+ * gets this path, which holds no `$`.
+ */
+export function stopHookScriptPath(): string {
+  return join(agentsRoot(), '_snapshots', 'agentmeet-stop-hook.sh');
+}
+export async function writeStopHookScript(): Promise<void> {
+  const p = stopHookScriptPath();
+  const body = `#!/bin/sh\n${agentStopHookCommand()}\n`;
+  if ((await fs.readFile(p, 'utf-8').catch(() => '')) === body) return;
+  await writeFileAtomic(p, body);
+}
+
 export async function writeMcpConfig(sessionId: string): Promise<string> {
   // execArgv carries tsx's loader in dev; argv[1] is the entry (dist/index.js in production).
   // The pane's env already holds CODEMAN_API_URL / CODEMAN_SESSION_ID / CODEMAN_MUX.
   const config = { mcpServers: { agentmeet: agentMcpServer() } };
   const p = mcpConfigPath(sessionId);
   await writeFileAtomic(p, JSON.stringify(config, null, 2));
+  await writeStopHookScript();
   return p;
 }
 
@@ -152,6 +169,7 @@ export async function pruneSnapshots(maxAgeMs = 30 * 24 * 3600_000): Promise<voi
   const names = await fs.readdir(dir).catch(() => [] as string[]);
   const now = Date.now();
   for (const n of names) {
+    if (n === 'agentmeet-stop-hook.sh') continue; // shared by every agent session, rewritten at launch
     const p = join(dir, n);
     const st = await fs.stat(p).catch(() => undefined);
     if (st && now - st.mtimeMs > maxAgeMs) await fs.rm(p, { force: true });

@@ -39,6 +39,8 @@ export type EngineValue =
   | 'agentMcpTomlCommand'
   | 'agentMcpTomlArgs'
   | 'agentMcpTomlEnvVars'
+  /** AgentMeet: codex `--config hooks.Stop=[…]` value running agentStopHookCommand(). */
+  | 'agentStopHookToml'
   /** `sessionId` prefixed `codeman_<id>` — codex's unique per-pane rollout originator. */
   | 'codemanPrefixedSessionId'
   /**
@@ -525,6 +527,16 @@ export interface CliCapabilities {
    * explicit opt-in (POST /api/agents/cli-mcp); `mcpConfig.path` is backed up first.
    */
   agentMcpRegister?: { add: string[]; remove: string[] };
+  /**
+   * AgentMeet: how an AGENT session of this CLI reports the end of a turn to POST /api/hook-event
+   * (event `stop`), so `wait until=stop` works without reading the screen.
+   *   'launch'          — per-launch argv (codex: `--config hooks.Stop=…` + `--dangerously-bypass-hook-trust`,
+   *                       owner decision 2026-11-29), nothing written.
+   *   'agy-hooks-json'  — a `Stop` hook added to `<workspace>/.agents/hooks.json` (add-only, marker key).
+   *   'opencode-plugin' — `<workspace>/.opencode/plugin/agentmeet-turn-end.js` on `session.idle`.
+   * Only sessions started as an agent count (`sessionHookOptions` checks), never adopted/remote/docker.
+   */
+  agentStopHook?: 'launch' | 'agy-hooks-json' | 'opencode-plugin';
   /** No direct-PTY fallback: the CLI must run inside tmux (secrets ride tmux setenv). */
   requiresMux: boolean;
   /**

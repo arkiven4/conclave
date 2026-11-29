@@ -86,6 +86,7 @@ const paramSpecSchema = z.union([
         'agentMcpTomlCommand',
         'agentMcpTomlArgs',
         'agentMcpTomlEnvVars',
+        'agentStopHookToml',
         'codemanPrefixedSessionId',
         'launcherDefaultTarget',
       ]),
@@ -236,6 +237,7 @@ const envExportSchema = z
             'agentMcpTomlCommand',
             'agentMcpTomlArgs',
             'agentMcpTomlEnvVars',
+            'agentStopHookToml',
             'codemanPrefixedSessionId',
             'launcherDefaultTarget',
           ]),
@@ -375,6 +377,7 @@ const capabilitiesSchema = z
       })
       .strict()
       .optional(),
+    agentStopHook: z.enum(['launch', 'agy-hooks-json', 'opencode-plugin']).optional(),
     agentMcpRegister: z
       .object({
         add: z.array(z.string().min(1).max(200)).min(1).max(20),

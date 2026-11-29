@@ -12,11 +12,14 @@ import { getErrorMessage } from '../types.js';
 import { type AgentProfile, recordAgentSession } from './agent-store.js';
 import { buildSnapshot, firstPromptText, writeMcpConfig, writeSnapshot } from './snapshot.js';
 import { skillIndex } from './skill-store.js';
+import { ensureTurnEndHook } from './turn-end-hooks.js';
 
 export interface AgentLaunchContext {
   mode: string;
   caseName?: string;
   workingDir: string;
+  /** False for a remote or Docker case: its workingDir is not on this host, so no workspace file. */
+  local?: boolean;
 }
 
 export async function prepareAgentLaunch(
@@ -41,6 +44,7 @@ export async function prepareAgentLaunch(
     })
   );
   await writeMcpConfig(sessionId);
+  if (launch.local !== false) await ensureTurnEndHook(launch.mode, launch.workingDir); // file-based CLIs only; false = left as found
 }
 
 /** True when the CLI's launch template takes the snapshot file (registry data, no id check). */

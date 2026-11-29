@@ -68,6 +68,7 @@
  * unit-testable in isolation.
  */
 
+import { existingMcpConfigPath } from '../agents/snapshot.js';
 import { stripAnsi } from '../utils/index.js';
 import {
   MAX_WAITERS_PER_SESSION,
@@ -212,6 +213,8 @@ export interface HookCapabilityOptions {
    * infinite-wait-dressed-as-a-timeout this predicate exists to prevent.
    */
   adopted?: boolean;
+  /** AgentMeet: an agent session whose CLI reports turn ends through `capabilities.agentStopHook`. */
+  agentStopHook?: boolean;
 }
 
 /**
@@ -281,6 +284,8 @@ export function hooksAvailableForMode(mode: SessionMode, options: HookCapability
  * being forgotten at three of them.
  */
 export function sessionHookOptions(session: {
+  id?: string;
+  mode?: string;
   deepSeekStatusReporting?: boolean;
   docker?: unknown;
   remote?: unknown;
@@ -290,6 +295,14 @@ export function sessionHookOptions(session: {
     deepSeekStatusReporting: session.deepSeekStatusReporting,
     deepSeekBridgeUnreachable: Boolean(session.docker || session.remote),
     adopted: Boolean(session.adopt),
+    agentStopHook:
+      !session.adopt &&
+      !session.docker &&
+      !session.remote &&
+      !!session.id &&
+      !!session.mode &&
+      !!getCli(session.mode)?.capabilities.agentStopHook &&
+      !!existingMcpConfigPath(session.id), // written only for sessions started as an agent
   };
 }
 
@@ -368,7 +381,7 @@ export function resolveWaitSignals(
   }
 
   const unsupported = new Set<WaitSignal>();
-  if (!hooksAvailableForMode(options.mode, options)) unsupported.add('stop');
+  if (!hooksAvailableForMode(options.mode, options) && !options.agentStopHook) unsupported.add('stop');
   if (!blockedSignalAvailable(options.mode, options)) unsupported.add('blocked');
 
   if (parsed.signals.length === 0) {

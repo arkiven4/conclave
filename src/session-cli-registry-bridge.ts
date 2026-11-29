@@ -18,7 +18,7 @@
  */
 
 import { getDiscordStartupHint } from './discord-bridge.js';
-import { existingMcpConfigPath, existingSnapshotPath, agentMcpServer } from './agents/snapshot.js';
+import { existingMcpConfigPath, existingSnapshotPath, agentMcpServer, stopHookScriptPath } from './agents/snapshot.js';
 import type { CliEntry } from './config/cli-registry/types.js';
 import { renderLaunch, type EngineValues, type ParamValues } from './config/cli-registry/argv.js';
 import { matchesPattern } from './config/cli-registry/patterns.js';
@@ -276,6 +276,8 @@ export function buildSpawnCommandFromRegistry(entry: CliEntry, options: SpawnBri
     // Forwarded by NAME, so the password never lands in argv.
     const vars = ['CODEMAN_API_URL', 'CODEMAN_SESSION_ID', 'CODEMAN_MUX', 'CODEMAN_USERNAME', 'CODEMAN_PASSWORD'];
     engineValues.agentMcpTomlEnvVars = `mcp_servers.agentmeet.env_vars=${JSON.stringify(vars)}`;
+    // JSON string escapes are valid in a TOML basic string.
+    engineValues.agentStopHookToml = `hooks.Stop=[{hooks=[{type="command",command=${JSON.stringify(`sh '${stopHookScriptPath()}'`)},timeout=30}]}]`;
   }
 
   // Preserves buildSpawnCommand's original fallback: an EXPLICIT `undefined` probes the

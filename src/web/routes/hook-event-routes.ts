@@ -123,6 +123,8 @@ export function registerHookEventRoutes(
       }
     } else if (approvalOnly && event === 'permission_prompt') {
       sessionWaits.notifySignal(sessionId, 'blocked');
+    } else if (waitSession && event === 'stop' && sessionHookOptions(waitSession).agentStopHook) {
+      sessionWaits.notifySignal(sessionId, 'stop'); // AgentMeet turn-end hook (codex / agy / opencode)
     }
 
     // Signal the respawn controller based on hook event type

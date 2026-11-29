@@ -591,6 +591,7 @@ const OPENCODE: CliEntry = {
     configContentVar: 'OPENCODE_CONFIG_CONTENT',
   },
   capabilities: {
+    agentStopHook: 'opencode-plugin',
     // AgentMeet review: one headless call (a local model through a Custom Model Endpoint, budget mode).
     review: { oneShot: ['run', '{prompt}'], modelArgs: ['-m', '{model}'] },
     ...agentDefaults(),
@@ -700,6 +701,7 @@ const CODEX: CliEntry = {
       agentMcpCommand: { type: 'engine', source: 'agentMcpTomlCommand' },
       agentMcpArgs: { type: 'engine', source: 'agentMcpTomlArgs' },
       agentMcpEnv: { type: 'engine', source: 'agentMcpTomlEnvVars' },
+      agentStopHook: { type: 'engine', source: 'agentStopHookToml' },
       resumeId: { type: 'token', pattern: 'id' },
     },
     variants: [
@@ -765,6 +767,15 @@ const CODEX: CliEntry = {
           },
           // codex hands an MCP server none of its own env unless named: forward the pane's Codeman variables by NAME.
           { flag: '--config', valueFrom: 'agentMcpEnv', quote: 'single', when: { param: 'agentMcpEnv', state: 'set' } },
+          // Turn-end hook for agent sessions. The bypass is the owner's choice (2026-11-29): codex otherwise
+          // skips an unreviewed hook. It also skips review of every other hook codex finds, so agent sessions only.
+          { flag: '--dangerously-bypass-hook-trust', when: { param: 'agentStopHook', state: 'set' } },
+          {
+            flag: '--config',
+            valueFrom: 'agentStopHook',
+            quote: 'single',
+            when: { param: 'agentStopHook', state: 'set' },
+          },
           { lit: 'resume', when: { param: 'resumeId', state: 'set' } },
           { valueFrom: 'resumeId', when: { param: 'resumeId', state: 'set' } },
         ],
@@ -786,6 +797,7 @@ const CODEX: CliEntry = {
     allowedKeys: [],
   },
   capabilities: {
+    agentStopHook: 'launch',
     // AgentMeet review: one headless call; read-only sandbox, the answer is the last message.
     review: {
       oneShot: ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '{prompt}'],
@@ -1178,6 +1190,7 @@ const ANTIGRAVITY: CliEntry = {
     allowedKeys: [],
   },
   capabilities: {
+    agentStopHook: 'agy-hooks-json',
     ...agentDefaults(),
     ...AGENTS_DIR_SKILL,
     altScreen: 'strip-mux-only',

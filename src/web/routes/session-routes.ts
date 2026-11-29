@@ -5025,7 +5025,12 @@ export function registerSessionRoutes(
     if (qsAgent) {
       // Before the launch: the CLI reads the agent's snapshot when its pane starts.
       try {
-        await prepareAgentLaunch(session.id, qsAgent, { mode, caseName, workingDir: workspacePath });
+        await prepareAgentLaunch(session.id, qsAgent, {
+          mode,
+          caseName,
+          workingDir: workspacePath,
+          local: !remote && !docker,
+        });
       } catch (err) {
         await session.stop();
         return createErrorResponse(ApiErrorCode.OPERATION_FAILED, `Agent launch failed: ${getErrorMessage(err)}`);

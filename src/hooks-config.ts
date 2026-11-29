@@ -405,6 +405,22 @@ async function withSafeSettingsWrite(
  * Env vars are resolved at runtime by the shell, so the config is static
  * per case directory.
  */
+/**
+ * AgentMeet: the turn-end hook command for non-claude agent sessions (codex Stop, agy Stop, the opencode
+ * plugin). Same POST as claude's `stop` hook, stdout discarded, then `{}` printed: codex and agy parse a
+ * hook's stdout as JSON and `{}` means "let the turn end".
+ */
+export function agentStopHookCommand(): string {
+  return (
+    `cat >/dev/null 2>&1; ` + // drain the CLI's payload; only the session id matters
+    `printf '{"event":"stop","sessionId":"%s","data":{"source":"agent-stop-hook"}}' "$CODEMAN_SESSION_ID" | ` +
+    `curl -sk -o /dev/null -X POST "$CODEMAN_API_URL/api/hook-event" ` +
+    `-H 'Content-Type: application/json' ` +
+    `-H "X-Codeman-Hook-Secret: $(cat "$CODEMAN_HOOK_SECRET_FILE" 2>/dev/null)" ` +
+    `--data @- 2>/dev/null; echo '{}'`
+  );
+}
+
 export function generateHooksConfig(): { hooks: Record<string, unknown[]> } {
   // Read Claude Code's stdin JSON and forward it as the data field.
   // Falls back to empty object if stdin is unavailable or malformed.
