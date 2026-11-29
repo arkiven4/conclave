@@ -138,7 +138,14 @@ export function firstPromptText(snapshot: string): string {
   );
 }
 
-/** shortcut: snapshots are removed by age only (30 days); switch to delete-on-session-close if they pile up. */
+/** A closed session's snapshot (a copy of the agent's memory) and MCP config go with it. */
+export async function removeSnapshot(sessionId: string): Promise<void> {
+  if (!/^[A-Za-z0-9-]{1,100}$/.test(sessionId)) return;
+  const dir = join(agentsRoot(), '_snapshots');
+  await Promise.all([`${sessionId}.md`, `${sessionId}.mcp.json`].map((n) => fs.rm(join(dir, n), { force: true })));
+}
+
+/** Boot sweep for snapshots whose session ended while the server was down (or before removeSnapshot). */
 export async function pruneSnapshots(maxAgeMs = 30 * 24 * 3600_000): Promise<void> {
   const dir = join(agentsRoot(), '_snapshots');
   const names = await fs.readdir(dir).catch(() => [] as string[]);

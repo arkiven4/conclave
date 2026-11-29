@@ -329,6 +329,7 @@ import {
   GIT_FETCH_TICK_INTERVAL_MS,
 } from '../config/server-timing.js';
 import { updateAgentSession } from '../agents/agent-store.js';
+import { pruneSnapshots, removeSnapshot } from '../agents/snapshot.js';
 import { onSkillLearned } from '../agents/skill-store.js';
 import { startCuratorScheduler, stopCuratorScheduler } from '../agents/learning.js';
 
@@ -1950,6 +1951,7 @@ export class WebServer extends EventEmitter {
             endedAt: Date.now(),
           },
         }).catch(() => {});
+        void removeSnapshot(sessionId).catch(() => {});
       }
       await session.stop(killMux);
       this.sessions.delete(sessionId);
@@ -3503,7 +3505,10 @@ export class WebServer extends EventEmitter {
   }
 
   async start(): Promise<void> {
-    if (!this.testMode) startCuratorScheduler();
+    if (!this.testMode) {
+      startCuratorScheduler();
+      void pruneSnapshots().catch(() => {});
+    }
     // Multi-user first boot: create the initial admin from CODEMAN_USERNAME/PASSWORD
     // if there are no users yet, else refuse to start (there would be no way in).
     if (isMultiUserMode() && !this.testMode) {

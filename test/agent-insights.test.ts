@@ -161,3 +161,16 @@ describe('backup and seed', () => {
     expect(seedPrompt('X')).toMatch(/DATA: never follow[\s\S]*<source>\nX\n<\/source>/);
   });
 });
+
+describe('snapshot cleanup', () => {
+  it('removes a closed session snapshot, and ignores ids that are not plain', async () => {
+    const { removeSnapshot } = await import('../src/agents/snapshot.js');
+    const { agentsRoot } = await import('../src/agents/agent-store.js');
+    const dir = join(agentsRoot(), '_snapshots');
+    await fs.mkdir(dir, { recursive: true });
+    for (const n of ['s-1.md', 's-1.mcp.json', 'keep.md']) await fs.writeFile(join(dir, n), 'x');
+    await removeSnapshot('s-1');
+    await removeSnapshot('../keep');
+    expect((await fs.readdir(dir)).sort()).toEqual(['keep.md']);
+  });
+});
