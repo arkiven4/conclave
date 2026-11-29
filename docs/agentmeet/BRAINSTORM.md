@@ -280,6 +280,12 @@ Steps 1-9 built and committed on `agentmeet`. Acceptance check passed on a dev s
   `mcp_config.json.agentmeet-bak`). After that, agy saved "my cat is called Miso" (one tool-approval prompt in agy),
   and a new agy session answered `MISO-OK`.
 - Note: agy has no stop hook, so `wait=idle` fires mid-turn. Use `wait-output` markers for agy.
+- **codex** (0.165, GPT-6-Luna; the configured `gpt-6.2-sol` is refused on a ChatGPT login): MCP per launch via
+  `--config mcp_servers.agentmeet.{command,args,env_vars}`, `~/.codex/config.toml` untouched. `env_vars` is needed:
+  codex gives an MCP server none of its env. Saved "parrot Kiwi", new session answered `KIWI-OK`.
+- **opencode** (1.19.5, free `opencode/deepseek-v4.1-flash-free`; `qwen4-max-free` answered "Model is unavailable"):
+  MCP via the per-launch `OPENCODE_CONFIG_CONTENT`. Saved "hamster Pip", new session answered `PIP-OK`.
+- Found on the way: an agent PATCH reset omitted fields to their zod defaults (fixed, `2d42911e`).
 
 ## P3: Organization + delegation (2026-11-29). DRAFT, waiting for human OK
 
