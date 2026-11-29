@@ -267,3 +267,6 @@ Notes:
   (turns/tokens per week from Codeman's session counters) against a limit the human sets.
 - Local Qwen via Codeman Custom Model Endpoints (OpenCode or Pi → OpenAI-compatible llama-server). Local workers get
   few MCP tools and the verification guard on, since small models are weaker at tool calls.
+
+### Decision (human, 2026-11-29): Google AI plan runs through Antigravity (`agy`)
+Audit-3 items confirmed in scope (as listed above).
