@@ -270,3 +270,144 @@ Notes:
 
 ### Decision (human, 2026-11-29): Google AI plan runs through Antigravity (`agy`)
 Audit-3 items confirmed in scope (as listed above).
+
+## P2 result (2026-11-29)
+
+Steps 1-9 built and committed on `agentmeet`. Acceptance check passed on a dev server (`CODEMAN_INSTANCE=agentdev`):
+- **claude:** told "my dog is called Biscuit" → saved to USER.md by `memory_add` → session closed → new session answered `Biscuit`.
+- **agy:** answered `BISCUIT-OK` from the snapshot. Saving needed MCP tools, but agy reads MCP only from its user-level
+  config. Human decision: opt-in registration (`POST /api/agents/cli-mcp`, Agents panel checkbox, config backed up to
+  `mcp_config.json.agentmeet-bak`). After that, agy saved "my cat is called Miso" (one tool-approval prompt in agy),
+  and a new agy session answered `MISO-OK`.
+- Note: agy has no stop hook, so `wait=idle` fires mid-turn. Use `wait-output` markers for agy.
+
+## P3: Organization + delegation (2026-11-29). DRAFT, waiting for human OK
+
+Goal: a manager agent hands work to other agents (another CLI, another host), watches it, and gets back a short,
+structured result. Nothing recurses out of control, and premium quota is spent on planning and checking, not grinding.
+
+### What we reuse (no rebuild)
+| Need | Codeman / P2 piece |
+|---|---|
+| Start a worker session | `POST /api/agents/:id/sessions` (P2: snapshot, MCP, agent map), quick-start for remote/docker cases |
+| Worker on another host | remote SSH cases (`remote-hosts.json`, `buildSshConnectionArgs`); the worker pane runs there, Codeman stays the hub |
+| Worker in own checkout | case worktrees (`git-worktrees.ts`, `<repo>/.claude/worktrees/<name>`) |
+| Wait for a worker | wait primitives (`stop` for claude, `wait-output` marker for the rest) |
+| Tail a worker | it is a normal Codeman tab: terminal, tile grid, lineage line (`parentSessionId`) |
+| Stop everything | P2 e-stop (extended below) |
+| Quota | plan-usage telemetry (claude statusline, codex poll, copilot) + our own counter |
+
+Not reused: the Orchestrator loop (goal→phases engine for one session family). Delegation is agent-to-agent tasks, a
+different shape; keeping it separate avoids touching the orchestrator's state machine. Can be wired later as
+"orchestrator phase = delegated task".
+
+### 1. Org chart (`agents/_org.json`, one serialized writer)
+```json
+{ "version": 1,
+  "nodes": { "research-mgr": { "reportsTo": "human", "responsibilities": "...",
+             "canDelegateTo": ["ml-eng", "qa"], "approvalNeeded": ["merge", "spend>2usd"],
+             "escalateTo": "human" } },
+  "peers": [["ml-eng", "data-sci"]] }
+```
+- `reportsTo` makes the tree (one parent, `human` is the root; cycles refused on write). Default delegation = own
+  subordinates + listed peers; `canDelegateTo` overrides. Anything else is refused by the server, not by prompt.
+- The org slice (role, boss, reports, who it may delegate to, escalation) goes into the agent's snapshot.
+- Org edits are human only (header rule as estop/backup). CLI stays an agent property, never a role property (§8).
+- UI: an Organization section in the Agents panel (tree list, edit boss / delegates). Visual org chart waits for P4.
+
+### 2. Tasks (`agents/_tasks/<taskId>.json` + `_tasks/index.jsonl`)
+```text
+task { id, parentTaskId?, rootTaskId, depth, from (agentId, sessionId), to (agentId), host?, worktree?,
+       title, brief, acceptance, status, attempts, maxAttempts, deadlineAt, budget {turns, usd, tokens},
+       workerSessionId?, result?, history[{at, event, by, note}] }
+status: queued → running → review → done | failed | cancelled | blocked
+```
+- Kanban = these statuses as columns (board in the Agents panel + `GET /api/tasks?board=1`). No separate kanban store.
+- Ownership: only `from` (or the human) may revise/cancel/accept; only the worker session may report on it.
+- Duplicate guard: `(from, to, hash(title+brief))` open task → return the existing id, never a second worker.
+- Depth limit: `depth ≤ maxDepth` (default 2). A worker's own `delegate_task` gets `parentTaskId` = its task.
+- Retry: `failed` with `attempts < maxAttempts` (default 1) → manager may `retry_task`; never automatic loops.
+- Timeout: the P2 goal watcher pattern (30s tick) marks `deadlineAt` overdue tasks `failed:timeout` and stops the worker.
+
+### 3. Delegation MCP tools (added to `codeman mcp`, gated per org)
+`list_agents` (only those I may delegate to, with role/CLI/host/load), `delegate_task`, `task_status`, `task_result`,
+`revise_task` (follow-up instruction → typed into the worker), `cancel_task`, `escalate` (to boss or human:
+notification + task `blocked`), `report_result` (worker side), `list_my_tasks`.
+- `delegate_task(to, title, brief, acceptance?, host?, worktree?, wait?)` starts the worker as that agent, sends the
+  brief with the task id + the result contract, returns `{taskId}`; `wait` long-polls up to 45s (MCP timeout rule).
+- Parallel work = several `delegate_task` calls, then `task_status` on each. No fan-out tool.
+- Every call carries the session id (pane env), resolved server-side to `(agent, task)`; a forged id = 403.
+
+### 4. Structured results (budget mode)
+Worker must end with `report_result({status: done|failed|blocked, summary ≤ 1500 chars, files[], evidence[]})`.
+`evidence` = commands run + outcome (the P2 verification guard checks there is some). The manager reads this, never the
+full log; the full log stays in the worker's Codeman tab for the human. If a worker ends without reporting (agy, no
+stop hook), the task goes to `review` with the last-response text cut to the same 1500 chars.
+
+### 5. Worktree workers
+`delegate_task(..., worktree: true)` on a local git case → create `.claude/worktrees/task-<id>` through the existing
+worktree routes, start the worker there. Result `files` are relative to it; merging stays a human/manager action
+(`approvalNeeded: merge`). Removed (no `--force`) when the task is accepted or cancelled, only if clean.
+
+### 6. Cross-host
+`host` picks a remote case on that host (the agent's preferred CLI must be installed there; checked via the remote
+probe, refused otherwise). Codeman on computer A is the only brain: memory, tasks and org live there; the remote pane
+gets the snapshot by first-prompt delivery and MCP via ssh-forwarded `codeman mcp` is NOT attempted in P3 — remote
+workers report through the marker/last-response path. `shortcut: remote workers have no MCP tools, add an ssh
+reverse tunnel for CODEMAN_API_URL if structured results from remote hosts are needed.`
+
+### 7. Premium manager, local workers, quota routing
+- Agent profile gains `tier: premium | local`. `list_agents` shows it; the snapshot tells a premium manager to plan,
+  split and check, and delegate token-heavy work to `local` agents.
+- Quota sources: claude statusline `rate_limits`, codex `account/rateLimits/read`, copilot quota (existing), plus
+  **our own counter for agy/other**: turns + tokens per ISO week per CLI from the P2 session usage records, against a
+  limit the human sets (`agents/_quota.json {cli: {weeklyTurns, weeklyTokens, threshold: 0.8}}`).
+- Routing rule (in `delegate_task` only, never mid-session): if the target agent's CLI is over threshold, and a
+  `local` agent with the same role exists, the task goes there and the manager + human get a notification
+  (`agent:taskRerouted`). Otherwise the task is `queued` with reason `quota` (Hermes `quota_hold`), not started.
+- Local workers (Qwen via OpenCode/Pi custom endpoint) get only the delegation worker tools + memory_view.
+
+### 8. E-stop and budgets for delegation
+- E-stop also: refuses `delegate_task`, stops every `running` task's worker (status `cancelled:estop`), keeps
+  `queued`. Clearing it does NOT restart workers (the human re-runs tasks).
+- Per task budget `{turns, usd, tokens}` (defaults from the delegating agent's profile); the tick watcher stops a
+  worker over budget → `failed:budget`. Per root task a total budget across all children.
+- Global caps: `maxConcurrentWorkers` (default 4), `maxTasksPerHour` per agent (default 20).
+
+### 9. Org memory + task history
+- `agents/_org/MEMORY.md`: shared org memory (capped, same writer/scan as USER.md), written by managers only.
+- Every finished task appends one row to `_tasks/index.jsonl`; `session_search` (FTS5) also indexes task title +
+  brief + result summary, so "who did X before" is searchable. Insights gain `tasks {given, done, failed}`.
+
+### API
+`GET/PUT /api/org` (human), `GET /api/tasks`, `GET /api/tasks/:id`, `POST /api/tasks` (human-created task),
+`POST /api/tasks/:id/{cancel,retry,accept,revise}`, `GET/PUT /api/agents/quota`. SSE: `agent:task` (any change),
+`agent:taskRerouted`. All ApiResponse envelope, Zod schemas.
+
+### Build order
+1. Org store + validation + snapshot slice + Organization UI.
+2. Task store + state machine (pure reducer, tested per transition) + duplicate/depth guards + API.
+3. MCP delegation tools (manager + worker side) + structured result contract.
+4. Watcher: deadline, budget, timeout, e-stop extension.
+5. Kanban board in the Agents panel.
+6. Worktree workers.
+7. Quota: own counter + plan-usage read + routing + `tier`.
+8. Cross-host workers (remote case launch + marker results).
+9. Org memory + task history in search/insights.
+
+### Acceptance (P3)
+AGENTMEET §15 items 8-10, on one machine first, then two:
+1. Claude manager delegates an analysis to an agy agent; agy reports `{status, summary, files, evidence}`; manager reads
+   only that and delegates an implementation to a codex (or local Qwen) agent in a worktree.
+2. A worker trying to delegate to an agent outside its org slice is refused; depth 3 is refused; the same task twice
+   returns one id.
+3. E-stop during a running delegation stops the worker; tasks show `cancelled:estop`.
+4. agy weekly counter over threshold → next task reroutes to the local agent with a notification.
+5. Same as 1 with the worker on computer B (remote case).
+
+### Open questions for the human
+1. Default delegation rule: subordinates + peers only (proposed), or anyone in the org unless blocked?
+2. `maxDepth` 2 and `maxConcurrentWorkers` 4 OK for your laptop (local Qwen is one model at a time: local workers
+   would effectively run one by one)?
+3. Remote workers without MCP in P3 (marker results only), MCP over ssh later: OK?
+4. Your agy weekly limit: do you know the number (turns or tokens), or start with a guess and adjust?
