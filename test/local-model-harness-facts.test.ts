@@ -227,9 +227,9 @@ describe('buildHarnessFacts', () => {
     const byCli = new Map(facts.map((f) => [f.cli, f]));
     expect(byCli.get('claude')?.readyMark).toBe(stockEntry('claude').capabilities.composerReadyMark);
     expect(byCli.get('deepseek')?.readyMark).toBe('❯');
-    // The registry declares none for opencode: the catalogue row carries the measured one.
-    expect(stockEntry('opencode').capabilities.composerReadyMark).toBeUndefined();
-    expect(byCli.get('opencode')).not.toHaveProperty('readyMark');
+    // opencode's registry mark (AgentMeet, its footer hint) passes on; the catalogue row's own
+    // measured mark still wins where install-job.ts reads both (`entry.readyMark ?? fact.readyMark`).
+    expect(byCli.get('opencode')?.readyMark).toBe(stockEntry('opencode').capabilities.composerReadyMark);
 
     const spaced = (id: string): CliEntry | undefined => {
       const entry = getCli(id);

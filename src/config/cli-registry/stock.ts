@@ -591,6 +591,10 @@ const OPENCODE: CliEntry = {
     configContentVar: 'OPENCODE_CONFIG_CONTENT',
   },
   capabilities: {
+    // AgentMeet: the footer hint (`ctrl+p commands`) is painted only once the composer takes input;
+    // a typed first prompt sent during the splash was lost (live, 1.19.5). The text is split by
+    // colour codes in the stream, so only `ctrl+p` matches.
+    composerReadyMark: 'ctrl+p',
     agentStopHook: 'opencode-plugin',
     // AgentMeet review: one headless call (a local model through a Custom Model Endpoint, budget mode).
     review: { oneShot: ['run', '{prompt}'], modelArgs: ['-m', '{model}'] },
