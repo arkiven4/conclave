@@ -100,7 +100,7 @@ export interface ReviewSession {
 // ---------- daily budget ----------
 
 const today = () => new Date().toISOString().slice(0, 10);
-async function takeBudget(agentId: string): Promise<boolean> {
+export async function takeBudget(agentId: string): Promise<boolean> {
   return serialized(async () => {
     const p = join(agentDir(agentId), 'review-state.json');
     const cur = ((await readJsonFile(p).catch(() => undefined)) ?? {}) as { day?: string; count?: number };
@@ -113,11 +113,11 @@ async function takeBudget(agentId: string): Promise<boolean> {
 
 // ---------- the review runners ----------
 
-function fill(args: string[], values: Record<string, string>): string[] {
+export function fill(args: string[], values: Record<string, string>): string[] {
   return args.map((a) => (/^\{\w+\}$/.test(a) ? (values[a.slice(1, -1)] ?? '') : a));
 }
 
-function binaryFor(mode: string): string | undefined {
+export function binaryFor(mode: string): string | undefined {
   const entry = getCli(mode);
   const dir = resolveCliBinDir(mode);
   return entry && dir ? join(dir, entry.discovery.binaries[0]) : undefined;
@@ -164,7 +164,7 @@ function transcriptPathFor(s: ReviewSession): string {
   return join(claudeProjectsDir(), claudeProjectDirName(s.workingDir), `${s.claudeSessionId || s.id}.jsonl`);
 }
 
-async function readTail(path: string, max = 2 * 1024 * 1024): Promise<string> {
+export async function readTail(path: string, max = 2 * 1024 * 1024): Promise<string> {
   const fh = await fs.open(path, 'r');
   try {
     const { size } = await fh.stat();

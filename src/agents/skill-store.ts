@@ -7,12 +7,15 @@
  * blocked by the scan, `blocked` holds the reason), `archived` (curator, never deleted).
  * Decision (BRAINSTORM P2): auto-approve on create when `permissions.autoApproveSkills`, EXCEPT a
  * skill that fails the injection scan, which stays a draft with the reason.
- * Every write keeps the previous text in `.versions/<n>.md` (undo; step 6 adds history/revert).
+ * Every write keeps the previous text in `.versions/<n>.md` (history + revert). A PINNED skill is changed
+ * by a human only (Hermes curator invariant). Support files live under `references/` (markdown only).
+ * Every non-human save is appended to the "What agents learned" feed (`agents/_learned.jsonl`) and
+ * announced through `onSkillLearned` (the server turns it into an SSE event + push).
  */
 
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
-import { AgentStoreError, agentDir, agentsRoot, serialized, writeFileAtomic } from './agent-store.js';
+import { AgentStoreError, agentDir, agentsRoot, readJsonFile, serialized, writeFileAtomic } from './agent-store.js';
 import { firstThreatMessage, redactSecrets } from './text-safety.js';
 import type { Writer } from './memory-store.js';
 
@@ -169,6 +172,9 @@ export function saveSkill(agentId: string | null, w: SkillWrite, mode: 'create' 
     const current = await readSkillAt(agentId, w.name);
     if (mode === 'create' && current) throw new AgentStoreError(`Skill "${w.name}" already exists`, 'conflict');
     if (mode === 'patch' && !current) throw new AgentStoreError(`Skill "${w.name}" not found`, 'not_found');
+    if (current?.pinned && w.writer !== 'human') {
+      throw new AgentStoreError(`Skill "${w.name}" is pinned; only a human can change it`, 'forbidden');
+    }
     const { description, body, threat } = cleanSkillText(
       w.description ?? current?.description ?? '',
       w.body ?? current?.body ?? ''
@@ -195,6 +201,7 @@ export function saveSkill(agentId: string | null, w: SkillWrite, mode: 'create' 
       updatedAt: Date.now(),
     };
     await writeFileAtomic(skillFile(agentId, w.name), formatSkill(meta, body));
+    if (w.writer !== 'human') await recordLearned({ agentId, ...pickLearned(meta) });
     return { ...meta, body, shared: agentId === null };
   });
 }
@@ -209,6 +216,9 @@ export function setSkillState(
   return serialized(async () => {
     const current = await readSkillAt(agentId, name);
     if (!current) throw new AgentStoreError(`Skill "${name}" not found`, 'not_found');
+    if (current.pinned && writer !== 'human' && patch.status !== undefined) {
+      throw new AgentStoreError(`Skill "${name}" is pinned; only a human can change it`, 'forbidden');
+    }
     if (patch.status === 'active' && current.blocked && writer !== 'human') {
       throw new AgentStoreError('Only a human can approve a skill the scan blocked', 'forbidden');
     }
@@ -229,4 +239,237 @@ export async function skillIndex(agentId: string): Promise<string[]> {
   return (await listSkills(agentId, { includeShared: true }))
     .filter((s) => s.status === 'active')
     .map((s) => `${s.name}${s.shared ? ' (shared)' : ''}: ${s.description}`);
+}
+
+// ---------- history / revert / share ----------
+
+export interface SkillVersionInfo {
+  version: number;
+  status: SkillStatus;
+  updatedBy?: Writer;
+  updatedAt?: number;
+  current: boolean;
+}
+
+export async function skillHistory(agentId: string | null, name: string): Promise<SkillVersionInfo[]> {
+  const current = await readSkillAt(agentId, name);
+  if (!current) throw new AgentStoreError(`Skill "${name}" not found`, 'not_found');
+  const dir = join(skillsDir(agentId), name, '.versions');
+  const out: SkillVersionInfo[] = [];
+  for (const f of await fs.readdir(dir).catch(() => [] as string[])) {
+    const m = /^(\d+)\.md$/.exec(f);
+    if (!m) continue;
+    const { meta } = parseSkill(await fs.readFile(join(dir, f), 'utf-8'), name);
+    out.push({
+      version: Number(m[1]),
+      status: meta.status,
+      updatedBy: meta.updatedBy,
+      updatedAt: meta.updatedAt,
+      current: false,
+    });
+  }
+  out.push({
+    version: current.version,
+    status: current.status,
+    updatedBy: current.updatedBy,
+    updatedAt: current.updatedAt,
+    current: true,
+  });
+  return out.sort((a, b) => b.version - a.version);
+}
+
+/** Restore an earlier version's text as a NEW version (history is never rewritten). Human only. */
+export async function revertSkill(agentId: string | null, name: string, version: number): Promise<Skill> {
+  if (!Number.isInteger(version) || version < 1) throw new AgentStoreError('Invalid version', 'invalid');
+  let raw: string;
+  try {
+    raw = await fs.readFile(join(skillsDir(agentId), name, '.versions', `${version}.md`), 'utf-8');
+  } catch {
+    throw new AgentStoreError(`Version ${version} of "${name}" not found`, 'not_found');
+  }
+  const { meta, body } = parseSkill(raw, name);
+  return saveSkill(
+    agentId,
+    {
+      name,
+      description: meta.description,
+      body,
+      related_skills: meta.related_skills,
+      writer: 'human',
+      autoApprove: true,
+    },
+    'patch'
+  );
+}
+
+/** Copy an agent's skill into the shared library (create or update). Human only. */
+export async function shareSkill(agentId: string, name: string): Promise<Skill> {
+  const own = await readSkillAt(agentId, name);
+  if (!own) throw new AgentStoreError(`Skill "${name}" not found`, 'not_found');
+  if (own.status !== 'active') throw new AgentStoreError('Only an active skill can be shared', 'refused');
+  const exists = await readSkillAt(null, name);
+  const w = {
+    name,
+    description: own.description,
+    body: own.body,
+    related_skills: own.related_skills,
+    writer: 'human' as const,
+    autoApprove: true,
+  };
+  const shared = await saveSkill(null, w, exists ? 'patch' : 'create');
+  for (const [rel, text] of Object.entries(await readReferences(agentId, name)))
+    await writeSkillReference(null, name, rel, text, 'human');
+  return shared;
+}
+
+// ---------- support files (references/) ----------
+
+export const REFERENCE_NAME_PATTERN = /^references\/[a-z0-9][a-z0-9._-]{0,63}\.md$/;
+const MAX_REFERENCES = 20;
+
+/** Write `references/<x>.md` of a skill: redacted, scanned (a hit refuses), markdown only. */
+export async function writeSkillReference(
+  agentId: string | null,
+  name: string,
+  rel: string,
+  text: string,
+  writer: Writer
+): Promise<void> {
+  if (!REFERENCE_NAME_PATTERN.test(rel) || rel.includes('..'))
+    throw new AgentStoreError(`Invalid support file "${rel}"`, 'invalid');
+  const current = await readSkillAt(agentId, name);
+  if (!current) throw new AgentStoreError(`Skill "${name}" not found`, 'not_found');
+  if (current.pinned && writer !== 'human') throw new AgentStoreError(`Skill "${name}" is pinned`, 'forbidden');
+  const clean = redactSecrets(text.replace(/\r\n/g, '\n')).trim();
+  if (!clean || clean.length > SKILL_BODY_MAX)
+    throw new AgentStoreError(`Support file must be 1-${SKILL_BODY_MAX} chars`, 'invalid');
+  const threat = firstThreatMessage(clean, 'strict');
+  if (threat) throw new AgentStoreError(threat, 'invalid');
+  const existing = Object.keys(await readReferences(agentId, name));
+  if (!existing.includes(rel) && existing.length >= MAX_REFERENCES)
+    throw new AgentStoreError(`At most ${MAX_REFERENCES} support files`, 'refused');
+  await writeFileAtomic(join(skillsDir(agentId), name, rel), `${clean}\n`);
+}
+
+export async function readReferences(agentId: string | null, name: string): Promise<Record<string, string>> {
+  const dir = join(skillsDir(agentId), name, 'references');
+  const out: Record<string, string> = {};
+  for (const f of (await fs.readdir(dir).catch(() => [] as string[])).sort()) {
+    const rel = `references/${f}`;
+    if (REFERENCE_NAME_PATTERN.test(rel)) out[rel] = await fs.readFile(join(dir, f), 'utf-8');
+  }
+  return out;
+}
+
+// ---------- import / export ----------
+
+/** `{ "SKILL.md": ..., "references/x.md": ... }`: the folder as JSON. shortcut: no zip, add one if a UI needs files. */
+export async function exportSkill(agentId: string, name: string): Promise<Record<string, string>> {
+  const s = await getSkill(agentId, name);
+  if (!s) throw new AgentStoreError(`Skill "${name}" not found`, 'not_found');
+  const owner = s.shared ? null : agentId;
+  return { 'SKILL.md': formatSkill(s, s.body), ...(await readReferences(owner, name)) };
+}
+
+/** Import a skill folder: scanned like any write, and ALWAYS a draft until a human approves it. */
+export async function importSkill(
+  agentId: string | null,
+  files: Record<string, string>,
+  writer: Writer
+): Promise<Skill> {
+  const raw = files['SKILL.md'];
+  if (typeof raw !== 'string') throw new AgentStoreError('An import needs SKILL.md', 'invalid');
+  const { meta, body } = parseSkill(raw, '');
+  if (!meta.name) throw new AgentStoreError('SKILL.md needs a valid name', 'invalid');
+  const refs = Object.entries(files).filter(([k]) => k !== 'SKILL.md');
+  for (const [k] of refs)
+    if (!REFERENCE_NAME_PATTERN.test(k)) throw new AgentStoreError(`Invalid support file "${k}"`, 'invalid');
+  const skill = await saveSkill(
+    agentId,
+    {
+      name: meta.name,
+      description: meta.description,
+      body,
+      related_skills: meta.related_skills,
+      writer,
+      autoApprove: false,
+    },
+    'create'
+  );
+  if (skill.status === 'active') await setSkillState(agentId, meta.name, { status: 'draft' }, 'human'); // a human import keeps "active": force draft
+  for (const [k, v] of refs) await writeSkillReference(agentId, meta.name, k, v, 'human');
+  return { ...skill, status: 'draft' };
+}
+
+// ---------- usage (insights, curator) ----------
+
+type Usage = Record<string, { count: number; lastUsedAt: number }>;
+const usagePath = (agentId: string) => join(agentDir(agentId), 'skill-usage.json');
+
+export function noteSkillUse(agentId: string, name: string): Promise<void> {
+  return serialized(async () => {
+    const u = ((await readJsonFile(usagePath(agentId)).catch(() => undefined)) ?? {}) as Usage;
+    u[name] = { count: (u[name]?.count ?? 0) + 1, lastUsedAt: Date.now() };
+    await writeFileAtomic(usagePath(agentId), JSON.stringify(u, null, 2));
+  });
+}
+
+export async function skillUsage(agentId: string): Promise<Usage> {
+  return ((await readJsonFile(usagePath(agentId)).catch(() => undefined)) ?? {}) as Usage;
+}
+
+// ---------- "What agents learned" feed ----------
+
+export interface LearnedEvent {
+  agentId: string | null;
+  name: string;
+  version: number;
+  status: SkillStatus;
+  writer?: Writer;
+  blocked?: string;
+  at: number;
+}
+const LEARNED_MAX_LINES = 1000;
+const learnedPath = () => join(agentsRoot(), '_learned.jsonl');
+let learnedListener: ((e: LearnedEvent) => void) | undefined;
+
+/** The server sets this once (SSE broadcast + push). */
+export function onSkillLearned(fn: ((e: LearnedEvent) => void) | undefined): void {
+  learnedListener = fn;
+}
+
+function pickLearned(m: SkillMeta): Omit<LearnedEvent, 'agentId'> {
+  return {
+    name: m.name,
+    version: m.version,
+    status: m.status,
+    writer: m.updatedBy,
+    ...(m.blocked ? { blocked: m.blocked } : {}),
+    at: Date.now(),
+  };
+}
+
+/** Called inside `serialized` by saveSkill. Keeps the newest LEARNED_MAX_LINES lines. */
+async function recordLearned(e: LearnedEvent): Promise<void> {
+  const old = await fs.readFile(learnedPath(), 'utf-8').catch(() => '');
+  const lines = [...old.split('\n').filter(Boolean), JSON.stringify(e)].slice(-LEARNED_MAX_LINES);
+  await writeFileAtomic(learnedPath(), `${lines.join('\n')}\n`);
+  try {
+    learnedListener?.(e);
+  } catch {
+    /* a listener failure never fails the save */
+  }
+}
+
+export async function readLearned(limit = 50): Promise<LearnedEvent[]> {
+  const raw = await fs.readFile(learnedPath(), 'utf-8').catch(() => '');
+  const out: LearnedEvent[] = [];
+  for (const l of raw.split('\n').filter(Boolean).slice(-limit).reverse()) {
+    try {
+      out.push(JSON.parse(l) as LearnedEvent);
+    } catch {
+      /* skip a torn line */
+    }
+  }
+  return out;
 }

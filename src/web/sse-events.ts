@@ -500,6 +500,9 @@ export const WebviewChanged = 'webview:changed' as const;
 /** Owner-scoped layout invalidation. Payload contains only `{ owner, version }`. */
 export const TabLayoutChanged = 'tab:layoutChanged' as const;
 
+/** AgentMeet: an agent, its review or the curator saved a skill (`{ agentId, name, version, status, writer, blocked? }`). */
+export const AgentSkillLearned = 'agent:skillLearned' as const;
+
 // ─── Namespace Re-export ─────────────────────────────────────────────────────
 
 /**
@@ -725,4 +728,7 @@ export const SseEvent = {
   // Web tabs (dashboard URLs)
   WebviewChanged,
   TabLayoutChanged,
+
+  // AgentMeet
+  AgentSkillLearned,
 } as const;

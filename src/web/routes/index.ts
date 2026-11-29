@@ -53,3 +53,4 @@ export { registerLocalModelRoutes } from './local-model-routes.js';
 export { registerAgentSessionRoutes } from './agent-session-routes.js';
 export { registerAgentRoutes } from './agent-routes.js';
 export { registerAgentKnowledgeRoutes } from './agent-knowledge-routes.js';
+export { registerAgentSkillRoutes } from './agent-skill-routes.js';

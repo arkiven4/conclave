@@ -25,7 +25,15 @@ import { ApiErrorCode, createErrorResponse } from '../../types.js';
 import { AgentStoreError, type AgentProfile, agentForSession, getAgent } from '../../agents/agent-store.js';
 import { mutateMemory, readMemory, readSoul, writeSoul, type Writer } from '../../agents/memory-store.js';
 import { firstThreatMessage } from '../../agents/text-safety.js';
-import { SKILL_NAME_PATTERN, getSkill, listSkills, saveSkill, setSkillState } from '../../agents/skill-store.js';
+import {
+  SKILL_NAME_PATTERN,
+  getSkill,
+  listSkills,
+  noteSkillUse,
+  readReferences,
+  saveSkill,
+  setSkillState,
+} from '../../agents/skill-store.js';
 import { agentErrorReply, agentGate } from './agent-routes.js';
 import { addSummary, searchAgentSessions } from '../../agents/session-index.js';
 
@@ -206,7 +214,10 @@ export function registerAgentKnowledgeRoutes(app: FastifyInstance): void {
         reply.code(404);
         return createErrorResponse(ApiErrorCode.NOT_FOUND, `Skill "${req.params.name}" not found`);
       }
-      return { success: true, data: s };
+      // An agent loading a skill is a use (insights, curator); a human reading it is not.
+      if (c.writer === 'agent') await noteSkillUse(c.agent.id, s.name).catch(() => {});
+      const files = Object.keys(await readReferences(s.shared ? null : c.agent.id, s.name));
+      return { success: true, data: { ...s, files } };
     } catch (err) {
       return agentErrorReply(reply, err);
     }

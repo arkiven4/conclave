@@ -431,10 +431,14 @@ const AGENT_TOOL_DEFINITIONS: ToolDefinition[] = [
     name: 'skill_view',
     title: 'Read a skill',
     description:
-      'Load the full text of one active skill (from the index in your context or skill_list) before following it.',
+      'Load the full text of one active skill (from the index in your context or skill_list) before following it. ' +
+      'Pass file (e.g. references/topic.md, listed under the skill) to read one of its support files.',
     inputSchema: {
       type: 'object',
-      properties: { name: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,63}$' } },
+      properties: {
+        name: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,63}$' },
+        file: { type: 'string', pattern: '^references/[a-z0-9][a-z0-9._-]{0,63}\\.md$' },
+      },
       required: ['name'],
       additionalProperties: false,
     },
@@ -470,6 +474,24 @@ const AGENT_TOOL_DEFINITIONS: ToolDefinition[] = [
         body: { type: 'string', minLength: 1, maxLength: 20000 },
       },
       required: ['name'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: 'skill_write_file',
+    title: 'Write a skill support file',
+    description:
+      'Add or replace a support file of one of your skills: references/<topic>.md for topical depth (recipes, ' +
+      'decision tables, quirks). Add a one-line pointer to it in the skill body so future sessions find it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,63}$' },
+        file: { type: 'string', pattern: '^references/[a-z0-9][a-z0-9._-]{0,63}\\.md$' },
+        content: { type: 'string', minLength: 1, maxLength: 20000 },
+      },
+      required: ['name', 'file', 'content'],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
@@ -1018,10 +1040,18 @@ export function createToolRunner(deps: ToolRunnerDeps) {
     },
     async skill_view(args, signal) {
       const name = readString(args, 'name', { required: true, max: 64 })!;
-      const res = await call({ method: 'GET', path: `/api/agents/self/skills/${encodeURIComponent(name)}` }, signal);
+      const file = readString(args, 'file', { max: 80 });
+      const base = `/api/agents/self/skills/${encodeURIComponent(name)}`;
+      if (file) {
+        const res = await call({ method: 'GET', path: `${base}/file?file=${encodeURIComponent(file)}` }, signal);
+        ensureOk(res);
+        return { text: (res.json?.data as { content?: string } | undefined)?.content ?? '(empty)' };
+      }
+      const res = await call({ method: 'GET', path: base }, signal);
       ensureOk(res);
-      const s = res.json?.data as { name: string; description: string; body: string } | undefined;
-      return { text: s ? `# ${s.name}\n${s.description}\n\n${s.body}` : '(empty)' };
+      const s = res.json?.data as { name: string; description: string; body: string; files?: string[] } | undefined;
+      const files = s?.files?.length ? `\n\nSupport files (skill_view with file=...): ${s.files.join(', ')}` : '';
+      return { text: s ? `# ${s.name}\n${s.description}\n\n${s.body}${files}` : '(empty)' };
     },
     async skill_create(args, signal) {
       const body: Record<string, unknown> = {
@@ -1041,6 +1071,17 @@ export function createToolRunner(deps: ToolRunnerDeps) {
       if (description) body.description = description;
       if (text) body.body = text;
       return agentCall({ method: 'PATCH', path: `/api/agents/self/skills/${encodeURIComponent(name)}`, body }, signal);
+    },
+    async skill_write_file(args, signal) {
+      const name = readString(args, 'name', { required: true, max: 64 })!;
+      const body = {
+        file: readString(args, 'file', { required: true, max: 80 }),
+        content: readString(args, 'content', { required: true, max: 20000 }),
+      };
+      return agentCall(
+        { method: 'PUT', path: `/api/agents/self/skills/${encodeURIComponent(name)}/file`, body },
+        signal
+      );
     },
     async session_search(args, signal) {
       const q = readString(args, 'query', { required: true, max: 500 })!;

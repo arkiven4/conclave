@@ -286,7 +286,7 @@ const CLAUDE: CliEntry = {
         '--mcp-config',
         '{mcpConfig}',
         '--allowedTools',
-        'mcp__agentmeet__memory_view,mcp__agentmeet__memory_add,mcp__agentmeet__memory_replace,mcp__agentmeet__memory_remove,mcp__agentmeet__skill_list,mcp__agentmeet__skill_view,mcp__agentmeet__skill_create,mcp__agentmeet__skill_patch,mcp__agentmeet__session_summary_save',
+        'mcp__agentmeet__memory_view,mcp__agentmeet__memory_add,mcp__agentmeet__memory_replace,mcp__agentmeet__memory_remove,mcp__agentmeet__skill_list,mcp__agentmeet__skill_view,mcp__agentmeet__skill_create,mcp__agentmeet__skill_patch,mcp__agentmeet__skill_write_file,mcp__agentmeet__session_summary_save',
         '--disallowedTools',
         'Bash,Edit,Write,MultiEdit,NotebookEdit',
         // variadic --allowedTools/--disallowedTools would swallow the prompt without this

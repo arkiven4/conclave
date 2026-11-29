@@ -251,6 +251,7 @@ import {
   registerDeviceTokenRoutes,
   registerAgentRoutes,
   registerAgentKnowledgeRoutes,
+  registerAgentSkillRoutes,
   registerAdminRoutes,
   registerWsRoutes,
   registerVoiceRoutes,
@@ -327,6 +328,8 @@ import {
   CRON_TICK_INTERVAL,
   GIT_FETCH_TICK_INTERVAL_MS,
 } from '../config/server-timing.js';
+import { onSkillLearned } from '../agents/skill-store.js';
+import { startCuratorScheduler, stopCuratorScheduler } from '../agents/learning.js';
 
 /**
  * Get or generate a self-signed TLS certificate for HTTPS.
@@ -1439,6 +1442,14 @@ export class WebServer extends EventEmitter {
     registerDeviceTokenRoutes(this.app);
     registerAgentRoutes(this.app, ctx);
     registerAgentKnowledgeRoutes(this.app);
+    registerAgentSkillRoutes(this.app);
+    // "What agents learned": every non-human skill save reaches the page and the notification channels.
+    onSkillLearned((e) => {
+      this.broadcast(SseEvent.AgentSkillLearned, e);
+      void this.sendPushNotifications(SseEvent.AgentSkillLearned, {
+        message: `${e.agentId ?? 'shared'} ${e.status === 'active' ? 'learned' : 'drafted'} skill "${e.name}" (v${e.version})${e.blocked ? `, blocked: ${e.blocked}` : ''}`,
+      });
+    });
     registerAdminRoutes(this.app, ctx);
     registerOrchestratorRoutes(this.app, ctx);
     registerWebviewRoutes(this.app, ctx, this.basePath);
@@ -3214,6 +3225,7 @@ export class WebServer extends EventEmitter {
     [SseEvent.RespawnBlocked]: { title: 'Respawn Blocked', urgency: 'critical' },
     [SseEvent.SessionRespawnBreakerTripped]: { title: 'Session crash loop stopped', urgency: 'critical' },
     [SseEvent.SessionRalphCompletionDetected]: { title: 'Task Complete', urgency: 'warning' },
+    [SseEvent.AgentSkillLearned]: { title: 'Agent learned a skill', urgency: 'info' },
   };
 
   /**
@@ -3388,6 +3400,8 @@ export class WebServer extends EventEmitter {
     } else if (event === SseEvent.SessionRalphCompletionDetected && data.phrase) {
       body += body ? ' ' : '';
       body += String(data.phrase);
+    } else if (event === SseEvent.AgentSkillLearned && data.message) {
+      body += String(data.message).slice(0, 200);
     } else if (event === SseEvent.SessionRespawnBreakerTripped && data.count) {
       body += body ? ' ' : '';
       body += `Stopped after ${Number(data.count)} rapid crashes — restart the session to retry`;
@@ -3476,6 +3490,7 @@ export class WebServer extends EventEmitter {
   }
 
   async start(): Promise<void> {
+    if (!this.testMode) startCuratorScheduler();
     // Multi-user first boot: create the initial admin from CODEMAN_USERNAME/PASSWORD
     // if there are no users yet, else refuse to start (there would be no way in).
     if (isMultiUserMode() && !this.testMode) {
@@ -4691,6 +4706,8 @@ export class WebServer extends EventEmitter {
 
   async stop(): Promise<void> {
     getLifecycleLog().log({ event: 'server_stopped', sessionId: '*' });
+    stopCuratorScheduler();
+    onSkillLearned(undefined);
     // Set stopping flag to prevent new timer creation during shutdown
     this.sse.setStopping();
 

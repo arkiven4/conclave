@@ -187,6 +187,7 @@ describe('protocol: both eras', () => {
       'skill_view',
       'skill_create',
       'skill_patch',
+      'skill_write_file',
       'session_search',
       'session_summary_save',
     ];
