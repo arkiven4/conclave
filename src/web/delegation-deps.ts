@@ -79,7 +79,8 @@ export function createAgentMeetRuntime(
   async function probeUsageScreen(cli: string): Promise<string | null> {
     const dir = join(agentsRoot(), '_probe');
     await fs.mkdir(dir, { recursive: true });
-    const created = (await call('POST', '/api/sessions', { workingDir: dir, mode: cli, name: `usage-probe-${cli}` }))
+    // The envelope's `data` holds the session; reading the top level found no id and leaked one session per probe.
+    const created = (await post('/api/sessions', { workingDir: dir, mode: cli, name: `usage-probe-${cli}` }))
       .session as { id?: string } | undefined;
     const id = created?.id;
     if (!id) return null;
