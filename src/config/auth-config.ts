@@ -17,6 +17,12 @@ export const AUTH_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 /** Max concurrent auth sessions per server */
 export const MAX_AUTH_SESSIONS = 100;
 
+/** Device token (native client bearer) lifetime: fixed from mint, never sliding (ms). */
+export const DEVICE_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Max unexpired device tokens per server; minting past it is refused, never evicts a device. */
+export const MAX_DEVICE_TOKENS = 50;
+
 // ============================================================================
 // Rate Limiting
 // ============================================================================

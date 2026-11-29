@@ -5,6 +5,7 @@
  * that replaces ~43 inline not-found checks across route handlers.
  */
 
+import { revokeUserDeviceTokens } from '../device-tokens.js';
 import { join, resolve, relative, isAbsolute } from 'node:path';
 import { realpathSync, existsSync, mkdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -330,7 +331,7 @@ export function sessionCapacityMessage(sessions: ReadonlyMap<string, Session>, o
 }
 
 /**
- * Revoke every cookie session belonging to a user (optionally keeping one token,
+ * Revoke every cookie session and device token belonging to a user (optionally keeping one token,
  * e.g. the caller's own during a self-service password change). Returns the count.
  */
 export function revokeUserSessions(
@@ -338,8 +339,10 @@ export function revokeUserSessions(
   username: string,
   exceptToken?: string
 ): number {
-  if (!authSessions) return 0;
   const norm = username.trim().toLowerCase();
+  // Device tokens are revoked with the cookies: every caller is a security revocation.
+  revokeUserDeviceTokens(norm);
+  if (!authSessions) return 0;
   let removed = 0;
   for (const [token, record] of authSessions) {
     if (record.username === norm && token !== exceptToken) {

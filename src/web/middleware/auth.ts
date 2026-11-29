@@ -34,13 +34,38 @@ import {
   LOST_FRAME_PAGE_CSP,
 } from '../webview-proxy.js';
 import { ApiErrorCode, createErrorResponse, type AuthUser, type UserRecord } from '../../types.js';
+import { configureDeviceTokenAuth, verifyDeviceToken } from '../../device-tokens.js';
 
 // Request-scoped identity (multi-user). Single-user leaves it undefined and the
 // ownership helpers default to a synthetic admin (see route-helpers).
 declare module 'fastify' {
   interface FastifyRequest {
     authUser?: AuthUser;
+    /** True when this request authenticated with a device token (`Authorization: Bearer`). */
+    authViaDeviceToken?: boolean;
   }
+}
+
+/** The token of an `Authorization: Bearer <token>` header, or null when there is none. */
+function bearerToken(req: FastifyRequest): string | null {
+  const auth = req.headers.authorization;
+  return auth?.startsWith('Bearer ') ? auth.slice(7).trim() : null;
+}
+
+/** Count a failed bearer attempt against the per-IP bucket and answer 401 (or 429 once full). */
+function rejectBearer(
+  reply: FastifyReply,
+  failures: StaleExpirationMap<string, number>,
+  ip: string,
+  max: number
+): void {
+  const count = failures.get(ip) ?? 0;
+  if (count >= max) {
+    sendAuthRateLimit(reply, failures, ip);
+    return;
+  }
+  failures.set(ip, count + 1);
+  reply.code(401).send(createErrorResponse(ApiErrorCode.UNAUTHORIZED, 'Device token is invalid, expired or revoked'));
 }
 
 // Auth session cookie name
@@ -334,6 +359,8 @@ export function registerAuthMiddleware(app: FastifyInstance, https: boolean, bas
   // Always declare req.authUser so downstream reads are safe (single-user leaves it
   // undefined; the ownership helpers then default to a synthetic admin).
   if (!app.hasRequestDecorator('authUser')) app.decorateRequest('authUser', undefined);
+  if (!app.hasRequestDecorator('authViaDeviceToken')) app.decorateRequest('authViaDeviceToken', false);
+  configureDeviceTokenAuth(undefined);
 
   const multiUser = isMultiUserMode();
   const authPassword = process.env.CODEMAN_PASSWORD;
@@ -411,6 +438,7 @@ export function registerAuthMiddleware(app: FastifyInstance, https: boolean, bas
   // ── Single-user Basic Auth (unchanged behavior; CODEMAN_PASSWORD required) ──
   const authUsername = process.env.CODEMAN_USERNAME || 'admin';
   const expectedHeader = 'Basic ' + Buffer.from(`${authUsername}:${authPassword}`).toString('base64');
+  configureDeviceTokenAuth(expectedHeader);
 
   app.addHook('onRequest', (req, reply, done) => {
     const bypass = checkHookSecretBypass(req, reply, hookSecretFailures);
@@ -440,6 +468,18 @@ export function registerAuthMiddleware(app: FastifyInstance, https: boolean, bas
     if (serveLostWebviewFrame(req, reply)) return;
 
     const clientIp = req.ip;
+
+    // Device token (native clients). Checked before the cookie: a bearer request never carries one.
+    const bearer = bearerToken(req);
+    if (bearer !== null) {
+      if (verifyDeviceToken(bearer)) {
+        req.authViaDeviceToken = true;
+        done();
+        return;
+      }
+      rejectBearer(reply, authFailures, clientIp, AUTH_FAILURE_MAX);
+      return;
+    }
 
     // Check session cookie first (avoids re-sending credentials on every request)
     // Use get() instead of has() so refreshOnGet extends the TTL on active sessions
@@ -693,6 +733,21 @@ function registerMultiUserAuthHook(
       req.authUser = { username: live.username, role: live.role };
       setSessionCookie(reply, sessionToken!); // sliding re-issue
       enforcePasswordChange(req, reply, !!live.mustChangePassword);
+      return;
+    }
+
+    // 1b. Device token, bound to a user: re-read live so a disabled or deleted user fails.
+    const bearer = bearerToken(req);
+    if (bearer !== null) {
+      const tokenRecord = verifyDeviceToken(bearer);
+      const owner = tokenRecord?.username ? await findUser(tokenRecord.username).catch(() => undefined) : undefined;
+      if (!owner || owner.disabled) {
+        rejectBearer(reply, authFailures, clientIp, AUTH_IP_FAILURE_MAX);
+        return;
+      }
+      req.authUser = { username: owner.username, role: owner.role };
+      req.authViaDeviceToken = true;
+      enforcePasswordChange(req, reply, !!owner.mustChangePassword);
       return;
     }
 
