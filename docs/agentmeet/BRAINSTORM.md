@@ -286,6 +286,10 @@ Steps 1-9 built and committed on `agentmeet`. Acceptance check passed on a dev s
 - **opencode** (1.19.5, free `opencode/deepseek-v4.1-flash-free`; `qwen4-max-free` answered "Model is unavailable"):
   MCP via the per-launch `OPENCODE_CONFIG_CONTENT`. Saved "hamster Pip", new session answered `PIP-OK`.
 - Found on the way: an agent PATCH reset omitted fields to their zod defaults (fixed, `2d42911e`).
+- **Turn-end signal for every CLI** (human decision 2026-11-29; `e955490f`): agent sessions of codex (per-launch
+  `hooks.Stop` + `--dangerously-bypass-hook-trust`), agy (`<workspace>/.agents/hooks.json`) and opencode
+  (`<workspace>/.opencode/plugin/`) post `stop` to `/api/hook-event`, so `wait until=stop` works like claude
+  (measured: stop 2.5-3.3 s after a one-word reply on all three). Markers are no longer needed; P3 waits use it.
 
 ## P3: Organization + delegation (2026-11-29). DRAFT, waiting for human OK
 
