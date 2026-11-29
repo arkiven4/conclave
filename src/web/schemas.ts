@@ -2375,6 +2375,11 @@ export const RalphLoopStartSchema = z.object({
   completionPhrase: z.string().max(100).default('COMPLETE'),
   maxIterations: z.number().int().min(0).max(1000).nullable().default(10),
   enableRespawn: z.boolean().default(false),
+  /** AgentMeet: run the loop as this persistent agent (its memory snapshot and tools). */
+  agentId: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{0,39}$/, 'Invalid agent id')
+    .optional(),
   envOverrides: safeEnvOverridesSchema,
   /** Claude CLI effort level (soft default via --settings, switchable in-session via /effort) */
   effort: effortLevelSchema,

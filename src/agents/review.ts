@@ -19,7 +19,7 @@
  * anything itself.
  */
 
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { getCli } from '../config/cli-registry/index.js';
@@ -123,6 +123,15 @@ export function binaryFor(mode: string): string | undefined {
   return entry && dir ? join(dir, entry.discovery.binaries[0]) : undefined;
 }
 
+const liveChildren = new Set<ChildProcess>();
+
+/** E-stop: end every running review / learn / curator call. Returns how many were signalled. */
+export function cancelHeadlessRuns(): number {
+  const n = liveChildren.size;
+  for (const c of liveChildren) c.kill('SIGTERM');
+  return n;
+}
+
 /** Runs one headless CLI call; resolves with stdout (bounded). Never a shell. */
 export function runHeadless(
   bin: string,
@@ -131,16 +140,19 @@ export function runHeadless(
 ): Promise<{ code: number | null; stdout: string }> {
   return new Promise((done) => {
     const child = spawn(bin, args, { cwd: opts.cwd, env: opts.env, stdio: ['ignore', 'pipe', 'ignore'] });
+    liveChildren.add(child);
     let out = '';
     child.stdout.on('data', (b: Buffer) => {
       if (out.length < MAX_STDOUT) out += b.toString('utf-8');
     });
     const timer = setTimeout(() => child.kill('SIGTERM'), opts.timeoutMs ?? REVIEW_TIMEOUT_MS);
     child.on('error', () => {
+      liveChildren.delete(child);
       clearTimeout(timer);
       done({ code: -1, stdout: out });
     });
     child.on('close', (code) => {
+      liveChildren.delete(child);
       clearTimeout(timer);
       done({ code, stdout: out });
     });

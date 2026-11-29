@@ -6,6 +6,7 @@
 
 import { getAgent } from '../../agents/agent-store.js';
 import { deliverSnapshotIfNeeded, prepareAgentLaunch } from '../../agents/agent-launch.js';
+import { isEstopActive } from '../../agents/estop.js';
 import { snapshotPath } from '../../agents/snapshot.js';
 import { claudeProjectDirName } from '../../case-rename.js';
 import { FastifyInstance, type FastifyRequest } from 'fastify';
@@ -4338,6 +4339,9 @@ export function registerSessionRoutes(
     // AgentMeet: refuse an unknown agent before anything is created.
     const qsAgent = agentId ? await getAgent(agentId).catch(() => undefined) : undefined;
     if (agentId && !qsAgent) return createErrorResponse(ApiErrorCode.NOT_FOUND, `Agent "${agentId}" not found`);
+    if (qsAgent && isEstopActive()) {
+      return createErrorResponse(ApiErrorCode.CONFLICT, 'AgentMeet emergency stop is on: no new agent sessions');
+    }
 
     // Resolved ONCE here: the same value labels a case directory this request creates
     // (agent-case-marker.ts) and draws the tab lineage line on the session below.

@@ -33,6 +33,9 @@ import { remoteProbePaths, remoteReadFile, RemoteFileAccessError } from '../../r
 import type { SessionRemote } from '../../types/session.js';
 import { isPathWithinRoot } from './file-routes.js';
 import type { SessionPort, EventPort, RespawnPort, ConfigPort, InfraPort } from '../ports/index.js';
+import { getAgent } from '../../agents/agent-store.js';
+import { prepareAgentLaunch } from '../../agents/agent-launch.js';
+import { isEstopActive } from '../../agents/estop.js';
 
 /** Cap on a remote `@fix_plan.md` read over ssh (a task list, not a document). */
 const MAX_REMOTE_FIX_PLAN_BYTES = 1024 * 1024;
@@ -348,7 +351,14 @@ export function registerRalphRoutes(
       envOverrides,
       effort,
       advisorModel,
+      agentId,
     } = parseBody(RalphLoopStartSchema, req.body);
+
+    const rlAgent = agentId ? await getAgent(agentId).catch(() => undefined) : undefined;
+    if (agentId && !rlAgent) return createErrorResponse(ApiErrorCode.NOT_FOUND, `Agent "${agentId}" not found`);
+    if (rlAgent && isEstopActive()) {
+      return createErrorResponse(ApiErrorCode.CONFLICT, 'AgentMeet emergency stop is on: no new agent sessions');
+    }
 
     // Multi-user: cases live in the requesting user's space.
     const rlCasesBase = resolveCasesDir(getAuthUser(req));
@@ -401,6 +411,15 @@ export function registerRalphRoutes(
       advisorModel,
       owner: rlOwner,
     });
+    if (rlAgent) {
+      // Before the launch: claude reads the agent's snapshot file when its pane starts.
+      try {
+        await prepareAgentLaunch(session.id, rlAgent, { mode: 'claude', caseName, workingDir: casePath });
+      } catch (err) {
+        await session.stop();
+        return createErrorResponse(ApiErrorCode.OPERATION_FAILED, `Agent launch failed: ${getErrorMessage(err)}`);
+      }
+    }
 
     // Configure Ralph tracker
     autoConfigureRalph(session, casePath, ctx);

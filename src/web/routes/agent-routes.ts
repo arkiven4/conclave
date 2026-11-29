@@ -9,6 +9,12 @@
  * - POST   /api/agents/:id/sessions     start a session as this agent: { caseName?, mode?, sessionName? }
  *                                       goes through POST /api/quick-start with `agentId`, so every
  *                                       quick-start check (capacity, grants, case rules) still applies.
+ *                                       With { goal, finishLine?, maxIterations?, deadlineMinutes? } it goes
+ *                                       through POST /api/ralph-loop/start instead (Ralph Loop + respawn);
+ *                                       the goal watcher stops the loop at the deadline.
+ * - GET    /api/agents/estop             emergency stop state
+ * - POST   /api/agents/estop { on, reason? }  on: pause every agent session's respawn loop, end review
+ *                                       forks, refuse new agent sessions; off: resume what it paused. Human only.
  *
  * Multi-user mode: admin only (agents are server-wide for now).
  * Storage: src/agents/agent-store.ts.
@@ -24,13 +30,18 @@ import {
   AgentUpdateSchema,
   createAgent,
   deleteAgent,
+  allAgentSessions,
   getAgent,
   listAgents,
   sessionsOfAgent,
   updateAgent,
+  updateAgentSession,
 } from '../../agents/agent-store.js';
 import { requireAdmin } from '../route-helpers.js';
-import type { SessionPort } from '../ports/index.js';
+import type { RespawnPort, SessionPort } from '../ports/index.js';
+import { getCli } from '../../config/cli-registry/index.js';
+import { isEstopActive, readEstop, setEstop } from '../../agents/estop.js';
+import { cancelHeadlessRuns } from '../../agents/review.js';
 
 const StartSchema = z
   .object({
@@ -40,8 +51,43 @@ const StartSchema = z
       .optional(),
     mode: z.string().max(20).optional(),
     sessionName: z.string().max(128).optional(),
+    goal: z.string().min(1).max(20_000).optional(),
+    finishLine: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,100}$/, 'finishLine: letters, digits, _ and - only')
+      .optional(),
+    maxIterations: z.number().int().min(1).max(1000).optional(),
+    deadlineMinutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(7 * 24 * 60)
+      .optional(),
   })
   .strict();
+
+const GOAL_TICK_MS = 30_000;
+
+/** Stop goal loops past their deadline. Exported for tests; the route module runs it on a timer. */
+export async function goalTick(ctx: SessionPort & RespawnPort, now = Date.now()): Promise<string[]> {
+  const stopped: string[] = [];
+  for (const e of await allAgentSessions().catch(() => [])) {
+    if (!e.goal?.deadlineAt || e.goal.stoppedAt || e.goal.deadlineAt > now) continue;
+    stopLoop(ctx, e.sessionId);
+    await updateAgentSession(e.sessionId, { goal: { ...e.goal, stoppedAt: now, stopReason: 'deadline' } });
+    stopped.push(e.sessionId);
+  }
+  return stopped;
+}
+
+/** End a session's autonomous loop; the pane (and its conversation) stays. True when a loop ran. */
+function stopLoop(ctx: SessionPort & RespawnPort, sessionId: string): boolean {
+  const controller = ctx.respawnControllers.get(sessionId);
+  const ran = !!controller && controller.state !== 'stopped';
+  controller?.stop();
+  ctx.sessions.get(sessionId)?.ralphTracker.stopLoop();
+  return ran;
+}
 
 /** Map store errors to the envelope; anything else is rethrown to the route error handler. */
 export function agentErrorReply(reply: FastifyReply, err: unknown) {
@@ -69,7 +115,51 @@ export function agentGate(req: FastifyRequest, reply: FastifyReply): boolean {
   return !isMultiUserMode() || requireAdmin(req, reply);
 }
 
-export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort): void {
+export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & RespawnPort): void {
+  if (!process.env.VITEST) {
+    const t = setInterval(() => void goalTick(ctx).catch(() => {}), GOAL_TICK_MS);
+    t.unref();
+    app.addHook('onClose', async () => clearInterval(t));
+  }
+
+  app.get('/api/agents/estop', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    return { success: true, data: { active: isEstopActive(), ...(await readEstop()) } };
+  });
+
+  app.post('/api/agents/estop', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      // From inside a pane this would let an agent lift a stop put on it.
+      if (req.headers['x-codeman-parent-session'])
+        throw new AgentStoreError('Only the user toggles the emergency stop', 'forbidden');
+      const b = z
+        .object({ on: z.boolean(), reason: z.string().max(500).optional() })
+        .strict()
+        .parse(req.body ?? {});
+      if (b.on) {
+        const prev = await readEstop();
+        const paused = new Set(prev?.paused ?? []);
+        for (const e of await allAgentSessions()) if (stopLoop(ctx, e.sessionId)) paused.add(e.sessionId);
+        await setEstop(true, b.reason ?? prev?.reason ?? '', [...paused]);
+        const cancelled = cancelHeadlessRuns();
+        return { success: true, data: { active: true, paused: [...paused], cancelledRuns: cancelled } };
+      }
+      const prev = await readEstop();
+      await setEstop(false);
+      const resumed: string[] = [];
+      for (const id of prev?.paused ?? []) {
+        const controller = ctx.respawnControllers.get(id);
+        if (!controller || !ctx.sessions.has(id)) continue;
+        controller.resume();
+        resumed.push(id);
+      }
+      return { success: true, data: { active: false, resumed } };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
   app.get('/api/agents', async (req, reply) => {
     if (!agentGate(req, reply)) return;
     return { success: true, data: await listAgents() };
@@ -127,25 +217,58 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort): voi
         reply.code(404);
         return createErrorResponse(ApiErrorCode.NOT_FOUND, `Agent "${req.params.id}" not found`);
       }
-      // Re-enter quick-start in-process with the caller's own credentials, so it applies the same auth.
+      // Re-enter quick-start (or Ralph start) in-process with the caller's own credentials, so it
+      // applies the same auth and checks.
+      const headers = {
+        'content-type': 'application/json',
+        ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}),
+        ...(req.headers.cookie ? { cookie: req.headers.cookie } : {}),
+        ...(req.headers.host ? { host: req.headers.host } : {}),
+      };
+      const mode = body.mode ?? agent.preferredCli;
+      const caseName = body.caseName ?? agent.preferredCase;
+      if (!body.goal) {
+        if (body.finishLine || body.maxIterations || body.deadlineMinutes)
+          throw new AgentStoreError('finishLine, maxIterations and deadlineMinutes need a goal', 'invalid');
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/quick-start',
+          headers,
+          payload: { agentId: agent.id, mode, caseName, sessionName: body.sessionName ?? agent.name },
+        });
+        reply.code(res.statusCode);
+        return res.json();
+      }
+      // A goal is Codeman's Ralph Loop, which runs the CLIs that declare `capabilities.ralph`.
+      if (!getCli(mode)?.capabilities.ralph)
+        throw new AgentStoreError(`Goals need a CLI with Ralph Loop support; "${mode}" has none`, 'invalid');
+      const finishLine = body.finishLine ?? 'GOAL_COMPLETE';
       const res = await app.inject({
         method: 'POST',
-        url: '/api/quick-start',
-        headers: {
-          'content-type': 'application/json',
-          ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}),
-          ...(req.headers.cookie ? { cookie: req.headers.cookie } : {}),
-          ...(req.headers.host ? { host: req.headers.host } : {}),
-        },
+        url: '/api/ralph-loop/start',
+        headers,
         payload: {
           agentId: agent.id,
-          mode: body.mode ?? agent.preferredCli,
-          caseName: body.caseName ?? agent.preferredCase,
-          sessionName: body.sessionName ?? agent.name,
+          ...(caseName ? { caseName } : {}),
+          taskDescription: body.goal,
+          completionPhrase: finishLine,
+          maxIterations: body.maxIterations ?? 10,
+          enableRespawn: true,
         },
       });
+      const json = res.json() as { success?: boolean; data?: { sessionId?: string } };
+      const sessionId = json.data?.sessionId;
+      if (json.success && sessionId) {
+        await updateAgentSession(sessionId, {
+          goal: {
+            text: body.goal.slice(0, 2000),
+            finishLine,
+            ...(body.deadlineMinutes ? { deadlineAt: Date.now() + body.deadlineMinutes * 60_000 } : {}),
+          },
+        });
+      }
       reply.code(res.statusCode);
-      return res.json();
+      return json;
     } catch (err) {
       return agentErrorReply(reply, err);
     }

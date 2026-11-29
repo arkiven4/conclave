@@ -251,6 +251,8 @@ export interface AgentSessionEntry {
   mode: string;
   caseName?: string;
   workingDir?: string;
+  /** Set when started with a goal (Ralph Loop). `stoppedAt` once the deadline or e-stop ended it. */
+  goal?: { text: string; finishLine: string; deadlineAt?: number; stoppedAt?: number; stopReason?: string };
 }
 type SessionMap = Record<string, AgentSessionEntry>;
 
@@ -269,6 +271,21 @@ export function recordAgentSession(sessionId: string, entry: AgentSessionEntry):
     map[sessionId] = entry;
     await writeFileAtomic(sessionsPath(), JSON.stringify(map, null, 2));
   });
+}
+
+/** Merge `patch` into an existing entry (no-op when the session is not in the map). */
+export function updateAgentSession(sessionId: string, patch: Partial<AgentSessionEntry>): Promise<void> {
+  return serialized(async () => {
+    const map = await readSessionMap();
+    if (!map[sessionId]) return;
+    map[sessionId] = { ...map[sessionId], ...patch };
+    await writeFileAtomic(sessionsPath(), JSON.stringify(map, null, 2));
+  });
+}
+
+/** Every session → agent entry (goal watcher, e-stop). */
+export async function allAgentSessions(): Promise<Array<AgentSessionEntry & { sessionId: string }>> {
+  return Object.entries(await readSessionMap()).map(([sessionId, e]) => ({ sessionId, ...e }));
 }
 
 export async function agentForSession(sessionId: string): Promise<AgentSessionEntry | undefined> {
