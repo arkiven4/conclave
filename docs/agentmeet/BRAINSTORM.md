@@ -489,3 +489,20 @@ AGENTMEET §15 items 8-10, on one machine first, then two:
 4. agy limit: read from agy's own `/usage`, no guessed number.
 5. Router tiers: subscription → free → local. No paid tier: OpenRouter is used for `:free` models only (the
    endpoint lists only free ids; the key's $1 credit limit is a second guard).
+
+### P3 build notes (2026-11-29, live checks deferred by the human)
+All 9 steps are built and unit tested; nothing is live-tested yet. Where the build differs from the plan above:
+- **cursor-agent** is a `clis.json` custom entry (`config/agentmeet/clis.cursor-agent.json`, installed into the dev
+  instance), not a stock entry: run modes come from the registry at request time, so this avoids touching about 25
+  files that list the modes. It has no screen patterns yet (output-silence idle). Its turn-end hook is
+  `.cursor/hooks.json` `stop` (add-only), and its MCP config is `~/.cursor/mcp.json`. It runs without `--force`,
+  so a worker on cursor asks before shell commands.
+- **/usage parsing** for agy and cursor is generic ("N% used|left"); it must be checked against their real screens.
+  Each probe is a short Codeman session named `usage-probe-<cli>` (shown as a tab for a few seconds), only for CLIs
+  that some agent uses.
+- **Limit hit**: Claude's own limit parser plus a generic phrase match over the worker screen's last 6 lines.
+- **Hub jobs and presence are in memory**: a hub restart fails running member tasks ("worker session ended").
+- **Member transcript** is the pane output tail (2 MB), not the CLI's JSONL. Review and search do not read it yet.
+- **Budgets**: per task USD only (`budgetUsd`); turns/tokens, root-task totals and `maxTasksPerHour` are not built.
+- **API**: `accept`/`revise` task verbs, `GET/PUT /api/agents/quota` and `agent:taskRerouted` are not built.
+  Reroutes arrive as `agent:task` with change `rerouted`; quota floors are edited in `agents/_quota.json`.

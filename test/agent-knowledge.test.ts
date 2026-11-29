@@ -127,6 +127,26 @@ describe('agent knowledge routes + write gate', () => {
     await app.close();
   });
 
+  it('org memory: an agent writes it only while it has direct reports', async () => {
+    const { app } = await createRouteTestHarness(registerAgentKnowledgeRoutes);
+    const { writeOrg } = await import('../src/agents/org-store.js');
+    await createAgent({ id: 'boss', name: 'Boss' });
+    await createAgent({ id: 'dev', name: 'Dev' });
+    await writeOrg({ nodes: { boss: { reportsTo: 'human' }, dev: { reportsTo: 'boss' } } });
+    await recordAgentSession('sess-boss', { agentId: 'boss', startedAt: 1, mode: 'claude' });
+    await recordAgentSession('sess-dev', { agentId: 'dev', startedAt: 1, mode: 'claude' });
+    const write = (sid: string, text: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/agents/self/memory',
+        headers: { 'x-codeman-parent-session': sid },
+        payload: { target: 'org', op: 'add', text },
+      });
+    expect((await write('sess-dev', 'Use pnpm everywhere.')).statusCode).toBe(403);
+    expect((await write('sess-boss', 'Use pnpm everywhere.')).statusCode).toBe(200);
+    await app.close();
+  });
+
   it('skills over the API: agents create and view active ones, humans approve drafts', async () => {
     const { app } = await createRouteTestHarness(registerAgentKnowledgeRoutes);
     await createAgent({ id: 'gamma', name: 'Gamma', permissions: { autoApproveSkills: false } });

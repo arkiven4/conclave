@@ -19,7 +19,7 @@ import { AgentStoreError, agentDir, agentsRoot, readJsonFile, serialized, writeF
 import { firstThreatMessage, redactSecrets } from './text-safety.js';
 
 export const ENTRY_DELIMITER = '\n§\n';
-export const MEMORY_CAPS = { memory: 2200, user: 1375, project: 2200 } as const;
+export const MEMORY_CAPS = { memory: 2200, user: 1375, project: 2200, org: 2200 } as const;
 export type MemoryTarget = keyof typeof MEMORY_CAPS;
 export type Writer = 'agent' | 'review' | 'curator' | 'human';
 export interface Provenance {
@@ -32,6 +32,8 @@ const CASE_RE = /^[a-zA-Z0-9_-]+$/;
 
 export function memoryFilePath(target: MemoryTarget, agentId?: string, caseName?: string): string {
   if (target === 'user') return join(agentsRoot(), 'USER.md');
+  // P3 §9: shared org memory, written by managers (agents with direct reports) and the user.
+  if (target === 'org') return join(agentsRoot(), '_org', 'MEMORY.md');
   if (target === 'project') {
     if (!caseName || !CASE_RE.test(caseName)) throw new AgentStoreError('A valid case name is required', 'invalid');
     return join(agentsRoot(), 'projects', caseName, 'PROJECT.md');

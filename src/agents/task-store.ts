@@ -210,8 +210,51 @@ export function applyTaskEvent(id: string, event: TaskEvent): Promise<Task> {
     if (!t) throw new AgentStoreError(`Task ${id} not found`, 'not_found');
     const next = reduceTask(t, event);
     await writeFileAtomic(taskPath(id), JSON.stringify(next, null, 2));
+    if (TERMINAL.has(next.state) && !TERMINAL.has(t.state)) await recordTaskHistory(next);
     return next;
   });
+}
+
+/**
+ * P3 §9: one row per finished task in `_tasks/index.jsonl`, and the task in each agent's session search
+ * (title + brief + result), so "who did X before" is findable. A failed index write never fails the task.
+ */
+async function recordTaskHistory(t: Task): Promise<void> {
+  const row = {
+    id: t.id,
+    title: t.title,
+    from: t.from,
+    to: t.to,
+    state: t.state,
+    reason: t.reason,
+    cli: t.cli,
+    summary: t.result?.summary,
+    endedAt: t.endedAt,
+  };
+  await fs.appendFile(join(tasksDir(), 'index.jsonl'), JSON.stringify(row) + '\n', { mode: 0o600 }).catch(() => {});
+  try {
+    const { addSummary } = await import('./session-index.js');
+    const text = `Task ${t.id} (${t.state}) from ${t.from} to ${t.to}: ${t.title}\n${t.brief.slice(0, 2000)}\n${t.result ? `Result: ${t.result.summary}` : (t.reason ?? '')}`;
+    for (const agentId of new Set([t.to, t.from].filter((a) => a !== 'human')))
+      addSummary(agentId, t.id, text, { caseName: t.caseName });
+  } catch {
+    /* search index unavailable: the jsonl row still records it */
+  }
+}
+
+/** Counts for insights: tasks an agent gave, and tasks it did by outcome. */
+export async function taskCounts(
+  agentId: string
+): Promise<{ given: number; done: number; failed: number; cancelled: number; open: number }> {
+  const all = await listTasks();
+  const mine = all.filter((t) => t.to === agentId);
+  return {
+    given: all.filter((t) => t.from === agentId).length,
+    done: mine.filter((t) => t.state === 'done').length,
+    failed: mine.filter((t) => t.state === 'failed').length,
+    cancelled: mine.filter((t) => t.state === 'cancelled').length,
+    open: mine.filter((t) => !TERMINAL.has(t.state)).length,
+  };
 }
 
 /** The running task a worker session is working on. */

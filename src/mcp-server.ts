@@ -364,9 +364,9 @@ export function buildToolDefinitions(modes: readonly string[]): ToolDefinition[]
 // agent of the session this server runs in (server side: X-Codeman-Parent-Session, write gate).
 const memoryTargetProperty = {
   type: 'string',
-  enum: ['memory', 'user', 'project'],
+  enum: ['memory', 'user', 'project', 'org'],
   description:
-    'memory = your own notes (default); user = facts about the user, shared by every agent; project = notes for the case you work in, shared by agents in it.',
+    'memory = your own notes (default); user = facts about the user, shared by every agent; project = notes for the case you work in, shared by agents in it; org = decisions for the whole organization (managers only).',
 };
 const AGENT_TOOL_DEFINITIONS: ToolDefinition[] = [
   {
@@ -680,7 +680,7 @@ function tidyTerminal(text: string): string {
 }
 
 /** `structured` as pretty JSON text: the spec asks for a text copy of structured content. */
-const MEMORY_TARGETS = ['memory', 'user', 'project'] as const;
+const MEMORY_TARGETS = ['memory', 'user', 'project', 'org'] as const;
 
 function structuredResult(structured: Record<string, unknown>, isError = false): ToolResult {
   return { text: JSON.stringify(structured, null, 2), structured, isError };

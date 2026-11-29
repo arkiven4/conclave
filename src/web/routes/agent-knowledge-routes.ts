@@ -6,7 +6,7 @@
  * header acts as that session's agent (writer `agent`): it may touch only its own agent, only what
  * `permissions` allow, and never SOUL. A request without it is the human (UI, Android).
  *
- * - GET  /api/agents/:id/memory?target=memory|user|project&caseName=
+ * - GET  /api/agents/:id/memory?target=memory|user|project|org&caseName=
  * - POST /api/agents/:id/memory          { target, op: add|replace|remove|set, text?, match?, entries?, caseName? }
  * - GET  /api/agents/:id/soul            PUT { text }  (human only)
  * - GET  /api/agents/user-profile        PUT { entries }  (USER.md, shared; human)
@@ -19,6 +19,7 @@
  * - POST /api/agents/:id/summaries      { text, sessionId?, pinned? }  an episodic summary (reviews write these)
  */
 
+import { readOrg, reportsOf } from '../../agents/org-store.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ApiErrorCode, createErrorResponse } from '../../types.js';
@@ -42,7 +43,7 @@ const caseNameSchema = z
   .string()
   .regex(/^[a-zA-Z0-9_-]+$/)
   .optional();
-const targetSchema = z.enum(['memory', 'user', 'project']);
+const targetSchema = z.enum(['memory', 'user', 'project', 'org']);
 
 const MemoryWriteSchema = z
   .object({
@@ -126,6 +127,8 @@ export function registerAgentKnowledgeRoutes(app: FastifyInstance): void {
         `write ${b.target} memory`
       );
       const caseName = c.writer === 'agent' ? c.caseName : b.caseName;
+      if (b.target === 'org' && c.writer === 'agent' && reportsOf(await readOrg(), c.agent.id).length === 0)
+        throw new AgentStoreError('Only managers (agents with direct reports) write org memory', 'forbidden');
       if (b.target === 'project' && !caseName) throw new AgentStoreError('Project memory needs a case', 'invalid');
       const need = (v: string | undefined, k: string) => {
         if (v === undefined) throw new AgentStoreError(`"${k}" is required for op ${b.op}`, 'invalid');

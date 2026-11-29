@@ -5,7 +5,7 @@
 | P0 | refs cloned, fork at repo root, build green, docs | ✅ (boot smoke ✅) |
 | P1 | Android app: login, session list, live terminal | ✅ verified on MatePad T10s |
 | P2 | Agents + Hermes memory/skills, review, curator, /learn, scan+redact, verification guard, goals, e-stop, import/backup, context budget, review on local model | ✅ built + accepted (claude, agy, codex, opencode) |
-| P3 | Org chart + delegation across hosts, kanban, org memory, worktree workers, premium-manager/local-workers, structured results, quota routing, e-stop for delegation | building (live checks deferred, human 2026-11-29) |
+| P3 | Org chart + delegation across hosts, kanban, org memory, worktree workers, premium-manager/local-workers, structured results, quota routing, e-stop for delegation | built + unit tested; live checks + acceptance pending |
 | P4 | Meeting room (tiles + coordinator), Mixture-of-Agents, learning graph view | |
 | P5 | Audit, permissions, approval allowlist suggestions, reconnect hardening | |
 
@@ -31,6 +31,6 @@
 - [x] 6. Worktree workers (`worktree: true` → managed worktree `<case>/.claude/worktrees/<taskId>`)
 - [x] 7. Usage monitor (10 min; plan-usage feed, OpenRouter key, endpoint health, `/usage` probe for agy/cursor) + auto-router (`cliChain`, floor + bench in `agents/_quota.json`, limit-hit reroute) + cursor-agent as a `clis.json` custom entry (`config/agentmeet/clis.cursor-agent.json`, turn-end via `.cursor/hooks.json`)
 - [x] 8. Hub + members (member token `amm_`, only `/api/hub/m/*`; job long-poll; hub-built snapshot; member forwards `/api/agents/self/*` + `/api/tasks*` to the hub; local allowlist of CLIs + case names; pane-output transcript upload; agent `host`; Computers + member UI)
-- [ ] 9. Org memory + task history in search/insights
+- [x] 9. Org memory (`agents/_org/MEMORY.md`, managers + user write) + task history (`_tasks/index.jsonl`, FTS session search, insights `tasks`)
 
 Later: remaining meeting modes, voice, vector memory (optional local embeddings), remote GPU/VRAM stats.

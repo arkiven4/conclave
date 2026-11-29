@@ -237,11 +237,12 @@ Object.assign(CodemanApp.prototype, {
       return;
     }
     const q = encodeURIComponent(id);
-    const [ins, mem, user, skills] = await Promise.all([
+    const [ins, mem, user, skills, orgMem] = await Promise.all([
       this._agentCall(`/api/agents/${q}/insights`),
       this._agentCall(`/api/agents/${q}/memory?target=memory`),
       this._agentCall(`/api/agents/${q}/memory?target=user`),
       this._agentCall(`/api/agents/${q}/skills`),
+      this._agentCall(`/api/agents/${q}/memory?target=org`),
     ]);
     const i = ins.data || {};
     const entries = (view, target) =>
@@ -283,9 +284,12 @@ Object.assign(CodemanApp.prototype, {
       </div>
       <div class="cron-job-meta">Sessions ${escapeHtml(String(i.sessions?.total ?? 0))} (${escapeHtml(String(i.sessions?.live ?? 0))} live)
         · tokens in ${escapeHtml(String(i.inputTokens ?? 0))} / out ${escapeHtml(String(i.outputTokens ?? 0))}
-        · cost $${escapeHtml(String(i.totalCost ?? 0))} · reviews ${escapeHtml(String(i.reviews?.total ?? 0))}</div>
+        · cost $${escapeHtml(String(i.totalCost ?? 0))} · reviews ${escapeHtml(String(i.reviews?.total ?? 0))}
+        · tasks given ${escapeHtml(String(i.tasks?.given ?? 0))}, done ${escapeHtml(String(i.tasks?.done ?? 0))}, failed ${escapeHtml(String(i.tasks?.failed ?? 0))}</div>
       <div class="form-section-header">Memory</div>${entries(mem, 'memory')}
       <div class="form-section-header">About you (USER.md, shared by all agents)</div>${entries(user, 'user')}
+      <div class="form-section-header">Organization memory (shared; managers and you write it)
+        <button class="btn-toolbar btn-sm" data-act="org-mem-add">Add…</button></div>${entries(orgMem, 'org')}
       <div class="form-section-header">Skills</div>${skillRows}`;
   },
 
@@ -440,6 +444,12 @@ Object.assign(CodemanApp.prototype, {
         if (!confirm(`Delete agent "${id}" and its memory and skills?`)) return;
         r = await this._agentCall(base, 'DELETE');
         break;
+      case 'org-mem-add': {
+        const text = prompt('Organization memory entry (a decision or fact every agent should know)');
+        if (!text) return;
+        r = await this._agentCall(`${base}/memory`, 'POST', { target: 'org', op: 'add', text });
+        break;
+      }
       case 'mem-del':
         r = await this._agentCall(`${base}/memory`, 'POST', {
           target: t.dataset.target,

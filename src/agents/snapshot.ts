@@ -75,6 +75,7 @@ export async function buildSnapshot({ agent, caseName, extra = [] }: SnapshotInp
     { title: 'Your memory (MEMORY.md)', items: await mem('memory') },
     { title: 'About the user (USER.md, shared by all agents)', items: await mem('user') },
     { title: 'Your organization', items: orgItems },
+    ...(orgItems.length ? [{ title: 'Organization memory (shared; managers write it)', items: await mem('org') }] : []),
     ...(caseName ? [{ title: `Project "${caseName}" (PROJECT.md, shared)`, items: await mem('project') }] : []),
     ...extra,
   ];

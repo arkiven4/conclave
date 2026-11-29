@@ -3,6 +3,7 @@
  * from Codeman's per-session counters (live sessions) or the copy saved on the agent's session entry when
  * a session closed; skill use from `skill-usage.json`; reviews from `review-state.json`.
  */
+import { taskCounts } from './task-store.js';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { claudeProjectsDir } from '../utils/claude-transcript.js';
@@ -95,6 +96,7 @@ export async function agentInsights(agentId: string, live: (sessionId: string) =
         .sort((a, b) => b.count - a.count),
     },
     memory: { entries: (await readMemory('memory', agentId)).entries.length },
+    tasks: await taskCounts(agentId),
   };
 }
 

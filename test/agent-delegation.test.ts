@@ -169,3 +169,29 @@ describe('delegation', () => {
     expect(r.task).toMatchObject({ state: 'queued', reason: 'quota' });
   });
 });
+
+describe('org memory and task history (P3 §9)', () => {
+  it('records a finished task in index.jsonl, in search, and in insights', async () => {
+    const f = fakeDeps();
+    const { task } = await delegate(
+      { from: 'human', to: 'coder', title: 'Fix login', brief: 'the oauth callback 500s' },
+      f.deps
+    );
+    await reportResult(task.workerSessionId!, { status: 'done', summary: 'patched redirect uri' }, f.deps);
+    const rows = (await fs.readFile(join(agentsRoot(), '_tasks', 'index.jsonl'), 'utf-8')).trim().split('\n');
+    expect(JSON.parse(rows[0])).toMatchObject({ id: task.id, state: 'done', summary: 'patched redirect uri' });
+    const { searchAgentSessions } = await import('../src/agents/session-index.js');
+    expect((await searchAgentSessions('coder', 'oauth callback')).map((h) => h.sessionId)).toContain(task.id);
+    const { taskCounts } = await import('../src/agents/task-store.js');
+    expect(await taskCounts('coder')).toMatchObject({ done: 1, given: 0 });
+  });
+
+  it('org memory reaches the snapshot of an agent in the org', async () => {
+    const { mutateMemory, readMemory } = await import('../src/agents/memory-store.js');
+    const { buildSnapshot } = await import('../src/agents/snapshot.js');
+    const { getAgent } = await import('../src/agents/agent-store.js');
+    await mutateMemory('org', { op: 'add', text: 'We ship on Fridays only after QA.' }, { writer: 'human', time: 1 });
+    expect((await readMemory('org')).entries.map((e) => e.text)).toEqual(['We ship on Fridays only after QA.']);
+    expect(await buildSnapshot({ agent: (await getAgent('coder'))! })).toContain('We ship on Fridays');
+  });
+});
