@@ -2541,6 +2541,7 @@ export const CustomModelHostSchema = z.object({
   authStyle: z.enum(['bearer', 'api-key']).optional(),
   models: z.array(z.string().max(200)).max(200).optional(),
   lastDiscoveredAt: z.string().max(64).optional(),
+  freeModelsOnly: z.boolean().optional(),
   // The Run-menu picker's per-endpoint default; validated against `models` at the
   // route layer (schema-level cross-field checks can't see the array narrowed the
   // same way a `.refine()` closure could, and the route already re-reads the stored

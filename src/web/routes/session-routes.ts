@@ -86,7 +86,7 @@ import {
   SessionWaitOutputQuerySchema,
   CustomModelSelectionSchema,
 } from '../schemas.js';
-import { readCustomModelHosts, resolveCustomModelContextLength } from '../../custom-model-hosts.js';
+import { freeOnlyRefusal, readCustomModelHosts, resolveCustomModelContextLength } from '../../custom-model-hosts.js';
 import { getLocalModelService } from '../../local-model/install-job.js';
 import { applyCustomModelInjection, removeConfigDir } from '../../custom-model-injection-apply.js';
 import { buildCustomModelInjection } from '../../custom-model-injection.js';
@@ -1816,7 +1816,9 @@ export function registerSessionRoutes(
     // The model Codeman runs on this Mac: only while its own runtime is up, and only the model
     // that was installed, with the digest stored then (undefined for every other endpoint).
     // Before anything is written or restarted.
-    const localModelRefusal = await getLocalModelService().launchRefusalMessage(endpoint.id, body.modelId);
+    const localModelRefusal =
+      freeOnlyRefusal(endpoint, body.modelId) ??
+      (await getLocalModelService().launchRefusalMessage(endpoint.id, body.modelId));
     if (localModelRefusal) return createErrorResponse(ApiErrorCode.OPERATION_FAILED, localModelRefusal);
     // Discovery's per-model figure wins; the endpoint's user-set default covers models
     // whose size discovery could not determine (a gateway that states none, say). With
@@ -4879,7 +4881,9 @@ export function registerSessionRoutes(
       // See the dedicated route: the model Codeman runs on this Mac is launched only while its
       // own runtime is up and its digest is the one stored at install time. Before any
       // confirmation is asked for and before a session exists.
-      const cmLocalModelRefusal = await getLocalModelService().launchRefusalMessage(cmEndpoint.id, customModel.modelId);
+      const cmLocalModelRefusal =
+        freeOnlyRefusal(cmEndpoint, customModel.modelId) ??
+        (await getLocalModelService().launchRefusalMessage(cmEndpoint.id, customModel.modelId));
       if (cmLocalModelRefusal) return createErrorResponse(ApiErrorCode.OPERATION_FAILED, cmLocalModelRefusal);
       // Per-model discovery figure first, user-set endpoint default second, nothing third
       // (see the dedicated route's own comment above).

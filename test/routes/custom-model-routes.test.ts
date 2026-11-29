@@ -857,3 +857,56 @@ describe('the endpoint the local model install manages', () => {
     expect(await readCustomModelHosts(getDataDir())).toEqual([RECORD]);
   });
 });
+
+describe('free-only endpoints (AgentMeet: OpenRouter for free models only)', () => {
+  it('a PUT keeps the flag when the editor omits it and drops paid model ids', async () => {
+    const { app } = await setup();
+    await app.inject({
+      method: 'POST',
+      url: '/api/model-endpoints',
+      payload: {
+        id: 'or',
+        label: 'OpenRouter',
+        baseUrl: 'https://openrouter.ai/api',
+        freeModelsOnly: true,
+        models: ['a/b:free', 'openrouter/free'],
+      },
+    });
+    const put = await app.inject({
+      method: 'PUT',
+      url: '/api/model-endpoints/or',
+      payload: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api', models: ['a/b:free', 'paid/model'] },
+    });
+    expect(put.json().data.host).toMatchObject({ freeModelsOnly: true, models: ['a/b:free'] });
+  });
+
+  it('discovery on a free-only endpoint keeps only free ids', async () => {
+    const { app } = await setup();
+    await app.inject({
+      method: 'POST',
+      url: '/api/model-endpoints',
+      payload: { id: 'or2', label: 'OR', baseUrl: 'https://openrouter.ai/api', apiKey: 'k', freeModelsOnly: true },
+    });
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({ data: [{ id: 'openai/gpt-5' }, { id: 'x/y:free' }, { id: 'openrouter/free' }] }),
+          {
+            status: 200,
+          }
+        )
+    );
+    const res = await app.inject({ method: 'POST', url: '/api/model-endpoints/or2/discover-models' });
+    expect(res.json().data.models).toEqual(['x/y:free', 'openrouter/free']);
+    fetchMock.mockReset();
+  });
+
+  it('refuses a launch of a paid model and allows a free one', async () => {
+    const { freeOnlyRefusal } = await import('../../src/custom-model-hosts.js');
+    const host = { id: 'or', label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api', freeModelsOnly: true };
+    expect(freeOnlyRefusal(host, 'openai/gpt-5')).toMatch(/free models only/);
+    expect(freeOnlyRefusal(host, undefined)).toMatch(/free models only/);
+    expect(freeOnlyRefusal(host, 'google/gemma-4-31b-it:free')).toBeNull();
+    expect(freeOnlyRefusal({ ...host, freeModelsOnly: undefined }, 'openai/gpt-5')).toBeNull();
+  });
+});

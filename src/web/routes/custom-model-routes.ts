@@ -37,7 +37,7 @@ import { getDataDir } from '../../config/instance.js';
 import { isBlockedWebviewUrl } from '../webview-egress-policy.js';
 import { egressBlockedReason, webviewFetch } from '../webview-egress.js';
 import { CustomModelHostSchema, MAX_DISCOVERED_CONTEXT_TOKENS } from '../schemas.js';
-import { readCustomModelHosts, type CustomModelHost } from '../../custom-model-hosts.js';
+import { isFreeModelId, readCustomModelHosts, type CustomModelHost } from '../../custom-model-hosts.js';
 import { customModelHostsWriteErrorResponse, mutateCustomModelHosts } from '../../custom-model-hosts-writer.js';
 import { isLocalModelEndpointId, isManagedLocalEndpoint } from '../../local-model/connect.js';
 import type { CliEntry } from '../../config/cli-registry/types.js';
@@ -756,7 +756,8 @@ export function triggerLlamaSwapLoad(
 }
 
 function applyDiscoveredModels(host: CustomModelHost, result: DiscoveryResult): CustomModelHost {
-  const { models, contextLengths, slotCounts, sizesGB } = result;
+  const { contextLengths, slotCounts, sizesGB } = result;
+  const models = host.freeModelsOnly ? result.models.filter(isFreeModelId) : result.models;
   const defaultModelId = host.defaultModelId && models.includes(host.defaultModelId) ? host.defaultModelId : undefined;
   // Merge onto what's already known rather than replacing: a model not probed this round
   // (not currently loaded) keeps whatever context length an earlier round already learned
@@ -982,7 +983,12 @@ export function registerCustomModelRoutes(app: FastifyInstance): void {
       return await mutateCustomModelHosts<ApiResponse<{ host: RedactedHost }>>((hosts) => {
         const index = hosts.findIndex((item) => item.id === id);
         if (index === -1) return { result: createErrorResponse(ApiErrorCode.NOT_FOUND, 'Model endpoint not found') };
-        const host = applyDiscoveredFields(applyStoredApiKey(incoming, hosts[index]), hosts[index]);
+        const merged = applyDiscoveredFields(applyStoredApiKey(incoming, hosts[index]), hosts[index]);
+        // Free-only is sticky: an editor that does not know the flag must not drop it, nor send back a paid list.
+        const freeModelsOnly = incoming.freeModelsOnly ?? hosts[index].freeModelsOnly;
+        const host = freeModelsOnly
+          ? { ...merged, freeModelsOnly, models: merged.models?.filter(isFreeModelId) }
+          : merged;
         const next = [...hosts];
         next[index] = host;
         return { hosts: next, result: { success: true, data: { host: redactApiKey(host) } } };
@@ -1043,7 +1049,7 @@ export function registerCustomModelRoutes(app: FastifyInstance): void {
           const at = current.findIndex((item) => item.id === id);
           if (at === -1) return { result: createErrorResponse(ApiErrorCode.NOT_FOUND, 'Model endpoint not found') };
           current[at] = applyDiscoveredModels(current[at], result);
-          return { hosts: current, result: { success: true, data: { models: result.models } } };
+          return { hosts: current, result: { success: true, data: { models: current[at].models ?? [] } } };
         }, CODEMAN_CONFIG_DIR);
       } catch (err) {
         return refusedHostsWrite(err, reply);

@@ -41,6 +41,12 @@ export interface CustomModelHost {
   models?: string[];
   lastDiscoveredAt?: string;
   /**
+   * AgentMeet (human decision 2026-11-29: OpenRouter for free models only): discovery keeps only
+   * free ids (`:free`, `openrouter/free`) and a launch refuses any other model, so neither the
+   * 5-minute re-discovery nor an agent's model chain can select a paid model on this endpoint.
+   */
+  freeModelsOnly?: boolean;
+  /**
    * The model the Run-menu picker (docs/custom-model-endpoints-plan.md) applies when
    * this endpoint is picked with no further choice — one generated menu entry per
    * (CLI, endpoint) pair, not per (CLI, endpoint, model), so it needs a single answer.
@@ -113,6 +119,15 @@ export interface CustomModelHost {
  * the quickstart route and boot recovery each re-write the CLI's config files, and a site
  * that forgot the fallback silently loses the endpoint default on the next respawn.
  */
+export const isFreeModelId = (id: string) => id.endsWith(':free') || id === 'openrouter/free';
+
+/** Why a launch of `modelId` on this endpoint is refused, or null. */
+export function freeOnlyRefusal(host: CustomModelHost, modelId: string | undefined): string | null {
+  if (!host.freeModelsOnly) return null;
+  const id = modelId || host.defaultModelId;
+  return id && isFreeModelId(id) ? null : `${host.label} is set to free models only; ${id ?? '(no model)'} is not free`;
+}
+
 export function resolveCustomModelContextLength(host: CustomModelHost, modelId: string): number | undefined {
   return host.modelContextLengths?.[modelId] ?? host.defaultContextLength;
 }
