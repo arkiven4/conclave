@@ -41,6 +41,8 @@ export type EngineValue =
   | 'agentMcpTomlEnvVars'
   /** AgentMeet: codex `--config hooks.Stop=[…]` value running agentStopHookCommand(). */
   | 'agentStopHookToml'
+  /** AgentMeet: path of the session's opencode-format config file adding the agentmeet MCP server (`OPENCODE_CONFIG`). */
+  | 'agentMcpOpencodeConfigFile'
   /** `sessionId` prefixed `codeman_<id>` — codex's unique per-pane rollout originator. */
   | 'codemanPrefixedSessionId'
   /**

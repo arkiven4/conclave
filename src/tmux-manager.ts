@@ -21,7 +21,7 @@
  * @module tmux-manager
  */
 
-import { agentMcpServer, existingMcpConfigPath } from './agents/snapshot.js';
+import { existingOpencodeMcpConfigPath } from './agents/snapshot.js';
 import { EventEmitter } from 'node:events';
 import { collectDescendants, descendantsInPaneGroup, isSignalablePid } from './proc-tree.js';
 import {
@@ -2112,15 +2112,9 @@ const SETENV_PROFILES: Record<
  * an opencode special case — but opencode is its only user today. `setenv` (rather than the
  * command line) is what keeps user-supplied JSON away from shell metacharacter parsing.
  */
-function setCliConfigContent(
-  tmuxCmd: string,
-  muxName: string,
-  varName: string,
-  config?: OpenCodeConfig,
-  agentMcp?: Record<string, unknown>
-): void {
-  if (!config && !agentMcp) return;
-  config ??= {} as OpenCodeConfig;
+function setCliConfigContent(tmuxCmd: string, muxName: string, varName: string, config?: OpenCodeConfig): void {
+  if (!config) return;
+
   let jsonContent: string | undefined;
 
   if (config.autoAllowTools) {
@@ -2146,26 +2140,7 @@ function setCliConfigContent(
     }
   }
 
-  // AgentMeet: a session started as an agent also gets the agentmeet MCP server (merged, user servers kept).
-  if (agentMcp) {
-    let base: Record<string, unknown> = {};
-    try {
-      base = jsonContent ? (JSON.parse(jsonContent) as Record<string, unknown>) : {};
-    } catch {
-      base = {};
-    }
-    base.mcp = { ...((base.mcp as Record<string, unknown>) ?? {}), agentmeet: agentMcp };
-    jsonContent = JSON.stringify(base);
-  }
-
   if (jsonContent) setTmuxEnvVar(tmuxCmd, muxName, varName, jsonContent);
-}
-
-/** The agentmeet server in opencode's `mcp` shape, for a session started as an agent; else undefined. */
-export function opencodeAgentMcp(sessionId: string, format: string | undefined): Record<string, unknown> | undefined {
-  if (format !== 'opencode-json' || !existingMcpConfigPath(sessionId)) return undefined;
-  const s = agentMcpServer();
-  return { type: 'local', command: [s.command, ...s.args], enabled: true };
 }
 
 /**
@@ -2403,7 +2378,12 @@ export class TmuxManager extends EventEmitter implements TerminalMultiplexer {
               ? sessionId
               : item.value.engine === 'muxName'
                 ? muxName
-                : undefined;
+                : item.value.engine === 'agentMcpOpencodeConfigFile'
+                  ? (() => {
+                      const f = existingOpencodeMcpConfigPath(sessionId);
+                      return f === undefined ? undefined : shellescape(f);
+                    })()
+                  : undefined;
       // A CLI stamping a per-pane originator (codex) is what lets the response viewer find
       // THIS pane's rollout exactly; without it, rollouts are matched by cwd+mtime and two
       // panes in the same directory bleed into each other.
@@ -2534,13 +2514,7 @@ export class TmuxManager extends EventEmitter implements TerminalMultiplexer {
     }
 
     if (entry.env.configContentVar) {
-      setCliConfigContent(
-        tmuxCmd,
-        muxName,
-        entry.env.configContentVar,
-        rawConfig as OpenCodeConfig | undefined,
-        opencodeAgentMcp(sessionId, entry.capabilities.mcpConfig?.format)
-      );
+      setCliConfigContent(tmuxCmd, muxName, entry.env.configContentVar, rawConfig as OpenCodeConfig | undefined);
     }
 
     const profileName = entry.env.setenvProfile;

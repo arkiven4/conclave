@@ -114,6 +114,15 @@ export async function buildSnapshot({ agent, caseName, extra = [] }: SnapshotInp
 export function mcpConfigPath(sessionId: string): string {
   return snapshotPath(sessionId).replace(/\.md$/, '.mcp.json');
 }
+/** The same server in opencode's config format, read through `OPENCODE_CONFIG`. */
+export function opencodeMcpConfigPath(sessionId: string): string {
+  return snapshotPath(sessionId).replace(/\.md$/, '.opencode.json');
+}
+export function existingOpencodeMcpConfigPath(sessionId: string): string | undefined {
+  if (!sessionId || !SESSION_ID_RE.test(sessionId)) return undefined;
+  const p = opencodeMcpConfigPath(sessionId);
+  return existsSync(p) ? p : undefined;
+}
 export function existingMcpConfigPath(sessionId: string): string | undefined {
   if (!sessionId || !SESSION_ID_RE.test(sessionId)) return undefined;
   const p = mcpConfigPath(sessionId);
@@ -145,6 +154,12 @@ export async function writeMcpConfig(sessionId: string): Promise<string> {
   const config = { mcpServers: { agentmeet: agentMcpServer() } };
   const p = mcpConfigPath(sessionId);
   await writeFileAtomic(p, JSON.stringify(config, null, 2));
+  // opencode starts a local server with its own env merged in, so the pane's CODEMAN_* reach it too.
+  const s = config.mcpServers.agentmeet;
+  await writeFileAtomic(
+    opencodeMcpConfigPath(sessionId),
+    JSON.stringify({ mcp: { agentmeet: { type: 'local', command: [s.command, ...s.args], enabled: true } } }, null, 2)
+  );
   await writeStopHookScript();
   return p;
 }

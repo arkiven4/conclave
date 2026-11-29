@@ -53,16 +53,21 @@ describe('codex gets the agentmeet server per launch', () => {
   });
 });
 
-describe('opencode gets the agentmeet server through its config-content env', () => {
-  it('only for an agent session (an mcp file exists), in opencode shape', async () => {
-    const { opencodeAgentMcp } = await import('../src/tmux-manager.js');
-    const { writeMcpConfig } = await import('../src/agents/snapshot.js');
-    expect(opencodeAgentMcp('oc-1', 'opencode-json')).toBeUndefined();
+describe('opencode gets the agentmeet server through OPENCODE_CONFIG', () => {
+  // A file of its own, not OPENCODE_CONFIG_CONTENT: a custom model endpoint replaces that variable
+  // (live: an opencode coder on OpenRouter had no report_result).
+  it('only for an agent session, in opencode shape, exported by the registry', async () => {
+    const { existingOpencodeMcpConfigPath, writeMcpConfig } = await import('../src/agents/snapshot.js');
+    expect(existingOpencodeMcpConfigPath('oc-1')).toBeUndefined();
     await writeMcpConfig('oc-1');
-    expect(opencodeAgentMcp('oc-1', 'codex-toml')).toBeUndefined();
-    const m = opencodeAgentMcp('oc-1', 'opencode-json')!;
+    const file = existingOpencodeMcpConfigPath('oc-1')!;
+    const m = JSON.parse(await fs.readFile(file, 'utf-8')).mcp.agentmeet;
     expect(m).toMatchObject({ type: 'local', enabled: true });
     expect((m.command as string[]).at(-1)).toBe('mcp');
+    expect(getCli('opencode')!.env.exports).toContainEqual({
+      name: 'OPENCODE_CONFIG',
+      value: { engine: 'agentMcpOpencodeConfigFile' },
+    });
   });
 });
 

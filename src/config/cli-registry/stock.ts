@@ -582,7 +582,9 @@ const OPENCODE: CliEntry = {
     legacyConfigField: 'openCodeConfig',
   },
   env: {
-    exports: [],
+    // AgentMeet: an agent session's extra config file (the agentmeet MCP server); opencode merges
+    // OPENCODE_CONFIG with its own configs and with OPENCODE_CONFIG_CONTENT (custom models).
+    exports: [{ name: 'OPENCODE_CONFIG', value: { engine: 'agentMcpOpencodeConfigFile' } }],
     unset: ['COLORTERM'],
     tmuxSetenvKeys: ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GOOGLE_API_KEY'],
     dockerExecEnvNames: [],
