@@ -153,4 +153,29 @@ describe('snapshot', () => {
       )
     ).toBe('file');
   });
+
+  it('types the prompt again only when the screen did not change at all (it never landed)', async () => {
+    const run = async (screenAfter: (n: number) => string) => {
+      const writes: string[] = [];
+      let n = 0;
+      const target = {
+        getTerminalBuffer: () => 'ready',
+        writeViaMux: async (d: string) => (writes.push(d), n++, true),
+        paneScreenText: () => (n === 0 ? 'BANNER esc to dismiss' : screenAfter(n)),
+      };
+      const result = await deliverSnapshotIfNeeded(
+        'codex',
+        async () => 'S',
+        () => target,
+        async () => {},
+        'TASK'
+      );
+      return { result, writes };
+    };
+    const lost = await run(() => 'BANNER esc to dismiss');
+    expect(lost.result).toBe('retyped');
+    expect(lost.writes).toEqual([`${firstPromptText('S', 'TASK')}\r`, '\x1b', `${firstPromptText('S', 'TASK')}\r`]);
+    const landed = await run(() => 'working on TASK');
+    expect(landed).toEqual({ result: 'typed', writes: [`${firstPromptText('S', 'TASK')}\r`] });
+  });
 });

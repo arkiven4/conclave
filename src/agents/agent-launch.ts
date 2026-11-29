@@ -56,17 +56,23 @@ export function cliReadsSnapshotFile(mode: string): boolean {
 export interface SnapshotTarget {
   getTerminalBuffer(): string;
   writeViaMux(data: string): Promise<boolean>;
+  /** Rendered pane screen; null without a mux pane (then the landed check is skipped). */
+  paneScreenText?(): string | null;
 }
 
 const READY_POLL_MS = 500;
 const READY_MAX_POLLS = 120; // 60 s
 const READY_SETTLE_MS = 1500;
 const STABLE_POLLS = 6; // 3 s without new output
+const LANDED_CHECK_MS = 8000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
  * Fire-and-forget first-prompt delivery for CLIs without file delivery. Waits for the CLI's own
- * `composerReadyMark` (shell kinds are ready at once), then sends one paste + Enter.
+ * `composerReadyMark` (shell kinds are ready at once), then sends one paste + Enter. A screen that is
+ * exactly unchanged LANDED_CHECK_MS later received nothing (live: agy's one-time announcement banner
+ * took the paste); then a banner is dismissed and the prompt typed once more. A screen that changed
+ * at all counts as delivered, so a CLI that took the prompt is never given it twice.
  */
 export function deliverSnapshotIfNeeded(
   mode: string,
@@ -75,7 +81,7 @@ export function deliverSnapshotIfNeeded(
   wait: (ms: number) => Promise<void> = sleep,
   /** A delegated task's first prompt: typed for every CLI (after the snapshot, unless the CLI read it from file). */
   task?: string
-): Promise<'file' | 'typed' | 'gone' | 'failed'> {
+): Promise<'file' | 'typed' | 'retyped' | 'gone' | 'failed'> {
   const fromFile = cliReadsSnapshotFile(mode);
   if (fromFile && !task) return Promise.resolve('file');
   const cli = getCli(mode);
@@ -101,7 +107,20 @@ export function deliverSnapshotIfNeeded(
     if (!t) return 'gone';
     try {
       const text = (fromFile && task ? task : firstPromptText(await snapshot(), task)).replace(/\r/g, '');
-      return (await t.writeViaMux(`${text}\r`)) ? 'typed' : 'failed';
+      const before = t.paneScreenText?.() ?? null;
+      if (!(await t.writeViaMux(`${text}\r`))) return 'failed';
+      if (before === null) return 'typed';
+      await wait(LANDED_CHECK_MS);
+      const again = getTarget();
+      if (!again) return 'gone';
+      const after = again.paneScreenText?.() ?? null;
+      if (after !== before) return 'typed';
+      console.warn(`[agents] first prompt did not land on ${mode}; typing it again`);
+      if (/esc to dismiss/i.test(after ?? '')) {
+        await again.writeViaMux('\x1b');
+        await wait(1000);
+      }
+      return (await again.writeViaMux(`${text}\r`)) ? 'retyped' : 'failed';
     } catch (err) {
       console.warn(`[agents] snapshot delivery failed: ${getErrorMessage(err)}`);
       return 'failed';

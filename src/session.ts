@@ -1319,6 +1319,11 @@ export class Session extends EventEmitter {
     return this._terminalBuffer.length;
   }
 
+  /** The pane's rendered screen (tmux capture), or null without a mux pane. */
+  paneScreenText(): string | null {
+    return this._mux && this._muxSession ? (this._mux.capturePaneText?.(this._muxSession.muxName) ?? null) : null;
+  }
+
   get textOutput(): string {
     return this._textOutput.value;
   }
