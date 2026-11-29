@@ -1353,6 +1353,11 @@ export const QuickStartSchema = z.object({
     })
     .strict()
     .optional(),
+  /** AgentMeet: start this session as the persistent agent with this id (src/agents/). */
+  agentId: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{0,39}$/, 'Invalid agent id')
+    .optional(),
 });
 
 // ========== Hook Events ==========

@@ -9,4 +9,16 @@
 | P4 | Meeting room (tiles + coordinator), Mixture-of-Agents, learning graph view | |
 | P5 | Audit, permissions, approval allowlist suggestions, reconnect hardening | |
 
+## P2 build steps
+
+- [x] 1. Agent store + profile CRUD + session→agent map + start-session-as-agent (`/api/agents`)
+- [ ] 2. Snapshot + injection scan + secret redaction + delivery
+- [ ] 3. MCP memory/skill tools with write gate
+- [ ] 4. FTS5 search + episodic summaries
+- [ ] 5. Review modes + verification guard
+- [ ] 6. Skills lifecycle, versions, shared library, import/export, /learn, curator
+- [ ] 7. Goals + e-stop
+- [ ] 8. Insights, graph, provider interface, seed-from-CLAUDE.md, backup
+- [ ] 9. Web UI panels
+
 Later: remaining meeting modes, voice, vector memory (optional local embeddings), remote GPU/VRAM stats.

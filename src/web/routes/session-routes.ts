@@ -4,6 +4,8 @@
  * auto-clear, auto-compact, image watcher, flicker filter, and logout.
  */
 
+import { getAgent } from '../../agents/agent-store.js';
+import { prepareAgentLaunch } from '../../agents/agent-launch.js';
 import { claudeProjectDirName } from '../../case-rename.js';
 import { FastifyInstance, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -4330,7 +4332,11 @@ export function registerSessionRoutes(
       customModel,
       tabGroupId,
       worktree,
+      agentId,
     } = parseBody(QuickStartSchema, req.body);
+    // AgentMeet: refuse an unknown agent before anything is created.
+    const qsAgent = agentId ? await getAgent(agentId).catch(() => undefined) : undefined;
+    if (agentId && !qsAgent) return createErrorResponse(ApiErrorCode.NOT_FOUND, `Agent "${agentId}" not found`);
 
     // Resolved ONCE here: the same value labels a case directory this request creates
     // (agent-case-marker.ts) and draws the tab lineage line on the session below.
@@ -5011,6 +5017,15 @@ export function registerSessionRoutes(
       parentSessionId: qsParentSessionId,
     };
     const session = new Session(qsSessionOptions);
+    if (qsAgent) {
+      // Before the launch: the CLI reads the agent's snapshot when its pane starts.
+      try {
+        await prepareAgentLaunch(session.id, qsAgent, { mode, caseName, workingDir: workspacePath });
+      } catch (err) {
+        await session.stop();
+        return createErrorResponse(ApiErrorCode.OPERATION_FAILED, `Agent launch failed: ${getErrorMessage(err)}`);
+      }
+    }
 
     // Records the selection for session.customModel/getCustomModelForPersist() and future
     // clear/switch calls, and merges the injected env. The launch below reads both: the
