@@ -30,7 +30,7 @@
 - [x] 5. Task board in the Agents panel
 - [x] 6. Worktree workers (`worktree: true` → managed worktree `<case>/.claude/worktrees/<taskId>`)
 - [x] 7. Usage monitor (10 min; plan-usage feed, OpenRouter key, endpoint health, `/usage` probe for agy/cursor) + auto-router (`cliChain`, floor + bench in `agents/_quota.json`, limit-hit reroute) + cursor-agent as a `clis.json` custom entry (`config/agentmeet/clis.cursor-agent.json`, turn-end via `.cursor/hooks.json`)
-- [ ] 8. Hub + members
+- [x] 8. Hub + members (member token `amm_`, only `/api/hub/m/*`; job long-poll; hub-built snapshot; member forwards `/api/agents/self/*` + `/api/tasks*` to the hub; local allowlist of CLIs + case names; pane-output transcript upload; agent `host`; Computers + member UI)
 - [ ] 9. Org memory + task history in search/insights
 
 Later: remaining meeting modes, voice, vector memory (optional local embeddings), remote GPU/VRAM stats.

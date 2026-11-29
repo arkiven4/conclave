@@ -8,7 +8,19 @@
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { agentsRoot, getAgent, listAgents } from '../agents/agent-store.js';
+import { agentsRoot, getAgent, listAgents, recordAgentSession } from '../agents/agent-store.js';
+import {
+  enqueueJob,
+  getMember,
+  jobForSession,
+  isMemberSessionId,
+  memberOfSession,
+  memberOnline,
+  memberSessionAlive,
+  presenceOf,
+} from '../agents/hub-members.js';
+import { buildSnapshot } from '../agents/snapshot.js';
+import { skillIndex } from '../agents/skill-store.js';
 import { workerPrompt, type DelegationDeps } from '../agents/delegation.js';
 import { createPickCli, chainOf } from '../agents/auto-router.js';
 import { ORG_ROOT } from '../agents/org-store.js';
@@ -53,6 +65,11 @@ export function createAgentMeetRuntime(
   };
   const post = async (url: string, payload: unknown) => (await call('POST', url, payload)).data ?? {};
   const stopSession = async (id: string) => {
+    const member = memberOfSession(id);
+    if (member) {
+      if (getMember(member)) enqueueJob(member, { kind: 'stop', sessionId: id });
+      return;
+    }
     await app.inject({ method: 'DELETE', url: `/api/sessions/${encodeURIComponent(id)}`, headers: headers() });
   };
 
@@ -92,6 +109,43 @@ export function createAgentMeetRuntime(
 
   const deps: DelegationDeps = {
     async startWorker(task, agent, choice) {
+      const sender = task.from === ORG_ROOT ? 'the user' : ((await getAgent(task.from))?.name ?? task.from);
+      if (agent.host && agent.host !== 'local') {
+        // P3 §6: the hub never connects to a member; the job waits for the member's long-poll.
+        const m = getMember(agent.host);
+        if (!m) throw new Error(`member ${agent.host} not found`);
+        if (!memberOnline(m.id)) throw new Error(`member ${m.name} is offline`);
+        const p = presenceOf(m.id)!;
+        if (p.estop) throw new Error(`member ${m.name} has its emergency stop on`);
+        if (!p.clis.includes(choice.cli)) throw new Error(`member ${m.name} does not allow ${choice.cli}`);
+        const skills = await skillIndex(agent.id).catch(() => [] as string[]);
+        const job = enqueueJob(m.id, {
+          kind: 'start',
+          agentId: agent.id,
+          agentName: agent.name,
+          taskId: task.id,
+          cli: choice.cli,
+          model: choice.model,
+          endpoint: choice.endpoint,
+          caseName: task.caseName,
+          worktree: task.worktree,
+          sessionName: `${agent.name}: ${task.title}`.slice(0, 128),
+          snapshot: await buildSnapshot({
+            agent,
+            caseName: task.caseName,
+            extra: [{ title: 'Your skills (load one with skill_view before using it)', items: skills }],
+          }),
+          firstPrompt: workerPrompt(task, sender),
+        });
+        await recordAgentSession(job.sessionId, {
+          agentId: agent.id,
+          startedAt: Date.now(),
+          mode: choice.cli,
+          caseName: task.caseName,
+          workingDir: `member:${m.name}`,
+        });
+        return { sessionId: job.sessionId };
+      }
       let worktreePath: string | undefined;
       if (task.worktree) {
         if (!task.caseName) throw new Error('a worktree task needs a case');
@@ -100,7 +154,6 @@ export function createAgentMeetRuntime(
         };
         worktreePath = wt.worktree?.path;
       }
-      const sender = task.from === ORG_ROOT ? 'the user' : ((await getAgent(task.from))?.name ?? task.from);
       const data = await post('/api/quick-start', {
         agentId: agent.id,
         mode: choice.cli,
@@ -124,8 +177,13 @@ export function createAgentMeetRuntime(
       return { sessionId, worktreePath };
     },
     sessionAlive: (id) => {
+      if (isMemberSessionId(id)) return memberSessionAlive(id);
       const s = ctx.sessions.get(id);
       return !!s && !s.paneExit;
+    },
+    endReason: (id) => {
+      const j = isMemberSessionId(id) ? jobForSession(id) : undefined;
+      return j?.state === 'refused' ? `member refused: ${j.reason ?? 'no reason'}` : undefined;
     },
     sessionCostUsd: (id) => ctx.sessions.get(id)?.totalCost,
     stopSession,

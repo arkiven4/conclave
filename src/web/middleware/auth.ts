@@ -35,6 +35,7 @@ import {
 } from '../webview-proxy.js';
 import { ApiErrorCode, createErrorResponse, type AuthUser, type UserRecord } from '../../types.js';
 import { configureDeviceTokenAuth, verifyDeviceToken } from '../../device-tokens.js';
+import { verifyMemberToken } from '../../agents/hub-members.js';
 
 // Request-scoped identity (multi-user). Single-user leaves it undefined and the
 // ownership helpers default to a synthetic admin (see route-helpers).
@@ -471,6 +472,11 @@ export function registerAuthMiddleware(app: FastifyInstance, https: boolean, bas
 
     // Device token (native clients). Checked before the cookie: a bearer request never carries one.
     const bearer = bearerToken(req);
+    // AgentMeet member token: only the member API, never anything else (the route checks the token again).
+    if (bearer !== null && req.url.startsWith('/api/hub/m/') && verifyMemberToken(bearer)) {
+      done();
+      return;
+    }
     if (bearer !== null) {
       if (verifyDeviceToken(bearer)) {
         req.authViaDeviceToken = true;

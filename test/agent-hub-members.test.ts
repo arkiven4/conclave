@@ -1,0 +1,172 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import fs from 'node:fs/promises';
+import Fastify from 'fastify';
+import { dataPath } from '../src/config/instance.js';
+import {
+  createMember,
+  enqueueJob,
+  jobForSession,
+  memberSessionAlive,
+  notePresence,
+  reportJob,
+  resetHubForTests,
+  revokeMember,
+  takeJobs,
+  verifyMemberToken,
+  type StartJob,
+} from '../src/agents/hub-members.js';
+import { createMemberClient, writeMemberConfig, isForwardedAgentPath } from '../src/agents/member-client.js';
+import { registerHubRoutes } from '../src/web/routes/hub-routes.js';
+
+const startJob = (over: Partial<StartJob> = {}) => ({
+  kind: 'start' as const,
+  agentId: 'coder',
+  agentName: 'Coder',
+  taskId: 't-aaaaaaaa',
+  cli: 'claude',
+  sessionName: 'Coder: x',
+  snapshot: 'SNAP',
+  firstPrompt: 'do it',
+  ...over,
+});
+
+beforeEach(async () => {
+  resetHubForTests();
+  for (const f of ['hub-members.json', 'member.json', 'member-sessions.json'])
+    await fs.rm(dataPath(f), { force: true });
+});
+
+describe('hub members', () => {
+  it('verifies a token until it is revoked, and stores only its hash', async () => {
+    const { member, token } = createMember('laptop');
+    expect(verifyMemberToken(token)?.id).toBe(member.id);
+    expect(await fs.readFile(dataPath('hub-members.json'), 'utf-8')).not.toContain(token);
+    expect(verifyMemberToken(token + 'x')).toBeUndefined();
+    expect(verifyMemberToken('cmdt_whatever')).toBeUndefined();
+    revokeMember(member.id);
+    expect(verifyMemberToken(token)).toBeUndefined();
+  });
+
+  it('delivers queued jobs and parks a long-poll until one arrives', async () => {
+    const { member } = createMember('b');
+    const first = enqueueJob(member.id, startJob());
+    expect(await takeJobs(member.id, 0)).toEqual([first]);
+    const parked = takeJobs(member.id, 5000);
+    const second = enqueueJob(member.id, { kind: 'stop', sessionId: (first as StartJob).sessionId });
+    expect(await parked).toEqual([second]);
+    expect(memberSessionAlive((first as StartJob).sessionId)).toBe(false); // member never said hello
+    notePresence(member.id, { clis: ['claude'] });
+    expect(memberSessionAlive((first as StartJob).sessionId)).toBe(true);
+    reportJob(member.id, first.id, 'refused', 'nope');
+    expect(memberSessionAlive((first as StartJob).sessionId)).toBe(false);
+    expect(jobForSession((first as StartJob).sessionId)?.reason).toBe('nope');
+    const other = createMember('c');
+    expect(() => reportJob(other.member.id, first.id, 'started')).toThrow(/not found/);
+  });
+});
+
+describe('hub routes', () => {
+  it('proxies only agent calls, only for the member that owns the session', async () => {
+    const app = Fastify();
+    app.get('/api/agents/self/ping', async (req) => ({
+      success: true,
+      data: { as: req.headers['x-codeman-parent-session'] },
+    }));
+    registerHubRoutes(app);
+    const a = createMember('a');
+    const b = createMember('b');
+    const job = enqueueJob(a.member.id, startJob()) as StartJob;
+    reportJob(a.member.id, job.id, 'started');
+    const call = (token: string, url: string, sid = job.sessionId) =>
+      app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${token}`, 'x-hub-session': sid } });
+    const ok = await call(a.token, '/api/hub/m/proxy/api/agents/self/ping');
+    expect(ok.json()).toEqual({ success: true, data: { as: job.sessionId } });
+    expect((await call(b.token, '/api/hub/m/proxy/api/agents/self/ping')).statusCode).toBe(403);
+    expect((await call(a.token, '/api/hub/m/proxy/api/sessions')).statusCode).toBe(403);
+    expect((await call('amm_bad', '/api/hub/m/proxy/api/agents/self/ping')).statusCode).toBe(401);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/hub/members',
+          payload: { name: 'x' },
+          headers: { 'x-codeman-parent-session': 's' },
+        })
+      ).statusCode
+    ).toBe(403);
+    const made = (await app.inject({ method: 'POST', url: '/api/hub/members', payload: { name: 'pc' } })).json();
+    expect(made.data.token).toMatch(/^amm_/);
+    const list = (await app.inject({ method: 'GET', url: '/api/hub/members' })).json();
+    expect(JSON.stringify(list)).not.toMatch(/hash|amm_/);
+    await app.close();
+  });
+
+  it('forwarded paths are agent calls only', () => {
+    expect(isForwardedAgentPath('/api/agents/self/memory')).toBe(true);
+    expect(isForwardedAgentPath('/api/tasks?x=1')).toBe(true);
+    expect(isForwardedAgentPath('/api/agents/coder/memory')).toBe(false);
+    expect(isForwardedAgentPath('/api/taskslist')).toBe(false);
+  });
+});
+
+describe('member client', () => {
+  it('refuses jobs outside its local allowlist and starts the rest through quick-start', async () => {
+    await writeMemberConfig({ hubUrl: 'http://hub.test:3000', token: 'amm_x', clis: ['claude'], cases: ['proj'] });
+    const hub: string[] = [];
+    const local: Array<[string, string, unknown]> = [];
+    const jobs = [
+      { ...startJob({ cli: 'codex' }), id: 'j-000000000001', sessionId: 'm-mb-aaaaaaaa-j-000000000001' },
+      { ...startJob({ caseName: 'secret' }), id: 'j-000000000002', sessionId: 'm-mb-aaaaaaaa-j-000000000002' },
+      { ...startJob(), id: 'j-000000000003', sessionId: 'm-mb-aaaaaaaa-j-000000000003' },
+    ];
+    const client = createMemberClient({
+      local: async (method, url, body) => (
+        local.push([method, url, body]),
+        { success: true, data: { sessionId: 'L1' } }
+      ),
+      sessionAlive: () => true,
+      transcriptOf: () => 'pane text',
+      localEstop: () => false,
+      fetch: (async (u: URL, init: RequestInit) => {
+        hub.push(`${init.method} ${u.pathname} ${init.body ?? ''}`);
+        const body =
+          u.pathname === '/api/hub/m/jobs' ? { success: true, data: { jobs, estop: false } } : { success: true };
+        return new Response(JSON.stringify(body));
+      }) as unknown as typeof fetch,
+    });
+    expect(await client.round()).toBe(0);
+    const statuses = hub.filter((h) => h.includes('/status'));
+    expect(statuses[0]).toMatch(/000000000001\/status .*refused.*CLI codex/);
+    expect(statuses[1]).toMatch(/000000000002\/status .*refused.*case secret/);
+    expect(statuses[2]).toMatch(/000000000003\/status .*started/);
+    expect(local).toHaveLength(1);
+    expect(local[0][1]).toBe('/api/quick-start');
+    expect(local[0][2]).toMatchObject({
+      mode: 'claude',
+      caseName: 'proj',
+      memberAgent: { snapshot: 'SNAP', jobId: 'j-000000000003' },
+    });
+    expect(hub.every((h) => !h.includes('amm_x'))).toBe(true); // the token rides the header, never a body
+  });
+});
+
+describe('member token through the real auth middleware', () => {
+  it('opens the member API only, never the rest of the server', async () => {
+    const { WebServer } = await import('../src/web/server.js');
+    process.env.CODEMAN_PASSWORD = 'test-password-12345';
+    const server = new WebServer(0, false, true);
+    await server.start();
+    try {
+      const base = `http://localhost:${server.boundPort}`;
+      const { token } = createMember('laptop');
+      const auth = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+      const hello = await fetch(`${base}/api/hub/m/hello`, { method: 'POST', headers: auth, body: '{}' });
+      expect(hello.status).toBe(200);
+      expect((await fetch(`${base}/api/status`, { headers: auth })).status).toBe(401);
+      expect((await fetch(`${base}/api/hub/members`, { headers: auth })).status).toBe(401);
+    } finally {
+      await server.stop();
+      delete process.env.CODEMAN_PASSWORD;
+    }
+  });
+});

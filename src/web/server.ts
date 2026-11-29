@@ -27,7 +27,8 @@
  * @module web/server
  */
 
-import { createAgentMeetRuntime } from './delegation-deps.js';
+import { createAgentMeetRuntime, internalAuthHeaders } from './delegation-deps.js';
+import { createMemberClient } from '../agents/member-client.js';
 import Fastify, { FastifyInstance } from 'fastify';
 import fastifyCompress from '@fastify/compress';
 import fastifyCookie from '@fastify/cookie';
@@ -253,6 +254,7 @@ import {
   registerAgentRoutes,
   registerAgentKnowledgeRoutes,
   registerAgentOrgRoutes,
+  registerHubRoutes,
   registerAgentSkillRoutes,
   registerAdminRoutes,
   registerWsRoutes,
@@ -333,6 +335,8 @@ import {
 import { updateAgentSession } from '../agents/agent-store.js';
 import { pruneSnapshots, removeSnapshot } from '../agents/snapshot.js';
 import { onSkillLearned } from '../agents/skill-store.js';
+import { isEstopActive } from '../agents/estop.js';
+import { stripAnsi as stripAnsiText } from '../utils/index.js';
 import { startCuratorScheduler, stopCuratorScheduler } from '../agents/learning.js';
 
 /**
@@ -1456,6 +1460,34 @@ export class WebServer extends EventEmitter {
         },
       });
       registerAgentOrgRoutes(this.app, rt.deps, rt.monitor);
+      // P3 §6: a member long-polls its hub; it only acts once `member.json` is set (Agents panel → Hub).
+      const member = createMemberClient({
+        local: async (method, url, body) => {
+          const res = await this.app.inject({
+            method,
+            url,
+            headers: { 'content-type': 'application/json', ...internalAuthHeaders() },
+            payload: body as object | undefined,
+          });
+          const json = res.json() as Record<string, unknown> & { success?: boolean; error?: string };
+          if (res.statusCode >= 400 || json.success === false) throw new Error(json.error ?? `HTTP ${res.statusCode}`);
+          return json;
+        },
+        sessionAlive: (id) => {
+          const s = this.sessions.get(id);
+          return !!s && !s.paneExit;
+        },
+        transcriptOf: (id) => {
+          const s = this.sessions.get(id);
+          return s ? stripAnsiText(s.terminalBuffer) : null;
+        },
+        localEstop: isEstopActive,
+        fetch,
+        log: (m) => console.warn(m),
+      });
+      registerHubRoutes(this.app, member);
+      if (!this.testMode && !process.env.VITEST) void member.run();
+      this.app.addHook('onClose', async () => member.stop());
     }
     registerAgentSkillRoutes(this.app);
     // "What agents learned": every non-human skill save reaches the page and the notification channels.

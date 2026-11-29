@@ -58,7 +58,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   async refreshAgents() {
-    const [agents, estop, learned, cliMcp, org, tasks, usage] = await Promise.all([
+    const [agents, estop, learned, cliMcp, org, tasks, usage, members, hub] = await Promise.all([
       this._agentCall('/api/agents'),
       this._agentCall('/api/agents/estop'),
       this._agentCall('/api/agents/learned?limit=15'),
@@ -66,6 +66,8 @@ Object.assign(CodemanApp.prototype, {
       this._agentCall('/api/org'),
       this._agentCall('/api/tasks'),
       this._agentCall('/api/agents/usage'),
+      this._agentCall('/api/hub/members'),
+      this._agentCall('/api/member'),
     ]);
     const mcpBox = document.getElementById('agentsCliMcp');
     if (mcpBox) {
@@ -86,6 +88,8 @@ Object.assign(CodemanApp.prototype, {
     this._renderAgentsOrg();
     this._renderAgentsTasks(tasks.ok && Array.isArray(tasks.data) ? tasks.data : []);
     this._renderAgentsUsage(usage.ok && Array.isArray(usage.data) ? usage.data : []);
+    this._members = members.ok && Array.isArray(members.data) ? members.data : [];
+    this._renderAgentsHub(this._members, hub.ok ? hub.data : null);
     await this._renderAgentDetail();
   },
 
@@ -142,6 +146,33 @@ Object.assign(CodemanApp.prototype, {
         return `<div class="agents-col"><div class="cron-job-meta"><b>${c}</b> (${list.length})</div>${list.map(card).join('')}</div>`;
       })
       .join('');
+  },
+
+  _renderAgentsHub(members, hub) {
+    const mbox = document.getElementById('agentsMembers');
+    if (mbox) {
+      mbox.innerHTML = members.length
+        ? members
+            .map(
+              (m) => `<div class="cron-job-meta"><b>${escapeHtml(m.name)}</b> (${escapeHtml(m.id)}) ·
+                ${m.online ? '<span class="cron-badge">online</span>' : '<span class="cron-badge cron-badge-off">offline</span>'}
+                ${m.clis?.length ? ` · CLIs ${escapeHtml(m.clis.join(', '))}` : ''}${m.cases?.length ? ` · cases ${escapeHtml(m.cases.join(', '))}` : ''}
+                ${m.estop ? ' · <span class="cron-badge cron-badge-off">e-stop</span>' : ''}
+                <button class="btn-toolbar btn-sm" data-act="member-revoke" data-member="${escapeHtml(m.id)}">Revoke</button></div>`
+            )
+            .join('')
+        : '<div class="form-hint">No other computers. Add one, then paste its token into that computer\'s Agents panel.</div>';
+    }
+    const hbox = document.getElementById('agentsHub');
+    if (hbox) {
+      const st = hub?.status?.state || 'off';
+      hbox.innerHTML = hub?.configured
+        ? `<div class="cron-job-meta">Hub ${escapeHtml(hub.hubUrl)} · <b>${escapeHtml(st)}</b>${hub.status?.lastError ? ` · ${escapeHtml(hub.status.lastError)}` : ''}
+             · allows CLIs ${escapeHtml((hub.clis || []).join(', ') || 'none')} · cases ${escapeHtml((hub.cases || []).join(', ') || 'none')}
+             <button class="btn-toolbar btn-sm" data-act="hub-set">Edit…</button>
+             <button class="btn-toolbar btn-sm" data-act="hub-leave">Leave hub</button></div>`
+        : `<div class="form-hint">This computer keeps its own agents. <button class="btn-toolbar btn-sm" data-act="hub-set">Join a hub…</button></div>`;
+    }
   },
 
   _renderAgentsUsage(readings) {
@@ -246,6 +277,7 @@ Object.assign(CodemanApp.prototype, {
         <button class="btn-toolbar btn-sm" data-act="learn">Learn from text…</button>
         <button class="btn-toolbar btn-sm" data-act="seed">Seed from case…</button>
         <button class="btn-toolbar btn-sm" data-act="curate">Run curator</button>
+        <button class="btn-toolbar btn-sm" data-act="host" title="Run this agent's delegated tasks on another computer of the hub">Run on…</button>
         <button class="btn-toolbar btn-sm" data-act="chain" title="CLIs to try in order when one runs out of quota (subscription, then free, then local)">CLI chain…</button>
         <button class="btn-toolbar btn-sm" data-act="delete">Delete agent</button>
       </div>
@@ -302,6 +334,47 @@ Object.assign(CodemanApp.prototype, {
         r = await this._agentCall(base, 'PATCH', { cliChain: chain });
         break;
       }
+      case 'host': {
+        const opts = ['local', ...(this._members || []).map((m) => `${m.id} (${m.name})`)];
+        const pick = prompt(
+          `Run delegated tasks on: ${opts.join(', ')}`,
+          this._agents.find((a) => a.id === id)?.host || 'local'
+        );
+        if (!pick) return;
+        r = await this._agentCall(base, 'PATCH', { host: pick.trim().split(/\s/)[0] });
+        break;
+      }
+      case 'member-new': {
+        const nm = prompt('Name of the other computer');
+        if (!nm) return;
+        r = await this._agentCall('/api/hub/members', 'POST', { name: nm });
+        if (r.ok)
+          prompt('Token for that computer (shown once; paste it in its Agents panel → Join a hub):', r.data.token);
+        break;
+      }
+      case 'member-revoke':
+        if (!confirm('Revoke this computer? Its token stops working at once.')) return;
+        r = await this._agentCall(`/api/hub/members/${encodeURIComponent(t.dataset.member)}`, 'DELETE');
+        break;
+      case 'hub-set': {
+        const hubUrl = prompt('Hub URL (e.g. https://hub.tailnet.ts.net:3000)');
+        if (!hubUrl) return;
+        const token = prompt('Member token from the hub (leave empty to keep the saved one)') || undefined;
+        const clis = (prompt('CLIs the hub may start here, comma separated', 'claude') || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const cases = (prompt('Case names the hub may use here, comma separated') || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        r = await this._agentCall('/api/member', 'PUT', { hubUrl, token, clis, cases });
+        break;
+      }
+      case 'hub-leave':
+        if (!confirm('Stop being a member of this hub?')) return;
+        r = await this._agentCall('/api/member', 'PUT', { hubUrl: '' });
+        break;
       case 'task-new': {
         const to = prompt(`Hand a task to which agent? (${this._agents.map((a) => a.id).join(', ')})`);
         if (!to) return;

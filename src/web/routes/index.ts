@@ -54,4 +54,5 @@ export { registerAgentSessionRoutes } from './agent-session-routes.js';
 export { registerAgentRoutes } from './agent-routes.js';
 export { registerAgentKnowledgeRoutes } from './agent-knowledge-routes.js';
 export { registerAgentOrgRoutes } from './agent-org-routes.js';
+export { registerHubRoutes } from './hub-routes.js';
 export { registerAgentSkillRoutes } from './agent-skill-routes.js';

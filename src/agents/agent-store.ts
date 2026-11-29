@@ -60,6 +60,11 @@ export const AgentProfileSchema = z
       .max(100)
       .regex(/^[a-zA-Z0-9._:\-/]+$/)
       .optional(),
+    /** P3 §6: where this agent's workers run: this computer (unset) or a hub member id. */
+    host: z
+      .string()
+      .regex(/^(local|mb-[a-z0-9]{8})$/)
+      .optional(),
     /** P3 §7: premium agents plan and check; local ones take token-heavy work. */
     tier: z.enum(['premium', 'local']).default('premium'),
     /** P3 §7b: CLIs to try in order (auto-router); unset = preferredCli/preferredModel only. */

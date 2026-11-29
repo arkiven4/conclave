@@ -43,6 +43,8 @@ export interface DelegationDeps {
   notify(task: Task, change: string): void;
   /** The worker's screen shows a plan limit (P3 §7b): why, and when it resets if the CLI said. */
   limitHit?(sessionId: string): { reason: string; resetAt?: number } | null;
+  /** Why a worker session ended, when its host said (a member's refusal). */
+  endReason?(sessionId: string): string | undefined;
   /** Benches a source (endpoint id, else CLI id) until `until`. */
   bench?(source: string, until: number, reason: string): Promise<unknown>;
   now?: () => number;
@@ -167,7 +169,7 @@ export async function tick(deps: DelegationDeps): Promise<string[]> {
     if (estop) [reason, kind] = ['estop', 'cancel'];
     else if (t.state === 'running') {
       const sid = t.workerSessionId!;
-      if (!deps.sessionAlive(sid)) reason = 'worker session ended without a result';
+      if (!deps.sessionAlive(sid)) reason = deps.endReason?.(sid) ?? 'worker session ended without a result';
       else if (t.deadlineAt && t0 > t.deadlineAt) reason = 'timeout';
       else if (t.budgetUsd !== undefined && (deps.sessionCostUsd(sid) ?? 0) > t.budgetUsd) reason = 'budget';
     }
@@ -191,7 +193,7 @@ export async function tick(deps: DelegationDeps): Promise<string[]> {
     }
     if (!reason) continue;
     const next = await applyTaskEvent(t.id, { type: kind, reason, now: t0 });
-    if (t.workerSessionId && reason !== 'worker session ended without a result')
+    if (t.workerSessionId && deps.sessionAlive(t.workerSessionId))
       await deps.stopSession(t.workerSessionId).catch(() => {});
     deps.notify(next, kind === 'cancel' ? 'cancelled' : 'failed');
     changed.push(t.id);

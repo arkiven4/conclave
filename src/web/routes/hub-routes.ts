@@ -1,0 +1,236 @@
+/**
+ * @fileoverview AgentMeet hub + members routes (BRAINSTORM.md P3 §6).
+ *
+ * Hub, for the human (refused with the X-Codeman-Parent-Session header):
+ * - GET    /api/hub/members            members with presence (never the token hash)
+ * - POST   /api/hub/members { name }   new member; the token is in this answer ONLY
+ * - DELETE /api/hub/members/:id        revoke (its token stops working at once)
+ * Hub, for members (`Authorization: Bearer amm_…`, checked here AND in the auth middleware, which lets
+ * only `/api/hub/m/*` through on a member token):
+ * - POST   /api/hub/m/hello { clis, cases, estop }      presence; answers the hub's e-stop
+ * - GET    /api/hub/m/jobs?wait=ms                       long-poll for jobs (max 30 s)
+ * - POST   /api/hub/m/jobs/:id/status { state, reason }  started | refused | ended
+ * - POST   /api/hub/m/transcripts { sessionId, text }    pane output of an ended member session (2 MB)
+ * - ANY    /api/hub/m/proxy/api/(agents/self|tasks)…     a member session's agent call, run as that agent
+ * Member, for the human:
+ * - GET/PUT /api/member                                  hub URL, token (write only), allowlist, status
+ */
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { AgentStoreError, agentsRoot, writeFileAtomic } from '../../agents/agent-store.js';
+import { isEstopActive } from '../../agents/estop.js';
+import {
+  createMember,
+  jobForSession,
+  listMembers,
+  memberOfSession,
+  memberOnline,
+  notePresence,
+  presenceOf,
+  reportJob,
+  revokeMember,
+  takeJobs,
+  verifyMemberToken,
+  type MemberRecord,
+} from '../../agents/hub-members.js';
+import {
+  isForwardedAgentPath,
+  memberSessionFor,
+  readMemberConfig,
+  writeMemberConfig,
+  type MemberClient,
+} from '../../agents/member-client.js';
+import { internalAuthHeaders } from '../delegation-deps.js';
+import { agentErrorReply, agentGate } from './agent-routes.js';
+
+const bearer = (req: FastifyRequest) => {
+  const a = req.headers.authorization;
+  return a?.startsWith('Bearer ') ? a.slice(7).trim() : null;
+};
+
+function memberAuth(req: FastifyRequest, reply: FastifyReply): MemberRecord | undefined {
+  const m = verifyMemberToken(bearer(req));
+  if (!m) void reply.code(401).send({ success: false, error: 'Member token refused', errorCode: 'UNAUTHORIZED' });
+  return m;
+}
+
+function humanOnly(req: FastifyRequest): void {
+  if (req.headers['x-codeman-parent-session']) throw new AgentStoreError('Only the user manages members', 'forbidden');
+}
+
+const HelloSchema = z
+  .object({
+    clis: z.array(z.string().max(24)).max(20).default([]),
+    cases: z.array(z.string().max(100)).max(50).default([]),
+    estop: z.boolean().default(false),
+    version: z.string().max(40).optional(),
+  })
+  .strict();
+const StatusSchema = z
+  .object({ state: z.enum(['started', 'refused', 'ended']), reason: z.string().max(500).optional() })
+  .strict();
+const TranscriptSchema = z.object({ sessionId: z.string().max(80), text: z.string().max(2 * 1024 * 1024) }).strict();
+
+export function registerHubRoutes(app: FastifyInstance, member?: MemberClient): void {
+  // ── member side: a member session's agent call goes to the hub (registered first: it short-circuits) ──
+  app.addHook('preHandler', async (req, reply) => {
+    if (!isForwardedAgentPath(req.url)) return;
+    const sid = req.headers['x-codeman-parent-session'];
+    if (typeof sid !== 'string' || !member || !(await memberSessionFor(sid.trim()))) return;
+    const r = await member.forward(sid.trim(), req.method, req.url, req.body);
+    if (r) return reply.code(r.status).send(r.json);
+  });
+
+  app.get('/api/hub/members', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    return {
+      success: true,
+      data: listMembers().map(({ id, name, createdAt }) => ({
+        id,
+        name,
+        createdAt,
+        online: memberOnline(id),
+        ...(presenceOf(id) ?? {}),
+      })),
+    };
+  });
+
+  app.post('/api/hub/members', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      humanOnly(req);
+      const { name } = z
+        .object({ name: z.string().min(1).max(60) })
+        .strict()
+        .parse(req.body ?? {});
+      const { member: m, token } = createMember(name);
+      return { success: true, data: { id: m.id, name: m.name, createdAt: m.createdAt, token } };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/hub/members/:id', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      humanOnly(req);
+      if (!revokeMember(req.params.id)) throw new AgentStoreError(`Member ${req.params.id} not found`, 'not_found');
+      return { success: true };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.post('/api/hub/m/hello', async (req, reply) => {
+    const m = memberAuth(req, reply);
+    if (!m) return;
+    try {
+      notePresence(m.id, HelloSchema.parse(req.body ?? {}));
+      return { success: true, data: { memberId: m.id, estop: await isEstopActive() } };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.get<{ Querystring: { wait?: string } }>('/api/hub/m/jobs', async (req, reply) => {
+    const m = memberAuth(req, reply);
+    if (!m) return;
+    notePresence(m.id, {});
+    const wait = Math.min(30_000, Math.max(0, Number(req.query.wait) || 0));
+    const ac = new AbortController();
+    req.raw.once('close', () => ac.abort());
+    const jobs = await takeJobs(m.id, wait, ac.signal);
+    notePresence(m.id, {});
+    return { success: true, data: { jobs, estop: await isEstopActive() } };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/hub/m/jobs/:id/status', async (req, reply) => {
+    const m = memberAuth(req, reply);
+    if (!m) return;
+    try {
+      const b = StatusSchema.parse(req.body ?? {});
+      reportJob(m.id, req.params.id, b.state, b.reason);
+      return { success: true };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.post('/api/hub/m/transcripts', { bodyLimit: 3 * 1024 * 1024 }, async (req, reply) => {
+    const m = memberAuth(req, reply);
+    if (!m) return;
+    try {
+      const b = TranscriptSchema.parse(req.body ?? {});
+      if (memberOfSession(b.sessionId) !== m.id || !jobForSession(b.sessionId))
+        throw new AgentStoreError('Not a session of this member', 'forbidden');
+      // Conversation content: 0600 like the rest of the agent store, never fed raw to /api/search.
+      await writeFileAtomic(`${agentsRoot()}/_transcripts/${b.sessionId}.txt`, b.text);
+      return { success: true };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.all('/api/hub/m/proxy/*', async (req, reply) => {
+    const m = memberAuth(req, reply);
+    if (!m) return;
+    const sid = req.headers['x-hub-session'];
+    const url = req.url.slice('/api/hub/m/proxy'.length);
+    const job = typeof sid === 'string' ? jobForSession(sid) : undefined;
+    if (!job || memberOfSession(sid as string) !== m.id || job.state === 'refused' || job.state === 'ended')
+      return reply
+        .code(403)
+        .send({ success: false, error: 'Not a live session of this member', errorCode: 'FORBIDDEN' });
+    if (!isForwardedAgentPath(url))
+      return reply.code(403).send({ success: false, error: 'Only agent calls are forwarded', errorCode: 'FORBIDDEN' });
+    notePresence(m.id, {});
+    const res = await app.inject({
+      method: req.method as 'GET',
+      url,
+      headers: {
+        'content-type': 'application/json',
+        'x-codeman-parent-session': sid as string,
+        ...internalAuthHeaders(),
+      },
+      payload: req.method === 'GET' || req.method === 'DELETE' ? undefined : ((req.body ?? {}) as object),
+    });
+    return reply.code(res.statusCode).type('application/json').send(res.body);
+  });
+
+  app.get('/api/member', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      const cfg = await readMemberConfig();
+      return {
+        success: true,
+        data: cfg
+          ? {
+              configured: true,
+              hubUrl: cfg.hubUrl,
+              clis: cfg.clis,
+              cases: cfg.cases,
+              hasToken: !!cfg.token,
+              status: member?.status(),
+            }
+          : { configured: false, status: member?.status() },
+      };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.put('/api/member', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      if (req.headers['x-codeman-parent-session']) throw new AgentStoreError('Only the user sets the hub', 'forbidden');
+      const cfg = await writeMemberConfig(req.body);
+      void member?.round().catch(() => {});
+      return {
+        success: true,
+        data: cfg ? { configured: true, hubUrl: cfg.hubUrl, clis: cfg.clis, cases: cfg.cases } : { configured: false },
+      };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+}

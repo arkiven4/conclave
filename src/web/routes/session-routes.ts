@@ -4,6 +4,7 @@
  * auto-clear, auto-compact, image watcher, flicker filter, and logout.
  */
 
+import { prepareMemberLaunch } from '../../agents/member-client.js';
 import { getAgent } from '../../agents/agent-store.js';
 import { deliverSnapshotIfNeeded, prepareAgentLaunch } from '../../agents/agent-launch.js';
 import { isEstopActive } from '../../agents/estop.js';
@@ -4336,11 +4337,12 @@ export function registerSessionRoutes(
       worktree,
       agentId,
       agentFirstPrompt,
+      memberAgent,
     } = parseBody(QuickStartSchema, req.body);
     // AgentMeet: refuse an unknown agent before anything is created.
     const qsAgent = agentId ? await getAgent(agentId).catch(() => undefined) : undefined;
     if (agentId && !qsAgent) return createErrorResponse(ApiErrorCode.NOT_FOUND, `Agent "${agentId}" not found`);
-    if (qsAgent && isEstopActive()) {
+    if ((qsAgent || memberAgent) && isEstopActive()) {
       return createErrorResponse(ApiErrorCode.CONFLICT, 'AgentMeet emergency stop is on: no new agent sessions');
     }
 
@@ -5036,6 +5038,17 @@ export function registerSessionRoutes(
         await session.stop();
         return createErrorResponse(ApiErrorCode.OPERATION_FAILED, `Agent launch failed: ${getErrorMessage(err)}`);
       }
+    } else if (memberAgent) {
+      try {
+        await prepareMemberLaunch(session.id, memberAgent, {
+          mode,
+          workingDir: workspacePath,
+          local: !remote && !docker,
+        });
+      } catch (err) {
+        await session.stop();
+        return createErrorResponse(ApiErrorCode.OPERATION_FAILED, `Member launch failed: ${getErrorMessage(err)}`);
+      }
     }
 
     // Records the selection for session.customModel/getCustomModelForPersist() and future
@@ -5102,7 +5115,7 @@ export function registerSessionRoutes(
         ctx.broadcast(SseEvent.SessionInteractive, { id: session.id, mode });
       }
       ctx.broadcast(SseEvent.SessionUpdated, { session: ctx.getSessionStateWithRespawn(session) });
-      if (qsAgent) {
+      if (qsAgent || memberAgent) {
         void deliverSnapshotIfNeeded(
           mode,
           () => fs.readFile(snapshotPath(session.id), 'utf-8'),

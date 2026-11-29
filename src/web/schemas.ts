@@ -1360,6 +1360,17 @@ export const QuickStartSchema = z.object({
     .optional(),
   /** AgentMeet: a delegated task's first prompt (with `agentId` only). */
   agentFirstPrompt: z.string().min(1).max(30_000).optional(),
+  /** AgentMeet member mode: a hub job (snapshot built by the hub). Accepted only while this computer is a member. */
+  memberAgent: z
+    .object({
+      jobId: z.string().regex(/^j-[a-z0-9]{12}$/),
+      hubSessionId: z.string().regex(/^m-mb-[a-z0-9]{8}-j-[a-z0-9]{12}$/),
+      agentId: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
+      taskId: z.string().regex(/^t-[a-z0-9-]{8,40}$/),
+      snapshot: z.string().max(200_000),
+    })
+    .strict()
+    .optional(),
 });
 
 // ========== Hook Events ==========
