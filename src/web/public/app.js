@@ -209,7 +209,7 @@ const _SSE_HANDLER_MAP = [
 
   // AgentMeet
   [SSE_EVENTS.AGENT_SKILL_LEARNED, '_onAgentSkillLearned'],
-  [SSE_EVENTS.AGENT_TASK, '_onAgentSkillLearned'],
+  [SSE_EVENTS.AGENT_TASK, '_onAgentTask'],
   [SSE_EVENTS.AGENT_USAGE, '_onAgentSkillLearned'],
 
   // Respawn

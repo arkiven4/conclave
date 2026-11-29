@@ -163,6 +163,17 @@ describe('delegation', () => {
     await expect(delegate({ from: 'human', to: 'coder', title: 'n', brief: 'n' }, f.deps)).rejects.toThrow(/Emergency/);
   });
 
+  it('a start past an over-quota CLI is told as a reroute, with the reason on the task', async () => {
+    const f = fakeDeps({ pickCli: async () => ({ cli: 'opencode', skipped: 'antigravity has 5% left (floor 20%)' }) });
+    const r = await delegate({ from: 'human', to: 'coder', title: 'q', brief: 'q' }, f.deps);
+    expect(r.task).toMatchObject({
+      state: 'running',
+      cli: 'opencode',
+      reason: expect.stringMatching(/^rerouted to opencode: antigravity has 5%/),
+    });
+    expect(f.changes).toContain(`${r.task.id}:rerouted`);
+  });
+
   it('a task whose every CLI is benched waits with a reason', async () => {
     const f = fakeDeps({ pickCli: async () => ({ hold: 'quota' }) });
     const r = await delegate({ from: 'human', to: 'coder', title: 'q', brief: 'q' }, f.deps);

@@ -25,6 +25,8 @@ export interface CliChoice {
   cli: string;
   model?: string;
   endpoint?: string;
+  /** Why earlier chain entries were passed over (quota); set only when the router went past the first. */
+  skipped?: string;
 }
 
 export interface DelegationDeps {
@@ -141,10 +143,13 @@ export function pump(deps: DelegationDeps): Promise<void> {
             model: choice.model,
             endpoint: choice.endpoint,
             worktreePath: w.worktreePath,
+            note: choice.skipped
+              ? `rerouted to ${choice.endpoint ?? choice.cli}: ${choice.skipped}`.slice(0, 500)
+              : undefined,
             now: now(deps),
           });
           running++;
-          deps.notify(next, 'started');
+          deps.notify(next, choice.skipped ? 'rerouted' : 'started');
         } catch (err) {
           const reason = `could not start worker: ${(err as Error).message}`.slice(0, 500);
           deps.notify(await applyTaskEvent(t.id, { type: 'fail', reason, now: now(deps) }), 'failed');

@@ -36,6 +36,13 @@ Object.assign(CodemanApp.prototype, {
     if (this._isAgentsOpen()) this.refreshAgents();
   },
 
+  /** A task changed; a quota reroute is also told outside the panel. */
+  _onAgentTask(data) {
+    this._onAgentSkillLearned();
+    const t = data?.task;
+    if (data?.change === 'rerouted' && t) this.showToast(`Task "${t.title}" ${t.reason || 'rerouted'}`, 'warning');
+  },
+
   /** fetch → { ok, data, error } with the server's own error text. */
   async _agentCall(path, method = 'GET', body) {
     const res = await this._api(path, { method, body });

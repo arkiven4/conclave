@@ -24,7 +24,7 @@ export function createPickCli(readings: () => Map<string, UsageReading>, now: ()
     for (const c of chainOf(agent)) {
       if (tried.has(sourceOf(c))) continue;
       const blocked = sourceBlocked(sourceOf(c), readings(), quota, now());
-      if (!blocked) return c;
+      if (!blocked) return why.length ? { ...c, skipped: why.join('; ').slice(0, 400) } : c;
       why.push(blocked);
     }
     return { hold: `quota: ${why.length ? why.join('; ') : 'every CLI in the chain was tried'}`.slice(0, 500) };

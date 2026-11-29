@@ -104,7 +104,7 @@ describe('auto-router', () => {
       () => 1000
     );
     const task = { triedClis: [] } as unknown as Task;
-    expect(await pick(task, agent)).toEqual({ cli: 'copilot' });
+    expect(await pick(task, agent)).toEqual({ cli: 'copilot', skipped: expect.stringMatching(/^claude has 5% left/) });
     await benchSource('copilot', 5000, 'limit');
     expect(await pick(task, agent)).toMatchObject({ endpoint: 'openrouter' });
     const held = await pick({ triedClis: ['openrouter'] } as unknown as Task, agent);

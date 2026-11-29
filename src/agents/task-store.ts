@@ -75,6 +75,8 @@ export type TaskEvent =
       model?: string;
       endpoint?: string;
       worktreePath?: string;
+      /** Shown as the task's reason while it runs (a quota reroute). */
+      note?: string;
       now: number;
     }
   | { type: 'result'; result: TaskResult; now: number }
@@ -104,7 +106,7 @@ export function reduceTask(t: Task, e: TaskEvent): Task {
       return {
         ...base,
         state: 'running',
-        reason: undefined,
+        reason: e.note,
         workerSessionId: e.sessionId,
         cli: e.cli,
         model: e.model,
