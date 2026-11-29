@@ -57,6 +57,7 @@ export interface SnapshotTarget {
 const READY_POLL_MS = 500;
 const READY_MAX_POLLS = 120; // 60 s
 const READY_SETTLE_MS = 1500;
+const STABLE_POLLS = 6; // 3 s without new output
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
@@ -73,12 +74,19 @@ export function deliverSnapshotIfNeeded(
   const cli = getCli(mode);
   const mark = cli?.capabilities.composerReadyMark;
   return (async () => {
-    if (cli?.kind !== 'shell' && mark) {
+    if (cli?.kind !== 'shell') {
+      // With a declared mark, wait for it; without one (codex, ...), wait for the TUI to stop
+      // painting: a non-empty buffer unchanged for STABLE_POLLS polls.
+      let last = '';
+      let stable = 0;
       for (let i = 0; i < READY_MAX_POLLS; i++) {
         await wait(READY_POLL_MS);
         const t = getTarget();
         if (!t) return 'gone';
-        if (t.getTerminalBuffer().slice(-4096).includes(mark)) break;
+        const tail = t.getTerminalBuffer().slice(-4096);
+        if (mark ? tail.includes(mark) : tail.length > 0 && tail === last && ++stable >= STABLE_POLLS) break;
+        if (tail !== last) stable = 0;
+        last = tail;
       }
     }
     await wait(READY_SETTLE_MS);

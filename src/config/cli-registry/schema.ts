@@ -360,6 +360,15 @@ const capabilitiesSchema = z
     transcriptGutter: z.number().int().min(1).max(8).optional(),
     // Literal text matched by a `wait-output` long-poll, never compiled as a regex.
     composerReadyMark: z.string().min(1).max(64).optional(),
+    // argv elements, never shell text (spawned with shell:false); see CliCapabilities.review.
+    review: z
+      .object({
+        fork: z.array(z.string().min(1).max(1000)).max(40).optional(),
+        oneShot: z.array(z.string().min(1).max(1000)).max(40).optional(),
+        modelArgs: z.array(z.string().min(1).max(200)).max(4).optional(),
+      })
+      .strict()
+      .optional(),
     workDetect: z
       .object({
         promptGlyph: z.string().min(1).max(8),

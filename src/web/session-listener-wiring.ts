@@ -32,6 +32,7 @@ import { approvalInbox } from './approval-inbox.js';
 import { raiseScreenBlocked, clearScreenBlocked } from './screen-blocked.js';
 import { composeAutoSessionName, deriveAutoSessionName } from '../session-auto-name.js';
 import { MAX_SESSION_NAME_LENGTH } from '../config/terminal-limits.js';
+import { noteAgentActivity, reviewSessionOf } from '../agents/review.js';
 
 /** Stored listener references for session cleanup (prevents memory leaks) */
 export interface SessionListenerRefs {
@@ -261,6 +262,7 @@ export function createSessionListeners(session: Session, deps: SessionListenerDe
       // with (a turn started after page load ranks by the PREVIOUS turn's
       // Enter). Debounced, so working-signal flaps cost one broadcast.
       deps.broadcastSessionStateDebounced(session.id);
+      if (!session.keepAliveTurnActive) noteAgentActivity('working', reviewSessionOf(session));
       const tracker = deps.getRunSummaryTracker(session.id);
       if (tracker) {
         tracker.recordWorking();
@@ -274,6 +276,7 @@ export function createSessionListeners(session: Session, deps: SessionListenerDe
       deps.broadcast(SseEvent.SessionIdle, { id: session.id, ...(session.keepAliveTurnActive && { keepAlive: true }) });
       deps.broadcastSessionStateDebounced(session.id);
       deps.keepWarmSchedule?.(session.id);
+      if (!session.keepAliveTurnActive) noteAgentActivity('idle', reviewSessionOf(session));
       const tracker = deps.getRunSummaryTracker(session.id);
       if (tracker) {
         tracker.recordIdle();

@@ -273,6 +273,38 @@ const CLAUDE: CliEntry = {
     // The composer's own hint text (`⏵⏵ … (shift+tab to cycle)`), not `❯`, which the
     // trust dialog's selected row also carries. Measured by the agent skill's spawn_worker.
     composerReadyMark: 'shift+tab',
+    // AgentMeet review: a headless COPY of the conversation; hooks off so the fork's own Stop
+    // never reaches /api/hook-event as the live pane's; memory/skill tools only.
+    review: {
+      fork: [
+        '-p',
+        '--resume',
+        '{resumeId}',
+        '--fork-session',
+        '--settings',
+        '{"disableAllHooks":true}',
+        '--mcp-config',
+        '{mcpConfig}',
+        '--allowedTools',
+        'mcp__agentmeet__memory_view,mcp__agentmeet__memory_add,mcp__agentmeet__memory_replace,mcp__agentmeet__memory_remove,mcp__agentmeet__skill_list,mcp__agentmeet__skill_view,mcp__agentmeet__skill_create,mcp__agentmeet__skill_patch,mcp__agentmeet__session_summary_save',
+        '--disallowedTools',
+        'Bash,Edit,Write,MultiEdit,NotebookEdit',
+        // variadic --allowedTools/--disallowedTools would swallow the prompt without this
+        '--',
+        '{prompt}',
+      ],
+      oneShot: [
+        '-p',
+        '--settings',
+        '{"disableAllHooks":true}',
+        '--disallowedTools',
+        'Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch',
+        // variadic --allowedTools/--disallowedTools would swallow the prompt without this
+        '--',
+        '{prompt}',
+      ],
+      modelArgs: ['--model', '{model}'],
+    },
     // The historical hard-coded pair, now stated as data. `workingLine` matches both the
     // `✻ Actualizing… (39s · ↓ 2.0k tokens)` status line and the bare `esc to interrupt`
     // footer, because tmux repaints partially and only one of the two may land in a chunk.
@@ -559,6 +591,8 @@ const OPENCODE: CliEntry = {
     configContentVar: 'OPENCODE_CONFIG_CONTENT',
   },
   capabilities: {
+    // AgentMeet review: one headless call (a local model through a Custom Model Endpoint, budget mode).
+    review: { oneShot: ['run', '{prompt}'], modelArgs: ['-m', '{model}'] },
     ...agentDefaults(),
     ...AGENTS_DIR_SKILL,
     altScreen: 'strip-mux-and-mouse',
@@ -734,6 +768,11 @@ const CODEX: CliEntry = {
     allowedKeys: [],
   },
   capabilities: {
+    // AgentMeet review: one headless call; read-only sandbox, the answer is the last message.
+    review: {
+      oneShot: ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '{prompt}'],
+      modelArgs: ['-m', '{model}'],
+    },
     ...agentDefaults(),
     ...AGENTS_DIR_SKILL,
     // Codex draws `› Ask Codex to do anything` on its composer row and

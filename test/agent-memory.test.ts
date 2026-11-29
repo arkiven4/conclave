@@ -130,16 +130,19 @@ describe('snapshot', () => {
       getTerminalBuffer: () => buf,
       writeViaMux: async (d: string) => (writes.push(d), true),
     };
-    const mark = getCli('codex')!.capabilities.composerReadyMark;
+    // codex declares no composerReadyMark, so delivery waits for the screen to stop changing.
+    expect(getCli('codex')!.capabilities.composerReadyMark).toBeUndefined();
     let polls = 0;
     const result = await deliverSnapshotIfNeeded(
       'codex',
       async () => 'SNAP',
       () => target,
       async () => {
-        if (++polls === 3) buf = `... ${mark ?? ''} ...`;
+        polls++;
+        if (polls < 4) buf += `frame${polls}`;
       }
     );
+    expect(polls).toBeGreaterThanOrEqual(4 + 6);
     expect(result).toBe('typed');
     expect(writes).toEqual([`${firstPromptText('SNAP')}\r`]);
     expect(

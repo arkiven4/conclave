@@ -99,6 +99,32 @@ describe('hook-event-routes', () => {
       );
     });
 
+    it('answers an AgentMeet Stop block as a BARE {decision, reason} body (claude reads it top-level)', async () => {
+      const { createAgent, recordAgentSession } = await import('../../src/agents/agent-store.js');
+      const { claudeProjectsDir } = await import('../../src/utils/claude-transcript.js');
+      const fs = await import('node:fs/promises');
+      const { join } = await import('node:path');
+      await createAgent({ id: 'hook-ver', name: 'Hook Ver', review: { timing: 'off' } });
+      await recordAgentSession(harness.ctx._sessionId, { agentId: 'hook-ver', startedAt: 1, mode: 'claude' });
+      const dir = join(claudeProjectsDir(), 'hookver');
+      await fs.mkdir(dir, { recursive: true });
+      const t = join(dir, 'x.jsonl');
+      const row = (type: string, content: unknown) => JSON.stringify({ type, message: { content } });
+      await fs.writeFile(
+        t,
+        [row('user', 'go'), row('assistant', [{ type: 'tool_use', name: 'Edit', input: {} }])].join('\n')
+      );
+      const res = await harness.app.inject({
+        method: 'POST',
+        url: '/api/hook-event',
+        payload: { event: 'stop', sessionId: harness.ctx._sessionId, data: { transcript_path: t } },
+      });
+      const body = JSON.parse(res.body);
+      expect(body.decision).toBe('block');
+      expect(body.reason).toMatch(/verification guard/);
+      expect(body).not.toHaveProperty('success');
+    });
+
     /**
      * The prompt-cache keep-warm's own turn (prompt-cache-keepwarm.ts) ends with the same stop
      * hook and idle prompt as a real one. While the session marks the turn as its keep-alive,

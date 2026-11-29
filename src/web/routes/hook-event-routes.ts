@@ -67,11 +67,13 @@ const dshSeqBySession = new Map<string, { seq: number; at: number }>();
 const DSH_SEQ_STALE_WINDOW_MS = 60_000;
 const DSH_SEQ_MAX_SESSIONS = 500;
 
+import { onAgentHookEvent, reviewSessionOf } from '../../agents/review.js';
+
 export function registerHookEventRoutes(
   app: FastifyInstance,
   ctx: SessionPort & EventPort & RespawnPort & ConfigPort & InfraPort
 ): void {
-  app.post('/api/hook-event', async (req) => {
+  app.post('/api/hook-event', async (req, reply) => {
     const { event, sessionId, data } = parseBody(HookEventSchema, req.body);
     if (!ctx.sessions.has(sessionId)) {
       return createErrorResponse(ApiErrorCode.NOT_FOUND, 'Session not found');
@@ -319,6 +321,23 @@ export function registerHookEventRoutes(
     const summaryTracker = ctx.runSummaryTrackers.get(sessionId);
     if (summaryTracker && !keepAliveReason && (event !== 'prompt_submitted' || conversationChanged)) {
       summaryTracker.recordHookEvent(event, safeData);
+    }
+
+    // AgentMeet: a Stop hook's stdout is read by claude, so `{decision:'block', reason}` here keeps
+    // the turn going (verification guard / in-turn review). Only for hook-capable sessions and
+    // never for Codeman's own keep-alive turn.
+    if (
+      session &&
+      !keepAliveReason &&
+      (event === 'stop' || event === 'prompt_submitted') &&
+      hooksAvailableForMode(session.mode, sessionHookOptions(session))
+    ) {
+      const agentReply = await onAgentHookEvent(event, data ?? undefined, reviewSessionOf(session)).catch(
+        () => undefined
+      );
+      // Sent as a string: the global envelope hook would wrap an object in {success,data},
+      // and claude reads `decision` only at the top level of the hook's stdout.
+      if (agentReply) return reply.type('application/json').send(JSON.stringify(agentReply));
     }
 
     return {};

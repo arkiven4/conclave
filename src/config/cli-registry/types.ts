@@ -506,6 +506,14 @@ export interface CliCapabilities {
    * the caller synchronizes on `wait-output` markers.
    */
   composerReadyMark?: string;
+  /**
+   * AgentMeet learning review (src/agents/review.ts). argv templates, spawned WITHOUT a shell; each
+   * element is a literal or exactly one placeholder: `{resumeId}` `{prompt}` `{mcpConfig}`.
+   * `fork` resumes a COPY of the live conversation (claude `--fork-session`); `oneShot` runs a
+   * fresh headless prompt and must print the answer on stdout. `modelArgs` (with `{model}`) is
+   * appended when a review model is set. Absent = the CLI is reviewed by a typed nudge.
+   */
+  review?: { fork?: string[]; oneShot?: string[]; modelArgs?: string[] };
   /** No direct-PTY fallback: the CLI must run inside tmux (secrets ride tmux setenv). */
   requiresMux: boolean;
   /**
