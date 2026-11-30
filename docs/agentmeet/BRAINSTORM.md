@@ -943,3 +943,12 @@ fallback for one release and a one-shot data-dir move.
 - Deleting a workspace removes the record only: folders, files and agents stay.
 - Not yet: a workspace on a member computer (the store takes `host`, the UI offers only this
   computer), passing extra folders to the CLI (`addDirArgs`, step 4/5), channels (step 4).
+
+### R. Step 4 build notes (2026-11-30)
+
+- **Logins without a password (multi-user default).** Agent panes get `CONCLAVE_AGENT_TOKEN_FILE` (0600, HMAC of the session id under an instance key); the server's own inject calls carry an in-memory token. Limit: one OS account, so this proves "a local Conclave pane", not a sandbox.
+- **Store.** One JSONL per channel under `<data>/chat/<workspace>/`, 0600. `#general` and `#tasks` are required; DMs are `dm-<agent>`. Shortcut: a file keeps its newest 4000 lines past 5000.
+- **Who hears a message.** DM → that agent; `@mentions` → those; thread reply → agents who spoke in it (and a live task's worker in `#tasks`); otherwise the lead. Agent posts are never delivered (no agent-to-agent loops; delegation has its own limits).
+- **Sessions.** One chat session per agent per workspace, a queue, delivery when idle. Shortcut: the map is in memory, so a restart starts a fresh chat session.
+- **Two workspaces cannot share a main folder** (a session finds its workspace by folder).
+- **Not done yet:** file uploads in chat (4f), human-avatar from profile in messages, persisting chat sessions across restarts, real-agent delivery tested live (only fakes + the UI were run, to save quota).
