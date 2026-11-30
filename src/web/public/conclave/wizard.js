@@ -1,0 +1,611 @@
+/**
+ * @fileoverview Conclave setup wizard (BRAINSTORM P): admin only, once. Coding agents → models →
+ * computers → first agents → your profile → done. Every step can be skipped. Other users get only
+ * the profile step (`ProfileStep` alone). All server text is rendered as text, never HTML.
+ */
+import { html, useEffect, useState } from './vendor/htm-preact-standalone-3.1.1.js';
+import { api, errorText } from './api.js';
+
+export const AVATAR_STYLES = ['notionists', 'lorelei', 'open-peeps', 'pixel-art', 'thumbs', 'voxel-bot'];
+export const LANGUAGES = [
+  ['en', 'English'],
+  ['id', 'Bahasa Indonesia'],
+  ['zh-CN', '中文 (简体)'],
+  ['ja', '日本語'],
+  ['es', 'Español'],
+  ['de', 'Deutsch'],
+  ['fr', 'Français'],
+];
+
+export function avatarUrl(style, seed) {
+  return `api/conclave/avatar?style=${encodeURIComponent(style)}&seed=${encodeURIComponent(seed)}`;
+}
+
+/** Agent templates offered on the team step (BRAINSTORM H: manager, coder, analyst). */
+export const TEAM_TEMPLATES = [
+  { key: 'lead', name: 'Mira', role: 'Workspace lead: plans, splits work, checks results', cli: 'claude' },
+  { key: 'coder', name: 'Coder', role: 'Developer: writes and fixes code', cli: 'opencode' },
+  { key: 'analyst', name: 'Analyst', role: 'Analyst: reads logs and data, explains findings', cli: 'antigravity' },
+];
+
+/** Org for the team step: the lead reports to the human, everyone else to the lead. */
+export function teamOrg(org, ids) {
+  const [lead, ...rest] = ids;
+  const nodes = { ...(org.nodes || {}) };
+  if (lead) nodes[lead] = { ...(nodes[lead] || {}), reportsTo: 'human', canDelegateTo: rest };
+  for (const id of rest) nodes[id] = { ...(nodes[id] || {}), reportsTo: lead || 'human' };
+  return { ...org, nodes };
+}
+
+const STEPS = [
+  ['agents', 'Coding agents'],
+  ['models', 'Models'],
+  ['computers', 'Computers'],
+  ['team', 'First agents'],
+  ['profile', 'Your profile'],
+];
+const STEP_KEY = 'conclave-setup-step';
+
+function Msg({ err, ok }) {
+  if (err) return html`<p class="error" role="alert">${err}</p>`;
+  if (ok) return html`<p class="ok" role="status">${ok}</p>`;
+  return null;
+}
+
+// ---------------------------------------------------------------- step 1: coding agents
+
+function AgentsStep() {
+  const [clis, setClis] = useState(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    api('api/clis').then((r) =>
+      r.ok
+        ? setClis(r.json.data.filter((c) => c.kind === 'agent'))
+        : setErr(errorText(r, 'Could not list coding agents.'))
+    );
+  }, []);
+  return html` <p class="lead">
+      Coding agents found on this computer. Each one signs in by itself; Conclave never stores or sends their logins.
+    </p>
+    <${Msg} err=${err} />
+    ${clis === null && !err && html`<p class="lead">Checking…</p>`}
+    ${clis &&
+    html`<ul class="list">
+      ${clis.map(
+        (c) =>
+          html`<li key=${c.id} class="row">
+            <span class="name">${c.label}</span>
+            ${c.installed
+              ? html`<span class="badge good">Installed</span>`
+              : html`<span class="meta"
+                  >Not installed${c.installCommand ? html` · <code>${c.installCommand}</code>` : ''}</span
+                >`}
+          </li>`
+      )}
+    </ul>`}
+    <p class="hint">Installing is up to you: run the command in a terminal, then come back.</p>`;
+}
+
+// ---------------------------------------------------------------- step 2: models
+
+function EndpointForm({ title, intro, fields, onSave }) {
+  const [vals, setVals] = useState(Object.fromEntries(fields.map((f) => [f.key, f.value || ''])));
+  const [msg, setMsg] = useState({});
+  const [busy, setBusy] = useState(false);
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg({});
+    setMsg(await onSave(vals));
+    setBusy(false);
+  }
+  return html`<form class="panel" onSubmit=${submit}>
+    <h3>${title}</h3>
+    <p class="hint">${intro}</p>
+    ${fields.map(
+      (f) =>
+        html`<div class="field" key=${f.key}>
+          <label for=${'ep-' + f.key}>${f.label}</label>
+          <input
+            id=${'ep-' + f.key}
+            type=${f.type || 'text'}
+            value=${vals[f.key]}
+            onInput=${(e) => setVals({ ...vals, [f.key]: e.currentTarget.value })}
+            autocomplete="off"
+            required
+          />
+        </div>`
+    )}
+    <${Msg} err=${msg.err} ok=${msg.ok} />
+    <button class="btn" disabled=${busy}>${busy ? 'Saving…' : 'Save and find models'}</button>
+  </form>`;
+}
+
+async function addEndpoint(host) {
+  const r = await api('api/model-endpoints', { method: 'POST', body: host });
+  if (!r.ok && r.json?.errorCode !== 'ALREADY_EXISTS') return { err: errorText(r, 'Could not save the endpoint.') };
+  const d = await api(`api/model-endpoints/${encodeURIComponent(host.id)}/discover-models`, {
+    method: 'POST',
+    body: {},
+  });
+  if (!d.ok) return { err: errorText(d, 'Saved, but the model list could not be read. Check the address or key.') };
+  const n = d.json?.data?.models?.length ?? 0;
+  return { ok: `${r.ok ? 'Saved' : 'Already saved'}. ${n} model${n === 1 ? '' : 's'} found.` };
+}
+
+function ModelsStep() {
+  const [list, setList] = useState([]);
+  const load = () =>
+    api('api/model-endpoints').then((r) => r.ok && setList(Array.isArray(r.json) ? r.json : (r.json?.data ?? [])));
+  useEffect(() => void load(), []);
+  const saved = (res) => (load(), res);
+  return html` <p class="lead">Optional. Extra models for agents that should not use your paid plans.</p>
+    ${list.length > 0 &&
+    html`<ul class="list">
+      ${list.map(
+        (h) =>
+          html`<li key=${h.id} class="row">
+            <span class="name">${h.label}</span><span class="meta">${(h.models || []).length} models</span>
+          </li>`
+      )}
+    </ul>`}
+    <div class="grid2">
+      <${EndpointForm}
+        title="OpenRouter (free models)"
+        intro="The key is sent only to openrouter.ai. Only free models are used."
+        fields=${[{ key: 'apiKey', label: 'OpenRouter API key', type: 'password' }]}
+        onSave=${async (v) =>
+          saved(
+            await addEndpoint({
+              id: 'openrouter',
+              label: 'OpenRouter (free models)',
+              baseUrl: 'https://openrouter.ai/api/v1',
+              apiKey: v.apiKey.trim(),
+              authStyle: 'bearer',
+              freeModelsOnly: true,
+            })
+          )}
+      />
+      <${EndpointForm}
+        title="Local model server"
+        intro="llama.cpp, llama-swap, Ollama or any OpenAI-compatible server on your network."
+        fields=${[{ key: 'baseUrl', label: 'Address', value: 'http://127.0.0.1:8080/v1' }]}
+        onSave=${async (v) =>
+          saved(await addEndpoint({ id: 'local-llama', label: 'Local model', baseUrl: v.baseUrl.trim() }))}
+      />
+    </div>`;
+}
+
+// ---------------------------------------------------------------- step 3: computers
+
+function ComputersStep() {
+  const [member, setMember] = useState(null);
+  const [members, setMembers] = useState([]);
+  const [name, setName] = useState('');
+  const [token, setToken] = useState(null);
+  const [join, setJoin] = useState({ hubUrl: '', token: '' });
+  const [msg, setMsg] = useState({});
+  const load = async () => {
+    const m = await api('api/member');
+    if (m.ok) setMember(m.json.data);
+    const l = await api('api/hub/members');
+    if (l.ok) setMembers(l.json.data);
+  };
+  useEffect(() => void load(), []);
+
+  async function addComputer(e) {
+    e.preventDefault();
+    const r = await api('api/hub/members', { method: 'POST', body: { name: name.trim() } });
+    if (!r.ok) return setMsg({ err: errorText(r, 'Could not add the computer.') });
+    setToken({ name: r.json.data.name, token: r.json.data.token });
+    setName('');
+    load();
+  }
+  async function joinHub(e) {
+    e.preventDefault();
+    const r = await api('api/member', {
+      method: 'PUT',
+      body: { hubUrl: join.hubUrl.trim(), token: join.token.trim() },
+    });
+    setMsg(
+      r.ok
+        ? { ok: 'This computer is now a member. It connects to the hub in a moment.' }
+        : { err: errorText(r, 'Could not join the hub.') }
+    );
+    load();
+  }
+
+  if (member?.configured) {
+    return html`<p class="lead">
+      This computer is a <strong>member</strong> of the hub at <code>${member.hubUrl}</code>. Agents and chat live on
+      the hub; this computer runs the work it is given.
+    </p>`;
+  }
+  return html` <p class="lead">
+      This computer is the <strong>hub</strong>: it keeps the workspaces, agents and chat. Other computers can join as
+      members and run agent work.
+    </p>
+    ${members.length > 0 &&
+    html`<ul class="list">
+      ${members.map(
+        (m) =>
+          html`<li key=${m.id} class="row"><span class="name">${m.name}</span><span class="meta">${m.id}</span></li>`
+      )}
+    </ul>`}
+    <div class="grid2">
+      <form class="panel" onSubmit=${addComputer}>
+        <h3>Add a member computer</h3>
+        <div class="field">
+          <label for="mc-name">Computer name</label>
+          <input
+            id="mc-name"
+            value=${name}
+            onInput=${(e) => setName(e.currentTarget.value)}
+            placeholder="e.g. office-pc"
+            required
+          />
+        </div>
+        <button class="btn">Create its token</button>
+        ${token &&
+        html`<div class="token" role="status">
+          <p>Token for <strong>${token.name}</strong>. It is shown <strong>only once</strong>: copy it now.</p>
+          <code class="secret">${token.token}</code>
+          <p class="hint">
+            On that computer, open Conclave's setup, choose "Join a hub" and paste this hub's address and the token.
+          </p>
+        </div>`}
+      </form>
+      <form class="panel" onSubmit=${joinHub}>
+        <h3>Or: join another hub</h3>
+        <p class="hint">Only if this computer should work for a hub that already exists.</p>
+        <div class="field">
+          <label for="jh-url">Hub address</label>
+          <input
+            id="jh-url"
+            value=${join.hubUrl}
+            onInput=${(e) => setJoin({ ...join, hubUrl: e.currentTarget.value })}
+            placeholder="https://hub-pc:3000"
+            required
+          />
+        </div>
+        <div class="field">
+          <label for="jh-token">Member token</label>
+          <input
+            id="jh-token"
+            type="password"
+            value=${join.token}
+            onInput=${(e) => setJoin({ ...join, token: e.currentTarget.value })}
+            autocomplete="off"
+            required
+          />
+        </div>
+        <button class="btn">Join hub</button>
+      </form>
+    </div>
+    <${Msg} err=${msg.err} ok=${msg.ok} />`;
+}
+
+// ---------------------------------------------------------------- step 4: first agents
+
+function TeamStep() {
+  const [clis, setClis] = useState([]);
+  const [existing, setExisting] = useState(null);
+  const [rows, setRows] = useState(TEAM_TEMPLATES.map((t) => ({ ...t, on: true })));
+  const [msg, setMsg] = useState({});
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api('api/clis').then((r) => {
+      if (!r.ok) return;
+      const installed = r.json.data.filter((c) => c.kind === 'agent' && c.installed);
+      setClis(installed);
+      const ids = installed.map((c) => c.id);
+      setRows((rs) => rs.map((row) => (ids.includes(row.cli) ? row : { ...row, cli: ids[0] || row.cli })));
+    });
+    api('api/agents').then((r) => setExisting(r.ok ? r.json.data : []));
+  }, []);
+
+  const set = (i, patch) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+
+  async function create(e) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg({});
+    const ids = [];
+    for (const row of rows.filter((r) => r.on)) {
+      const r = await api('api/agents', {
+        method: 'POST',
+        body: { name: row.name.trim(), role: row.role, preferredCli: row.cli, avatar: `notionists:${row.name.trim()}` },
+      });
+      if (!r.ok) {
+        setBusy(false);
+        return setMsg({ err: `${row.name}: ${errorText(r, 'could not be created.')}` });
+      }
+      ids.push(r.json.data.id);
+    }
+    const org = await api('api/org');
+    const put = await api('api/org', { method: 'PUT', body: teamOrg(org.ok ? org.json.data : {}, ids) });
+    setBusy(false);
+    if (!put.ok) return setMsg({ err: errorText(put, 'Agents created, but the org chart was not saved.') });
+    setMsg({
+      ok: `${ids.length} agent${ids.length === 1 ? '' : 's'} created. ${rows[0].on ? rows[0].name + ' leads; the others report to it.' : ''}`,
+    });
+    api('api/agents').then((r) => setExisting(r.ok ? r.json.data : []));
+  }
+
+  if (existing && existing.length > 0) {
+    return html`<p class="lead">You already have agents. Change them later on the Agents page.</p>
+      <ul class="list">
+        ${existing.map(
+          (a) =>
+            html`<li key=${a.id} class="row">
+              <img class="av" src=${avatarUrl('notionists', a.name)} alt="" width="36" height="36" />
+              <span class="name">${a.name}</span><span class="meta">${a.role} · ${a.preferredCli}</span>
+            </li>`
+        )}
+      </ul>
+      <${Msg} err=${msg.err} ok=${msg.ok} />`;
+  }
+  return html`<form onSubmit=${create} class="stack">
+    <p class="lead">
+      Start with a small team. The first one leads: it plans and hands work to the others. Rename or drop any of them.
+    </p>
+    ${clis.length === 0 &&
+    html`<p class="error" role="alert">
+      No coding agent is installed yet. Go back one step, or skip and add agents later.
+    </p>`}
+    ${rows.map(
+      (row, i) =>
+        html`<fieldset class="panel agent-row" key=${row.key}>
+          <legend class="sr-only">${row.name}</legend>
+          <label class="check"
+            ><input type="checkbox" checked=${row.on} onChange=${(e) => set(i, { on: e.currentTarget.checked })} />
+            Create</label
+          >
+          <img class="av" src=${avatarUrl('notionists', row.name || row.key)} alt="" width="48" height="48" />
+          <div class="field grow">
+            <label for=${'tm-n-' + i}>Name</label>
+            <input
+              id=${'tm-n-' + i}
+              value=${row.name}
+              onInput=${(e) => set(i, { name: e.currentTarget.value })}
+              maxlength="60"
+              required=${row.on}
+            />
+            <span class="hint">${row.role}</span>
+          </div>
+          <div class="field">
+            <label for=${'tm-c-' + i}>Coding agent</label>
+            <select id=${'tm-c-' + i} value=${row.cli} onChange=${(e) => set(i, { cli: e.currentTarget.value })}>
+              ${clis.map((c) => html`<option value=${c.id}>${c.label}</option>`)}
+            </select>
+          </div>
+        </fieldset>`
+    )}
+    <${Msg} err=${msg.err} ok=${msg.ok} />
+    <button class="btn" disabled=${busy || clis.length === 0 || !rows.some((r) => r.on)}>
+      ${busy ? 'Creating…' : 'Create these agents'}
+    </button>
+  </form>`;
+}
+
+// ---------------------------------------------------------------- step 5: profile (every user)
+
+function randomSeeds(base) {
+  return Array.from({ length: 6 }, (_, i) => (i === 0 ? base : `${base}-${Math.random().toString(36).slice(2, 7)}`));
+}
+
+export function ProfileStep({ me, onSaved, saveLabel = 'Save profile' }) {
+  const isAdmin = me.role === 'admin';
+  const tzs = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
+  const [p, setP] = useState({
+    displayName: me.username,
+    avatar: { style: 'notionists', seed: me.username },
+    language: LANGUAGES.some(([v]) => v === navigator.language)
+      ? navigator.language
+      : (navigator.language || 'en').split('-')[0],
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+  });
+  const [seeds, setSeeds] = useState(randomSeeds(me.username));
+  const [about, setAbout] = useState('');
+  const [msg, setMsg] = useState({});
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api('api/conclave/profile').then((r) => {
+      const saved = r.ok && r.json.data.profile;
+      if (saved) {
+        setP(saved);
+        setSeeds(randomSeeds(saved.avatar.seed));
+      }
+    });
+    if (isAdmin)
+      api('api/agents/user-profile').then((r) => r.ok && setAbout(r.json.data.entries.map((e) => e.text).join('\n\n')));
+  }, []);
+
+  const langs = LANGUAGES.some(([v]) => v === p.language) ? LANGUAGES : [...LANGUAGES, [p.language, p.language]];
+
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg({});
+    const r = await api('api/conclave/profile', { method: 'PUT', body: p });
+    if (!r.ok) {
+      setBusy(false);
+      return setMsg({ err: errorText(r, 'Could not save the profile.') });
+    }
+    if (isAdmin) {
+      const entries = about
+        .split(/\n\s*\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const u = await api('api/agents/user-profile', { method: 'PUT', body: { entries } });
+      if (!u.ok) {
+        setBusy(false);
+        return setMsg({ err: errorText(u, 'Profile saved, but "About you" was not.') });
+      }
+    }
+    setBusy(false);
+    onSaved(r.json.data.profile);
+  }
+
+  return html`<form onSubmit=${save} class="stack">
+    <div class="profile-head">
+      <img class="av big" src=${avatarUrl(p.avatar.style, p.avatar.seed)} alt="Your avatar" width="96" height="96" />
+      <div class="field grow">
+        <label for="pf-name">Display name</label>
+        <input
+          id="pf-name"
+          value=${p.displayName}
+          onInput=${(e) => setP({ ...p, displayName: e.currentTarget.value })}
+          maxlength="60"
+          required
+        />
+        <span class="hint">How agents and other people see you.</span>
+      </div>
+    </div>
+
+    <fieldset class="bare">
+      <legend>Avatar style</legend>
+      <div class="pick-grid" role="radiogroup" aria-label="Avatar style">
+        ${AVATAR_STYLES.map(
+          (s) =>
+            html`<button
+              type="button"
+              role="radio"
+              aria-checked=${p.avatar.style === s}
+              class=${'pick' + (p.avatar.style === s ? ' on' : '')}
+              onClick=${() => setP({ ...p, avatar: { ...p.avatar, style: s } })}
+            >
+              <img src=${avatarUrl(s, p.avatar.seed)} alt="" width="56" height="56" /><span
+                >${s.replace('-', ' ')}</span
+              >
+            </button>`
+        )}
+      </div>
+    </fieldset>
+    <fieldset class="bare">
+      <legend>Pick a face</legend>
+      <div class="pick-row" role="radiogroup" aria-label="Face">
+        ${seeds.map(
+          (seed, i) =>
+            html`<button
+              type="button"
+              role="radio"
+              aria-checked=${p.avatar.seed === seed}
+              aria-label=${'Face ' + (i + 1)}
+              class=${'pick' + (p.avatar.seed === seed ? ' on' : '')}
+              onClick=${() => setP({ ...p, avatar: { ...p.avatar, seed } })}
+            >
+              <img src=${avatarUrl(p.avatar.style, seed)} alt="" width="56" height="56" />
+            </button>`
+        )}
+        <button type="button" class="btn" onClick=${() => setSeeds(randomSeeds(p.avatar.seed))}>More faces</button>
+      </div>
+    </fieldset>
+
+    <div class="grid2">
+      <div class="field">
+        <label for="pf-lang">Language</label>
+        <select id="pf-lang" value=${p.language} onChange=${(e) => setP({ ...p, language: e.currentTarget.value })}>
+          ${langs.map(([v, l]) => html`<option value=${v}>${l}</option>`)}
+        </select>
+        <span class="hint">Agents answer you in this language.</span>
+      </div>
+      <div class="field">
+        <label for="pf-tz">Time zone</label>
+        ${tzs.length
+          ? html`<select
+              id="pf-tz"
+              value=${p.timezone}
+              onChange=${(e) => setP({ ...p, timezone: e.currentTarget.value })}
+            >
+              ${tzs.map((z) => html`<option value=${z}>${z}</option>`)}
+            </select>`
+          : html`<input
+              id="pf-tz"
+              value=${p.timezone}
+              onInput=${(e) => setP({ ...p, timezone: e.currentTarget.value })}
+            />`}
+      </div>
+    </div>
+
+    ${isAdmin &&
+    html`<div class="field">
+      <label for="pf-about">About you, and how agents should work with you</label>
+      <textarea
+        id="pf-about"
+        rows="5"
+        maxlength="1300"
+        value=${about}
+        onInput=${(e) => setAbout(e.currentTarget.value)}
+        aria-describedby="pf-about-hint"
+        placeholder="e.g. Backend developer. Explain trade-offs briefly. Never push without asking."
+      ></textarea>
+      <span id="pf-about-hint" class="hint"
+        >Every agent reads this (it is the shared USER.md memory). One fact per paragraph. Do not put passwords or keys
+        here.</span
+      >
+    </div>`}
+
+    <${Msg} err=${msg.err} ok=${msg.ok} />
+    <button class="btn primary" disabled=${busy}>${busy ? 'Saving…' : saveLabel}</button>
+  </form>`;
+}
+
+// ---------------------------------------------------------------- wizard frame
+
+export function Wizard({ me, onDone }) {
+  const stored = Number(localStorage.getItem(STEP_KEY));
+  const [i, setI] = useState(Number.isInteger(stored) && stored >= 0 && stored < STEPS.length ? stored : 0);
+  const [err, setErr] = useState('');
+  const go = (n) => {
+    localStorage.setItem(STEP_KEY, String(n));
+    setI(n);
+    setErr('');
+    window.scrollTo(0, 0);
+  };
+  async function finish(profile) {
+    const r = await api('api/conclave/setup-done', { method: 'POST', body: {} });
+    if (!r.ok) return setErr(errorText(r, 'Could not finish setup.'));
+    localStorage.removeItem(STEP_KEY);
+    onDone(profile);
+  }
+  const [key, title] = STEPS[i];
+  const body = {
+    agents: html`<${AgentsStep} />`,
+    models: html`<${ModelsStep} />`,
+    computers: html`<${ComputersStep} />`,
+    team: html`<${TeamStep} />`,
+    profile: html`<${ProfileStep} me=${me} onSaved=${finish} saveLabel="Save and finish setup" />`,
+  }[key];
+
+  return html`<main class="page wizard">
+    <nav aria-label="Setup steps">
+      <ol class="steps">
+        ${STEPS.map(
+          ([k, t], n) =>
+            html`<li
+              key=${k}
+              class=${n === i ? 'now' : n < i ? 'done' : ''}
+              aria-current=${n === i ? 'step' : undefined}
+            >
+              <button type="button" onClick=${() => go(n)}><span class="num">${n + 1}</span>${t}</button>
+            </li>`
+        )}
+      </ol>
+    </nav>
+    <section aria-labelledby="wz-h" class="stack">
+      <p class="eyebrow">Step ${i + 1} of ${STEPS.length}</p>
+      <h1 id="wz-h">${title}</h1>
+      ${body}
+      <${Msg} err=${err} />
+      <div class="wz-foot">
+        ${i > 0 && html`<button type="button" class="btn" onClick=${() => go(i - 1)}>Back</button>`}
+        <span class="spacer"></span>
+        ${i < STEPS.length - 1 &&
+        html`<button type="button" class="btn primary" onClick=${() => go(i + 1)}>Next</button>`}
+      </div>
+    </section>
+  </main>`;
+}

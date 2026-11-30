@@ -18,9 +18,16 @@ import { execFileSync } from 'node:child_process';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC_DIR = join(ROOT, 'src', 'web', 'public');
 
-const files = readdirSync(PUBLIC_DIR)
-  .filter((f) => f.endsWith('.js'))
-  .map((f) => join(PUBLIC_DIR, f));
+// The Conclave UI's ES modules (its vendor/ bundle is a pinned third-party file, not checked).
+const CONCLAVE_DIR = join(PUBLIC_DIR, 'conclave');
+const files = [
+  ...readdirSync(PUBLIC_DIR)
+    .filter((f) => f.endsWith('.js'))
+    .map((f) => join(PUBLIC_DIR, f)),
+  ...readdirSync(CONCLAVE_DIR)
+    .filter((f) => f.endsWith('.js'))
+    .map((f) => join(CONCLAVE_DIR, f)),
+];
 
 let failed = 0;
 for (const file of files) {

@@ -7,6 +7,8 @@
  * own login dialog over ours. Server text is rendered as text (htm escapes), never as HTML.
  */
 import { html, render, useEffect, useState } from './vendor/htm-preact-standalone-3.1.1.js';
+import { api, basic, errorText } from './api.js';
+import { avatarUrl, ProfileStep, Wizard } from './wizard.js';
 
 const BASE = new URL(document.baseURI).pathname; // always ends with '/'
 
@@ -23,32 +25,6 @@ export function navigate(path, replace = false) {
   rerender();
 }
 window.addEventListener('popstate', () => rerender());
-
-function basic(username, password) {
-  const bytes = new TextEncoder().encode(`${username}:${password}`);
-  return 'Basic ' + btoa(String.fromCharCode(...bytes));
-}
-
-async function api(path, { method = 'GET', body, headers = {} } = {}) {
-  const res = await fetch(path.replace(/^\//, ''), {
-    method,
-    credentials: 'same-origin',
-    headers: { 'x-conclave-login': '1', ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  let json = null;
-  try {
-    json = await res.json();
-  } catch {
-    /* 401/429 answer with plain text */
-  }
-  return { status: res.status, ok: res.ok, json };
-}
-
-function errorText(r, fallback) {
-  if (r.status === 429) return 'Too many tries. Wait a few minutes, then try again.';
-  return (r.json && (r.json.error || r.json.message)) || fallback;
-}
 
 // ---------------------------------------------------------------- live events
 
@@ -202,7 +178,7 @@ function Login({ onDone }) {
   </div>`;
 }
 
-function TopBar({ me, live, onLogout }) {
+function TopBar({ me, profile, live, onLogout }) {
   const label = { live: 'Connected', offline: 'Reconnecting', connecting: 'Connecting' }[live];
   return html`<header class="top">
     <a href=${BASE + 'home'} onClick=${link('/home')} style="text-decoration:none;color:inherit"><${Brand} /></a>
@@ -210,7 +186,17 @@ function TopBar({ me, live, onLogout }) {
     <span class="who" role="status"
       ><span class=${'dot ' + (live === 'live' ? 'on' : live === 'offline' ? 'off' : '')}></span> ${label}</span
     >
-    <span class="who">${me.username}${me.role === 'admin' ? ' · admin' : ''}</span>
+    <span class="who me">
+      ${profile &&
+      html`<img
+        class="av"
+        src=${avatarUrl(profile.avatar.style, profile.avatar.seed)}
+        alt=""
+        width="32"
+        height="32"
+      />`}
+      ${profile?.displayName || me.username}${me.role === 'admin' ? ' · admin' : ''}
+    </span>
     <a class="btn" href=${BASE + 'classic/'}>Classic view</a>
     <button class="btn" onClick=${onLogout}>Sign out</button>
   </header>`;
@@ -271,23 +257,16 @@ function Workspace({ name }) {
   </main>`;
 }
 
-function SetupWizard() {
-  return html`<main class="page">
-    <h1>Setup</h1>
-    <p class="lead">The setup wizard (coding agents, models, computers, first agents) is build step 2.</p>
-    <a class="btn primary" href=${BASE + 'home'} onClick=${link('/home')} style="align-self:flex-start"
-      >Continue to workspaces</a
-    >
-  </main>`;
-}
-
 // ---------------------------------------------------------------- app + gate
 
 /** Where the gate sends a visitor. Pure, so tests can pin it. */
-export function routeFor(path, { needsAdmin, me }) {
+export function routeFor(path, { needsAdmin, me, setupDone, profile }) {
   if (needsAdmin) return path === '/setup/admin' ? null : '/setup/admin';
   if (!me) return path === '/login' ? null : '/login';
-  if (path === '/' || path === '/login' || path === '/setup/admin') return '/home';
+  const admin = me.role === 'admin';
+  if (admin && !setupDone) return path === '/setup' ? null : '/setup';
+  if (!profile) return path === '/setup/profile' ? null : '/setup/profile';
+  if (path === '/' || path === '/login' || path.startsWith('/setup')) return '/home';
   return null;
 }
 
@@ -301,7 +280,14 @@ function App() {
       const st = await api('api/conclave/state');
       const needsAdmin = !!st.json?.data?.needsAdmin;
       const me = needsAdmin ? null : await api('api/me');
-      setBoot({ needsAdmin, me: me && me.ok ? me.json.data : null });
+      const signed = me && me.ok ? me.json.data : null;
+      const prof = signed ? await api('api/conclave/profile') : null;
+      setBoot({
+        needsAdmin,
+        setupDone: !!st.json?.data?.setupDone,
+        me: signed,
+        profile: prof && prof.ok ? prof.json.data.profile : null,
+      });
     })();
   }, []);
 
@@ -315,8 +301,16 @@ function App() {
     return html`<p class="boot">Loading Conclave…</p>`;
   }
 
-  const signedIn = (me) => {
-    setBoot({ needsAdmin: false, me });
+  // A fresh sign-in re-reads state and profile through the gate.
+  const signedIn = async (me) => {
+    const st = await api('api/conclave/state');
+    const prof = await api('api/conclave/profile');
+    setBoot({
+      needsAdmin: false,
+      setupDone: !!st.json?.data?.setupDone,
+      me,
+      profile: prof.ok ? prof.json.data.profile : null,
+    });
     navigate('/home', true);
   };
   if (path === '/setup/admin') return html`<${SetupAdmin} onDone=${signedIn} />`;
@@ -324,15 +318,35 @@ function App() {
 
   async function logout() {
     await api('api/conclave/logout', { method: 'POST', body: {} });
-    setBoot({ needsAdmin: false, me: null });
+    setBoot({ needsAdmin: false, me: null, setupDone: boot.setupDone, profile: null });
     navigate('/login', true);
   }
 
   let page;
   if (path.startsWith('/w/')) page = html`<${Workspace} name=${decodeURIComponent(path.slice(3).split('/')[0])} />`;
-  else if (path === '/setup') page = html`<${SetupWizard} />`;
+  else if (path === '/setup')
+    page = html`<${Wizard}
+      me=${boot.me}
+      onDone=${(profile) => {
+        setBoot({ ...boot, setupDone: true, profile });
+        navigate('/home', true);
+      }}
+    />`;
+  else if (path === '/setup/profile')
+    page = html`<main class="page">
+      <h1>Your profile</h1>
+      <p class="lead">Before you start: how should agents and other people see you?</p>
+      <${ProfileStep}
+        me=${boot.me}
+        saveLabel="Save and continue"
+        onSaved=${(profile) => {
+          setBoot({ ...boot, profile });
+          navigate('/home', true);
+        }}
+      />
+    </main>`;
   else page = html`<${Home} />`;
-  return html`<${TopBar} me=${boot.me} live=${live} onLogout=${logout} />${page}`;
+  return html`<${TopBar} me=${boot.me} profile=${boot.profile} live=${live} onLogout=${logout} />${page}`;
 }
 
 if (document.getElementById('app')) render(html`<${App} />`, document.getElementById('app'));

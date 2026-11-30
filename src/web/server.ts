@@ -197,7 +197,7 @@ import { MAX_CONCURRENT_SESSIONS, MAX_SSE_CLIENTS } from '../config/map-limits.j
 import { MAX_PASTE_IMAGE_BYTES } from '../config/buffer-limits.js';
 import { resolveTerminalHistoryConfig } from '../config/terminal-history.js';
 import { SseEvent } from './sse-events.js';
-import { MAX_ROUTE_PARAM_LENGTH } from './route-helpers.js';
+import { getAuthUser, MAX_ROUTE_PARAM_LENGTH, requireAdmin } from './route-helpers.js';
 import { mutateSettingsFile } from './settings-writer.js';
 import { migrateAgentSkillDefault } from './agent-skill-default-migration.js';
 import { getLatestPlanUsage, setLatestCodexPlanUsage, setLatestCopilotPlanUsage } from './plan-usage-latest.js';
@@ -221,6 +221,15 @@ import {
 import { isMultiUserMode } from '../config/multiuser.js';
 import { bootstrapInitialAdmin, findUser, hasUsers, resolveClaudeModeForUsername } from '../user-store.js';
 import { claimAdmin, needsAdmin, prepareFirstRun } from './conclave-setup.js';
+import {
+  AvatarChoiceSchema,
+  getProfile,
+  isSetupDone,
+  markSetupDone,
+  ProfileSchema,
+  saveProfile,
+} from './conclave-profile.js';
+import { renderAvatar } from '../agents/avatar.js';
 import { ConclaveSetupAdminSchema } from './schemas.js';
 import { installRouteErrorHandler } from './route-error-handler.js';
 import { installEmptyApiPostParser } from './request-body-parser.js';
@@ -1170,7 +1179,7 @@ export class WebServer extends EventEmitter {
     });
     // Conclave UI pages: one static shell, the client router picks the screen. Public on purpose
     // (CONCLAVE_PUBLIC_ROUTES): the shell holds no data, every screen reads the authenticated API.
-    for (const path of ['/login', '/setup', '/setup/admin', '/home', '/w/*']) {
+    for (const path of ['/login', '/setup', '/setup/admin', '/setup/profile', '/home', '/w/*']) {
       this.app.get(path, async (_req, reply) => this.sendConclaveShell(reply));
     }
     await this.app.register(fastifyStatic, {
@@ -1182,8 +1191,44 @@ export class WebServer extends EventEmitter {
     });
     this.app.get('/api/conclave/state', async () => ({
       success: true,
-      data: { needsAdmin: await needsAdmin(), multiUser: isMultiUserMode() },
+      data: { needsAdmin: await needsAdmin(), multiUser: isMultiUserMode(), setupDone: await isSetupDone() },
     }));
+    // The signed-in user's own profile (BRAINSTORM P). Any user, own record only.
+    this.app.get('/api/conclave/profile', async (req) => ({
+      success: true,
+      data: { profile: (await getProfile(getAuthUser(req).username)) ?? null },
+    }));
+    this.app.put('/api/conclave/profile', async (req, reply) => {
+      const parsed = ProfileSchema.safeParse(req.body);
+      if (!parsed.success) {
+        reply.code(400);
+        return createErrorResponse(ApiErrorCode.INVALID_INPUT, parsed.error.issues[0]?.message ?? 'Invalid profile');
+      }
+      try {
+        return { success: true, data: { profile: await saveProfile(getAuthUser(req).username, parsed.data) } };
+      } catch (err) {
+        reply.code(409);
+        return createErrorResponse(ApiErrorCode.OPERATION_FAILED, (err as Error).message);
+      }
+    });
+    // Drawn here from the vendored style JSON; never DiceBear's HTTP API (the seed is a name).
+    this.app.get('/api/conclave/avatar', async (req, reply) => {
+      const parsed = AvatarChoiceSchema.safeParse(req.query);
+      if (!parsed.success) {
+        reply.code(400);
+        return createErrorResponse(ApiErrorCode.INVALID_INPUT, 'Unknown avatar style or seed');
+      }
+      return reply
+        .header('Cache-Control', 'private, max-age=86400')
+        .header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+        .type('image/svg+xml')
+        .send(renderAvatar(parsed.data.style, parsed.data.seed));
+    });
+    this.app.post('/api/conclave/setup-done', async (req, reply) => {
+      if (isMultiUserMode() && !requireAdmin(req, reply)) return;
+      await markSetupDone(getAuthUser(req).username);
+      return { success: true };
+    });
     this.app.post('/api/conclave/setup-admin', async (req, reply) => {
       const parsed = ConclaveSetupAdminSchema.safeParse(req.body);
       if (!parsed.success) {

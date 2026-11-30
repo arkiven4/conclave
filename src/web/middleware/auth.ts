@@ -336,6 +336,7 @@ export const CONCLAVE_PUBLIC_ROUTES: ReadonlySet<string> = new Set([
   'GET /login',
   'GET /setup',
   'GET /setup/admin',
+  'GET /setup/profile',
   'GET /home',
   'GET /w/*',
   'GET /conclave/*',
