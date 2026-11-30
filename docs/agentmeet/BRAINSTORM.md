@@ -845,3 +845,23 @@ fallback for one release and a one-shot data-dir move.
    start there; no cross-computer delegation inside a project.
 6. **@mention while busy**: queued for its next turn.
 7. **Single user** (only the human) in v1.
+2. **The human can reply in a delegation thread**: the reply goes to the agent doing the task as a
+   private instruction for its next turn (queued, like a DM).
+8. **Threads everywhere** (Slack style): a channel shows top-level messages, replies sit in threads.
+
+### L. P4 build order (final, replaces the list in H)
+
+1. Rename step 1 to **Conclave** (UI, docs, package, bin, MCP name, THIRD_PARTY_NOTICES) + vendor
+   Preact/htm + the `/` shell: auth gate, first-run admin, login, router, SSE client. Classic to `/classic/`.
+2. Setup wizard.
+3. Projects store (`host`, lead, agents, folders with access, per-project org) + Home. P3's global
+   org moves into projects (migration: today's org becomes one project).
+4. Channels, threads, messages, files; `post_message`; `@agent`/DM/thread-reply delivery with a
+   per-agent queue; delegation threads in `#tasks` from task events. Workspace UI.
+5. Agent panel (terminal, tasks, memory, skills, org, usage) in the right panel.
+6. Meeting store + coordinator (lead moderates) + `meeting_say` / `meeting_share` / `meeting_next` /
+   `meeting_end`, unit tested with fake sessions.
+7. Meeting UI: gallery, stage (share screen), meeting chat, controls. Live acceptance (H list).
+8. Rename step 2 (`CONCLAVE_*` env with `CODEMAN_*` fallback, `~/.conclave` move, socket, headers,
+   cookie) on both PCs at once.
+9. Android client (later).
