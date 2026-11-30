@@ -214,6 +214,11 @@ export function createChatService(deps: ChatDeps) {
 
     /** For tests and the agent panel: the chat session of an agent in a workspace. */
     sessionOf: (wsId: string, agentId: string) => sessions.get(`${wsId}:${agentId}`)?.id,
+    sessionState(wsId: string, agentId: string): { sessionId?: string; alive: boolean; working: boolean } {
+      const id = sessions.get(`${wsId}:${agentId}`)?.id;
+      const alive = !!id && deps.alive(id);
+      return { sessionId: alive ? id : undefined, alive, working: alive && deps.working(id!) };
+    },
   };
 }
 

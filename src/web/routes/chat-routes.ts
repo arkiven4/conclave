@@ -8,6 +8,7 @@
  * - POST /api/workspaces/:id/channels                      { id, topic? } (user)
  * - GET  /api/workspaces/:id/channels/:ch/messages         ?before=&limit= | ?thread=<root id>
  * - POST /api/workspaces/:id/channels/:ch/messages         { text, thread? } (user; delivered to agents)
+ * - GET  /api/workspaces/:id/agents/:agentId/session      { sessionId?, alive, working } (agent panel)
  * - POST /api/workspaces/:id/files                         multipart `file` (user) -> { name }
  * - GET  /api/workspaces/:id/files/:name                   the stored file (images inline, else download)
  * - POST /api/agents/self/post                             { channel, thread?, text } (agent)
@@ -150,6 +151,22 @@ export function registerChatRoutes(app: FastifyInstance, chat: ChatService): voi
       return agentErrorReply(reply, err);
     }
   });
+
+  /** The agent panel: this agent's chat session in the workspace (live state for its terminal tab). */
+  app.get<{ Params: { id: string; agentId: string } }>(
+    '/api/workspaces/:id/agents/:agentId/session',
+    async (req, reply) => {
+      if (!agentGate(req, reply)) return;
+      try {
+        const ws = await workspace(req.params.id);
+        if (!ws.agents.includes(req.params.agentId))
+          throw new AgentStoreError('That agent is not in this workspace', 'not_found');
+        return { success: true, data: chat.sessionState(ws.id, req.params.agentId) };
+      } catch (err) {
+        return agentErrorReply(reply, err);
+      }
+    }
+  );
 
   app.post<P>('/api/workspaces/:id/files', async (req, reply) => {
     if (!agentGate(req, reply)) return;

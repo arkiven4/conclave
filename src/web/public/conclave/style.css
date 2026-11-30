@@ -864,3 +864,97 @@ h2.sub {
   font-size: 12px;
   margin-left: 6px;
 }
+/* ---- agent panel (step 5) ---- */
+.chat.with-thread:has(.agent-panel) {
+  grid-template-columns: 240px minmax(0, 1fr) minmax(360px, 520px);
+}
+.ap-head {
+  align-items: center;
+}
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+.tabs button {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  padding: 10px 10px 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.tabs button.on {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+.ap-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+.facts dt {
+  color: var(--muted);
+}
+.facts dd {
+  margin: 0;
+}
+.term-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 420px;
+  gap: 6px;
+}
+.term-frame {
+  flex: 1;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #000;
+}
+.mem h3 {
+  margin: 4px 0;
+  font-size: 15px;
+}
+.mem-entry {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.row.task {
+  align-items: flex-start;
+}
+.badge.state-done {
+  color: var(--ok);
+}
+.badge.state-running {
+  color: var(--working);
+}
+.badge.state-failed,
+.badge.state-cancelled {
+  color: var(--error);
+}
+.msg-who.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.msg-who.link:hover {
+  text-decoration: underline;
+}

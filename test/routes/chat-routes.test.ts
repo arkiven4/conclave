@@ -145,4 +145,21 @@ describe('chat routes', () => {
     expect(get.headers['content-disposition']).toMatch(/^inline/);
     expect((await app.inject({ url: '/api/workspaces/shop/files/..%2Fsecret.png' })).statusCode).toBe(404);
   });
+
+  it('agent panel: session state for workspace agents only', async () => {
+    const st = await app.inject({ url: '/api/workspaces/shop/agents/coder/session' });
+    expect(st.json().data).toEqual({ alive: false, working: false });
+    await app.inject({
+      method: 'POST',
+      url: '/api/workspaces/shop/channels/dm-coder/messages',
+      payload: { text: 'hi' },
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    expect((await app.inject({ url: '/api/workspaces/shop/agents/coder/session' })).json().data).toEqual({
+      sessionId: 's-coder',
+      alive: true,
+      working: false,
+    });
+    expect((await app.inject({ url: '/api/workspaces/shop/agents/outsider/session' })).statusCode).toBe(404);
+  });
 });

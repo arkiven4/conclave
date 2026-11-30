@@ -8,6 +8,7 @@ import { api, errorText } from './api.js';
 import { subscribe } from './events.js';
 import { BASE, link } from './router.js';
 import { agentAvatar } from './workspaces.js';
+import { AgentPanel } from './agent-panel.js';
 
 const enc = encodeURIComponent;
 const time = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -34,12 +35,14 @@ function Body({ text, agents }) {
   </div>`;
 }
 
-function Message({ m, agents, onThread, inThread, wsId }) {
+function Message({ m, agents, onThread, inThread, wsId, onAgent }) {
   return html`<li class=${'msg ' + m.author.kind} key=${m.id}>
     <${Avatar} author=${m.author} agents=${agents} />
     <div class="msg-main">
       <div class="msg-head">
-        <span class="msg-who">${m.author.name}</span>
+        ${m.author.kind === 'agent' && onAgent
+          ? html`<button class="msg-who link" onClick=${() => onAgent(m.author.id)}>${m.author.name}</button>`
+          : html`<span class="msg-who">${m.author.name}</span>`}
         ${m.author.kind === 'agent' && html`<span class="badge">agent</span>`}
         <time datetime=${new Date(m.ts).toISOString()} title=${new Date(m.ts).toLocaleString()}>${time(m.ts)}</time>
       </div>
@@ -53,7 +56,7 @@ function Message({ m, agents, onThread, inThread, wsId }) {
   </li>`;
 }
 
-function MessageList({ messages, agents, onThread, inThread, label, wsId }) {
+function MessageList({ messages, agents, onThread, inThread, label, wsId, onAgent }) {
   const end = useRef(null);
   useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [messages.length]);
   let lastDay = '';
@@ -62,7 +65,14 @@ function MessageList({ messages, agents, onThread, inThread, label, wsId }) {
       const d = day(m.ts);
       const sep = d !== lastDay ? html`<li class="day" role="separator">${d}</li>` : null;
       lastDay = d;
-      return html`${sep}<${Message} m=${m} agents=${agents} onThread=${onThread} inThread=${inThread} wsId=${wsId} />`;
+      return html`${sep}<${Message}
+          m=${m}
+          agents=${agents}
+          onThread=${onThread}
+          inThread=${inThread}
+          wsId=${wsId}
+          onAgent=${onAgent}
+        />`;
     })}
     <li ref=${end} class="end" aria-hidden="true"></li>
   </ol>`;
@@ -202,7 +212,17 @@ export function ChatPage({ id, channel }) {
   const [lists, setLists] = useState({ channels: [], dms: [] });
   const [agents, setAgents] = useState(new Map());
   const [msgs, setMsgs] = useState({ messages: [], more: false, loaded: false });
-  const [thread, setThread] = useState(null); // root id
+  const [thread, setThreadRaw] = useState(null); // root id
+  const [panel, setPanelRaw] = useState(null); // agent id
+  // The right column holds a thread or an agent panel, never both.
+  const setThread = (t) => {
+    setPanelRaw(null);
+    setThreadRaw(t);
+  };
+  const setPanel = (a) => {
+    setThreadRaw(null);
+    setPanelRaw(a);
+  };
   const [threadMsgs, setThreadMsgs] = useState([]);
   const [unread, setUnread] = useState({});
   const [err, setErr] = useState('');
@@ -322,7 +342,7 @@ export function ChatPage({ id, channel }) {
       </a>
     </li>`;
 
-  return html`<div class=${'chat' + (thread ? ' with-thread' : '') + (menu ? ' menu-open' : '')}>
+  return html`<div class=${'chat' + (thread || panel ? ' with-thread' : '') + (menu ? ' menu-open' : '')}>
     <nav class="chat-side" aria-label="Channels and direct messages">
       <div class="side-head">
         <a href=${BASE + 'home'} onClick=${link('/home')} class="back">← Workspaces</a>
@@ -365,6 +385,9 @@ export function ChatPage({ id, channel }) {
         <button class="btn menu-btn" aria-expanded=${menu} onClick=${() => setMenu(!menu)}>Channels</button>
         <h1 id="ch-title">${title}</h1>
         <span class="meta">${dm ? 'Direct message' : (ch?.topic ?? '')}</span>
+        ${dm &&
+        html`<span class="spacer"></span
+          ><button class="btn" onClick=${() => setPanel(dm.agentId)}>About ${dm.name}</button>`}
       </header>
       ${err && html`<p class="error" role="alert">${err}</p>`}
       ${msgs.more && html`<button class="btn older" onClick=${older}>Load older messages</button>`}
@@ -380,6 +403,7 @@ export function ChatPage({ id, channel }) {
             messages=${msgs.messages}
             agents=${agents}
             onThread=${setThread}
+            onAgent=${setPanel}
             wsId=${id}
             label=${'Messages in ' + title}
           />`}
@@ -391,6 +415,8 @@ export function ChatPage({ id, channel }) {
       />
     </main>
 
+    ${panel &&
+    html`<${AgentPanel} wsId=${id} ws=${ws} agentId=${panel} agents=${agents} onClose=${() => setPanel(null)} />`}
     ${thread &&
     html`<aside class="chat-thread" aria-labelledby="th-title">
       <header class="chat-head">
