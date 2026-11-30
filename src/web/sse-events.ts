@@ -508,6 +508,8 @@ export const AgentTask = 'agent:task' as const;
 export const AgentUsage = 'agent:usage' as const;
 /** Conclave: a chat message was posted (`{ workspace, message }`). */
 export const ChatMessage = 'chat:message' as const;
+/** Conclave: a meeting changed (`{ meeting, change }`; created, turn, said, note, paused, closing, ended, ...). */
+export const AgentMeeting = 'agent:meeting' as const;
 
 // ─── Namespace Re-export ─────────────────────────────────────────────────────
 
@@ -740,4 +742,5 @@ export const SseEvent = {
   AgentTask,
   AgentUsage,
   ChatMessage,
+  AgentMeeting,
 } as const;

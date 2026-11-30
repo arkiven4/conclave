@@ -353,6 +353,9 @@ import { stripAnsi as stripAnsiText } from '../utils/index.js';
 import { startCuratorScheduler, stopCuratorScheduler } from '../agents/learning.js';
 import { createChatService } from './chat-service.js';
 import { registerChatRoutes } from './routes/chat-routes.js';
+import { createMeetingService } from './meeting-service.js';
+import { registerMeetingRoutes } from './routes/meeting-routes.js';
+import { appendMessage } from '../agents/chat-store.js';
 import { modelPayload } from './routes/agent-routes.js';
 
 /**
@@ -1601,6 +1604,20 @@ export class WebServer extends EventEmitter {
       };
       registerAgentOrgRoutes(this.app, rt.deps, rt.monitor);
       registerChatRoutes(this.app, chat);
+      const meetings = createMeetingService({
+        deliver: (ws, agentId, prompt) => chat.deliver(ws, agentId, prompt),
+        broadcast: (meeting, change) => this.broadcast(SseEvent.AgentMeeting, { meeting, change }),
+        post: async (ws, channel, text) => {
+          const message = await appendMessage(ws, {
+            channel,
+            author: { kind: 'system', id: 'conclave', name: 'Conclave' },
+            text: text.slice(0, 8000),
+          });
+          this.broadcast(SseEvent.ChatMessage, { workspace: ws.id, message });
+        },
+      });
+      void meetings.recover().catch((e) => console.warn('[meetings] recover:', e));
+      registerMeetingRoutes(this.app, meetings);
       // P3 §6: a member long-polls its hub; it only acts once `member.json` is set (Agents panel → Hub).
       const member = createMemberClient({
         local: async (method, url, body) => {

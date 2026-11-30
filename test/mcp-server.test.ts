@@ -197,6 +197,10 @@ describe('protocol: both eras', () => {
       'cancel_task',
       'report_result',
       'post_message',
+      'meeting_say',
+      'meeting_next',
+      'meeting_end',
+      'meeting_share',
     ];
     expect(legacy.tools.map((t) => t.name)).toEqual(names);
     expect(modern.tools.map((t) => t.name)).toEqual(names);

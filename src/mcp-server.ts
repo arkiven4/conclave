@@ -635,6 +635,59 @@ const AGENT_TOOL_DEFINITIONS: ToolDefinition[] = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   },
+  {
+    name: 'meeting_say',
+    title: 'Speak in a meeting',
+    description:
+      'Your turn in a Conclave meeting: say your piece (it is cut at the meeting limit), or pass. Use only ' +
+      'when a meeting turn prompt asked you. The moderator may also send the rewritten rolling summary.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', maxLength: 8000 },
+        pass: { type: 'boolean', description: 'true = nothing to add this round' },
+        summary: { type: 'string', maxLength: 8000, description: 'Moderator only: the rolling summary, rewritten' },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: 'meeting_next',
+    title: 'Pick the next speaker',
+    description:
+      'Moderator only: choose who speaks next in your meeting, by agent id. The coordinator still enforces every limit.',
+    inputSchema: {
+      type: 'object',
+      properties: { agentId: { type: 'string', maxLength: 40 } },
+      required: ['agentId'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: 'meeting_end',
+    title: 'End the meeting',
+    description: 'Moderator only: end your meeting with a short summary and the decisions (one line each).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        summary: { type: 'string', minLength: 1, maxLength: 8000 },
+        decisions: { type: 'array', items: { type: 'string', maxLength: 1000 }, maxItems: 30 },
+      },
+      required: ['summary'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: 'meeting_share',
+    title: 'Share your screen',
+    description:
+      'Put your terminal on the meeting stage so the others and the user can see your work; use it when showing beats telling.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
 ];
 
 /** Run modes start_session offers: every enabled registry entry, in registry order. */
@@ -1271,6 +1324,32 @@ export function createToolRunner(deps: ToolRunnerDeps) {
         ...(thread ? { thread } : {}),
       };
       return agentCall({ method: 'POST', path: '/api/agents/self/post', body }, signal);
+    },
+    async meeting_say(args, signal) {
+      const text = readString(args, 'text', { max: 8000 });
+      const summary = readString(args, 'summary', { max: 8000 });
+      const body: Record<string, unknown> = {
+        ...(text ? { text } : {}),
+        ...(args.pass === true ? { pass: true } : {}),
+        ...(summary ? { summary } : {}),
+      };
+      return agentCall({ method: 'POST', path: '/api/agents/self/meeting/say', body }, signal);
+    },
+    async meeting_next(args, signal) {
+      const body = { agentId: readString(args, 'agentId', { required: true, max: 40 }) };
+      return agentCall({ method: 'POST', path: '/api/agents/self/meeting/next', body }, signal);
+    },
+    async meeting_end(args, signal) {
+      const body: Record<string, unknown> = {
+        summary: readString(args, 'summary', { required: true, max: 8000 }),
+        decisions: Array.isArray(args.decisions)
+          ? args.decisions.filter((d) => typeof d === 'string').slice(0, 30)
+          : [],
+      };
+      return agentCall({ method: 'POST', path: '/api/agents/self/meeting/end', body }, signal);
+    },
+    async meeting_share(_args, signal) {
+      return agentCall({ method: 'POST', path: '/api/agents/self/meeting/share', body: {} }, signal);
     },
   };
 

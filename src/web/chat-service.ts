@@ -100,25 +100,30 @@ export function createChatService(deps: ChatDeps) {
     sessions.set(key, { id, startedAt: now(), sawWork: false });
   }
 
-  /** Serialized per agent; a failure is posted to the channel so the user sees it. */
-  function enqueue(ws: Workspace, agentId: string, prompt: string, msg: ChatMessage): Promise<void> {
+  /** Serialized per agent (chat and meetings share one queue); rejects when delivery fails. */
+  function queued(ws: Workspace, agentId: string, prompt: string): Promise<void> {
     const key = `${ws.id}:${agentId}`;
-    const run = (queues.get(key) ?? Promise.resolve()).then(() =>
-      deliverOne(ws, agentId, prompt).catch(async (err) => {
-        const note = await appendMessage(ws, {
-          channel: msg.channel,
-          thread: msg.thread ?? msg.id,
-          author: { kind: 'system', id: 'conclave', name: 'Conclave' },
-          text: `Could not reach ${agentId}: ${ONE_LINE(String((err as Error)?.message ?? err), 300)}`,
-        }).catch(() => undefined);
-        if (note) deps.broadcast(ws, note);
-      })
-    );
+    const run = (queues.get(key) ?? Promise.resolve()).catch(() => {}).then(() => deliverOne(ws, agentId, prompt));
     queues.set(key, run);
-    void run.finally(() => {
-      if (queues.get(key) === run) queues.delete(key);
-    });
+    void run
+      .catch(() => {})
+      .finally(() => {
+        if (queues.get(key) === run) queues.delete(key);
+      });
     return run;
+  }
+
+  /** A failure is posted to the channel so the user sees it. */
+  function enqueue(ws: Workspace, agentId: string, prompt: string, msg: ChatMessage): Promise<void> {
+    return queued(ws, agentId, prompt).catch(async (err) => {
+      const note = await appendMessage(ws, {
+        channel: msg.channel,
+        thread: msg.thread ?? msg.id,
+        author: { kind: 'system', id: 'conclave', name: 'Conclave' },
+        text: `Could not reach ${agentId}: ${ONE_LINE(String((err as Error)?.message ?? err), 300)}`,
+      }).catch(() => undefined);
+      if (note) deps.broadcast(ws, note);
+    });
   }
 
   async function recipients(ws: Workspace, msg: ChatMessage): Promise<{ agents: string[]; worker?: Task }> {
@@ -141,6 +146,9 @@ export function createChatService(deps: ChatDeps) {
   }
 
   return {
+    /** Meeting turns ride the agent's chat session and queue. */
+    deliver: queued,
+
     /** The user's message. Stored and broadcast before delivery starts; delivery runs in the background. */
     async postHuman(
       ws: Workspace,
