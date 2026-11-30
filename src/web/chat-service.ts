@@ -54,6 +54,9 @@ export function deliveryPrompt(ws: Workspace, msg: ChatMessage, fromName: string
     `[Conclave] New message for you in workspace "${ws.name}", ${where}, from ${fromName} (the user):`,
     '',
     msg.text,
+    ...(msg.files?.length
+      ? ['', 'Files (in your working folder):', ...msg.files.map((f) => `- ${f.path} (${f.name}, ${f.size} bytes)`)]
+      : []),
     '',
     `Reply with the post_message tool: channel "${msg.channel}", thread "${reply}". ` +
       'The user only sees what you post there, not your terminal.',
@@ -141,7 +144,7 @@ export function createChatService(deps: ChatDeps) {
     /** The user's message. Stored and broadcast before delivery starts; delivery runs in the background. */
     async postHuman(
       ws: Workspace,
-      input: { channel: string; thread?: string; text: string },
+      input: { channel: string; thread?: string; text: string; files?: ChatMessage['files'] },
       author: ChatAuthor
     ): Promise<ChatMessage> {
       const draft = await appendMessage(ws, { ...input, author });

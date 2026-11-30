@@ -232,7 +232,7 @@ const isLinkedConflict = (err: unknown): boolean => (err as { conflict?: boolean
  * Resolve a case name to its directory path, checking linked cases first, then the
  * user's case space (per-user in multi-user mode, the shared CASES_DIR otherwise).
  */
-async function resolveCasePath(name: string, user?: AuthUser): Promise<string> {
+export async function resolveCasePath(name: string, user?: AuthUser): Promise<string> {
   const linkedCases = await readLinkedCases();
   // Linked cases carry no owner (legacy/admin-only registry): a non-admin must not
   // resolve arbitrary linked paths by name in multi-user mode (path-escape guard).

@@ -8,6 +8,8 @@
  * - POST /api/workspaces/:id/channels                      { id, topic? } (user)
  * - GET  /api/workspaces/:id/channels/:ch/messages         ?before=&limit= | ?thread=<root id>
  * - POST /api/workspaces/:id/channels/:ch/messages         { text, thread? } (user; delivered to agents)
+ * - POST /api/workspaces/:id/files                         multipart `file` (user) -> { name }
+ * - GET  /api/workspaces/:id/files/:name                   the stored file (images inline, else download)
  * - POST /api/agents/self/post                             { channel, thread?, text } (agent)
  */
 
@@ -24,6 +26,18 @@ import {
   type Workspace,
 } from '../../agents/workspace-store.js';
 import type { ChatService } from '../chat-service.js';
+import {
+  CHAT_FILE_NAME,
+  CHAT_FILES_DIR,
+  MAX_CHAT_FILE_BYTES,
+  chatFileInfo,
+  chatFileMime,
+  isChatImage,
+  readChatFile,
+  saveChatFile,
+} from '../../agents/chat-files.js';
+import { probePathKind } from '../../utils/bounded-path-probe.js';
+import { resolveCasePath } from './case-routes.js';
 import { getProfile } from '../conclave-profile.js';
 import { getAuthUser } from '../route-helpers.js';
 import { agentErrorReply, agentGate } from './agent-routes.js';
@@ -34,9 +48,11 @@ const PostSchema = z
   .object({
     text: z.string().max(MAX_MESSAGE_CHARS),
     thread: z.string().regex(MESSAGE_ID_PATTERN).optional(),
+    /** Names returned by the upload route. */
+    files: z.array(z.string().regex(CHAT_FILE_NAME)).max(10).optional(),
   })
   .strict();
-const AgentPostSchema = PostSchema.extend({ channel: channelParam }).strict();
+const AgentPostSchema = PostSchema.omit({ files: true }).extend({ channel: channelParam }).strict();
 const NewChannelSchema = z
   .object({ id: z.string().regex(CHANNEL_ID_PATTERN), topic: z.string().max(200).default('') })
   .strict();
@@ -106,13 +122,75 @@ export function registerChatRoutes(app: FastifyInstance, chat: ChatService): voi
       const body = PostSchema.parse(req.body ?? {});
       const user = getAuthUser(req).username;
       const name = (await getProfile(user).catch(() => undefined))?.displayName ?? user;
+      const folder = await resolveCasePath(ws.caseName, getAuthUser(req));
+      const files = [];
+      for (const n of body.files ?? []) {
+        const info = await chatFileInfo(folder, n);
+        if (!info) throw new AgentStoreError(`File ${n} not found; upload it again`, 'not_found');
+        files.push({
+          name: n.replace(/^f-[a-z0-9]+-[a-f0-9]{8}-?/, '') || n,
+          path: `${CHAT_FILES_DIR}/${n}`,
+          size: info.size,
+          mime: chatFileMime(n),
+        });
+      }
       const msg = await chat.postHuman(
         ws,
-        { channel: channelParam.parse(req.params.ch), ...body },
+        {
+          channel: channelParam.parse(req.params.ch),
+          text: body.text,
+          thread: body.thread,
+          ...(files.length ? { files } : {}),
+        },
         { kind: 'human', id: user, name: name.slice(0, 60) }
       );
       reply.code(201);
       return { success: true, data: msg };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.post<P>('/api/workspaces/:id/files', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      humanOnly(req, 'uploads chat files');
+      const ws = await workspace(req.params.id);
+      let part: import('@fastify/multipart').MultipartFile | undefined;
+      try {
+        part = await req.file({ limits: { fileSize: MAX_CHAT_FILE_BYTES, files: 1 } });
+      } catch {
+        throw new AgentStoreError('Not a file upload', 'invalid');
+      }
+      if (!part || part.fieldname !== 'file') throw new AgentStoreError('Send one file in the "file" field', 'invalid');
+      const data = await part.toBuffer().catch(() => {
+        throw new AgentStoreError('That file is over 25 MB', 'invalid');
+      });
+      const folder = await resolveCasePath(ws.caseName, getAuthUser(req));
+      if ((await probePathKind(folder, { pastCap: true })) !== 'directory')
+        throw new AgentStoreError("The workspace's main folder cannot be reached", 'refused');
+      const name = await saveChatFile(folder, part.filename || 'file', data);
+      reply.code(201);
+      return { success: true, data: { name, size: data.length, mime: chatFileMime(name) } };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.get<{ Params: { id: string; name: string } }>('/api/workspaces/:id/files/:name', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      const ws = await workspace(req.params.id);
+      const data = await readChatFile(await resolveCasePath(ws.caseName, getAuthUser(req)), req.params.name);
+      if (!data) throw new AgentStoreError('File not found', 'not_found');
+      const n = req.params.name;
+      reply
+        .header('content-type', chatFileMime(n))
+        .header('x-content-type-options', 'nosniff')
+        .header('content-security-policy', "sandbox; default-src 'none'")
+        .header('cache-control', 'private, max-age=3600')
+        .header('content-disposition', `${isChatImage(n) ? 'inline' : 'attachment'}; filename="${n}"`);
+      return reply.send(data);
     } catch (err) {
       return agentErrorReply(reply, err);
     }

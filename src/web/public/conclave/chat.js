@@ -34,7 +34,7 @@ function Body({ text, agents }) {
   </div>`;
 }
 
-function Message({ m, agents, onThread, inThread }) {
+function Message({ m, agents, onThread, inThread, wsId }) {
   return html`<li class=${'msg ' + m.author.kind} key=${m.id}>
     <${Avatar} author=${m.author} agents=${agents} />
     <div class="msg-main">
@@ -43,7 +43,8 @@ function Message({ m, agents, onThread, inThread }) {
         ${m.author.kind === 'agent' && html`<span class="badge">agent</span>`}
         <time datetime=${new Date(m.ts).toISOString()} title=${new Date(m.ts).toLocaleString()}>${time(m.ts)}</time>
       </div>
-      <${Body} text=${m.text} agents=${agents} />
+      ${m.text && html`<${Body} text=${m.text} agents=${agents} />`}
+      ${m.files?.length > 0 && html`<${Files} files=${m.files} wsId=${wsId} />`}
       ${!inThread &&
       html`<button class="msg-replies" onClick=${() => onThread(m.id)}>
         ${m.replies ? `${m.replies.count} ${m.replies.count === 1 ? 'reply' : 'replies'}` : 'Reply'}
@@ -52,7 +53,7 @@ function Message({ m, agents, onThread, inThread }) {
   </li>`;
 }
 
-function MessageList({ messages, agents, onThread, inThread, label }) {
+function MessageList({ messages, agents, onThread, inThread, label, wsId }) {
   const end = useRef(null);
   useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [messages.length]);
   let lastDay = '';
@@ -61,25 +62,58 @@ function MessageList({ messages, agents, onThread, inThread, label }) {
       const d = day(m.ts);
       const sep = d !== lastDay ? html`<li class="day" role="separator">${d}</li>` : null;
       lastDay = d;
-      return html`${sep}<${Message} m=${m} agents=${agents} onThread=${onThread} inThread=${inThread} />`;
+      return html`${sep}<${Message} m=${m} agents=${agents} onThread=${onThread} inThread=${inThread} wsId=${wsId} />`;
     })}
     <li ref=${end} class="end" aria-hidden="true"></li>
   </ol>`;
 }
 
-function Composer({ placeholder, onSend, id }) {
+function Composer({ placeholder, onSend, id, wsId }) {
   const [text, setText] = useState('');
+  const [files, setFiles] = useState([]); // { name, label, uploading?, error? }
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const picker = useRef(null);
+  const ready = files.filter((f) => f.name && !f.error);
+  const uploading = files.some((f) => f.uploading);
+
+  async function upload(list) {
+    for (const file of list) {
+      const key = Math.random().toString(36).slice(2);
+      setFiles((fs) => [...fs, { key, label: file.name, uploading: true }]);
+      const form = new FormData();
+      form.append('file', file);
+      const r = await fetch(`api/workspaces/${enc(wsId)}/files`, {
+        method: 'POST',
+        body: form,
+        headers: { 'x-conclave-login': '1' },
+      });
+      const json = await r.json().catch(() => ({}));
+      setFiles((fs) =>
+        fs.map((f) =>
+          f.key !== key
+            ? f
+            : r.ok
+              ? { ...f, uploading: false, name: json.data.name }
+              : { ...f, uploading: false, error: json.error || 'Upload failed' }
+        )
+      );
+    }
+  }
   async function send() {
     const t = text.trim();
-    if (!t || busy) return;
+    if ((!t && !ready.length) || busy || uploading) return;
     setBusy(true);
     setErr('');
-    const r = await onSend(t);
+    const r = await onSend(
+      t,
+      ready.map((f) => f.name)
+    );
     setBusy(false);
-    if (r.ok) setText('');
-    else setErr(errorText(r, 'Could not send.'));
+    if (r.ok) {
+      setText('');
+      setFiles([]);
+    } else setErr(errorText(r, 'Could not send.'));
   }
   return html`<form
     class="composer"
@@ -87,7 +121,28 @@ function Composer({ placeholder, onSend, id }) {
       e.preventDefault();
       send();
     }}
+    onDragOver=${(e) => e.preventDefault()}
+    onDrop=${(e) => {
+      e.preventDefault();
+      if (e.dataTransfer?.files?.length) upload([...e.dataTransfer.files]);
+    }}
   >
+    ${files.length > 0 &&
+    html`<ul class="chips" aria-label="Attached files">
+      ${files.map(
+        (f) =>
+          html`<li key=${f.key} class=${'chip' + (f.error ? ' bad' : '')}>
+            <span>${f.label}${f.uploading ? ' (uploading…)' : f.error ? `: ${f.error}` : ''}</span>
+            <button
+              type="button"
+              aria-label=${'Remove ' + f.label}
+              onClick=${() => setFiles((fs) => fs.filter((x) => x.key !== f.key))}
+            >
+              ×
+            </button>
+          </li>`
+      )}
+    </ul>`}
     <label class="sr-only" for=${id}>${placeholder}</label>
     <textarea
       id=${id}
@@ -96,6 +151,13 @@ function Composer({ placeholder, onSend, id }) {
       value=${text}
       maxlength="8000"
       onInput=${(e) => setText(e.currentTarget.value)}
+      onPaste=${(e) => {
+        const pasted = [...(e.clipboardData?.files ?? [])];
+        if (pasted.length) {
+          e.preventDefault();
+          upload(pasted);
+        }
+      }}
       onKeyDown=${(e) => {
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
           e.preventDefault();
@@ -103,9 +165,36 @@ function Composer({ placeholder, onSend, id }) {
         }
       }}
     ></textarea>
-    <button class="btn primary" disabled=${busy || !text.trim()}>Send</button>
+    <input
+      ref=${picker}
+      type="file"
+      multiple
+      hidden
+      accept="image/png,image/jpeg,image/gif,image/webp,.pdf,.docx,.pptx,.xlsx,.zip,.txt,.md,.csv,.tsv,.json,.log,.yaml,.yml,.xml"
+      onChange=${(e) => {
+        upload([...e.currentTarget.files]);
+        e.currentTarget.value = '';
+      }}
+    />
+    <button type="button" class="btn" onClick=${() => picker.current.click()}>Attach</button>
+    <button class="btn primary" disabled=${busy || uploading || (!text.trim() && !ready.length)}>Send</button>
     ${err && html`<p class="error" role="alert">${err}</p>`}
   </form>`;
+}
+
+function Files({ files, wsId }) {
+  return html`<ul class="msg-files">
+    ${files.map((f) => {
+      const stored = f.path.split('/').pop();
+      const url = `api/workspaces/${enc(wsId)}/files/${enc(stored)}`;
+      return html`<li key=${f.path}>
+        ${f.mime.startsWith('image/')
+          ? html`<a href=${url} target="_blank" rel="noopener"><img src=${url} alt=${f.name} loading="lazy" /></a>`
+          : html`<a href=${url} download=${f.name}>${f.name}</a>
+              <span class="meta">${Math.max(1, Math.round(f.size / 1024))} KB</span>`}
+      </li>`;
+    })}
+  </ul>`;
 }
 
 export function ChatPage({ id, channel }) {
@@ -291,12 +380,14 @@ export function ChatPage({ id, channel }) {
             messages=${msgs.messages}
             agents=${agents}
             onThread=${setThread}
+            wsId=${id}
             label=${'Messages in ' + title}
           />`}
       <${Composer}
         id="compose-main"
         placeholder=${dm ? `Message ${dm.name}` : `Message #${channel}`}
-        onSend=${(text) => post({ text })}
+        wsId=${id}
+        onSend=${(text, files) => post({ text, ...(files.length ? { files } : {}) })}
       />
     </main>
 
@@ -307,8 +398,13 @@ export function ChatPage({ id, channel }) {
         <span class="spacer"></span>
         <button class="btn" onClick=${() => setThread(null)} aria-label="Close thread">Close</button>
       </header>
-      <${MessageList} messages=${threadMsgs} agents=${agents} inThread=${true} label="Thread messages" />
-      <${Composer} id="compose-thread" placeholder="Reply…" onSend=${(text) => post({ text, thread })} />
+      <${MessageList} messages=${threadMsgs} agents=${agents} inThread=${true} label="Thread messages" wsId=${id} />
+      <${Composer}
+        id="compose-thread"
+        placeholder="Reply…"
+        wsId=${id}
+        onSend=${(text, files) => post({ text, thread, ...(files.length ? { files } : {}) })}
+      />
     </aside>`}
   </div>`;
 }
