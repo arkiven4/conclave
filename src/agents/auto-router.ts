@@ -16,13 +16,25 @@ export function chainOf(agent: AgentProfile): CliChoice[] {
 
 export const sourceOf = (c: CliChoice) => c.endpoint ?? c.cli;
 
-export function createPickCli(readings: () => Map<string, UsageReading>, now: () => number = Date.now) {
+/** Free mode (free-mode.ts): which chain entries this task may use; undefined = any. */
+export type FreeLimit = (task: Task, agent: AgentProfile) => Promise<((c: CliChoice) => boolean) | undefined>;
+
+export function createPickCli(
+  readings: () => Map<string, UsageReading>,
+  now: () => number = Date.now,
+  freeLimit?: FreeLimit
+) {
   return async (task: Task, agent: AgentProfile): Promise<CliChoice | { hold: string }> => {
     const tried = new Set(task.triedClis ?? []);
     const quota = await readQuota();
+    const free = await freeLimit?.(task, agent);
     const why: string[] = [];
     for (const c of chainOf(agent)) {
       if (tried.has(sourceOf(c))) continue;
+      if (free && !free(c)) {
+        why.push(`free mode: ${sourceOf(c)} is not a $0 option`);
+        continue;
+      }
       const blocked = sourceBlocked(sourceOf(c), readings(), quota, now());
       if (!blocked) return why.length ? { ...c, skipped: why.join('; ').slice(0, 400) } : c;
       why.push(blocked);

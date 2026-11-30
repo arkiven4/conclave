@@ -70,6 +70,13 @@ export const WorkspaceSchema = z
       .default(() => DEFAULT_CHANNELS.map((c) => ({ ...c }))),
     lead: agentId.optional(),
     agents: z.array(agentId).max(50).default([]),
+    /** Free mode (free-mode.ts): every agent but the lead runs only on $0 options. */
+    freeMode: z.boolean().default(false),
+    /** CLI or endpoint ids the human says cost nothing (a CLI on a free plan). */
+    freeSources: z
+      .array(z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/))
+      .max(50)
+      .default([]),
     org: OrgSchema.default(() => OrgSchema.parse({})),
     createdAt: z.number(),
     updatedAt: z.number(),

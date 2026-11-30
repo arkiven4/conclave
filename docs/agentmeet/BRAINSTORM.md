@@ -996,3 +996,16 @@ fallback for one release and a one-shot data-dir move.
 - **TODO:** an agent whose provider errors ("Provider returned error") idles until the turn timeout; detect
   it and skip early. `endedReason` says "round limit" when the moderator closed it. "On stage" buttons still
   show on an ended meeting.
+
+### V. Free mode (2026-11-30)
+
+- **Human ask:** run the whole team at $0; pay only for the lead's subscription.
+- **Shape:** a workspace switch (`freeMode`) plus `freeSources` (CLI or endpoint ids the human says cost nothing,
+  e.g. Antigravity on a personal Google account). Under it every agent but the workspace lead may only use free
+  entries of its own CLI chain: OpenRouter `:free` models or `openrouter/free`, an endpoint on loopback or the
+  local model install, OpenCode `*-free` models, or a declared source. Any other endpoint may be a paid API, so it
+  is never assumed free. Rule lives in `src/agents/free-mode.ts`.
+- **Covers:** chat and meeting turns (session start picks the first free entry, or posts "no $0 option" in the
+  thread), and delegated tasks whose case is that workspace's main folder (the router skips non-free entries,
+  holds the task when none is left). The lead is never limited.
+- **Shortcut:** a session already running keeps its CLI until it ends; switching free mode on does not restart it.

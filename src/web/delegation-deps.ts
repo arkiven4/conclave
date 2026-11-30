@@ -23,6 +23,8 @@ import { buildSnapshot } from '../agents/snapshot.js';
 import { skillIndex } from '../agents/skill-store.js';
 import { workerPrompt, type DelegationDeps } from '../agents/delegation.js';
 import { createPickCli, chainOf } from '../agents/auto-router.js';
+import { freeModeApplies, isFreeChoice } from '../agents/free-mode.js';
+import { listWorkspaces } from '../agents/workspace-store.js';
 import { ORG_ROOT } from '../agents/org-store.js';
 import { benchSource, createUsageMonitor, LIMIT_HIT_RE, type UsageMonitor } from '../agents/usage-monitor.js';
 import { getDataDir } from '../config/instance.js';
@@ -192,7 +194,17 @@ export function createAgentMeetRuntime(
     },
     sessionCostUsd: (id) => ctx.sessions.get(id)?.totalCost,
     stopSession,
-    pickCli: createPickCli(() => monitor.readings()),
+    // Free mode: a task in a free-mode workspace's folder runs a non-lead agent on $0 options only.
+    pickCli: createPickCli(
+      () => monitor.readings(),
+      undefined,
+      async (task, agent) => {
+        const ws = (await listWorkspaces()).find((w) => w.caseName === task.caseName);
+        if (!freeModeApplies(ws, agent.id)) return undefined;
+        const endpoints = await readCustomModelHosts(getDataDir());
+        return (c) => isFreeChoice(c, endpoints, ws.freeSources);
+      }
+    ),
     notify: (task, change) => ctx.broadcast(SseEvent.AgentTask, { task, change }),
     limitHit(id) {
       const text = ctx.screen(id);

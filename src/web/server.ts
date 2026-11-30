@@ -87,6 +87,7 @@ import { isOutsideWorktreeRootRefused, loadAttachmentGuardConfig } from '../conf
 import { getCli, enabledClis, listClis } from '../config/cli-registry/registry.js';
 import { isCliEntryInstalled, probeStockCliAvailability } from '../utils/cli-installed-probes.js';
 import { readCustomModelHosts, resolveCustomModelContextLength } from '../custom-model-hosts.js';
+import { freeChain, freeModeApplies, noFreeOptionMessage } from '../agents/free-mode.js';
 import {
   applyCustomModelInjection,
   customModelConfigDir,
@@ -1588,9 +1589,16 @@ export class WebServer extends EventEmitter {
         start: async (ws, agent, prompt) => {
           // An agent whose first choice is a custom endpoint (e.g. OpenRouter through opencode) chats on it,
           // as its task workers do. shortcut: only the first entry; no fallback down the chain for chat.
-          const first = agent.cliChain?.[0];
+          // Free mode (free-mode.ts): a non-lead agent starts on its first $0 entry, or not at all.
+          let first = agent.cliChain?.[0];
+          let model = agent.preferredModel;
+          if (freeModeApplies(ws, agent.id)) {
+            first = freeChain(agent, ws, await readCustomModelHosts(getDataDir()))[0];
+            if (!first) throw new Error(noFreeOptionMessage(agent.name));
+            model = first.model;
+          }
           const viaEndpoint = first?.endpoint ? first : undefined;
-          const mode = viaEndpoint?.cli ?? agent.preferredCli;
+          const mode = viaEndpoint?.cli ?? (freeModeApplies(ws, agent.id) ? first!.cli : agent.preferredCli);
           const data = await injectJson('/api/quick-start', {
             agentId: agent.id,
             mode,
@@ -1606,7 +1614,7 @@ export class WebServer extends EventEmitter {
                     confirmedContext: true,
                   },
                 }
-              : modelPayload(mode, agent.preferredModel)),
+              : modelPayload(mode, model)),
           });
           if (typeof data.sessionId !== 'string') throw new Error('quick-start returned no session');
           return data.sessionId;

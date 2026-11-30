@@ -322,6 +322,67 @@ export function WorkspacePage({ id }) {
       </ul>
     </section>
 
+    <section class="panel" aria-labelledby="ws-cost">
+      <h2 id="ws-cost">Cost</h2>
+      <label class="check"
+        ><input
+          type="checkbox"
+          checked=${!!ws.freeMode}
+          aria-describedby="ws-free-hint"
+          onChange=${(e) => {
+            const freeMode = e.currentTarget.checked;
+            setWs({ ...ws, freeMode }); // show the tick now; save() puts the server's answer back
+            save({ freeMode }, 'Free mode saved.');
+          }}
+        />
+        Free mode: only the lead uses paid plans</label
+      >
+      <p id="ws-free-hint" class="hint">
+        Every other agent runs only on options that cost nothing: free OpenRouter or OpenCode models, a model on this
+        computer, or a coding agent you mark below. An agent with none of these in its CLI list is not started, and the
+        chat says why. Sessions already running keep their coding agent until they end.
+      </p>
+      ${(() => {
+        const clis = [
+          ...new Set(
+            ws.agents
+              .filter((aid) => aid !== ws.lead)
+              .flatMap((aid) => {
+                const a = byId.get(aid);
+                return a ? (a.cliChain?.length ? a.cliChain : [{ cli: a.preferredCli }]).map((c) => c.cli) : [];
+              })
+              .filter(Boolean)
+          ),
+        ];
+        if (!clis.length) return null;
+        const freeSources = ws.freeSources || [];
+        return html`<fieldset class="bare" aria-describedby="ws-free-src-hint">
+          <legend>Coding agents that cost you nothing</legend>
+          <p id="ws-free-src-hint" class="hint">
+            Tick a coding agent you use on a free plan (for example Antigravity with a personal Google account). Free
+            mode then lets the team use it.
+          </p>
+          ${clis.map(
+            (cli) =>
+              html`<label class="check" key=${cli}
+                ><input
+                  type="checkbox"
+                  checked=${freeSources.includes(cli)}
+                  onChange=${(e) => {
+                    const next = e.currentTarget.checked
+                      ? [...new Set([...freeSources, cli])]
+                      : freeSources.filter((x) => x !== cli);
+                    setWs({ ...ws, freeSources: next });
+                    save({ freeSources: next }, 'Saved.');
+                  }}
+                />
+                ${cli}</label
+              >`
+          )}
+        </fieldset>`;
+      })()}
+    </section>
+
     <section class="panel" aria-labelledby="ws-folders">
       <h2 id="ws-folders">More folders</h2>
       <p class="hint">
