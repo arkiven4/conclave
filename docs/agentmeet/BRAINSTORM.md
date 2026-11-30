@@ -780,3 +780,50 @@ fallback for one release and a one-shot data-dir move.
 3-4. Carried to round 2.
 5. Classic features in v1: superseded by the Slack + Zoom flow (section H).
 6-8 (section G). Name: recommendation asked (section H). Rename internals: yes. Classic UI: dev flag, then removed.
+
+### I. Decisions round 2 (human, 2026-11-30)
+
+1. **Name: Conclave.** bin `conclave`, env `CONCLAVE_*`, data dir `~/.conclave`, tmux socket `conclave`.
+2. **Agents answer only when `@`-mentioned or DMed.**
+   **Delegation is shown as chat, behind the scenes nothing changes.** When agent A delegates to B
+   (`delegate_task`, the P3 algorithm: org rules, depth, quota router, e-stop, all as today), the
+   UI posts a message *as A*: "@B <task title> + brief". B's start / result / failure appear as B's
+   replies to it. These are **display messages generated from task events**: they are never delivered
+   to any session, and an agent never reads them as input. (Safe: no new path for one agent to
+   drive another.)
+3. **Meetings use each agent's own live session.**
+4. **Each project has a project lead (an agent).** The lead moderates the project's meetings by
+   default (picks the next speaker, writes the rolling summary, proposes tasks from decisions).
+5. **A project can have several folders.** The user adds folders; agents of the project can read them.
+
+### J. What that means for the design
+
+- **Project** = `{ id, name, lead, agents[], folders[{path, host, access}], channels[] }`. The first
+  folder is the **main folder**: sessions start there, worktrees are made from it, git status reads it.
+  Other folders are given to the CLI per launch through a registry capability (`addDirArgs`, e.g.
+  claude `--add-dir <path>`), never by branching on the CLI id; a CLI without one gets the paths
+  listed in its snapshot ("you may read these folders") only.
+- **Delegation display**: a task-event listener (`agent:task` already exists) writes the display
+  message into the project's channel. Map task -> project through the task's case / folder.
+- **Lead as moderator**: the lead is one more participant with two extra tools (`meeting_next`,
+  `meeting_end`); the coordinator still enforces every limit (rounds, chars, timeouts, e-stop), so a
+  lead that loops is cut off the same way.
+
+### Open questions for the human (P4, round 3)
+
+1. **Where delegation shows**: in the channel where the request started (if any), else `#general`,
+   as a **thread** (the "@B do X" message + B's replies inside it) (rec.), or flat in `#tasks`?
+2. **Can you reply in that thread?** Rec.: yes, and your reply goes to B as a private instruction
+   (into B's next turn), like a DM. Or read-only?
+3. **Org chart**: one company-wide org (today) with a lead picked per project (rec.), or a separate
+   org per project?
+4. **Extra folders: read-only or read-write?** Most CLIs cannot enforce read-only (claude `--add-dir`
+   grants edit too). Rec.: label them read-only in the prompt + a deny rule where the CLI supports
+   one, and say honestly in the UI that it is a request, not a sandbox. Or simply read-write?
+5. **Folders on other computers**: a folder belongs to one computer (this PC or a member). An agent
+   on computer B can only see B's folders. OK? (rec.: yes, the UI shows the computer next to each folder.)
+6. **@mention while the agent is busy**: queue it for its next turn (rec.), or interrupt?
+7. **Other humans**: v1 single user (you) (rec.), or several people in a project's channels now
+   (multi-user mode exists, but it is not a sandbox: every session runs as the same OS account)?
+8. **Threads in general**: Slack-style threads everywhere (rec., keeps channels readable), or flat
+   messages only in v1?
