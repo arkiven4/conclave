@@ -35,7 +35,8 @@ describe('reverse-proxy base path: server wiring', () => {
       const r = await app.inject({ method: 'GET', url });
       expect(r.statusCode, url).toBe(200);
       expect(r.body).toContain('<base href="/codeman/">');
-      expect(r.body).toContain('window.__CODEMAN_BASE__="/codeman"');
+      // The root is the Conclave shell (relative URLs under <base>); the classic page keeps its runtime base.
+      if (url.includes('/session/')) expect(r.body).toContain('window.__CODEMAN_BASE__="/codeman"');
     }
   });
 

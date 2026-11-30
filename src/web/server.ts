@@ -2229,8 +2229,9 @@ export class WebServer extends EventEmitter {
 
   private async sendConclaveShell(reply: FastifyReply): Promise<FastifyReply> {
     // Read per request: the file is small and dev edits show without a restart.
+    // Matches `<base href="/">` and the `<base href="/" />` Prettier writes.
     const html = (await fs.readFile(join(__dirname, 'public', 'conclave', 'index.html'), 'utf-8')).replace(
-      '<base href="/">',
+      /<base href="\/"\s*\/?>/,
       `<base href="${escapeHtmlText(this.basePath + '/')}">`
     );
     return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(html);

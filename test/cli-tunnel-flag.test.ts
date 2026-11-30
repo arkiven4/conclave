@@ -55,7 +55,7 @@ const expectedOptions = (allowUnauthenticatedTunnel: boolean) => ({
   titleHostname: undefined,
   allowUnauthenticatedNetwork: false,
   allowUnauthenticatedTunnel,
-  multiuser: false,
+  multiuser: undefined, // unset = multi-user login on by default (Conclave)
 });
 
 async function parse(args: string[], enabled: boolean) {

@@ -12,7 +12,13 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyCookie from '@fastify/cookie';
-import { registerAuthMiddleware, registerHostGuard, registerSecurityHeaders } from '../src/web/middleware/auth.js';
+import {
+  isLostWebviewRootFrame,
+  registerAuthMiddleware,
+  registerHostGuard,
+  registerSecurityHeaders,
+  sendLostWebviewFramePage,
+} from '../src/web/middleware/auth.js';
 import { webviewCapabilities } from '../src/webview-capabilities.js';
 import { htmlViewCapabilities } from '../src/html-view-capabilities.js';
 import type { HostPolicy } from '../src/web/network-auth-policy.js';
@@ -49,7 +55,9 @@ beforeEach(async () => {
   // against it, which is precisely what `hasRoute()` cannot do.
   app.all('/api/sessions/:id', async () => ({ sensitive: true }));
   app.all('/q/:token', async () => ({ qr: true }));
-  app.get('/', async () => 'app shell');
+  // Mirrors server.ts: `/` is the public Conclave shell (CONCLAVE_PUBLIC_ROUTES), and the route itself
+  // answers a credential-free lost web-tab frame with the recovery page.
+  app.get('/', async (req, reply) => (isLostWebviewRootFrame(req) ? sendLostWebviewFramePage(reply) : 'app shell'));
   app.get('/webviewfoo/bar', async () => 'lookalike');
   app.all('/html-view/:cap/*', async () => ({ page: true }));
   app.all('/html-viewx/*', async () => 'lookalike');
@@ -142,7 +150,9 @@ describe('the exemption applies to a live capability', () => {
 describe('the exemption does NOT widen anywhere else', () => {
   it('rejects an unauthenticated request with no capability at all', async () => {
     expect((await app.inject({ method: 'GET', url: '/static/app.js' })).statusCode).toBe(401);
-    expect((await app.inject({ method: 'GET', url: '/' })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/api/sessions' })).statusCode).toBe(401);
+    // `/` is the public Conclave shell: no data in it, every screen reads the (guarded) API.
+    expect((await app.inject({ method: 'GET', url: '/' })).body).toBe('app shell');
   });
 
   it('rejects a well-formed but UNKNOWN capability', async () => {
@@ -239,7 +249,9 @@ describe('authenticated access is unaffected', () => {
 
   it('a wrong password is still rejected', async () => {
     const wrong = 'Basic ' + Buffer.from('admin:nope').toString('base64');
-    expect((await app.inject({ method: 'GET', url: '/', headers: { authorization: wrong } })).statusCode).toBe(401);
+    expect(
+      (await app.inject({ method: 'GET', url: '/api/sessions', headers: { authorization: wrong } })).statusCode
+    ).toBe(401);
   });
 });
 
@@ -299,29 +311,27 @@ describe('a lost web-tab frame', () => {
       }
     });
 
-    it('is the shell, or the usual 401, once a session cookie or Authorization header is present', async () => {
+    it('is the shell once a session cookie or Authorization header is present, valid or not', async () => {
       const ok = `Basic ${Buffer.from(`admin:${PASSWORD}`).toString('base64')}`;
       const shell = await app.inject({ method: 'GET', url: '/', headers: { ...lostFrame, authorization: ok } });
       expect(shell.statusCode).toBe(200);
       expect(shell.body).toBe('app shell');
       const wrong = `Basic ${Buffer.from('admin:nope').toString('base64')}`;
       expect(
-        (await app.inject({ method: 'GET', url: '/', headers: { ...lostFrame, authorization: wrong } })).statusCode
-      ).toBe(401);
-      const cookie = 'codeman_session=stale; other=1';
-      expect((await app.inject({ method: 'GET', url: '/', headers: { ...lostFrame, cookie } })).statusCode).toBe(401);
+        (await app.inject({ method: 'GET', url: '/', headers: { ...lostFrame, authorization: wrong } })).body
+      ).toBe('app shell');
+      for (const cookie of ['codeman_session=stale; other=1', 'conclave_session=stale'])
+        expect((await app.inject({ method: 'GET', url: '/', headers: { ...lostFrame, cookie } })).body).toBe(
+          'app shell'
+        );
     });
 
-    it('is still a 401 for a top-level navigation of /, and for a frame asking for JSON', async () => {
-      expect((await app.inject({ method: 'GET', url: '/' })).statusCode).toBe(401);
-      expect(
-        (await app.inject({ method: 'GET', url: '/', headers: { ...lostFrame, 'sec-fetch-dest': 'document' } }))
-          .statusCode
-      ).toBe(401);
-      expect(
-        (await app.inject({ method: 'GET', url: '/', headers: { ...lostFrame, accept: 'application/json' } }))
-          .statusCode
-      ).toBe(401);
+    it('is the plain shell, never the recovery page, for a top-level navigation or a frame asking for JSON', async () => {
+      expect((await app.inject({ method: 'GET', url: '/' })).body).toBe('app shell');
+      for (const extra of [{ 'sec-fetch-dest': 'document' }, { accept: 'application/json' }])
+        expect((await app.inject({ method: 'GET', url: '/', headers: { ...lostFrame, ...extra } })).body).toBe(
+          'app shell'
+        );
     });
   });
 });
