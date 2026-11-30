@@ -22,7 +22,20 @@ import {
 } from '../../config/auth-config.js';
 import { getHookSecret, HOOK_SECRET_HEADER } from '../../config/hook-secret.js';
 import { isMultiUserMode } from '../../config/multiuser.js';
-import { findUser, setPassword, touchLastLogin, verifyPassword } from '../../user-store.js';
+import { findUser, readUsers, setPassword, touchLastLogin, verifyPassword } from '../../user-store.js';
+import { AGENT_TOKEN_HEADER, INTERNAL_HEADER, isInternalToken, verifyAgentToken } from '../conclave-auth.js';
+
+/** Who owns a live session; undefined when there is no such session. Set by the server. */
+let sessionLookup: (id: string) => { owner?: string } | undefined = () => undefined;
+export function setSessionLookup(fn: (id: string) => { owner?: string } | undefined): void {
+  sessionLookup = fn;
+}
+
+/** Sessions with no owner, and this process's own calls, act as the first enabled admin. */
+async function firstEnabledAdmin(): Promise<{ username: string; role: 'admin' } | undefined> {
+  const u = (await readUsers().catch(() => [])).find((x) => x.role === 'admin' && !x.disabled);
+  return u ? { username: u.username, role: 'admin' } : undefined;
+}
 import { webviewCapabilities } from '../../webview-capabilities.js';
 import { capabilityFromHtmlViewPath, htmlViewCapabilities } from '../../html-view-capabilities.js';
 import {
@@ -735,6 +748,36 @@ function registerMultiUserAuthHook(
     if (serveLostWebviewFrame(req, reply)) return;
 
     const clientIp = req.ip;
+
+    // 0. Conclave non-browser callers (conclave-auth.ts): this process's own inject calls, and
+    //    agent panes presenting their session's token. A token that fails is a 401, never a
+    //    fall-through to the password checks.
+    if (isInternalToken(req.headers[INTERNAL_HEADER])) {
+      const admin = await firstEnabledAdmin();
+      if (admin) {
+        req.authUser = admin;
+        return;
+      }
+    }
+    const agentToken = req.headers[AGENT_TOKEN_HEADER];
+    if (agentToken !== undefined) {
+      const sid = req.headers['x-codeman-parent-session'];
+      const session = typeof sid === 'string' ? sessionLookup(sid) : undefined;
+      if (session && verifyAgentToken(sid, agentToken)) {
+        const owner = session.owner ? await findUser(session.owner).catch(() => undefined) : undefined;
+        const who = owner
+          ? owner.disabled
+            ? undefined
+            : { username: owner.username, role: owner.role }
+          : await firstEnabledAdmin();
+        if (who) {
+          req.authUser = who;
+          return;
+        }
+      }
+      reply.code(401).send('Unauthorized');
+      return;
+    }
 
     // 1. Cookie session (carries identity + mustChangePassword snapshot).
     const sessionToken = req.cookies[AUTH_COOKIE_NAME];

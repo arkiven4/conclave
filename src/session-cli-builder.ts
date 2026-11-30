@@ -14,6 +14,12 @@ import { getAugmentedPath } from './utils/index.js';
 import { compareVersions } from './utils/dependency-checker.js';
 import { dataPath } from './config/instance.js';
 import { getCli } from './config/cli-registry/registry.js';
+import { agentTokenFile } from './web/conclave-auth.js';
+
+function tokenEnv(sessionId: string): Record<string, string> {
+  const file = agentTokenFile(sessionId);
+  return file ? { CONCLAVE_AGENT_TOKEN_FILE: file } : {};
+}
 
 /**
  * Build Claude CLI permission flags based on the configured mode.
@@ -241,6 +247,7 @@ export function buildClaudeEnv(sessionId: string): Record<string, string | undef
     // as the literal "CODEMAN_API_URL=undefined" (COD-115).
     // Path only (not the secret value) — hook curls cat it at execution time (COD-54)
     CODEMAN_HOOK_SECRET_FILE: dataPath('hook-secret'),
+    ...tokenEnv(sessionId),
   });
   return env;
 }
@@ -296,5 +303,6 @@ export function buildShellEnv(sessionId: string): Record<string, string | undefi
     // (same reasoning as buildClaudeEnv above).
     // Path only (not the secret value) — hook curls cat it at execution time (COD-54)
     CODEMAN_HOOK_SECRET_FILE: dataPath('hook-secret'),
+    ...tokenEnv(sessionId),
   };
 }

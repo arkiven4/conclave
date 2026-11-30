@@ -31,6 +31,7 @@ import { detectUsageLimitPause } from '../usage-limit-patterns.js';
 import { getLatestPlanUsage } from './plan-usage-latest.js';
 import { modelPayload } from './routes/agent-routes.js';
 import { SseEvent } from './sse-events.js';
+import { internalHeader } from './conclave-auth.js';
 
 interface Ctx {
   sessions: Map<string, { paneExit?: unknown; totalCost: number }>;
@@ -42,7 +43,8 @@ interface Ctx {
 /** Basic credentials of this server, when it has a password (single-user mode). */
 export function internalAuthHeaders(): Record<string, string> {
   const pass = process.env.CODEMAN_PASSWORD;
-  if (!pass) return {};
+  // Multi-user mode has no shared password: this process signs its own calls (conclave-auth.ts).
+  if (!pass) return internalHeader();
   const user = process.env.CODEMAN_USERNAME || 'admin';
   return { authorization: `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}` };
 }

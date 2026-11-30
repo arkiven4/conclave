@@ -53,6 +53,7 @@ import {
 import { credentialsFrom, readCodemanEnvFile } from './codeman-credentials.js';
 import { listClis } from './config/cli-registry/registry.js';
 import { getErrorMessage } from './types.js';
+import { readAgentToken } from './web/conclave-auth.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Protocol constants
@@ -114,6 +115,7 @@ export interface McpConfig {
   /** This process's own session, when it runs inside a Codeman pane. */
   selfId?: string;
   auth?: AgentContext['auth'];
+  agentToken?: string;
   /** `--allow-any-session`: prompt, interrupt and delete sessions this server did not start. */
   allowAnySession: boolean;
   version: string;
@@ -148,6 +150,7 @@ export function resolveMcpConfig(
     urlError,
     selfId,
     auth: credentials.password ? credentials : undefined,
+    agentToken: selfId ? readAgentToken(env) : undefined,
     allowAnySession: Boolean(options.allowAnySession),
     version: options.version,
   };
@@ -750,7 +753,7 @@ export function createToolRunner(deps: ToolRunnerDeps) {
               'server has one, then restart the MCP server.'
       );
     }
-    return { apiUrl: config.apiUrl, selfId: config.selfId ?? '', auth: config.auth };
+    return { apiUrl: config.apiUrl, selfId: config.selfId ?? '', auth: config.auth, agentToken: config.agentToken };
   }
 
   async function call(options: RequestOptions, signal?: AbortSignal): Promise<ApiResponse> {

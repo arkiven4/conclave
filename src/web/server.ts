@@ -212,6 +212,7 @@ import {
 import type { ScheduledRun } from './ports/index.js';
 import {
   registerAuthMiddleware,
+  setSessionLookup,
   registerSecurityHeaders,
   registerHostGuard,
   isLostWebviewRootFrame,
@@ -1138,6 +1139,10 @@ export class WebServer extends EventEmitter {
 
     // Auth middleware (Basic Auth + session cookies + rate limiting)
     const authState = registerAuthMiddleware(this.app, this.https, this.basePath);
+    setSessionLookup((id) => {
+      const s = this.sessions.get(id);
+      return s ? { owner: s.owner } : undefined;
+    });
     if (authState) {
       this.authSessions = authState.authSessions;
       this.authFailures = authState.authFailures;

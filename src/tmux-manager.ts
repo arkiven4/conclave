@@ -151,6 +151,7 @@ const PROC_SNAPSHOT_TTL_MS = 2000;
  */
 const PROC_SNAPSHOT_WAIT_MS = 1500;
 import { DEFAULT_TMUX_HISTORY_LIMIT, DEFAULT_TERMINAL_BUFFER_MAX_BYTES } from './config/terminal-history.js';
+import { agentTokenFile } from './web/conclave-auth.js';
 
 /**
  * Extra stdout headroom for the full-history `capture-pane` child process on
@@ -2390,6 +2391,7 @@ export class TmuxManager extends EventEmitter implements TerminalMultiplexer {
       if (value !== undefined) cliEnv.push(`export ${item.name}=${value}`);
     }
 
+    const tokenFile = agentTokenFile(sessionId);
     return [
       'export LANG=en_US.UTF-8',
       'export LC_ALL=en_US.UTF-8',
@@ -2405,6 +2407,8 @@ export class TmuxManager extends EventEmitter implements TerminalMultiplexer {
       // Path only (not the secret value): hook curl commands cat the file at
       // execution time, so the COD-54 hook secret stays off the command line.
       `export CODEMAN_HOOK_SECRET_FILE="${dataPath('hook-secret')}"`,
+      // Path only, like the hook secret: the agent's API login (conclave-auth.ts).
+      ...(tokenFile ? [`export CONCLAVE_AGENT_TOKEN_FILE="${tokenFile}"`] : []),
     ];
   }
 

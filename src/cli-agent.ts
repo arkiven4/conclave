@@ -59,6 +59,7 @@ import { getCli } from './config/cli-registry/registry.js';
 import { GLYPH, palette, table } from './cli-style.js';
 import { getErrorMessage } from './types.js';
 import { stripAnsi as stripAnsiSequences } from './utils/regex-patterns.js';
+import { readAgentToken } from './web/conclave-auth.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Context and guard
@@ -71,6 +72,8 @@ export interface AgentContext {
   selfId: string;
   /** Basic-auth credentials, when the server has a password. */
   auth?: CodemanCredentials;
+  /** This pane's Conclave agent token (multi-user login), from `CONCLAVE_AGENT_TOKEN_FILE`. */
+  agentToken?: string;
 }
 
 /** Thrown when the process is not inside a Codeman-managed session. */
@@ -109,7 +112,7 @@ export function resolveAgentContext(
     throw new AgentGuardError('CODEMAN_SESSION_ID is not set; cannot tell which session is me.');
   }
   const credentials = credentialsFrom(env, envFile());
-  return { apiUrl, selfId, auth: credentials.password ? credentials : undefined };
+  return { apiUrl, selfId, auth: credentials.password ? credentials : undefined, agentToken: readAgentToken(env) };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -306,6 +309,7 @@ export function baseHeaders(ctx: AgentContext): Record<string, string> {
   if (ctx.selfId) headers['X-Codeman-Parent-Session'] = ctx.selfId;
   const authorization = ctx.auth ? basicAuthHeader(ctx.auth) : undefined;
   if (authorization) headers.Authorization = authorization;
+  if (ctx.agentToken && ctx.selfId) headers['X-Conclave-Agent-Token'] = ctx.agentToken;
   return headers;
 }
 
