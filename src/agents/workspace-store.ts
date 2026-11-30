@@ -149,6 +149,12 @@ export async function getWorkspace(id: string): Promise<Workspace | undefined> {
   return (await readAll()).find((w) => w.id === id);
 }
 
+/** A session finds its workspace by main folder, so two workspaces may not share one. */
+function assertFolderFree(list: Workspace[], ws: Workspace): void {
+  const other = list.find((w) => w.id !== ws.id && w.caseName === ws.caseName);
+  if (other) throw new AgentStoreError(`Workspace "${other.name}" already uses that main folder`, 'conflict');
+}
+
 export async function createWorkspace(input: unknown, now = Date.now()): Promise<Workspace> {
   const body = WorkspaceCreateSchema.parse(input);
   return serialized(async () => {
@@ -169,6 +175,7 @@ export async function createWorkspace(input: unknown, now = Date.now()): Promise
       updatedAt: now,
     });
     assertConsistent(ws);
+    assertFolderFree(list, ws);
     await assertAgentsExist(ws.agents);
     await writeAll([...list, ws]);
     return ws;
@@ -204,6 +211,7 @@ export async function updateWorkspace(id: string, patch: unknown, now = Date.now
       });
     }
     assertConsistent(next);
+    assertFolderFree(list, next);
     await assertAgentsExist(next.agents);
     list[at] = next;
     await writeAll(list);

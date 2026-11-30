@@ -617,6 +617,24 @@ const AGENT_TOOL_DEFINITIONS: ToolDefinition[] = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   },
+  {
+    name: 'post_message',
+    title: 'Post in the workspace chat',
+    description:
+      'Post a message in your workspace chat, which is where the user reads you (they do not see your ' +
+      'terminal). Use the channel and thread named in the message you are answering. Markdown is shown as text.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        channel: { type: 'string', maxLength: 44, description: 'e.g. "general", "tasks", or your DM "dm-<your id>"' },
+        thread: { type: 'string', maxLength: 30, description: 'The thread id to reply in; omit for a new message' },
+        text: { type: 'string', minLength: 1, maxLength: 8000 },
+      },
+      required: ['channel', 'text'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
 ];
 
 /** Run modes start_session offers: every enabled registry entry, in registry order. */
@@ -1244,6 +1262,15 @@ export function createToolRunner(deps: ToolRunnerDeps) {
         evidence: Array.isArray(args.evidence) ? args.evidence.filter((f) => typeof f === 'string').slice(0, 50) : [],
       };
       return agentCall({ method: 'POST', path: '/api/agents/self/report', body }, signal);
+    },
+    async post_message(args, signal) {
+      const thread = readString(args, 'thread', { max: 30 });
+      const body: Record<string, unknown> = {
+        channel: readString(args, 'channel', { required: true, max: 44 }),
+        text: readString(args, 'text', { required: true, max: 8000 }),
+        ...(thread ? { thread } : {}),
+      };
+      return agentCall({ method: 'POST', path: '/api/agents/self/post', body }, signal);
     },
   };
 

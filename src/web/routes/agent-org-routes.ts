@@ -52,12 +52,12 @@ const DelegateSchema = z
   .strict();
 const HumanTaskSchema = DelegateSchema.extend({ caseName: caseName.optional() }).strict();
 
-function humanOnly(req: FastifyRequest, what: string): void {
+export function humanOnly(req: FastifyRequest, what: string): void {
   if (req.headers['x-codeman-parent-session']) throw new AgentStoreError(`Only the user ${what}`, 'forbidden');
 }
 
 /** Who is asking: 'human', or the agent of the calling session (its id + session). */
-async function asker(req: FastifyRequest): Promise<{ id: string; sessionId?: string; caseName?: string }> {
+export async function asker(req: FastifyRequest): Promise<{ id: string; sessionId?: string; caseName?: string }> {
   if (!req.headers['x-codeman-parent-session']) return { id: ORG_ROOT };
   const c = await resolveCaller(req, 'self');
   return { id: c.agent.id, sessionId: c.sessionId, caseName: c.caseName };

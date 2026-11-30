@@ -47,6 +47,7 @@ describe('workspace store', () => {
     expect(delegatesOf(ws.org, 'mira')).toEqual(['coder', 'analyst']);
     expect(ws.org.nodes.coder.reportsTo).toBe('mira');
     expect((await createWorkspace({ name: 'Shop App', caseName: 'shop2' })).id).toBe('shop-app-2');
+    await expect(createWorkspace({ name: 'Other', caseName: 'shop' })).rejects.toThrow(/main folder/);
     await expect(createWorkspace({ id: 'shop-app', name: 'x', caseName: 'y' })).rejects.toThrow(/exists/);
     expect((await listWorkspaces()).length).toBe(2);
   });

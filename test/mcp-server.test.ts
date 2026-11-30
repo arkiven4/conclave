@@ -196,6 +196,7 @@ describe('protocol: both eras', () => {
       'task_result',
       'cancel_task',
       'report_result',
+      'post_message',
     ];
     expect(legacy.tools.map((t) => t.name)).toEqual(names);
     expect(modern.tools.map((t) => t.name)).toEqual(names);

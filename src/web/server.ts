@@ -351,6 +351,9 @@ import { onSkillLearned } from '../agents/skill-store.js';
 import { isEstopActive } from '../agents/estop.js';
 import { stripAnsi as stripAnsiText } from '../utils/index.js';
 import { startCuratorScheduler, stopCuratorScheduler } from '../agents/learning.js';
+import { createChatService } from './chat-service.js';
+import { registerChatRoutes } from './routes/chat-routes.js';
+import { modelPayload } from './routes/agent-routes.js';
 
 /**
  * Get or generate a self-signed TLS certificate for HTTPS.
@@ -1555,7 +1558,49 @@ export class WebServer extends EventEmitter {
           return muxName ? (this.mux.capturePaneText?.(muxName) ?? null) : null;
         },
       });
+      // Conclave chat (BRAINSTORM L step 4): agents get messages in their chat session, and
+      // delegation shows up as threads in #tasks.
+      const injectJson = async (url: string, payload: unknown) => {
+        const res = await this.app.inject({
+          method: 'POST',
+          url,
+          headers: { 'content-type': 'application/json', ...internalAuthHeaders() },
+          payload: payload as object,
+        });
+        const json = res.json() as { success?: boolean; error?: string; data?: Record<string, unknown> };
+        if (res.statusCode >= 400 || json.success === false) throw new Error(json.error ?? `HTTP ${res.statusCode}`);
+        return json.data ?? {};
+      };
+      const chat = createChatService({
+        start: async (ws, agent, prompt) => {
+          const data = await injectJson('/api/quick-start', {
+            agentId: agent.id,
+            mode: agent.preferredCli,
+            caseName: ws.caseName,
+            sessionName: `${agent.name} · ${ws.name}`.slice(0, 128),
+            agentFirstPrompt: prompt,
+            ...modelPayload(agent.preferredCli, agent.preferredModel),
+          });
+          if (typeof data.sessionId !== 'string') throw new Error('quick-start returned no session');
+          return data.sessionId;
+        },
+        send: async (id, prompt) => {
+          await injectJson(`/api/sessions/${encodeURIComponent(id)}/input`, { input: `${prompt}\r`, useMux: true });
+        },
+        alive: (id) => {
+          const s = this.sessions.get(id);
+          return !!s && !s.paneExit;
+        },
+        working: (id) => !!this.sessions.get(id)?.isWorking,
+        broadcast: (ws, message) => this.broadcast(SseEvent.ChatMessage, { workspace: ws.id, message }),
+      });
+      const notify = rt.deps.notify;
+      rt.deps.notify = (task, change) => {
+        notify(task, change);
+        void chat.taskChanged(task, change).catch((e) => console.warn('[chat] task thread:', e));
+      };
       registerAgentOrgRoutes(this.app, rt.deps, rt.monitor);
+      registerChatRoutes(this.app, chat);
       // P3 §6: a member long-polls its hub; it only acts once `member.json` is set (Agents panel → Hub).
       const member = createMemberClient({
         local: async (method, url, body) => {
