@@ -42,7 +42,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync, mkdirSync, readFileSync, chmodSync, statSync } from 'node:fs';
 import fs from 'node:fs/promises';
-import { execSync } from 'node:child_process';
+import { execFile, execSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { hostname as getHostname, uptime as osUptime } from 'node:os';
 import { looksLikeHostReboot, newestPersistedActivity, planRebootRestore } from '../reboot-restore.js';
 import { rebootRestoreRegistry } from './reboot-restore-registry.js';
@@ -359,6 +360,11 @@ import { aliasConclaveRequest } from './conclave-names.js';
 import { refreshCliMcpAllow } from '../agents/cli-mcp.js';
 import { enabledCliIds } from '../config/cli-registry/index.js';
 import { registerMeetingRoutes } from './routes/meeting-routes.js';
+import { registerSupportRoutes } from './routes/support-routes.js';
+import { createSupportService, findRepoRoot, spawnRestartHelper } from '../agents/support.js';
+import { listWorkspaces } from '../agents/workspace-store.js';
+import { getAgent } from '../agents/agent-store.js';
+import { deliverSnapshotIfNeeded } from '../agents/agent-launch.js';
 import { appendMessage } from '../agents/chat-store.js';
 import { modelPayload } from './routes/agent-routes.js';
 import { LEGACY_AUTH_COOKIE_NAME } from './conclave-names.js';
@@ -1656,6 +1662,65 @@ export class WebServer extends EventEmitter {
       });
       void meetings.recover().catch((e) => console.warn('[meetings] recover:', e));
       registerMeetingRoutes(this.app, meetings);
+      // Support agent (BRAINSTORM W): changes Conclave's own source in a worktree; live only on Apply.
+      {
+        const repo = findRepoRoot();
+        const fromDist = /[\\/]dist[\\/]index\.js$/.test(process.argv[1] ?? '');
+        const support = repo
+          ? createSupportService({
+              repo,
+              startSession: async (dir, prompt, name) => {
+                // Runs on the lead's coding agent (human decision): the first workspace that has a lead.
+                const lead = (await listWorkspaces()).find((w) => w.lead)?.lead;
+                const mode = (lead && (await getAgent(lead))?.preferredCli) || 'claude';
+                const created = await injectJson('/api/sessions', { workingDir: dir, mode, name: name.slice(0, 128) });
+                const id = (created.session as { id?: string } | undefined)?.id;
+                if (!id) throw new Error('session create returned no id');
+                await injectJson(`/api/sessions/${encodeURIComponent(id)}/interactive`, {});
+                void deliverSnapshotIfNeeded(
+                  mode,
+                  async () => '',
+                  () => this.sessions.get(id),
+                  undefined,
+                  prompt
+                );
+                return id;
+              },
+              send: async (id, text) => {
+                await injectJson(`/api/sessions/${encodeURIComponent(id)}/input`, { input: `${text}\r`, useMux: true });
+              },
+              stopSession: async (id) => {
+                await this.app.inject({
+                  method: 'DELETE',
+                  url: `/api/sessions/${encodeURIComponent(id)}`,
+                  headers: internalAuthHeaders(),
+                });
+              },
+              build: fromDist
+                ? () =>
+                    promisify(execFile)('npm', ['run', 'build'], {
+                      cwd: repo,
+                      timeout: 600_000,
+                      maxBuffer: 64 * 1024 * 1024,
+                    }).then(() => {})
+                : null,
+              restart: async (ticketId, commit) => {
+                const host = !this.host || this.host === '0.0.0.0' || this.host === '::' ? '127.0.0.1' : this.host;
+                const h = host.includes(':') ? `[${host}]` : host;
+                await spawnRestartHelper({
+                  repo,
+                  ticketId,
+                  commit,
+                  statusUrl: `${this.https ? 'https' : 'http'}://${h}:${this.boundPort}/api/status`,
+                  build: fromDist,
+                });
+                if (!process.env.VITEST) setTimeout(() => process.kill(process.pid, 'SIGTERM'), 500);
+              },
+            })
+          : null;
+        if (support) void support.recover().catch((e) => console.warn('[support] recover:', e));
+        registerSupportRoutes(this.app, support, 'Support needs Conclave installed from a git checkout (git clone).');
+      }
       // P3 §6: a member long-polls its hub; it only acts once `member.json` is set (Agents panel → Hub).
       const member = createMemberClient({
         local: async (method, url, body) => {

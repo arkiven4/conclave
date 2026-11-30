@@ -13,6 +13,7 @@ import { BASE, currentPath, link, navigate, onNavigate } from './router.js';
 import { Home, WorkspacePage } from './workspaces.js';
 import { ChatPage } from './chat.js';
 import { MeetingPage } from './meeting.js';
+import { SupportPage } from './support.js';
 import { connectEvents } from './events.js';
 
 export { currentPath, navigate };
@@ -170,6 +171,7 @@ function TopBar({ me, profile, live, onLogout }) {
       />`}
       ${profile?.displayName || me.username}${me.role === 'admin' ? ' · admin' : ''}
     </span>
+    ${me.role === 'admin' && html`<a class="btn" href=${BASE + 'support'} onClick=${link('/support')}>Support</a>`}
     <a class="btn" href=${BASE + 'classic/'}>Classic view</a>
     <button class="btn" onClick=${onLogout}>Sign out</button>
   </header>`;
@@ -272,6 +274,7 @@ function App() {
         }}
       />
     </main>`;
+  else if (path === '/support') page = html`<${SupportPage} />`;
   else page = html`<${Home} />`;
   return html`<${TopBar} me=${boot.me} profile=${boot.profile} live=${live} onLogout=${logout} />${page}`;
 }

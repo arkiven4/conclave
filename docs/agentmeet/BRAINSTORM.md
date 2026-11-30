@@ -1044,3 +1044,12 @@ Frontend-only changes need no restart (cache-busting already reloads them); the 
 **Decisions (human, 2026-11-30):** option B, a change goes live only after the user clicks Apply;
 Support runs on the lead's coding agent (the subscription); commits stay local, never pushed.
 Build is the next session's work (the user cleared this one).
+
+**Build notes (2026-11-30):** `src/agents/support.ts` (tickets in `<data>/support/tickets.json`, worktrees
+in `<data>/support/wt/<id>`), routes `src/web/routes/support-routes.ts`, restart + rollback helper
+`scripts/support-restart.mjs`, page `/support` (top-bar link, admins only). Check = one squashed commit,
+`tsc --noEmit`, eslint on changed TS, frontend syntax, `vitest related`. Apply = fast-forward merge
+(rebase + re-check first when the live branch moved), `npm run build` when running from `dist/`, restart
+unless only `src/web/public/` changed. Undo = `git revert`. Rollback verified by hand against a fake
+server. Gaps: you talk to Support on its ticket (message box + a "Watch Support" terminal frame), not in a #support channel; there is no SSE event
+(the page polls every 3 s); a member computer gets no Support (it runs on the hub only).

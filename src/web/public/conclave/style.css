@@ -1193,3 +1193,13 @@ h2.sub {
 .meet-pending {
   padding: 0 16px;
 }
+
+.support-pre {
+  max-height: 360px;
+  overflow: auto;
+  font-size: 12px;
+  white-space: pre-wrap;
+  background: var(--bg-input, rgba(127, 127, 127, 0.08));
+  padding: 8px;
+  border-radius: 6px;
+}
