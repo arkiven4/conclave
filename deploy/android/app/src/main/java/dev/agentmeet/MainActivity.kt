@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,15 +71,85 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+sealed interface Screen {
+    data object Home : Screen
+    data object Sessions : Screen
+    data class Space(val ws: Workspace) : Screen
+    data class MeetingRoom(val ws: Workspace, val id: String) : Screen
+    data class NewMeeting(val ws: Workspace, val channel: String) : Screen
+    data class Terminal(val session: SessionInfo) : Screen
+}
+
+/** A back stack of screens; the system back gesture pops it. */
+class Nav(private val onSignedOut: () -> Unit) {
+    val stack = mutableStateListOf<Screen>(Screen.Home)
+    fun push(s: Screen) { stack.add(s) }
+    fun pop() { if (stack.size > 1) stack.removeAt(stack.size - 1) }
+    fun replace(s: Screen) { stack[stack.size - 1] = s }
+    fun signedOut() = onSignedOut()
+}
+
 @Composable
 private fun App(api: Api) {
     var loggedIn by remember { mutableStateOf(api.loggedIn) }
-    var open by remember { mutableStateOf<SessionInfo?>(null) }
-    val signedOut = { open = null; loggedIn = false }
-    when {
-        !loggedIn -> LoginScreen(api) { loggedIn = true }
-        open == null -> SessionsScreen(api, onOpen = { open = it }, onSignedOut = signedOut)
-        else -> TerminalScreen(api, open!!, onBack = { open = null }, onSignedOut = signedOut)
+    if (!loggedIn) return LoginScreen(api) { loggedIn = true }
+    val nav = remember { Nav { loggedIn = false } }
+    val live = remember { Live() }
+    var online by remember { mutableStateOf(true) }
+    DisposableEffect(Unit) {
+        val es = api.openEvents(object : SseListener {
+            override fun onEvent(name: String, data: String) = live.accept(name, data)
+            override fun onState(live: Boolean) { online = live }
+            override fun onUnauthorized() { loggedIn = false }
+        })
+        onDispose { es.close() }
+    }
+    BackHandler(nav.stack.size > 1) { nav.pop() }
+    Column(Modifier.fillMaxSize()) {
+        if (!online) Text("Offline, reconnecting…", color = Color.Black,
+            modifier = Modifier.fillMaxWidth().background(Color(0xFFFDD663)).padding(8.dp, 4.dp))
+        Box(Modifier.weight(1f)) {
+            when (val s = nav.stack.last()) {
+                Screen.Home -> HomeScreen(api, nav, onSignOut = { loggedIn = false })
+                Screen.Sessions -> SessionsScreen(api, onOpen = { nav.push(Screen.Terminal(it)) }, onBack = { nav.pop() }, onSignedOut = nav::signedOut)
+                is Screen.Space -> WorkspaceScreen(api, live, s.ws, nav)
+                is Screen.MeetingRoom -> MeetingScreen(api, live, s.ws, s.id, nav)
+                is Screen.NewMeeting -> NewMeetingScreen(api, s.ws, s.channel, nav)
+                is Screen.Terminal -> TerminalScreen(api, s.session, onBack = { nav.pop() }, onSignedOut = nav::signedOut)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(api: Api, nav: Nav, onSignOut: () -> Unit) {
+    var list by remember { mutableStateOf<List<Workspace>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        runCatching { list = Parse.workspaces(api.get("api/workspaces")) }
+            .onFailure { if (it is Unauthorized) nav.signedOut() else error = it.message }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Bar("Conclave", sub = api.baseUrl, onBack = null) {
+            TextButton(onClick = { nav.push(Screen.Sessions) }) { Text("Terminals") }
+            TextButton(onClick = { scope.launch { api.logout(); onSignOut() } }) { Text("Sign out") }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+        if (list?.isEmpty() == true) Text("No workspaces yet. Create one in the web page (New workspace).", modifier = Modifier.padding(16.dp))
+        LazyColumn {
+            items(list.orEmpty(), key = { it.id }) { w ->
+                Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.Space(w)) }.padding(16.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Initial(w.name.ifEmpty { w.id }, authorColor("agent", w.id))
+                    Spacer(Modifier.size(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(w.name.ifEmpty { w.id }, style = MaterialTheme.typography.titleMedium)
+                        Text("${w.agents.size} agents" + if (w.freeMode) " · free mode" else "", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                HorizontalDivider()
+            }
+        }
     }
 }
 
@@ -92,7 +163,7 @@ private fun LoginScreen(api: Api, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 420.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("AgentMeet", style = MaterialTheme.typography.headlineMedium)
+            Text("Conclave", style = MaterialTheme.typography.headlineMedium)
             Text("Sign in once. The device stays signed in for 30 days.", style = MaterialTheme.typography.bodyMedium)
             OutlinedTextField(url, { url = it }, label = { Text("Server URL") }, singleLine = true,
                 placeholder = { Text("http://100.x.y.z:3000") },
@@ -121,10 +192,9 @@ private fun LoginScreen(api: Api, onDone: () -> Unit) {
 }
 
 @Composable
-private fun SessionsScreen(api: Api, onOpen: (SessionInfo) -> Unit, onSignedOut: () -> Unit) {
+private fun SessionsScreen(api: Api, onOpen: (SessionInfo) -> Unit, onBack: () -> Unit, onSignedOut: () -> Unit) {
     var sessions by remember { mutableStateOf<List<SessionInfo>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
     // shortcut: polls every 3 s instead of SSE (/api/events also streams every pane's output); switch to SSE when the meeting room needs push.
     LaunchedEffect(Unit) {
         while (true) {
@@ -135,13 +205,10 @@ private fun SessionsScreen(api: Api, onOpen: (SessionInfo) -> Unit, onSignedOut:
         }
     }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Sessions", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            TextButton(onClick = { scope.launch { api.logout(); onSignedOut() } }) { Text("Sign out") }
-        }
+        Bar("Terminals", sub = "Every agent session on the server", onBack = onBack)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
         if (sessions.isEmpty() && error == null) {
-            Text("No sessions. Start one from the Codeman web UI.", modifier = Modifier.padding(16.dp))
+            Text("No sessions. Agents start one when they work.", modifier = Modifier.padding(16.dp))
         }
         LazyColumn {
             items(sessions, key = { it.id }) { s ->
@@ -167,7 +234,6 @@ private fun SessionsScreen(api: Api, onOpen: (SessionInfo) -> Unit, onSignedOut:
 
 @Composable
 private fun TerminalScreen(api: Api, session: SessionInfo, onBack: () -> Unit, onSignedOut: () -> Unit) {
-    BackHandler(onBack = onBack)
     val context = LocalContext.current
     val term = remember(session.id) { TermView(context) }
     var ctrl by remember { mutableStateOf(false) }

@@ -101,8 +101,25 @@ class Api(private val prefs: SharedPreferences) {
             .getJSONObject("data").optString("terminalBuffer")
     }
 
+    /** GET a Conclave route; returns the envelope's `data` as raw JSON text. */
+    suspend fun get(path: String): String = withContext(Dispatchers.IO) { dataOf(call(Request.Builder().url("$baseUrl/$path"))) }
+
+    /** POST JSON to a Conclave route; returns `data` as raw JSON text ("null" when absent). */
+    suspend fun post(path: String, body: JSONObject = JSONObject()): String = withContext(Dispatchers.IO) {
+        dataOf(call(Request.Builder().url("$baseUrl/$path").post(body.toString().toRequestBody(JSON))))
+    }
+
+    /**
+     * Live events. `sessions=` names a session that does not exist, so the server sends no terminal
+     * output at all (the high-volume part); chat, meeting and task events still arrive.
+     */
+    fun openEvents(listener: SseListener): EventStream =
+        EventStream(http, authed(Request.Builder().url("$baseUrl/api/events?sessions=none")).build(), listener)
+
     fun openTerminal(id: String, listener: WebSocketListener): WebSocket =
         http.newWebSocket(authed(Request.Builder().url("$baseUrl/ws/sessions/$id/terminal?cid=$clientId")).build(), listener)
+
+    private fun dataOf(body: String): String = JSONObject(body).opt("data")?.toString() ?: "null"
 
     private fun authed(b: Request.Builder) = b.header("Authorization", "Bearer ${token.orEmpty()}")
 
@@ -112,8 +129,12 @@ class Api(private val prefs: SharedPreferences) {
                 forget()
                 throw Unauthorized()
             }
-            if (!res.isSuccessful) error("HTTP ${res.code}")
-            res.body.string()
+            val text = res.body.string()
+            if (!res.isSuccessful) {
+                // The server's own sentence ("Free mode: …", "Not found") beats a bare status code.
+                error(runCatching { JSONObject(text).optString("error") }.getOrNull()?.ifEmpty { null } ?: "HTTP ${res.code}")
+            }
+            text
         }
 
     private companion object {
