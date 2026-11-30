@@ -100,12 +100,26 @@ describe('resolveTmuxSocketName', () => {
 describe('rename step 2: legacy layout', () => {
   it('keeps the old data dir AND socket together while only ~/.codeman-<x> exists', async () => {
     const fsp = await import('node:fs/promises');
-    await fsp.mkdir(join(homedir(), '.codeman-legacyx'), { recursive: true });
+    await fsp.mkdir(join(homedir(), '.codeman-legacyx', 'agents'), { recursive: true });
     const m = await load({ CODEMAN_INSTANCE: 'legacyx', CODEMAN_DATA_DIR: undefined });
     expect(m.legacyLayoutActive()).toBe(true);
     expect(m.getDataDir()).toBe(join(homedir(), '.codeman-legacyx'));
     expect(m.resolveTmuxSocketName()).toBe('codeman-legacyx');
     expect(m.migrateLegacyLayout()).toBe('none'); // never under vitest
+  });
+
+  it("never touches a real Codeman's folder or socket (no Conclave data, or Codeman's app/ checkout)", async () => {
+    const fsp = await import('node:fs/promises');
+    await fsp.mkdir(join(homedir(), '.codeman-plain'), { recursive: true });
+    await fsp.writeFile(join(homedir(), '.codeman-plain', 'state.json'), '{}');
+    let m = await load({ CODEMAN_INSTANCE: 'plain', CODEMAN_DATA_DIR: undefined });
+    expect(m.legacyLayoutActive()).toBe(false);
+    expect(m.getDataDir()).toBe(join(homedir(), '.conclave-plain'));
+    expect(m.resolveTmuxSocketName()).toBe('conclave-plain');
+    await fsp.mkdir(join(homedir(), '.codeman-inst', 'app'), { recursive: true });
+    await fsp.mkdir(join(homedir(), '.codeman-inst', 'agents'), { recursive: true });
+    m = await load({ CODEMAN_INSTANCE: 'inst', CODEMAN_DATA_DIR: undefined });
+    expect(m.legacyLayoutActive()).toBe(false);
   });
 
   it('uses the new layout once ~/.conclave-<x> exists', async () => {

@@ -8,7 +8,9 @@
 import './env-compat.js';
 import { migrateLegacyLayout } from './instance.js';
 
-if (process.argv[2] === 'web') {
+// Only a server start moves it: never `web --help`, `--status` or `--stop`.
+const INFO_FLAGS = ['-h', '--help', '--status', '--stop'];
+if (process.argv[2] === 'web' && !process.argv.slice(3).some((a) => INFO_FLAGS.includes(a))) {
   const result = migrateLegacyLayout();
   if (result === 'moved') console.log('[conclave] Moved the data folder from ~/.codeman to ~/.conclave');
   else if (result === 'kept-live-sessions')

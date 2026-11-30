@@ -51,8 +51,19 @@ const OLD_SOCKET = `codeman${INSTANCE_SUFFIX}`;
 
 let _legacy: boolean | undefined;
 /** Decided once per process (the data dir is created on first use, which would change the answer). */
+/**
+ * Files only Conclave writes. A `~/.codeman[-x]` without any of them, or with Codeman's installer
+ * checkout (`app/`), belongs to a real Codeman: Conclave never moves it, never reads it and never
+ * uses its tmux socket (it would attach to that Codeman's live sessions).
+ */
+const CONCLAVE_MARKERS = ['agents', 'workspaces.json', 'member.json', 'hub-members.json'];
+export function holdsConclaveData(dir: string): boolean {
+  return !existsSync(join(dir, 'app')) && CONCLAVE_MARKERS.some((m) => existsSync(join(dir, m)));
+}
+
 export function legacyLayoutActive(): boolean {
-  if (_legacy === undefined) _legacy = !process.env.CODEMAN_DATA_DIR && !existsSync(NEW_DIR()) && existsSync(OLD_DIR());
+  if (_legacy === undefined)
+    _legacy = !process.env.CODEMAN_DATA_DIR && !existsSync(NEW_DIR()) && holdsConclaveData(OLD_DIR());
   return _legacy;
 }
 
