@@ -865,3 +865,55 @@ fallback for one release and a one-shot data-dir move.
 8. Rename step 2 (`CONCLAVE_*` env with `CODEMAN_*` fallback, `~/.conclave` move, socket, headers,
    cookie) on both PCs at once.
 9. Android client (later).
+
+### M. Round 4 (human, 2026-11-30): workspace, global rail, two Android layouts
+
+- **"Project" is now "workspace"** in the UI and the docs from here on (Slack's word). The store in L
+  step 3 becomes the workspaces store; routes `/w/<workspace>` instead of `/p/<project>`.
+- **Two sidebars like Slack desktop.** A global rail (workspace icons, then Activity, Agents, Skills,
+  Learning, Usage, Tasks, Sessions, Computers, Settings, emergency stop) sits above every workspace; the
+  workspace sidebar (channels, meetings, DMs to agents) sits beside it. Every existing feature gets a
+  global screen: mockup boards 9-18.
+- **Slack patterns to borrow, not its look** (screenshots in `code_reference/`, gitignored): picker
+  with "Create a new workspace" on top and the list under "or open an existing workspace"; workspace
+  name menu + settings + new message at the sidebar top, "Find a channel or agent" search, Threads /
+  Files / Drafts / Saved shortcuts; channel header with member count, search, meeting button and
+  Messages / Files / Pins / Meeting notes tabs; date dividers; reply avatars on a thread link;
+  composer toolbar; "Also send to #channel" on a thread reply.
+- **Android = two layouts of one app**, not two apps: same Kotlin code, layout chosen by window width
+  class (Compose `WindowSizeClass`), so the APK stays one build.
+  - **Phone** (compact width): bottom nav (Home, DMs, Activity, More), one pane at a time, thread
+    and agent panel open as full screens, meeting as a 2-column tile grid with chat in a sheet.
+  - **MatePad T10s** (10.1", 1920x1200, Android 10/API 29, no Google services, 2 GB RAM): landscape
+    = rail + channel list + messages, thread as a right pane; meeting = 2x2 tiles + chat pane.
+    Portrait = rail + messages, channel list in a drawer.
+  - RAM budget stays under 150 MB on the tablet; terminals render only when visible.
+  - Mockups for both after the web mockup is approved (Android is still after web, L step 9).
+
+### N. Avatar pack and meeting backgrounds (human asked, 2026-11-30)
+
+- **Avatars: DiceBear, self-hosted.** Engine is MIT; license is per style, so ship only CC0 styles
+  (Notionists, Lorelei, Open Peeps, Pixel Art Neutral, ...). Re-check each style against the styles
+  repo's LICENSE.md before vendoring; drop any CC BY one (Fun Emoji) or keep an attribution page.
+- Generated on our server from the npm packages (pinned, `--ignore-scripts`), never the public HTTP
+  API: an agent's name/id must not leave the machine. Seed = agent id, so the same agent always gets
+  the same face; the user can pick style + reroll seed in the agent profile. Stored as SVG in
+  `agents/<id>/avatar.svg` (a few KB, fine on the 2 GB tablet; Android renders the same SVG).
+- **Backgrounds: 10 Unsplash office photos** (human pick, 2026-11-30), no people in them, Unsplash
+  License (free, no attribution; we do not build a photo service, so the compile ban does not apply).
+  1280x720 WebP q55, metadata stripped, 520 KB total in `src/web/public/backgrounds/` with sources in
+  `CREDITS.md`. User may upload their own (same upload guards as prompt uploads). Tiles dim the photo.
+- Done: `src/agents/avatar.ts` (`renderAvatar`, CC0 allowlist checked against the installed
+  LICENSE.md by `test/agent-avatar.test.ts`), `@dicebear/core` + `@dicebear/styles` 11.0.0 exact.
+
+### O. Open source, AGPL-3.0 (human, 2026-11-30)
+
+- Conclave is open source, **AGPL-3.0-only** (`LICENSE`); paid add-ons later (open core): Android app in
+  the stores, an end-to-end-encrypted relay instead of Tailscale, team features, support. Full SaaS was
+  rejected: agents run the user's own CLI logins on the user's own computers, and a hosted version would
+  either run those subscriptions on our servers or stream every terminal through ours.
+- Codeman, Hermes and agent-standup are MIT; their notices live in `THIRD_PARTY_NOTICES.md` (plus DiceBear
+  and the Unsplash backgrounds). Unchanged Codeman sub-packages keep MIT.
+- Before the repo goes public: no secrets found in our 53 commits (2026-11-30 scan); the author email is in
+  commit metadata and one doc names a member hostname, the human decides on both; `code_reference/` stays
+  gitignored; finish the rename (L step 1 and 8); rewrite README and `.github/SECURITY.md` for Conclave.

@@ -89,8 +89,10 @@
     "automation"
   ],
   "author": "arkon",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "dependencies": {
+    "@dicebear/core": "11.0.0",
+    "@dicebear/styles": "11.0.0",
     "@fastify/compress": "^8.3.1",
     "@fastify/cookie": "^11.0.2",
     "@fastify/multipart": "^10.0.0",
