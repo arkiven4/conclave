@@ -952,3 +952,14 @@ fallback for one release and a one-shot data-dir move.
 - **Sessions.** One chat session per agent per workspace, a queue, delivery when idle. Shortcut: the map is in memory, so a restart starts a fresh chat session.
 - **Two workspaces cannot share a main folder** (a session finds its workspace by folder).
 - **Not done yet:** file uploads in chat (4f), human-avatar from profile in messages, persisting chat sessions across restarts, real-agent delivery tested live (only fakes + the UI were run, to save quota).
+
+### S. Steps 5-7 build notes and open TODO (2026-11-30)
+
+- **Done:** 4f files in chat, 5 agent panel, 6 meeting store + coordinator (`meeting_say/next/end/share`), 7 meeting room UI.
+  All tested with fakes, the shell test agent and the browser; no real CLI was started (quota).
+- **TODO, step 7 live acceptance (human: after step 8):** one real standup with 3-4 agents (claude, opencode,
+  antigravity, maybe copilot): turns arrive, Speaking moves, a timeout skips, the lead's `meeting_end` posts the
+  summary to the channel, `meeting_share` puts a real terminal on the stage and typing in it reaches the agent.
+- **TODO, not built:** an agent's `post_message` during a meeting goes to the meeting chat (still the channel);
+  "make tasks from decisions" button; debate sides (today: the order the user lists); a message to everyone in a
+  meeting is read with each agent's next turn, not pushed at once; meeting timers are in memory (restart = paused).
