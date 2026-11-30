@@ -177,7 +177,9 @@ export function Home() {
   const [list_, setList] = useState(null);
   const [err, setErr] = useState('');
   const [creating, setCreating] = useState(false);
+  const [member, setMember] = useState(null);
   useEffect(() => {
+    api('api/member').then((r) => r.ok && setMember(r.json.data));
     api('api/workspaces').then((r) =>
       r.ok ? setList(r.json.data) : setErr(errorText(r, 'Could not load workspaces.'))
     );
@@ -185,6 +187,14 @@ export function Home() {
   const byId = new Map(agents.map((a) => [a.id, a]));
   const pathOf = (name) => cases.find((c) => c.name === name)?.path;
 
+  if (member?.configured)
+    return html`<main class="page">
+      <h1>This computer works for a hub</h1>
+      <p class="lead">
+        It is a member of the hub at <code>${member.hubUrl}</code>. Your workspaces, agents and chat live there: open
+        <a href=${member.hubUrl}>the hub's page</a> to use them. Keep Conclave running here so the hub can send it work.
+      </p>
+    </main>`;
   return html`<main class="page">
     <h1>Workspaces</h1>
     ${err && html`<p class="error" role="alert">${err}</p>`}

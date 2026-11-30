@@ -157,13 +157,14 @@ To keep it running after you close the terminal, start it with `-d` (see [Everyd
    `Conclave first run: open /setup/admin and enter this setup code: XXXXX-XXXXX`.
    It proves you are the person who started the server.
 2. **Admin account.** Enter the code, pick a username and password. You can add more people later.
-3. **The wizard** (five short steps, all can be changed later):
+3. **The wizard** (all steps can be changed later):
 
    | Step | What it does |
    |---|---|
+   | **This computer** | *Main computer (hub)* for your first or only Conclave computer. *Extra computer (joins a hub)* for one more machine that works for a hub you already have: paste the hub's address and a member token, and the wizard skips the steps below that only a hub needs. |
    | **Coding agents** | Lists the coding agents found on this computer, and the install command for the others. Installing is up to you. |
    | **Models** (optional) | Adds free extras: an [OpenRouter](https://openrouter.ai) key for its free models, or the address of a model server on your own machine (llama.cpp, llama-swap, Ollama, any OpenAI-compatible server). |
-   | **Computers** (optional) | Lets other computers join this one, or this one join another (see [Several computers](#several-computers)). |
+   | **Computers** (optional) | Creates member tokens so other computers can join this hub (see [Several computers](#several-computers)). |
    | **First agents** | Creates your first team: names, roles, and the coding agent each one uses. |
    | **Your profile** | A few lines about you, so your agents know how you like to work. |
 
@@ -233,9 +234,11 @@ One computer runs the **hub** (it keeps the agents, their memory and the workspa
 Conclave as **members**: they start agents locally, for example on a machine with a big GPU, and report back to
 the hub. A member only runs the coding agents and folders you allow on that member.
 
+Installing is the same on both kinds of computer; the first step of the wizard decides the role.
 To connect one: on the hub, the wizard's **Computers** step (later: the Agents panel in the Classic view) →
 *Add a member computer* → copy the token
-(shown once). On the other computer, **Computers** → *Join another hub* → the hub's address and that token.
+(shown once). On the other computer, start Conclave and pick **Extra computer (joins a hub)** in the wizard's first step, then
+enter the hub's address and that token.
 The two computers must reach each other, for example over [Tailscale](https://tailscale.com) or your LAN.
 
 ---
@@ -326,6 +329,18 @@ node dist/index.js web --status         # is it running?
 node dist/index.js web --stop           # stop the background server
 node dist/index.js web --port 3100      # another port
 ```
+
+**Start automatically when the computer boots** (Linux: a systemd user service; macOS: a LaunchAgent):
+
+```bash
+node dist/index.js service install      # same options as web, e.g. --host 100.x.y.z --port 3000
+node dist/index.js service status
+node dist/index.js service uninstall
+```
+
+Do this on the hub and on every member. On Linux it also turns on "lingering", so Conclave starts at boot even
+before anyone logs in. If you use `--no-multiuser` with `CONCLAVE_PASSWORD`, add the password to the service
+yourself (`systemctl --user edit codeman-web`); it is deliberately not copied into the unit file.
 
 **Update to a new version:**
 

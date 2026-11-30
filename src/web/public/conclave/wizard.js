@@ -37,19 +37,97 @@ export function teamOrg(org, ids) {
   return { ...org, nodes };
 }
 
-const STEPS = [
-  ['agents', 'Coding agents'],
-  ['models', 'Models'],
-  ['computers', 'Computers'],
-  ['team', 'First agents'],
-  ['profile', 'Your profile'],
-];
+/** A hub keeps workspaces, agents and chat; a member only runs agent work for a hub, so it skips those steps. */
+export const STEPS = {
+  hub: [
+    ['role', 'This computer'],
+    ['agents', 'Coding agents'],
+    ['models', 'Models'],
+    ['computers', 'Computers'],
+    ['team', 'First agents'],
+    ['profile', 'Your profile'],
+  ],
+  member: [
+    ['role', 'This computer'],
+    ['agents', 'Coding agents'],
+    ['profile', 'Your profile'],
+  ],
+};
 const STEP_KEY = 'conclave-setup-step';
+const ROLE_KEY = 'conclave-setup-role';
 
 function Msg({ err, ok }) {
   if (err) return html`<p class="error" role="alert">${err}</p>`;
   if (ok) return html`<p class="ok" role="status">${ok}</p>`;
   return null;
+}
+
+// ---------------------------------------------------------------- step 0: hub or member
+
+function RoleStep({ role, setRole, member, onJoined }) {
+  const [join, setJoin] = useState({ hubUrl: '', token: '' });
+  const [msg, setMsg] = useState({});
+  async function joinHub(e) {
+    e.preventDefault();
+    const r = await api('api/member', {
+      method: 'PUT',
+      body: { hubUrl: join.hubUrl.trim(), token: join.token.trim() },
+    });
+    if (!r.ok) return setMsg({ err: errorText(r, 'Could not join the hub.') });
+    setMsg({ ok: 'This computer is now a member. It connects to the hub in a moment.' });
+    onJoined();
+  }
+  if (member?.configured)
+    return html`<p class="lead">
+      This computer is a <strong>member</strong> of the hub at <code>${member.hubUrl}</code>. Agents and chat live on
+      the hub; this computer runs the work it is given.
+    </p>`;
+  const choice = (value, title, text) =>
+    html`<label class=${'panel choice' + (role === value ? ' on' : '')}>
+      <input type="radio" name="role" value=${value} checked=${role === value} onChange=${() => setRole(value)} />
+      <span><strong>${title}</strong><br /><span class="hint">${text}</span></span>
+    </label>`;
+  return html`<p class="lead">Is this your main Conclave computer, or an extra one that works for it?</p>
+    <fieldset class="bare stack">
+      <legend class="sr-only">Role of this computer</legend>
+      ${choice(
+        'hub',
+        'Main computer (hub)',
+        'Keeps your workspaces, agents, memory and chat. Pick this if it is your first or only Conclave computer.'
+      )}
+      ${choice(
+        'member',
+        'Extra computer (joins a hub)',
+        'Runs agent work for a hub you already set up, for example a machine with a big GPU. You need a member token from the hub (hub setup, step Computers).'
+      )}
+    </fieldset>
+    ${role === 'member' &&
+    html`<form class="panel" onSubmit=${joinHub}>
+      <h3>Join the hub</h3>
+      <div class="field">
+        <label for="jh-url">Hub address</label>
+        <input
+          id="jh-url"
+          value=${join.hubUrl}
+          onInput=${(e) => setJoin({ ...join, hubUrl: e.currentTarget.value })}
+          placeholder="http://hub-pc:3000"
+          required
+        />
+      </div>
+      <div class="field">
+        <label for="jh-token">Member token</label>
+        <input
+          id="jh-token"
+          type="password"
+          value=${join.token}
+          onInput=${(e) => setJoin({ ...join, token: e.currentTarget.value })}
+          autocomplete="off"
+          required
+        />
+      </div>
+      <button class="btn">Join hub</button>
+    </form>`}
+    <${Msg} err=${msg.err} ok=${msg.ok} />`;
 }
 
 // ---------------------------------------------------------------- step 1: coding agents
@@ -179,15 +257,11 @@ function ModelsStep() {
 // ---------------------------------------------------------------- step 3: computers
 
 function ComputersStep() {
-  const [member, setMember] = useState(null);
   const [members, setMembers] = useState([]);
   const [name, setName] = useState('');
   const [token, setToken] = useState(null);
-  const [join, setJoin] = useState({ hubUrl: '', token: '' });
   const [msg, setMsg] = useState({});
   const load = async () => {
-    const m = await api('api/member');
-    if (m.ok) setMember(m.json.data);
     const l = await api('api/hub/members');
     if (l.ok) setMembers(l.json.data);
   };
@@ -201,29 +275,10 @@ function ComputersStep() {
     setName('');
     load();
   }
-  async function joinHub(e) {
-    e.preventDefault();
-    const r = await api('api/member', {
-      method: 'PUT',
-      body: { hubUrl: join.hubUrl.trim(), token: join.token.trim() },
-    });
-    setMsg(
-      r.ok
-        ? { ok: 'This computer is now a member. It connects to the hub in a moment.' }
-        : { err: errorText(r, 'Could not join the hub.') }
-    );
-    load();
-  }
 
-  if (member?.configured) {
-    return html`<p class="lead">
-      This computer is a <strong>member</strong> of the hub at <code>${member.hubUrl}</code>. Agents and chat live on
-      the hub; this computer runs the work it is given.
-    </p>`;
-  }
   return html` <p class="lead">
-      This computer is the <strong>hub</strong>: it keeps the workspaces, agents and chat. Other computers can join as
-      members and run agent work.
+      This computer is the <strong>hub</strong>. Optional: let other computers join it and run agent work. You can do
+      this later too.
     </p>
     ${members.length > 0 &&
     html`<ul class="list">
@@ -232,56 +287,29 @@ function ComputersStep() {
           html`<li key=${m.id} class="row"><span class="name">${m.name}</span><span class="meta">${m.id}</span></li>`
       )}
     </ul>`}
-    <div class="grid2">
-      <form class="panel" onSubmit=${addComputer}>
-        <h3>Add a member computer</h3>
-        <div class="field">
-          <label for="mc-name">Computer name</label>
-          <input
-            id="mc-name"
-            value=${name}
-            onInput=${(e) => setName(e.currentTarget.value)}
-            placeholder="e.g. office-pc"
-            required
-          />
-        </div>
-        <button class="btn">Create its token</button>
-        ${token &&
-        html`<div class="token" role="status">
-          <p>Token for <strong>${token.name}</strong>. It is shown <strong>only once</strong>: copy it now.</p>
-          <code class="secret">${token.token}</code>
-          <p class="hint">
-            On that computer, open Conclave's setup, choose "Join a hub" and paste this hub's address and the token.
-          </p>
-        </div>`}
-      </form>
-      <form class="panel" onSubmit=${joinHub}>
-        <h3>Or: join another hub</h3>
-        <p class="hint">Only if this computer should work for a hub that already exists.</p>
-        <div class="field">
-          <label for="jh-url">Hub address</label>
-          <input
-            id="jh-url"
-            value=${join.hubUrl}
-            onInput=${(e) => setJoin({ ...join, hubUrl: e.currentTarget.value })}
-            placeholder="https://hub-pc:3000"
-            required
-          />
-        </div>
-        <div class="field">
-          <label for="jh-token">Member token</label>
-          <input
-            id="jh-token"
-            type="password"
-            value=${join.token}
-            onInput=${(e) => setJoin({ ...join, token: e.currentTarget.value })}
-            autocomplete="off"
-            required
-          />
-        </div>
-        <button class="btn">Join hub</button>
-      </form>
-    </div>
+    <form class="panel" onSubmit=${addComputer}>
+      <h3>Add a member computer</h3>
+      <div class="field">
+        <label for="mc-name">Computer name</label>
+        <input
+          id="mc-name"
+          value=${name}
+          onInput=${(e) => setName(e.currentTarget.value)}
+          placeholder="e.g. office-pc"
+          required
+        />
+      </div>
+      <button class="btn">Create its token</button>
+      ${token &&
+      html`<div class="token" role="status">
+        <p>Token for <strong>${token.name}</strong>. It is shown <strong>only once</strong>: copy it now.</p>
+        <code class="secret">${token.token}</code>
+        <p class="hint">
+          On that computer, open Conclave's setup, choose "Extra computer (joins a hub)" and paste this hub's address
+          and the token.
+        </p>
+      </div>`}
+    </form>
     <${Msg} err=${msg.err} ok=${msg.ok} />`;
 }
 
@@ -557,8 +585,22 @@ export function ProfileStep({ me, onSaved, saveLabel = 'Save profile' }) {
 
 export function Wizard({ me, onDone }) {
   const stored = Number(localStorage.getItem(STEP_KEY));
-  const [i, setI] = useState(Number.isInteger(stored) && stored >= 0 && stored < STEPS.length ? stored : 0);
+  const [role, setRole_] = useState(localStorage.getItem(ROLE_KEY) === 'member' ? 'member' : 'hub');
+  const [member, setMember] = useState(null);
+  const steps = STEPS[role];
+  const [i, setI] = useState(Number.isInteger(stored) && stored >= 0 && stored < steps.length ? stored : 0);
   const [err, setErr] = useState('');
+  const loadMember = () =>
+    api('api/member').then((r) => {
+      if (!r.ok) return;
+      setMember(r.json.data);
+      if (r.json.data.configured) setRole('member');
+    });
+  useEffect(() => void loadMember(), []);
+  function setRole(r) {
+    localStorage.setItem(ROLE_KEY, r);
+    setRole_(r);
+  }
   const go = (n) => {
     localStorage.setItem(STEP_KEY, String(n));
     setI(n);
@@ -569,10 +611,14 @@ export function Wizard({ me, onDone }) {
     const r = await api('api/conclave/setup-done', { method: 'POST', body: {} });
     if (!r.ok) return setErr(errorText(r, 'Could not finish setup.'));
     localStorage.removeItem(STEP_KEY);
+    localStorage.removeItem(ROLE_KEY);
     onDone(profile);
   }
-  const [key, title] = STEPS[i];
+  const [key, title] = steps[Math.min(i, steps.length - 1)];
+  // A member must have joined before it goes on: its other steps assume a hub to work for.
+  const blocked = key === 'role' && role === 'member' && !member?.configured;
   const body = {
+    role: html`<${RoleStep} role=${role} setRole=${setRole} member=${member} onJoined=${loadMember} />`,
     agents: html`<${AgentsStep} />`,
     models: html`<${ModelsStep} />`,
     computers: html`<${ComputersStep} />`,
@@ -583,28 +629,30 @@ export function Wizard({ me, onDone }) {
   return html`<main class="page wizard">
     <nav aria-label="Setup steps">
       <ol class="steps">
-        ${STEPS.map(
+        ${steps.map(
           ([k, t], n) =>
             html`<li
               key=${k}
               class=${n === i ? 'now' : n < i ? 'done' : ''}
               aria-current=${n === i ? 'step' : undefined}
             >
-              <button type="button" onClick=${() => go(n)}><span class="num">${n + 1}</span>${t}</button>
+              <button type="button" disabled=${blocked && n > i} onClick=${() => go(n)}>
+                <span class="num">${n + 1}</span>${t}
+              </button>
             </li>`
         )}
       </ol>
     </nav>
     <section aria-labelledby="wz-h" class="stack">
-      <p class="eyebrow">Step ${i + 1} of ${STEPS.length}</p>
+      <p class="eyebrow">Step ${i + 1} of ${steps.length}</p>
       <h1 id="wz-h">${title}</h1>
       ${body}
       <${Msg} err=${err} />
       <div class="wz-foot">
         ${i > 0 && html`<button type="button" class="btn" onClick=${() => go(i - 1)}>Back</button>`}
         <span class="spacer"></span>
-        ${i < STEPS.length - 1 &&
-        html`<button type="button" class="btn primary" onClick=${() => go(i + 1)}>Next</button>`}
+        ${i < steps.length - 1 &&
+        html`<button type="button" class="btn primary" disabled=${blocked} onClick=${() => go(i + 1)}>Next</button>`}
       </div>
     </section>
   </main>`;

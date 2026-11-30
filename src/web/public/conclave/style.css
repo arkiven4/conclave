@@ -254,6 +254,18 @@ code {
   margin: 0;
   min-width: 0;
 }
+.panel.choice {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+  cursor: pointer;
+}
+.panel.choice.on {
+  border-color: var(--accent);
+}
+.panel.choice input {
+  margin-top: 4px;
+}
 .panel h3 {
   margin: 0;
   font-size: 16px;
