@@ -9,6 +9,7 @@ import { subscribe } from './events.js';
 import { BASE, link } from './router.js';
 import { agentAvatar } from './workspaces.js';
 import { AgentPanel } from './agent-panel.js';
+import { NewMeeting } from './meeting.js';
 
 const enc = encodeURIComponent;
 const time = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -229,6 +230,8 @@ export function ChatPage({ id, channel }) {
   const [adding, setAdding] = useState(false);
   const [newCh, setNewCh] = useState('');
   const [menu, setMenu] = useState(false);
+  const [meetings, setMeetings] = useState([]);
+  const [meetOpen, setMeetOpen] = useState(false);
   const base = `api/workspaces/${enc(id)}`;
   const chRef = useRef(channel);
   const threadRef = useRef(thread);
@@ -245,6 +248,12 @@ export function ChatPage({ id, channel }) {
       const list = a.ok ? (Array.isArray(a.json) ? a.json : (a.json.data ?? [])) : [];
       setAgents(new Map(list.map((x) => [x.id, x])));
     });
+  }, [id]);
+
+  useEffect(() => {
+    const load = () => api(`${base}/meetings`).then((r) => r.ok && setMeetings(r.json.data));
+    load();
+    return subscribe('agent:meeting', ({ meeting }) => meeting.workspace === id && load());
   }, [id]);
 
   useEffect(() => {
@@ -368,6 +377,19 @@ export function ChatPage({ id, channel }) {
             <button class="btn">Add</button>
           </form>`
         : html`<button class="side-btn" onClick=${() => setAdding(true)}>+ Add channel</button>`}
+      <h2 class="side-label">Meetings</h2>
+      <ul class="side-list">
+        ${meetings.slice(0, 8).map(
+          (mt) =>
+            html`<li key=${mt.id}>
+              <a href=${`${BASE}w/${enc(id)}/m/${enc(mt.id)}`} onClick=${link(`/w/${enc(id)}/m/${enc(mt.id)}`)}>
+                ${['running', 'closing'].includes(mt.state) && html`<span class="live-dot" aria-label="live">●</span>`}
+                <span class="grow">${mt.topic}</span>
+                ${mt.state === 'paused' && html`<span class="meta">paused</span>`}
+              </a>
+            </li>`
+        )}
+      </ul>
       <h2 class="side-label">Direct messages</h2>
       <ul class="side-list">
         ${lists.dms.map((d) =>
@@ -385,9 +407,10 @@ export function ChatPage({ id, channel }) {
         <button class="btn menu-btn" aria-expanded=${menu} onClick=${() => setMenu(!menu)}>Channels</button>
         <h1 id="ch-title">${title}</h1>
         <span class="meta">${dm ? 'Direct message' : (ch?.topic ?? '')}</span>
-        ${dm &&
-        html`<span class="spacer"></span
-          ><button class="btn" onClick=${() => setPanel(dm.agentId)}>About ${dm.name}</button>`}
+        <span class="spacer"></span>
+        ${dm
+          ? html`<button class="btn" onClick=${() => setPanel(dm.agentId)}>About ${dm.name}</button>`
+          : ws.agents.length > 0 && html`<button class="btn" onClick=${() => setMeetOpen(true)}>Start meeting</button>`}
       </header>
       ${err && html`<p class="error" role="alert">${err}</p>`}
       ${msgs.more && html`<button class="btn older" onClick=${older}>Load older messages</button>`}
@@ -415,6 +438,8 @@ export function ChatPage({ id, channel }) {
       />
     </main>
 
+    ${meetOpen &&
+    html`<${NewMeeting} ws=${ws} agents=${agents} channel=${channel} onClose=${() => setMeetOpen(false)} />`}
     ${panel &&
     html`<${AgentPanel} wsId=${id} ws=${ws} agentId=${panel} agents=${agents} onClose=${() => setPanel(null)} />`}
     ${thread &&

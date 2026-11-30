@@ -12,6 +12,7 @@ import { avatarUrl, ProfileStep, Wizard } from './wizard.js';
 import { BASE, currentPath, link, navigate, onNavigate } from './router.js';
 import { Home, WorkspacePage } from './workspaces.js';
 import { ChatPage } from './chat.js';
+import { MeetingPage } from './meeting.js';
 import { connectEvents } from './events.js';
 
 export { currentPath, navigate };
@@ -241,12 +242,15 @@ function App() {
 
   let page;
   if (path.startsWith('/w/')) {
-    // /w/<id> chat (#general), /w/<id>/c/<channel> a channel or DM, /w/<id>/settings the overview.
+    // /w/<id> chat (#general), /w/<id>/c/<channel> a channel or DM, /w/<id>/settings the overview,
+    // /w/<id>/m/<meeting> a meeting room.
     const [wid, kind, ch] = path.slice(3).split('/').map(decodeURIComponent);
     page =
       kind === 'settings'
         ? html`<${WorkspacePage} id=${wid} />`
-        : html`<${ChatPage} id=${wid} channel=${kind === 'c' && ch ? ch : 'general'} me=${boot.me} />`;
+        : kind === 'm' && ch
+          ? html`<${MeetingPage} id=${wid} mid=${ch} />`
+          : html`<${ChatPage} id=${wid} channel=${kind === 'c' && ch ? ch : 'general'} me=${boot.me} />`;
   } else if (path === '/setup')
     page = html`<${Wizard}
       me=${boot.me}
