@@ -403,3 +403,24 @@ describe('Session idle detection while the trust dialog is up', () => {
     expect(session.status).toBe('idle');
   });
 });
+
+describe('GitHub Copilot trust dialog (1.0.117 layout)', () => {
+  const frame = (cursor: 1 | 2 | 3) =>
+    [
+      '│ Do you trust the files in this folder?                         │',
+      `│ ${cursor === 1 ? '❯' : ' '} 1. Yes                                                     │`,
+      `│ ${cursor === 2 ? '❯' : ' '} 2. Yes, and remember this folder for future sessions       │`,
+      `│ ${cursor === 3 ? '❯' : ' '} 3. No (Esc)                                                │`,
+      '│ ↑/↓ to navigate · enter to select · esc to cancel              │',
+    ].join('\n');
+
+  it('is recognised and answered with Enter only on the session-only Yes', () => {
+    expect(isTrustDialogScreen(frame(1))).toBe(true);
+    expect(trustDialogNextKey(frame(1))).toBe('\r');
+  });
+
+  it('never presses on "remember" or "No": leaves those to the user', () => {
+    expect(trustDialogNextKey(frame(2))).toBeNull();
+    expect(trustDialogNextKey(frame(3))).toBeNull();
+  });
+});

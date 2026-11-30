@@ -355,6 +355,8 @@ import { createChatService } from './chat-service.js';
 import { registerChatRoutes } from './routes/chat-routes.js';
 import { createMeetingService } from './meeting-service.js';
 import { aliasConclaveRequest } from './conclave-names.js';
+import { refreshCliMcpAllow } from '../agents/cli-mcp.js';
+import { enabledCliIds } from '../config/cli-registry/index.js';
 import { registerMeetingRoutes } from './routes/meeting-routes.js';
 import { appendMessage } from '../agents/chat-store.js';
 import { modelPayload } from './routes/agent-routes.js';
@@ -1584,13 +1586,27 @@ export class WebServer extends EventEmitter {
       };
       const chat = createChatService({
         start: async (ws, agent, prompt) => {
+          // An agent whose first choice is a custom endpoint (e.g. OpenRouter through opencode) chats on it,
+          // as its task workers do. shortcut: only the first entry; no fallback down the chain for chat.
+          const first = agent.cliChain?.[0];
+          const viaEndpoint = first?.endpoint ? first : undefined;
+          const mode = viaEndpoint?.cli ?? agent.preferredCli;
           const data = await injectJson('/api/quick-start', {
             agentId: agent.id,
-            mode: agent.preferredCli,
+            mode,
             caseName: ws.caseName,
             sessionName: `${agent.name} · ${ws.name}`.slice(0, 128),
             agentFirstPrompt: prompt,
-            ...modelPayload(agent.preferredCli, agent.preferredModel),
+            ...(viaEndpoint
+              ? {
+                  customModel: {
+                    endpointId: viaEndpoint.endpoint,
+                    modelId: viaEndpoint.model,
+                    confirmed: true,
+                    confirmedContext: true,
+                  },
+                }
+              : modelPayload(mode, agent.preferredModel)),
           });
           if (typeof data.sessionId !== 'string') throw new Error('quick-start returned no session');
           return data.sessionId;
@@ -1612,6 +1628,12 @@ export class WebServer extends EventEmitter {
       };
       registerAgentOrgRoutes(this.app, rt.deps, rt.monitor);
       registerChatRoutes(this.app, chat);
+      void refreshCliMcpAllow(enabledCliIds())
+        .then(
+          (fixed) =>
+            fixed.length && console.log(`[agents] added new agent tools to the allow list of: ${fixed.join(', ')}`)
+        )
+        .catch((e) => console.warn('[agents] allow-list refresh:', e instanceof Error ? e.message : e));
       const meetings = createMeetingService({
         deliver: (ws, agentId, prompt) => chat.deliver(ws, agentId, prompt),
         broadcast: (meeting, change) => this.broadcast(SseEvent.AgentMeeting, { meeting, change }),

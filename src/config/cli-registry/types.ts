@@ -35,6 +35,8 @@ export type EngineValue =
   | 'agentSnapshotFile'
   /** AgentMeet: path of the session's `--mcp-config` file (the codeman MCP server with the agent tools). */
   | 'agentMcpConfigFile'
+  /** AgentMeet: `@<path>` of the session's copilot `--additional-mcp-config` file. */
+  | 'agentMcpCopilotConfigArg'
   /** AgentMeet: `-c` overrides adding the codeman MCP server for CLIs that take TOML config per launch (codex). */
   | 'agentMcpTomlCommand'
   | 'agentMcpTomlArgs'

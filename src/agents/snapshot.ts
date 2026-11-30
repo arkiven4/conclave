@@ -119,6 +119,15 @@ export function mcpConfigPath(sessionId: string): string {
 export function opencodeMcpConfigPath(sessionId: string): string {
   return snapshotPath(sessionId).replace(/\.md$/, '.opencode.json');
 }
+/** The same server in copilot's `--additional-mcp-config` format (`tools` is required there). */
+export function copilotMcpConfigPath(sessionId: string): string {
+  return snapshotPath(sessionId).replace(/\.md$/, '.copilot-mcp.json');
+}
+export function existingCopilotMcpConfigPath(sessionId: string): string | undefined {
+  if (!sessionId || !SESSION_ID_RE.test(sessionId)) return undefined;
+  const p = copilotMcpConfigPath(sessionId);
+  return existsSync(p) ? p : undefined;
+}
 export function existingOpencodeMcpConfigPath(sessionId: string): string | undefined {
   if (!sessionId || !SESSION_ID_RE.test(sessionId)) return undefined;
   const p = opencodeMcpConfigPath(sessionId);
@@ -160,6 +169,10 @@ export async function writeMcpConfig(sessionId: string): Promise<string> {
   await writeFileAtomic(
     opencodeMcpConfigPath(sessionId),
     JSON.stringify({ mcp: { agentmeet: { type: 'local', command: [s.command, ...s.args], enabled: true } } }, null, 2)
+  );
+  await writeFileAtomic(
+    copilotMcpConfigPath(sessionId),
+    JSON.stringify({ mcpServers: { agentmeet: { type: 'local', ...s, tools: ['*'] } } }, null, 2)
   );
   await writeStopHookScript();
   return p;

@@ -1966,6 +1966,8 @@ const COPILOT: CliEntry = {
       continueSession: { type: 'bool' },
       // The tab's name, so the CLI's own session list reads the same as the tab.
       sessionName: { type: 'engine', source: 'sessionName' },
+      // AgentMeet: the agent tools (meeting, chat, tasks), and only those pre-approved for this run.
+      agentMcp: { type: 'engine', source: 'agentMcpCopilotConfigArg' },
     },
     variants: [
       {
@@ -1973,6 +1975,13 @@ const COPILOT: CliEntry = {
         args: [
           { lit: 'copilot' },
           { flag: '--yolo', when: { param: 'allowAll', is: true } },
+          {
+            flag: '--additional-mcp-config',
+            valueFrom: 'agentMcp',
+            quote: 'single',
+            when: { param: 'agentMcp', state: 'set' },
+          },
+          { lit: '--allow-tool=agentmeet', when: { param: 'agentMcp', state: 'set' } },
           // `--name` is refused next to `--resume` and `--continue` (copilot 1.0.95: "cannot be used
           // with"), and a resumed session keeps the name it was created with.
           {

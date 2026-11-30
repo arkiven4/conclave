@@ -18,7 +18,13 @@
  */
 
 import { getDiscordStartupHint } from './discord-bridge.js';
-import { existingMcpConfigPath, existingSnapshotPath, agentMcpServer, stopHookScriptPath } from './agents/snapshot.js';
+import {
+  existingMcpConfigPath,
+  existingCopilotMcpConfigPath,
+  existingSnapshotPath,
+  agentMcpServer,
+  stopHookScriptPath,
+} from './agents/snapshot.js';
 import type { CliEntry } from './config/cli-registry/types.js';
 import { renderLaunch, type EngineValues, type ParamValues } from './config/cli-registry/argv.js';
 import { matchesPattern } from './config/cli-registry/patterns.js';
@@ -268,6 +274,8 @@ export function buildSpawnCommandFromRegistry(entry: CliEntry, options: SpawnBri
   // AgentMeet: the frozen agent snapshot, present only for a session started as an agent.
   engineValues.agentSnapshotFile = existingSnapshotPath(options.sessionId);
   engineValues.agentMcpConfigFile = existingMcpConfigPath(options.sessionId);
+  const copilotMcp = existingCopilotMcpConfigPath(options.sessionId);
+  engineValues.agentMcpCopilotConfigArg = copilotMcp ? `@${copilotMcp}` : undefined;
   if (engineValues.agentMcpConfigFile) {
     // Same server, as codex `--config` TOML values (JSON strings/arrays are valid TOML). Never written to disk.
     const mcp = agentMcpServer();

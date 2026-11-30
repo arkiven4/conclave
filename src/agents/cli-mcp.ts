@@ -80,6 +80,33 @@ async function applyAllow(mode: string, on: boolean): Promise<void> {
   await writeFileAtomic(file, JSON.stringify(withAgentAllow(settings, allow.entry, on), null, 2));
 }
 
+/**
+ * Boot-time refresh: a registered CLI whose allow list lacks a newer agent tool (one added after the
+ * user registered) gets the missing entries, or that tool stalls on an approval dialog nobody answers.
+ * Touches only CLIs the user already registered, and only when an entry is missing.
+ */
+export async function refreshCliMcpAllow(modes: string[]): Promise<string[]> {
+  const fixed: string[] = [];
+  for (const mode of modes) {
+    const allow = getCli(mode)?.capabilities.agentMcpRegister?.allow;
+    if (!allow || !(await cliMcpRegistered(mode))) continue;
+    let current: unknown[] = [];
+    try {
+      const j = JSON.parse(await fs.readFile(join(homedir(), allow.path), 'utf-8')) as {
+        permissions?: { allow?: unknown[] };
+      };
+      current = Array.isArray(j.permissions?.allow) ? j.permissions.allow : [];
+    } catch {
+      /* missing or unreadable: applyAllow creates it, or refuses an unreadable file */
+    }
+    const ours = withAgentAllow({}, allow.entry, true) as { permissions: { allow: string[] } };
+    if (ours.permissions.allow.every((e) => current.includes(e))) continue;
+    await applyAllow(mode, true);
+    fixed.push(mode);
+  }
+  return fixed;
+}
+
 export async function setCliMcp(mode: string, on: boolean): Promise<{ registered: boolean; backup?: string }> {
   const { reg, bin, file } = setup(mode);
   let backup: string | undefined;

@@ -9,6 +9,7 @@
 
 import { getCli } from '../config/cli-registry/index.js';
 import { getErrorMessage } from '../types.js';
+import { isTrustDialogScreen } from '../session-trust-dialog.js';
 import { type AgentProfile, recordAgentSession } from './agent-store.js';
 import { buildSnapshot, firstPromptText, writeMcpConfig, writeSnapshot } from './snapshot.js';
 import { skillIndex } from './skill-store.js';
@@ -105,6 +106,12 @@ export function deliverSnapshotIfNeeded(
       }
     }
     await wait(READY_SETTLE_MS);
+    // A trust dialog can sit over a painted composer (copilot draws its footer under it). Typing
+    // into it loses the prompt and its Enter answers the dialog, so wait for the session's
+    // auto-accept (or the user) to clear it.
+    for (let i = 0; i < READY_MAX_POLLS && isTrustDialogScreen(getTarget()?.paneScreenText?.() ?? ''); i++) {
+      await wait(READY_POLL_MS);
+    }
     const t = getTarget();
     if (!t) return 'gone';
     try {

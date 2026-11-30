@@ -979,3 +979,20 @@ fallback for one release and a one-shot data-dir move.
   `self-update.sh`, `run-beta.sh`, skill docs. Fix when Conclave gets its own installer.
 - **Rollout:** pull on both PCs, close sessions, restart each server once (the move happens then). Hub instance
   `agentdev` becomes `~/.conclave-agentdev`.
+
+### U. Step 7 live acceptance (2026-11-30)
+
+- **Ran** a planning meeting, 1 round, on four backends: Coder (opencode, `opencode/deepseek-v4.1-flash-free`),
+  Router (opencode via the OpenRouter endpoint, `openrouter/free`), Pilot (copilot, default model), Analyst
+  (agy, lead + moderator). All four answered with `meeting_say` (10-75 s each), each building on earlier
+  turns; Analyst closed with `meeting_end`; summary + decisions landed on the page and in #general.
+- **Fixed on the way:** chat/meeting sessions use the agent's first `cliChain` entry when it names an endpoint
+  (as task workers do); copilot gets the agent tools per launch (`--additional-mcp-config` +
+  `--allow-tool=agentmeet`); Copilot's folder-trust dialog is auto-answered with the session-only "Yes";
+  first-prompt delivery waits while a trust dialog is up (it ate the prompt before); agy's allow list is
+  topped up at boot when a newer agent tool is missing (meeting tools stalled on approval dialogs).
+- **First run also proved:** timeout skip (5 min) and the moderator closing prompt.
+- **Not tested live:** `meeting_share` stage + typing into it; pause/resume with real agents.
+- **TODO:** an agent whose provider errors ("Provider returned error") idles until the turn timeout; detect
+  it and skip early. `endedReason` says "round limit" when the moderator closed it. "On stage" buttons still
+  show on an ended meeting.

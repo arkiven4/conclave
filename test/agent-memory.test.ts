@@ -154,6 +154,28 @@ describe('snapshot', () => {
     ).toBe('file');
   });
 
+  it('waits while a trust dialog covers the composer, then types', async () => {
+    const writes: string[] = [];
+    let polls = 0;
+    const dialog = 'Do you trust the files in this folder? ❯ 1. Yes  3. No (Esc)  esc to cancel';
+    const target = {
+      getTerminalBuffer: () => 'ready',
+      writeViaMux: async (d: string) => (writes.push(d), true),
+      // The dialog is still up for the first polls after the composer painted.
+      paneScreenText: () => (writes.length ? 'composer with text' : polls < 8 ? dialog : 'composer'),
+    };
+    const seenAtWrite: number[] = [];
+    const result = await deliverSnapshotIfNeeded(
+      'codex',
+      async () => 'S',
+      () => ({ ...target, writeViaMux: async (d: string) => (seenAtWrite.push(polls), target.writeViaMux(d)) }),
+      async () => void polls++,
+      'TASK'
+    );
+    expect(result).toBe('typed');
+    expect(seenAtWrite[0]).toBeGreaterThanOrEqual(8);
+  });
+
   it('types the prompt again only when the screen did not change at all (it never landed)', async () => {
     const run = async (screenAfter: (n: number) => string) => {
       const writes: string[] = [];
