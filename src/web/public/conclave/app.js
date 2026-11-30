@@ -11,6 +11,8 @@ import { api, basic, errorText } from './api.js';
 import { avatarUrl, ProfileStep, Wizard } from './wizard.js';
 import { BASE, currentPath, link, navigate, onNavigate } from './router.js';
 import { Home, WorkspacePage } from './workspaces.js';
+import { ChatPage } from './chat.js';
+import { connectEvents } from './events.js';
 
 export { currentPath, navigate };
 
@@ -18,25 +20,7 @@ export { currentPath, navigate };
 
 function useEvents(enabled) {
   const [state, setState] = useState('connecting');
-  useEffect(() => {
-    if (!enabled) return undefined;
-    let es;
-    let retry;
-    const open = () => {
-      es = new EventSource('api/events');
-      es.onopen = () => setState('live');
-      es.onerror = () => {
-        setState('offline');
-        es.close();
-        retry = setTimeout(open, 3000);
-      };
-    };
-    open();
-    return () => {
-      clearTimeout(retry);
-      es && es.close();
-    };
-  }, [enabled]);
+  useEffect(() => (enabled ? connectEvents(setState) : undefined), [enabled]);
   return state;
 }
 
@@ -256,8 +240,14 @@ function App() {
   }
 
   let page;
-  if (path.startsWith('/w/')) page = html`<${WorkspacePage} id=${decodeURIComponent(path.slice(3).split('/')[0])} />`;
-  else if (path === '/setup')
+  if (path.startsWith('/w/')) {
+    // /w/<id> chat (#general), /w/<id>/c/<channel> a channel or DM, /w/<id>/settings the overview.
+    const [wid, kind, ch] = path.slice(3).split('/').map(decodeURIComponent);
+    page =
+      kind === 'settings'
+        ? html`<${WorkspacePage} id=${wid} />`
+        : html`<${ChatPage} id=${wid} channel=${kind === 'c' && ch ? ch : 'general'} me=${boot.me} />`;
+  } else if (path === '/setup')
     page = html`<${Wizard}
       me=${boot.me}
       onDone=${(profile) => {

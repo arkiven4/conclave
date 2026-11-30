@@ -1,7 +1,6 @@
 /**
  * @fileoverview Conclave Home (workspace picker + create) and the workspace overview (BRAINSTORM L
- * step 3, M). Channels, DMs and meetings join the workspace page in step 4. All server text renders
- * as text, never HTML.
+ * step 3, M). The workspace's chat is chat.js. All server text renders as text, never HTML.
  */
 import { html, useEffect, useState } from './vendor/htm-preact-standalone-3.1.1.js';
 import { api, errorText } from './api.js';
@@ -274,13 +273,14 @@ export function WorkspacePage({ id }) {
   const byId = new Map(agents.map((a) => [a.id, a]));
   const main = cases.find((c) => c.name === ws.caseName);
   return html`<main class="page stack">
-    <a href=${BASE + 'home'} onClick=${link('/home')} class="back">← All workspaces</a>
-    <h1>${ws.name}</h1>
+    <a href=${`${BASE}w/${encodeURIComponent(ws.id)}`} onClick=${link(`/w/${encodeURIComponent(ws.id)}`)} class="back"
+      >← Back to the chat</a
+    >
+    <h1>${ws.name} · settings</h1>
     <p class="lead">
       ${ws.host === 'local' ? 'On this computer' : `On ${ws.host}`} · main folder
       <code>${main?.path || ws.caseName}</code>
     </p>
-    <p class="hint">Channels, direct messages and meetings come in the next build step.</p>
     ${err && html`<p class="error" role="alert">${err}</p>`} ${msg && html`<p class="ok" role="status">${msg}</p>`}
 
     <section class="panel" aria-labelledby="ws-team">
