@@ -827,3 +827,21 @@ fallback for one release and a one-shot data-dir move.
    (multi-user mode exists, but it is not a sandbox: every session runs as the same OS account)?
 8. **Threads in general**: Slack-style threads everywhere (rec., keeps channels readable), or flat
    messages only in v1?
+
+### K. Decisions round 3 (human, 2026-11-30)
+
+1. Delegation shows as a **thread in `#tasks`**.
+3. **Org chart per project**: a small team under the project lead. The human is the manager above
+   every project lead (like a real company). Consequence: P3's one `agents/_org.json` becomes one org
+   per project (`projects/<id>/org.json`); the delegation rules (direct reports + peers, depth 2,
+   e-stop) apply inside a project; the human (`ORG_ROOT`) sits above all leads. An agent may belong
+   to several projects (a role in each), its memory stays its own.
+4. **Folder access per folder, chosen by the user**: read-only or editable. Honest limit stays: most
+   CLIs cannot enforce read-only, so it is enforced where the CLI has a deny rule and asked in the
+   prompt elsewhere; the UI says which.
+5. **One project = one computer ("one site, no WFH")**: every agent and folder of a project lives on
+   that project's computer (this PC or a member). The human visits from anywhere (web UI on the hub,
+   meetings included) without going to the site. Consequence: a project carries `host`; its agents
+   start there; no cross-computer delegation inside a project.
+6. **@mention while busy**: queued for its next turn.
+7. **Single user** (only the human) in v1.
