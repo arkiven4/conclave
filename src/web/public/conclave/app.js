@@ -9,22 +9,10 @@
 import { html, render, useEffect, useState } from './vendor/htm-preact-standalone-3.1.1.js';
 import { api, basic, errorText } from './api.js';
 import { avatarUrl, ProfileStep, Wizard } from './wizard.js';
+import { BASE, currentPath, link, navigate, onNavigate } from './router.js';
+import { Home, WorkspacePage } from './workspaces.js';
 
-const BASE = new URL(document.baseURI).pathname; // always ends with '/'
-
-/** App path ('/login') from the address bar, without the mount prefix. */
-export function currentPath() {
-  const p = location.pathname;
-  return p.startsWith(BASE) ? '/' + p.slice(BASE.length) : p;
-}
-
-let rerender = () => {};
-export function navigate(path, replace = false) {
-  const url = BASE + path.replace(/^\//, '');
-  history[replace ? 'replaceState' : 'pushState'](null, '', url);
-  rerender();
-}
-window.addEventListener('popstate', () => rerender());
+export { currentPath, navigate };
 
 // ---------------------------------------------------------------- live events
 
@@ -202,61 +190,6 @@ function TopBar({ me, profile, live, onLogout }) {
   </header>`;
 }
 
-function link(path) {
-  return (e) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-    e.preventDefault();
-    navigate(path);
-  };
-}
-
-function Home() {
-  const [cases, setCases] = useState(null);
-  const [err, setErr] = useState('');
-  useEffect(() => {
-    api('api/cases').then((r) => {
-      if (!r.ok) return setErr(errorText(r, 'Could not load workspaces.'));
-      setCases(Array.isArray(r.json) ? r.json : (r.json?.data ?? []));
-    });
-  }, []);
-  return html`<main class="page">
-    <h1>Choose a workspace</h1>
-    <p class="lead">
-      Each workspace is a project folder with its own agents, channels and meetings. Creating one comes in the next
-      build step.
-    </p>
-    ${err && html`<p class="error" role="alert">${err}</p>`}
-    ${cases === null && !err && html`<p class="lead">Loading…</p>`}
-    ${cases && cases.length === 0 && html`<p class="lead">No workspaces yet.</p>`}
-    ${cases &&
-    html`<ul class="list">
-      ${cases.map(
-        (c) =>
-          html`<li key=${c.name}>
-            <a
-              class="row"
-              href=${BASE + 'w/' + encodeURIComponent(c.name)}
-              onClick=${link('/w/' + encodeURIComponent(c.name))}
-            >
-              <span class="name">${c.name}</span><span class="meta">${c.path}</span><span aria-hidden="true">→</span>
-            </a>
-          </li>`
-      )}
-    </ul>`}
-  </main>`;
-}
-
-function Workspace({ name }) {
-  return html`<main class="page">
-    <h1>${name}</h1>
-    <p class="lead">
-      Channels, direct messages and meetings arrive in build step 4. For now, open this folder in the
-      <a href=${BASE + 'classic/'}>classic view</a>.
-    </p>
-    <a class="btn" href=${BASE + 'home'} onClick=${link('/home')} style="align-self:flex-start">All workspaces</a>
-  </main>`;
-}
-
 // ---------------------------------------------------------------- app + gate
 
 /** Where the gate sends a visitor. Pure, so tests can pin it. */
@@ -273,7 +206,7 @@ export function routeFor(path, { needsAdmin, me, setupDone, profile }) {
 function App() {
   const [, tick] = useState(0);
   const [boot, setBoot] = useState(null); // { needsAdmin, me }
-  rerender = () => tick((n) => n + 1);
+  onNavigate(() => tick((n) => n + 1));
 
   useEffect(() => {
     (async () => {
@@ -323,7 +256,7 @@ function App() {
   }
 
   let page;
-  if (path.startsWith('/w/')) page = html`<${Workspace} name=${decodeURIComponent(path.slice(3).split('/')[0])} />`;
+  if (path.startsWith('/w/')) page = html`<${WorkspacePage} id=${decodeURIComponent(path.slice(3).split('/')[0])} />`;
   else if (path === '/setup')
     page = html`<${Wizard}
       me=${boot.me}

@@ -19,7 +19,8 @@
  * - POST /api/agents/:id/summaries      { text, sessionId?, pinned? }  an episodic summary (reviews write these)
  */
 
-import { readOrg, reportsOf } from '../../agents/org-store.js';
+import { reportsOf } from '../../agents/org-store.js';
+import { orgForCase } from '../../agents/workspace-store.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ApiErrorCode, createErrorResponse } from '../../types.js';
@@ -127,7 +128,7 @@ export function registerAgentKnowledgeRoutes(app: FastifyInstance): void {
         `write ${b.target} memory`
       );
       const caseName = c.writer === 'agent' ? c.caseName : b.caseName;
-      if (b.target === 'org' && c.writer === 'agent' && reportsOf(await readOrg(), c.agent.id).length === 0)
+      if (b.target === 'org' && c.writer === 'agent' && reportsOf(await orgForCase(caseName), c.agent.id).length === 0)
         throw new AgentStoreError('Only managers (agents with direct reports) write org memory', 'forbidden');
       if (b.target === 'project' && !caseName) throw new AgentStoreError('Project memory needs a case', 'invalid');
       const need = (v: string | undefined, k: string) => {

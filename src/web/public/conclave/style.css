@@ -488,3 +488,75 @@ main.wizard {
     white-space: nowrap;
   }
 }
+
+/* ---- home + workspace overview ---- */
+h2 {
+  margin: 0;
+  font-size: 18px;
+}
+h2.sub {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-top: 28px;
+}
+.create-ws {
+  align-self: flex-start;
+}
+.ws-row {
+  gap: 14px;
+}
+.ws-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+  font-size: 18px;
+  flex: none;
+}
+.meta.block {
+  display: block;
+  margin-top: 2px;
+}
+.agent-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+}
+.pick-agent {
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  min-height: 44px;
+}
+.back {
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 14px;
+}
+.back:hover {
+  color: var(--text);
+}
+.folder-add {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.panel.danger {
+  border-color: #5a2a2a;
+}
+.btn.danger-btn {
+  background: #8f2d2d;
+  border-color: #b33c3c;
+  color: #fff;
+}
+.badge {
+  background: #262b35;
+  color: var(--text);
+}

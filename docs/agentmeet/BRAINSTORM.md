@@ -929,3 +929,17 @@ fallback for one release and a one-shot data-dir move.
   and timezone, and a few lines "about me / how agents should work with me". That text becomes the
   user's `USER.md` memory (Hermes design, section 2 of P2), so every agent starts knowing who it
   works for. Editable later in Settings → Account.
+
+### Q. Step 3 build notes: workspaces store + Home (2026-11-30)
+
+- Store: `workspaces.json` in the data dir (0600, one serialized writer; a file that does not parse is
+  refused, never overwritten). A workspace = name, `host`, main folder (a case), extra folders marked
+  read only / editable, lead, agents, and its own org.
+- **Org migration without breakage**: a session whose case is a workspace's main folder follows that
+  workspace's org (`orgForCase`); every other session keeps the global `_org.json`. Delegation, the
+  snapshot, `self/team` and the org-memory check all use it. Worker limits stay global.
+- Default org of a new workspace: the lead under the human, everyone else under the lead, and no
+  explicit `canDelegateTo`, so agents added later can be handed work by the lead too.
+- Deleting a workspace removes the record only: folders, files and agents stay.
+- Not yet: a workspace on a member computer (the store takes `host`, the UI offers only this
+  computer), passing extra folders to the CLI (`addDirArgs`, step 4/5), channels (step 4).

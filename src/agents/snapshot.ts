@@ -20,7 +20,8 @@ import { join } from 'node:path';
 import { type AgentProfile, agentsRoot, writeFileAtomic } from './agent-store.js';
 import { readMemory, readSoul, type MemoryTarget } from './memory-store.js';
 import { scanThreats } from './text-safety.js';
-import { orgSliceItems, readOrg } from './org-store.js';
+import { orgSliceItems } from './org-store.js';
+import { orgForCase } from './workspace-store.js';
 import { listAgents } from './agent-store.js';
 
 const SESSION_ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
@@ -67,7 +68,7 @@ export async function buildSnapshot({ agent, caseName, extra = [] }: SnapshotInp
       dropped
     );
   const soul = await readSoul(agent.id).catch(() => '');
-  const org = await readOrg().catch(() => undefined);
+  const org = await orgForCase(caseName).catch(() => undefined);
   const names = new Map((await listAgents().catch(() => [])).map((a) => [a.id, a.name]));
   const orgItems = org ? orgSliceItems(org, agent.id, (id) => names.get(id) ?? id) : [];
   const sections: Section[] = [

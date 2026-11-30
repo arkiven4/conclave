@@ -23,6 +23,14 @@ import { z } from 'zod';
 import { AgentStoreError, getAgent, listAgents } from '../../agents/agent-store.js';
 import { cancelTask, delegate, reportResult, tick, type DelegationDeps } from '../../agents/delegation.js';
 import { delegatesOf, ORG_ROOT, readOrg, writeOrg } from '../../agents/org-store.js';
+import {
+  createWorkspace,
+  deleteWorkspace,
+  getWorkspace,
+  listWorkspaces,
+  orgForCase,
+  updateWorkspace,
+} from '../../agents/workspace-store.js';
 import { applyTaskEvent, getTask, listTasks, type Task } from '../../agents/task-store.js';
 import type { UsageMonitor } from '../../agents/usage-monitor.js';
 import { agentErrorReply, agentGate } from './agent-routes.js';
@@ -105,6 +113,57 @@ export function registerAgentOrgRoutes(app: FastifyInstance, deps: DelegationDep
     }
   });
 
+  // ---- Workspaces (BRAINSTORM L step 3). Reading is open to agents; writes are the human's. ----
+  type WsP = { Params: { id: string } };
+  app.get('/api/workspaces', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      return { success: true, data: await listWorkspaces() };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+  app.get<WsP>('/api/workspaces/:id', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      const ws = await getWorkspace(req.params.id);
+      if (!ws) throw new AgentStoreError(`Workspace "${req.params.id}" not found`, 'not_found');
+      return { success: true, data: ws };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+  app.post('/api/workspaces', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      humanOnly(req, 'creates workspaces');
+      const ws = await createWorkspace(req.body ?? {});
+      reply.code(201);
+      return { success: true, data: ws };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+  app.put<WsP>('/api/workspaces/:id', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      humanOnly(req, 'edits workspaces');
+      return { success: true, data: await updateWorkspace(req.params.id, req.body ?? {}) };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+  app.delete<WsP>('/api/workspaces/:id', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      humanOnly(req, 'deletes workspaces');
+      await deleteWorkspace(req.params.id);
+      return { success: true };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
   app.get('/api/tasks', async (req, reply) => {
     if (!agentGate(req, reply)) return;
     try {
@@ -166,7 +225,7 @@ export function registerAgentOrgRoutes(app: FastifyInstance, deps: DelegationDep
     try {
       const who = await asker(req);
       if (who.id === ORG_ROOT) throw new AgentStoreError('"self" needs the X-Codeman-Parent-Session header', 'invalid');
-      const allowed = new Set(delegatesOf(await readOrg(), who.id));
+      const allowed = new Set(delegatesOf(await orgForCase(who.caseName), who.id));
       const team = (await listAgents())
         .filter((a) => allowed.has(a.id))
         .map((a) => ({ id: a.id, name: a.name, role: a.role, cli: a.preferredCli, tier: a.tier }));

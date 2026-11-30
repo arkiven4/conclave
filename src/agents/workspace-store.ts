@@ -1,0 +1,213 @@
+/**
+ * @fileoverview Conclave workspaces (BRAINSTORM K, L step 3, M): one file `workspaces.json` in the
+ * data dir, one serialized writer (the agent store's queue).
+ *
+ * A workspace lives on one computer (`host`), has a main folder (a case: sessions start there) plus
+ * extra folders marked read-only or editable, a lead agent, its agents, and its own org chart. The
+ * human sits above every lead. A session whose case is a workspace's main folder uses that
+ * workspace's org; everything else keeps the global `_org.json` (`orgForCase`), so nothing that
+ * existed before workspaces changes behaviour.
+ *
+ * Deleting a workspace removes its record only: never a folder, an agent or a case.
+ */
+
+import { z } from 'zod';
+import { dataPath } from '../config/instance.js';
+import {
+  AGENT_ID_PATTERN,
+  AgentStoreError,
+  getAgent,
+  readJsonFile,
+  serialized,
+  slugifyAgentId,
+  writeFileAtomic,
+} from './agent-store.js';
+import { assertNoCycle, ORG_ROOT, OrgSchema, readOrg, type Org } from './org-store.js';
+
+export const WORKSPACE_ID_PATTERN = AGENT_ID_PATTERN;
+const CASE_NAME = /^[a-zA-Z0-9_-]+$/;
+
+export const WorkspaceFolderSchema = z
+  .object({
+    path: z
+      .string()
+      .min(2)
+      .max(4096)
+      .refine((p) => p.startsWith('/') && !p.includes('\0') && !p.split('/').includes('..'), 'Absolute path only'),
+    /** A request to the CLI, enforced only where the CLI has a deny rule (BRAINSTORM K4). */
+    access: z.enum(['read', 'edit']).default('read'),
+  })
+  .strict();
+
+const agentId = z.string().regex(AGENT_ID_PATTERN);
+
+export const WorkspaceSchema = z
+  .object({
+    id: z.string().regex(WORKSPACE_ID_PATTERN),
+    name: z.string().trim().min(1).max(60),
+    description: z.string().max(500).default(''),
+    /** The one computer the workspace and all its agents live on (K5). */
+    host: z
+      .string()
+      .regex(/^(local|mb-[a-z0-9]{8})$/)
+      .default('local'),
+    /** The main folder, as a case name. */
+    caseName: z.string().regex(CASE_NAME),
+    folders: z.array(WorkspaceFolderSchema).max(20).default([]),
+    lead: agentId.optional(),
+    agents: z.array(agentId).max(50).default([]),
+    org: OrgSchema.default(() => OrgSchema.parse({})),
+    createdAt: z.number(),
+    updatedAt: z.number(),
+  })
+  .strict();
+export type Workspace = z.infer<typeof WorkspaceSchema>;
+
+export const WorkspaceCreateSchema = WorkspaceSchema.omit({ id: true, createdAt: true, updatedAt: true, org: true })
+  .extend({ id: z.string().regex(WORKSPACE_ID_PATTERN).optional() })
+  .strict();
+/** `lead: null` clears the lead (JSON has no undefined). */
+export const WorkspaceUpdateSchema = WorkspaceSchema.omit({ id: true, createdAt: true, updatedAt: true })
+  .partial()
+  .extend({ lead: agentId.nullable().optional() })
+  .strict();
+
+const FileSchema = z.object({ workspaces: z.array(WorkspaceSchema).default([]) });
+const filePath = () => dataPath('workspaces.json');
+
+/** Missing file = none. A file that does not parse refuses, never reads as empty (a write would erase all). */
+async function readAll(): Promise<Workspace[]> {
+  const raw = await readJsonFile(filePath());
+  if (raw === undefined) return [];
+  const parsed = FileSchema.safeParse(raw);
+  if (!parsed.success) throw new AgentStoreError(`${filePath()} is not valid; fix or remove it`, 'refused');
+  return parsed.data.workspaces;
+}
+
+async function writeAll(list: Workspace[]): Promise<void> {
+  await writeFileAtomic(filePath(), JSON.stringify({ workspaces: list }, null, 2) + '\n');
+}
+
+/**
+ * Lead in the agent list; org nodes only for members; reporting lines end at the human or a member.
+ * Called on every write.
+ */
+export function assertConsistent(ws: Workspace): void {
+  const members = new Set(ws.agents);
+  if (ws.lead && !members.has(ws.lead)) throw new AgentStoreError('The lead must be one of the agents', 'invalid');
+  for (const [id, node] of Object.entries(ws.org.nodes)) {
+    if (!members.has(id)) throw new AgentStoreError(`"${id}" is in the org but not in the workspace`, 'invalid');
+    for (const ref of [node.reportsTo, node.escalateTo, ...(node.canDelegateTo ?? [])]) {
+      if (ref && ref !== ORG_ROOT && !members.has(ref))
+        throw new AgentStoreError(`"${id}" points at "${ref}", who is not in the workspace`, 'invalid');
+    }
+  }
+  for (const [a, b] of ws.org.peers) {
+    if (!members.has(a) || !members.has(b)) throw new AgentStoreError('Peers must be workspace agents', 'invalid');
+  }
+  assertNoCycle(ws.org);
+}
+
+/** Default org: the lead reports to the human, every other agent to the lead. */
+export function defaultOrg(lead: string | undefined, agents: string[]): Org {
+  const nodes: Org['nodes'] = {};
+  for (const id of agents) {
+    // No explicit canDelegateTo: the lead may hand work to whoever reports to it, so agents
+    // added later are covered too.
+    nodes[id] = { reportsTo: id === lead ? ORG_ROOT : (lead ?? ORG_ROOT) };
+  }
+  return OrgSchema.parse({ nodes });
+}
+
+async function assertAgentsExist(ids: string[]): Promise<void> {
+  for (const id of ids) if (!(await getAgent(id))) throw new AgentStoreError(`Agent "${id}" not found`, 'not_found');
+}
+
+export async function listWorkspaces(): Promise<Workspace[]> {
+  return readAll();
+}
+
+export async function getWorkspace(id: string): Promise<Workspace | undefined> {
+  return (await readAll()).find((w) => w.id === id);
+}
+
+export async function createWorkspace(input: unknown, now = Date.now()): Promise<Workspace> {
+  const body = WorkspaceCreateSchema.parse(input);
+  return serialized(async () => {
+    const list = await readAll();
+    const base = body.id ?? slugifyAgentId(body.name);
+    let id = base;
+    for (let n = 2; list.some((w) => w.id === id); n++) {
+      if (body.id) throw new AgentStoreError(`Workspace "${base}" already exists`, 'conflict');
+      id = `${base.slice(0, 36)}-${n}`;
+    }
+    const agents = [...new Set(body.lead ? [body.lead, ...body.agents] : body.agents)];
+    const ws = WorkspaceSchema.parse({
+      ...body,
+      id,
+      agents,
+      org: defaultOrg(body.lead, agents),
+      createdAt: now,
+      updatedAt: now,
+    });
+    assertConsistent(ws);
+    await assertAgentsExist(ws.agents);
+    await writeAll([...list, ws]);
+    return ws;
+  });
+}
+
+export async function updateWorkspace(id: string, patch: unknown, now = Date.now()): Promise<Workspace> {
+  // Zod's .partial() still fills .default()s, which would reset every field the caller left out.
+  const parsed = WorkspaceUpdateSchema.parse(patch);
+  const sent = new Set(Object.keys(patch as object));
+  const body = Object.fromEntries(Object.entries(parsed).filter(([k]) => sent.has(k))) as typeof parsed;
+  return serialized(async () => {
+    const list = await readAll();
+    const at = list.findIndex((w) => w.id === id);
+    if (at === -1) throw new AgentStoreError(`Workspace "${id}" not found`, 'not_found');
+    const merged: Record<string, unknown> = { ...list[at], ...body, updatedAt: now };
+    if (merged.lead === null) delete merged.lead;
+    const next = WorkspaceSchema.parse(merged);
+    if (body.agents && !body.org) {
+      // Agents removed from the workspace leave its org too; new ones report to the lead.
+      const keep = new Set(next.agents);
+      const nodes = Object.fromEntries(Object.entries(next.org.nodes).filter(([k]) => keep.has(k)));
+      for (const a of next.agents) nodes[a] ??= { reportsTo: a === next.lead ? ORG_ROOT : (next.lead ?? ORG_ROOT) };
+      for (const node of Object.values(nodes)) {
+        if (node.reportsTo !== ORG_ROOT && !keep.has(node.reportsTo)) node.reportsTo = next.lead ?? ORG_ROOT;
+        if (node.escalateTo && node.escalateTo !== ORG_ROOT && !keep.has(node.escalateTo)) delete node.escalateTo;
+        if (node.canDelegateTo) node.canDelegateTo = node.canDelegateTo.filter((x) => keep.has(x));
+      }
+      next.org = OrgSchema.parse({
+        ...next.org,
+        nodes,
+        peers: next.org.peers.filter(([a, b]) => keep.has(a) && keep.has(b)),
+      });
+    }
+    assertConsistent(next);
+    await assertAgentsExist(next.agents);
+    list[at] = next;
+    await writeAll(list);
+    return next;
+  });
+}
+
+export function deleteWorkspace(id: string): Promise<void> {
+  return serialized(async () => {
+    const list = await readAll();
+    if (!list.some((w) => w.id === id)) throw new AgentStoreError(`Workspace "${id}" not found`, 'not_found');
+    await writeAll(list.filter((w) => w.id !== id));
+  });
+}
+
+/** The workspace whose main folder is this case, if any. */
+export async function workspaceForCase(caseName: string | undefined): Promise<Workspace | undefined> {
+  if (!caseName) return undefined;
+  return (await readAll().catch(() => [])).find((w) => w.caseName === caseName);
+}
+
+/** Org that governs a session in this case: its workspace's, else the global one. */
+export async function orgForCase(caseName: string | undefined): Promise<Org> {
+  return (await workspaceForCase(caseName))?.org ?? readOrg();
+}

@@ -10,6 +10,7 @@
 import { AgentStoreError, getAgent, type AgentProfile } from './agent-store.js';
 import { isEstopActive } from './estop.js';
 import { canDelegate, readOrg, ORG_ROOT } from './org-store.js';
+import { orgForCase } from './workspace-store.js';
 import {
   applyTaskEvent,
   createTask,
@@ -73,7 +74,7 @@ export async function delegate(
   deps: DelegationDeps
 ): Promise<{ task: Task; duplicate: boolean }> {
   if (await isEstopActive()) throw new AgentStoreError('Emergency stop is on: no new tasks', 'forbidden');
-  const org = await readOrg();
+  const org = await orgForCase(input.caseName);
   if (!(await getAgent(input.to))) throw new AgentStoreError(`Agent "${input.to}" not found`, 'not_found');
   let depth = 0;
   let parentTaskId: string | undefined;
