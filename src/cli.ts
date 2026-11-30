@@ -989,8 +989,9 @@ function addWebLaunchOptions(cmd: Command): Command {
     )
     .option(
       '--multiuser',
-      'Enable opt-in multi-user mode (named users in ~/.codeman/users.json; env: CODEMAN_MULTIUSER)'
-    );
+      'Named user accounts with a login page (the default; users in ~/.codeman/users.json; env: CODEMAN_MULTIUSER)'
+    )
+    .option('--no-multiuser', 'Classic single-user mode: no accounts (CODEMAN_PASSWORD Basic auth only)');
 }
 
 /** Normalize commander's strings into the shape daemon-control/service-installer take. */
@@ -1024,7 +1025,7 @@ function toWebLaunchOptions(options: {
     titleHostname: options.titleHostname,
     allowUnauthenticatedNetwork: !!options.allowUnauthenticatedNetwork,
     allowUnauthenticatedTunnel: !!options.allowUnauthenticatedTunnel,
-    multiuser: !!options.multiuser,
+    multiuser: options.multiuser,
   };
 }
 
@@ -1052,7 +1053,9 @@ const webCmd = addWebLaunchOptions(program.command('web').description('Start the
 webCmd.action(async (options) => {
   // The flag is surfaced to the rest of the process via the env var so
   // isMultiUserMode() has a single source of truth (see config/multiuser.ts).
-  if (options.multiuser) process.env.CODEMAN_MULTIUSER = '1';
+  // Conclave: accounts are on unless turned off (flag or CODEMAN_MULTIUSER=0).
+  if (options.multiuser === false) process.env.CODEMAN_MULTIUSER = '0';
+  else process.env.CODEMAN_MULTIUSER ??= '1';
   const launch = toWebLaunchOptions(options);
 
   if (options.stop) {

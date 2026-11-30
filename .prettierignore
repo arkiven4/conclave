@@ -2,6 +2,7 @@ dist/
 coverage/
 node_modules/
 src/web/public/vendor/
+src/web/public/conclave/vendor/
 src/web/public/gesture/
 src/web/public/app.js
 src/web/public/styles.css

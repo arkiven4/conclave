@@ -29,7 +29,7 @@
 
 import { createAgentMeetRuntime, internalAuthHeaders } from './delegation-deps.js';
 import { createMemberClient } from '../agents/member-client.js';
-import Fastify, { FastifyInstance } from 'fastify';
+import Fastify, { FastifyInstance, FastifyReply } from 'fastify';
 import fastifyCompress from '@fastify/compress';
 import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
@@ -216,9 +216,12 @@ import {
   registerHostGuard,
   isLostWebviewRootFrame,
   sendLostWebviewFramePage,
+  AUTH_COOKIE_NAME,
 } from './middleware/auth.js';
 import { isMultiUserMode } from '../config/multiuser.js';
 import { bootstrapInitialAdmin, findUser, hasUsers, resolveClaudeModeForUsername } from '../user-store.js';
+import { claimAdmin, needsAdmin, prepareFirstRun } from './conclave-setup.js';
+import { ConclaveSetupAdminSchema } from './schemas.js';
 import { installRouteErrorHandler } from './route-error-handler.js';
 import { installEmptyApiPostParser } from './request-body-parser.js';
 import { isExplicitlyEnabled, isLoopbackBindHost, buildHostPolicy, type HostPolicy } from './network-auth-policy.js';
@@ -1163,6 +1166,49 @@ export class WebServer extends EventEmitter {
       // (nothing in Codeman frames its root; the sandboxed frame has no cookie and
       // no Authorization); under a password the auth hook has answered it already.
       if (isLostWebviewRootFrame(req)) return sendLostWebviewFramePage(reply);
+      return this.sendConclaveShell(reply);
+    });
+    // Conclave UI pages: one static shell, the client router picks the screen. Public on purpose
+    // (CONCLAVE_PUBLIC_ROUTES): the shell holds no data, every screen reads the authenticated API.
+    for (const path of ['/login', '/setup', '/setup/admin', '/home', '/w/*']) {
+      this.app.get(path, async (_req, reply) => this.sendConclaveShell(reply));
+    }
+    await this.app.register(fastifyStatic, {
+      root: join(__dirname, 'public', 'conclave'),
+      prefix: '/conclave/',
+      decorateReply: false,
+      cacheControl: false,
+      setHeaders: (res) => res.header('Cache-Control', 'no-cache'),
+    });
+    this.app.get('/api/conclave/state', async () => ({
+      success: true,
+      data: { needsAdmin: await needsAdmin(), multiUser: isMultiUserMode() },
+    }));
+    this.app.post('/api/conclave/setup-admin', async (req, reply) => {
+      const parsed = ConclaveSetupAdminSchema.safeParse(req.body);
+      if (!parsed.success) {
+        reply.code(400);
+        return createErrorResponse(ApiErrorCode.INVALID_INPUT, 'Setup code, username and password are required');
+      }
+      const result = await claimAdmin(parsed.data);
+      if (result.ok) return { success: true, data: { username: result.username } };
+      const status = { exists: 409, 'bad-code': 403, invalid: 400, busy: 409 }[result.reason];
+      reply.code(status);
+      return createErrorResponse(
+        result.reason === 'bad-code' ? ApiErrorCode.FORBIDDEN : ApiErrorCode.INVALID_INPUT,
+        result.message
+      );
+    });
+    // Ends THIS browser's login only (/api/auth/revoke with no token ends every session for an admin).
+    this.app.post('/api/conclave/logout', async (req, reply) => {
+      const token = req.cookies[AUTH_COOKIE_NAME];
+      if (token) this.authSessions?.delete(token);
+      reply.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
+      return { success: true };
+    });
+    // Codeman's own UI, kept behind the login while the new UI catches up (BRAINSTORM G).
+    this.app.get('/classic', async (_req, reply) => reply.redirect('classic/'));
+    this.app.get('/classic/', async (_req, reply) => {
       return reply
         .header('Cache-Control', 'no-cache')
         .type('text/html; charset=utf-8')
@@ -2037,6 +2083,15 @@ export class WebServer extends EventEmitter {
     this.remoteWake?.drop(sessionId);
 
     this.broadcast(SseEvent.SessionDeleted, { id: sessionId });
+  }
+
+  private async sendConclaveShell(reply: FastifyReply): Promise<FastifyReply> {
+    // Read per request: the file is small and dev edits show without a restart.
+    const html = (await fs.readFile(join(__dirname, 'public', 'conclave', 'index.html'), 'utf-8')).replace(
+      '<base href="/">',
+      `<base href="${escapeHtmlText(this.basePath + '/')}">`
+    );
+    return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(html);
   }
 
   private async renderIndexHtml(soloSessionId?: string): Promise<string> {
@@ -3561,12 +3616,8 @@ export class WebServer extends EventEmitter {
     // if there are no users yet, else refuse to start (there would be no way in).
     if (isMultiUserMode() && !this.testMode) {
       const boot = await bootstrapInitialAdmin();
-      if (boot.status === 'missing-env') {
-        throw new Error(
-          'Multi-user mode is enabled but users.json has no users. Create the first admin with ' +
-            '`codeman users add <name> --admin` (or set CODEMAN_USERNAME/CODEMAN_PASSWORD for one-time bootstrap).'
-        );
-      }
+      // No admin yet: the Conclave first-run page creates one, gated by a code printed here.
+      if (boot.status === 'missing-env') await prepareFirstRun();
       if (boot.status === 'created') {
         console.log(
           `✓ Multi-user: bootstrapped initial admin "${boot.username}" from CODEMAN_USERNAME/CODEMAN_PASSWORD`

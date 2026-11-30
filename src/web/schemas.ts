@@ -2705,3 +2705,10 @@ export const AgentStageSchema = z.object({ message: z.string().min(1).max(8192) 
 export const AgentSubmitSchema = z
   .object({ stageId: z.string().uuid(), confirmSha: z.string().regex(/^[a-f0-9]{64}$/) })
   .strict();
+
+/** POST /api/conclave/setup-admin: the first admin, gated by the setup code printed on the server console. */
+export const ConclaveSetupAdminSchema = z.object({
+  code: z.string().min(1).max(32),
+  username: z.string().min(1).max(64),
+  password: z.string().min(1).max(1024),
+});

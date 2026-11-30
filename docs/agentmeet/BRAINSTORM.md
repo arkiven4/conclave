@@ -917,3 +917,15 @@ fallback for one release and a one-shot data-dir move.
 - Before the repo goes public: no secrets found in our 53 commits (2026-11-30 scan); the author email is in
   commit metadata and one doc names a member hostname, the human decides on both; `code_reference/` stays
   gitignored; finish the rename (L step 1 and 8); rewrite README and `.github/SECURITY.md` for Conclave.
+
+### P. Setup wizard: admin only, once, ends with the admin's profile (human, 2026-11-30)
+
+- Runs once, right after `/setup/admin`, and only for the admin. Other users never see it; they get
+  their own short profile step on first sign-in. Done state is stored server-side (one flag), so a
+  second browser does not reopen it. Re-openable later from Settings (admin only).
+- Steps: coding agents found (read only) · models (OpenRouter key, local llama) · this computer's
+  role (hub / member) and member computers · first agents + org chart · **your profile** · done.
+- **Profile** (proposal): display name, avatar (same DiceBear picker as agents, or upload), language
+  and timezone, and a few lines "about me / how agents should work with me". That text becomes the
+  user's `USER.md` memory (Hermes design, section 2 of P2), so every agent starts knowing who it
+  works for. Editable later in Settings → Account.

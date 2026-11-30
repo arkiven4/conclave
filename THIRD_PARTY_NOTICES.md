@@ -105,3 +105,10 @@ definitions in `@dicebear/styles`. Only styles whose artwork is CC0 1.0 (public 
 
 The photos in `src/web/public/backgrounds/` are from Unsplash under the Unsplash License
 (https://unsplash.com/license). Sources are listed in `src/web/public/backgrounds/CREDITS.md`.
+
+## Preact and htm
+
+The new web UI uses the `htm` 3.1.1 standalone bundle (htm, Apache-2.0, https://github.com/developit/htm,
+bundling Preact, MIT, https://github.com/preactjs/preact), vendored unchanged as
+`src/web/public/conclave/vendor/htm-preact-standalone-3.1.1.js` (sha256
+72284e8e9079c87817145df1110f74e8a2aa040b2fc384922e18dfcb46fc1fd7) with htm's license next to it.

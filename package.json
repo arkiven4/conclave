@@ -7,6 +7,7 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
+    "conclave": "./dist/index.js",
     "aicodeman": "./dist/index.js",
     "codeman": "./dist/index.js"
   },

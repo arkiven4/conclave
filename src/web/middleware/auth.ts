@@ -94,7 +94,8 @@ function sendAuthRateLimit(reply: FastifyReply, failures: StaleExpirationMap<str
 
 /** 401 with a Basic challenge, so a browser shows its login dialog. */
 function challengeBasicAuth(reply: FastifyReply): void {
-  reply.header('WWW-Authenticate', 'Basic realm="Codeman"');
+  // The Conclave login form sends its own Basic header; a challenge would pop the browser's dialog over it.
+  if (reply.request.headers['x-conclave-login'] !== '1') reply.header('WWW-Authenticate', 'Basic realm="Codeman"');
   reply.code(401).send('Unauthorized');
 }
 
@@ -325,6 +326,28 @@ export function sendLostWebviewFramePage(reply: FastifyReply): FastifyReply {
  * Fails CLOSED: anything unexpected counts as a real route, which merely denies the
  * exemption and restores the previous behavior.
  */
+/**
+ * Routes of the Conclave UI that answer without a login: the static shell (it holds no data,
+ * every screen reads the API) and the two first-run endpoints. Keyed on the MATCHED route, never
+ * the raw URL, so a `..` or encoded path cannot ride the exemption onto another route.
+ */
+export const CONCLAVE_PUBLIC_ROUTES: ReadonlySet<string> = new Set([
+  'GET /',
+  'GET /login',
+  'GET /setup',
+  'GET /setup/admin',
+  'GET /home',
+  'GET /w/*',
+  'GET /conclave/*',
+  'GET /api/conclave/state',
+  'POST /api/conclave/setup-admin',
+]);
+
+export function isConclavePublic(req: FastifyRequest): boolean {
+  const method = req.method === 'HEAD' ? 'GET' : req.method;
+  return CONCLAVE_PUBLIC_ROUTES.has(`${method} ${req.routeOptions?.url ?? ''}`);
+}
+
 function matchesRegisteredRoute(req: FastifyRequest, url: string): boolean {
   try {
     const found = req.server.findRoute({ method: req.method as 'GET' | 'HEAD', url });
@@ -448,6 +471,10 @@ export function registerAuthMiddleware(app: FastifyInstance, https: boolean, bas
       return;
     }
     if (bypass === 'rejected') return;
+    if (isConclavePublic(req)) {
+      done();
+      return;
+    }
 
     // QR auth path — handled by the route itself (token validation + rate limiting)
     if (req.url?.startsWith('/q/')) {
@@ -691,6 +718,7 @@ function registerMultiUserAuthHook(
   app.addHook('onRequest', async (req, reply) => {
     const bypass = checkHookSecretBypass(req, reply, hookSecretFailures);
     if (bypass === 'bypass' || bypass === 'rejected') return;
+    if (isConclavePublic(req)) return;
 
     // QR redemption path — handled by the route itself.
     if (req.url?.startsWith('/q/')) return;
@@ -744,6 +772,8 @@ function registerMultiUserAuthHook(
 
     // 1b. Device token, bound to a user: re-read live so a disabled or deleted user fails.
     const bearer = bearerToken(req);
+    // AgentMeet member token: only the member API, never anything else (the route checks the token again).
+    if (bearer !== null && req.url.startsWith('/api/hub/m/') && verifyMemberToken(bearer)) return;
     if (bearer !== null) {
       const tokenRecord = verifyDeviceToken(bearer);
       const owner = tokenRecord?.username ? await findUser(tokenRecord.username).catch(() => undefined) : undefined;
