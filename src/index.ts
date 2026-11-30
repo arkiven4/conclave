@@ -8,6 +8,7 @@
  * @module index
  */
 
+import './config/boot.js';
 import { program } from './cli.js';
 
 // Detect if we're running the web server (long-lived process)

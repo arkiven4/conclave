@@ -963,3 +963,19 @@ fallback for one release and a one-shot data-dir move.
 - **TODO, not built:** an agent's `post_message` during a meeting goes to the meeting chat (still the channel);
   "make tasks from decisions" button; debate sides (today: the order the user lists); a message to everyone in a
   meeting is read with each agent's next turn, not pushed at once; meeting timers are in memory (restart = paused).
+
+### T. Step 8 build notes: rename step 2 (2026-11-30)
+
+- **Env:** `CONCLAVE_<X>` is copied onto `CODEMAN_<X>` at start (`src/config/env-compat.ts`, first import via
+  `src/config/boot.ts`); the new name wins. Panes get both names. Readers still use `CODEMAN_*` inside.
+- **Data dir + socket:** `~/.conclave[-x]` + `tmux -L conclave[-x]`. `conclave web` moves `~/.codeman[-x]` once,
+  refused while tmux runs on the old socket or a detached server holds the old pidfile: then the old dir AND old
+  socket stay in use together until those sessions are closed and the server restarts.
+- **Cookie + headers:** `conclave_session` (old `codeman_session` still accepted, cleared on logout, stripped by
+  the web-tab proxy). `X-Conclave-Parent-Session` / `-Agent-Origin` / `-Hook-Secret` are read as the old names;
+  the CLI and MCP send both names for one release. Browsers just log in again once if needed.
+- **Sensitive list** covers `.conclave*` and, new, `agent-key`, `agent-tokens/`, `member.json`, `hub-members.json`.
+- **Not moved (upstream installer paths, unused here):** `install.sh`, `docker/`, `scripts/*.service`,
+  `self-update.sh`, `run-beta.sh`, skill docs. Fix when Conclave gets its own installer.
+- **Rollout:** pull on both PCs, close sessions, restart each server once (the move happens then). Hub instance
+  `agentdev` becomes `~/.conclave-agentdev`.

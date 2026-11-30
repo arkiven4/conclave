@@ -354,9 +354,11 @@ import { startCuratorScheduler, stopCuratorScheduler } from '../agents/learning.
 import { createChatService } from './chat-service.js';
 import { registerChatRoutes } from './routes/chat-routes.js';
 import { createMeetingService } from './meeting-service.js';
+import { aliasConclaveRequest } from './conclave-names.js';
 import { registerMeetingRoutes } from './routes/meeting-routes.js';
 import { appendMessage } from '../agents/chat-store.js';
 import { modelPayload } from './routes/agent-routes.js';
+import { LEGACY_AUTH_COOKIE_NAME } from './conclave-names.js';
 
 /**
  * Get or generate a self-signed TLS certificate for HTTPS.
@@ -704,6 +706,11 @@ export class WebServer extends EventEmitter {
     } else {
       this.app = Fastify({ logger: false, rewriteUrl, routerOptions: { maxParamLength: MAX_ROUTE_PARAM_LENGTH } });
     }
+    // Rename step 2: first hook, before the cookie plugin parses (old cookie/header names alias).
+    this.app.addHook('onRequest', (req, _reply, done) => {
+      aliasConclaveRequest(req.headers);
+      done();
+    });
     this.mux = createMultiplexer();
     this.sse = new SseStreamManager(
       {
@@ -1260,6 +1267,7 @@ export class WebServer extends EventEmitter {
       const token = req.cookies[AUTH_COOKIE_NAME];
       if (token) this.authSessions?.delete(token);
       reply.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
+      reply.clearCookie(LEGACY_AUTH_COOKIE_NAME, { path: '/' });
       return { success: true };
     });
     // Codeman's own UI, kept behind the login while the new UI catches up (BRAINSTORM G).

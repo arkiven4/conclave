@@ -393,7 +393,7 @@ describe('the tools', () => {
     const result = await tools.run('start_session', { case: 'review-1', mode: 'claude', name: 'rev' });
     const post = calls.find((c) => c.path === '/api/v1/quick-start')!;
     expect(post.body).toEqual({ caseName: 'review-1', mode: 'claude', parentSessionId: SELF, sessionName: 'rev' });
-    expect(post.headers).toEqual({ 'X-Codeman-Agent-Origin': 'codeman-mcp' });
+    expect(post.headers).toEqual({ 'X-Codeman-Agent-Origin': 'codeman-mcp', 'X-Conclave-Agent-Origin': 'codeman-mcp' });
     const ready = calls.find((c) => c.path.endsWith('/wait-output'))!;
     expect(ready.query?.timeout).toBe(DEFAULT_WAIT_MS);
     expect(result.structured).toMatchObject({ session_id: MINE, ready: true });

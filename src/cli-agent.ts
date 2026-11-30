@@ -306,7 +306,8 @@ export function baseHeaders(ctx: AgentContext): Record<string, string> {
   // directory as deletable agent scratch, so it rides only the spawn request that
   // may create one (see agentSpawn), never anything else. Absent for a caller outside
   // any session (`codeman mcp` launched by a desktop MCP client), which has no self.
-  if (ctx.selfId) headers['X-Codeman-Parent-Session'] = ctx.selfId;
+  // Both names for one release (rename step 2): an older server reads only X-Codeman-*.
+  if (ctx.selfId) headers['X-Codeman-Parent-Session'] = headers['X-Conclave-Parent-Session'] = ctx.selfId;
   const authorization = ctx.auth ? basicAuthHeader(ctx.auth) : undefined;
   if (authorization) headers.Authorization = authorization;
   if (ctx.agentToken && ctx.selfId) headers['X-Conclave-Agent-Token'] = ctx.agentToken;
@@ -563,7 +564,10 @@ export interface SpawnOptions {
  * such directories, so this header must never ride any other request: mislabelling a
  * real repo there is the one failure in this area that costs actual work.
  */
-export const AGENT_ORIGIN_HEADER = { 'X-Codeman-Agent-Origin': 'codeman-agent-cli' } as const;
+export const AGENT_ORIGIN_HEADER = {
+  'X-Codeman-Agent-Origin': 'codeman-agent-cli',
+  'X-Conclave-Agent-Origin': 'codeman-agent-cli',
+} as const;
 
 /**
  * What the mode's TUI draws once its composer can take a prompt, from the CLI registry

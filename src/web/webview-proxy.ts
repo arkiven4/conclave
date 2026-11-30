@@ -45,6 +45,7 @@
 import { createHash } from 'node:crypto';
 import { WEBVIEW_PROXY_PREFIX } from '../config/webview-limits.js';
 import { stripBasePath } from '../config/base-path.js';
+import { LEGACY_AUTH_COOKIE_NAME } from './conclave-names.js';
 
 /** Headers that are per-connection and must never be relayed in either direction. */
 const HOP_BY_HOP = new Set([
@@ -434,7 +435,10 @@ export function buildUpstreamRequestHeaders(
 
   if (opts.forwardCookies) {
     const raw = incoming['cookie'];
-    const cookie = filterCookieHeader(Array.isArray(raw) ? raw.join('; ') : raw, [opts.sessionCookieName]);
+    const cookie = filterCookieHeader(Array.isArray(raw) ? raw.join('; ') : raw, [
+      opts.sessionCookieName,
+      LEGACY_AUTH_COOKIE_NAME,
+    ]);
     if (cookie) headers['cookie'] = cookie;
   }
 
@@ -988,7 +992,9 @@ export function carriesAuthCredentials(
   const cookie = headers.cookie;
   const cookies = Array.isArray(cookie) ? cookie.join('; ') : cookie;
   if (typeof cookies !== 'string' || cookies === '') return false;
-  return cookies.split(';').some((part) => part.trim().startsWith(`${sessionCookieName}=`));
+  return cookies
+    .split(';')
+    .some((part) => [sessionCookieName, LEGACY_AUTH_COOKIE_NAME].some((n) => part.trim().startsWith(`${n}=`)));
 }
 
 /** The static page that hands a lost frame back to its owning tab. */

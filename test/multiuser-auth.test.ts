@@ -37,8 +37,8 @@ function basic(user: string, pass: string): string {
 
 function cookieFrom(res: Response): string | null {
   const raw = res.headers.get('set-cookie');
-  const m = raw?.match(/codeman_session=([^;]+)/);
-  return m ? `codeman_session=${m[1]}` : null;
+  const m = raw?.match(/conclave_session=([^;]+)/);
+  return m ? `conclave_session=${m[1]}` : null;
 }
 
 let server: WebServer;
@@ -277,7 +277,7 @@ describe('multi-user auth', () => {
       app.inject({
         method: 'GET',
         url: '/api/status',
-        headers: { cookie: 'codeman_session=stale-from-before-restart' },
+        headers: { cookie: 'conclave_session=stale-from-before-restart' },
         remoteAddress: ip,
       });
 
@@ -389,7 +389,7 @@ describe('multi-user auth', () => {
     expect(responses.map((r) => r.statusCode)).toEqual(burst.map(() => 200));
     expect(verifyCalls).toHaveBeenCalledTimes(1);
     // Each request still gets a cookie session of its own.
-    const tokens = responses.map((r) => /codeman_session=([^;]+)/.exec(String(r.headers['set-cookie']))?.[1]);
+    const tokens = responses.map((r) => /conclave_session=([^;]+)/.exec(String(r.headers['set-cookie']))?.[1]);
     expect(new Set(tokens).size).toBe(burst.length);
     expect(tokens).not.toContain(undefined);
     // The one success cleared the buckets, the reservation included.

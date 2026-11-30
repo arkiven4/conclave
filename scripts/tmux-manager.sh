@@ -18,13 +18,15 @@ NC='\033[0m'
 REVERSE='\033[7m'
 
 # Use the same path as codeman (src/tmux-manager.ts)
-SESSIONS_FILE="${HOME}/.codeman/mux-sessions.json"
+# Conclave rename step 2: ~/.conclave + socket "conclave"; an install not moved yet keeps ~/.codeman + "codeman".
+if [ -d "${HOME}/.conclave" ] || [ ! -d "${HOME}/.codeman" ]; then _LAYOUT=conclave; else _LAYOUT=codeman; fi
+SESSIONS_FILE="${HOME}/.${_LAYOUT}/mux-sessions.json"
 
 # Dedicated tmux socket all Codeman sessions live on. MUST match
 # DEFAULT_CODEMAN_TMUX_SOCKET / CODEMAN_TMUX_SOCKET in src/tmux-manager.ts —
 # otherwise this script would talk to the user's default tmux server and never
 # see (or could mis-target) Codeman's sessions.
-CODEMAN_TMUX_SOCKET="${CODEMAN_TMUX_SOCKET:-codeman}"
+CODEMAN_TMUX_SOCKET="${CONCLAVE_TMUX_SOCKET:-${CODEMAN_TMUX_SOCKET:-$_LAYOUT}}"
 TMUX_CMD=(tmux -L "$CODEMAN_TMUX_SOCKET")
 
 # Codeman keeps the prefix table on its socket down to send-prefix (browser tabs

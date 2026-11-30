@@ -948,7 +948,7 @@ export function createToolRunner(deps: ToolRunnerDeps) {
           method: 'POST',
           path: '/api/v1/quick-start',
           body,
-          headers: { 'X-Codeman-Agent-Origin': MCP_AGENT_ORIGIN },
+          headers: { 'X-Codeman-Agent-Origin': MCP_AGENT_ORIGIN, 'X-Conclave-Agent-Origin': MCP_AGENT_ORIGIN },
           timeoutMs: 120_000,
         },
         signal

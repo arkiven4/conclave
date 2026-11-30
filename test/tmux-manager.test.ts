@@ -303,7 +303,7 @@ describe('TmuxManager (unit)', () => {
   describe('getAttachArgs', () => {
     it('should attach every session through the dedicated Codeman socket', () => {
       const args = manager.getAttachArgs('codeman-abc12345');
-      expect(args).toEqual(['-L', 'codeman', 'attach-session', '-t', 'codeman-abc12345']);
+      expect(args).toEqual(['-L', 'conclave', 'attach-session', '-t', 'codeman-abc12345']);
     });
 
     it('should attach registered sessions on the same dedicated socket (no per-session socket)', () => {
@@ -318,7 +318,7 @@ describe('TmuxManager (unit)', () => {
       });
 
       const args = manager.getAttachArgs('codeman-abc12345');
-      expect(args).toEqual(['-L', 'codeman', 'attach-session', '-t', 'codeman-abc12345']);
+      expect(args).toEqual(['-L', 'conclave', 'attach-session', '-t', 'codeman-abc12345']);
     });
   });
 
@@ -327,7 +327,7 @@ describe('TmuxManager (unit)', () => {
       expect(manager.setManualWindowSize('codeman-abc12345')).toBe(true);
 
       expect(mockedExecSync).toHaveBeenCalledWith(
-        "tmux -L 'codeman' set-window-option -t 'codeman-abc12345' window-size manual",
+        "tmux -L 'conclave' set-window-option -t 'codeman-abc12345' window-size manual",
         expect.objectContaining({ stdio: 'ignore' })
       );
     });
@@ -337,7 +337,7 @@ describe('TmuxManager (unit)', () => {
 
       // Non-blocking exec (not execSync) on the interactive resize hot path.
       expect(mockedExec).toHaveBeenCalledWith(
-        "tmux -L 'codeman' resize-window -t 'codeman-abc12345' -x 140 -y 42",
+        "tmux -L 'conclave' resize-window -t 'codeman-abc12345' -x 140 -y 42",
         expect.objectContaining({ timeout: expect.any(Number) }),
         expect.any(Function)
       );
@@ -782,9 +782,9 @@ describe('TmuxManager (unit)', () => {
           mode: 'shell',
         });
         const commands = mockedExecSync.mock.calls.map(([cmd]) => String(cmd));
-        expect(commands).toContain(`tmux -L 'codeman' unbind-key -a -T prefix`);
-        const bind = commands.indexOf(`tmux -L 'codeman' bind-key -T prefix 'C-a' send-prefix`);
-        expect(bind).toBeGreaterThan(commands.indexOf(`tmux -L 'codeman' unbind-key -a -T prefix`));
+        expect(commands).toContain(`tmux -L 'conclave' unbind-key -a -T prefix`);
+        const bind = commands.indexOf(`tmux -L 'conclave' bind-key -T prefix 'C-a' send-prefix`);
+        expect(bind).toBeGreaterThan(commands.indexOf(`tmux -L 'conclave' unbind-key -a -T prefix`));
         expect(bind).toBeLessThan(commands.findIndex((c) => c.includes(' respawn-pane ')));
       } finally {
         nonTestManager.destroy();
@@ -812,9 +812,9 @@ describe('TmuxManager (unit)', () => {
       try {
         await nonTestManager.reconcileSessions();
         const commands = mockedExecSync.mock.calls.map(([cmd]) => String(cmd));
-        const unbind = commands.indexOf(`tmux -L 'codeman' unbind-key -a -T prefix`);
+        const unbind = commands.indexOf(`tmux -L 'conclave' unbind-key -a -T prefix`);
         expect(unbind).toBeGreaterThan(-1);
-        expect(commands.indexOf(`tmux -L 'codeman' bind-key -T prefix 'C-a' send-prefix`)).toBeGreaterThan(unbind);
+        expect(commands.indexOf(`tmux -L 'conclave' bind-key -T prefix 'C-a' send-prefix`)).toBeGreaterThan(unbind);
       } finally {
         nonTestManager.destroy();
       }
@@ -869,14 +869,14 @@ describe('TmuxManager (unit)', () => {
           ([cmd]) => typeof cmd === 'string' && cmd.includes(' new-session ')
         );
         expect(newSessionCall?.[0]).toBe(
-          `tmux -L 'codeman' set-option -g history-limit 250000 \\; new-session -ds "codeman-abc12345" -c /tmp \\; set-option -t "codeman-abc12345" history-limit 250000`
+          `tmux -L 'conclave' set-option -g history-limit 250000 \\; new-session -ds "codeman-abc12345" -c /tmp \\; set-option -t "codeman-abc12345" history-limit 250000`
         );
         expect(newSessionCall?.[1]).toEqual(expect.objectContaining({ cwd: '/tmp' }));
 
         const respawnCall = mockedExecSync.mock.calls.find(
           ([cmd]) => typeof cmd === 'string' && cmd.includes(' respawn-pane ')
         );
-        expect(respawnCall?.[0]).toContain(`tmux -L 'codeman' respawn-pane -k -c /tmp -t "codeman-abc12345"`);
+        expect(respawnCall?.[0]).toContain(`tmux -L 'conclave' respawn-pane -k -c /tmp -t "codeman-abc12345"`);
         expect(respawnCall?.[0]).toContain('cd \\"/mnt/gdrive/project with spaces\\" &&');
       } finally {
         nonTestManager.destroy();
@@ -1057,7 +1057,7 @@ describe('TmuxManager (unit)', () => {
         const historyCall = mockedExec.mock.calls.find(
           ([cmd]) => typeof cmd === 'string' && cmd.includes(' history-limit ')
         );
-        expect(historyCall?.[0]).toBe(`tmux -L 'codeman' set-option -g history-limit 200000`);
+        expect(historyCall?.[0]).toBe(`tmux -L 'conclave' set-option -g history-limit 200000`);
         expect(historyCall?.[0]).not.toContain(' -t ');
       } finally {
         nonTestManager.destroy();
@@ -1085,7 +1085,7 @@ describe('TmuxManager (unit)', () => {
           ([cmd]) => typeof cmd === 'string' && cmd.includes(' new-session ')
         );
         expect(newSessionCall?.[0]).toBe(
-          `tmux -L 'codeman' new-session -ds "codeman-def67890" -c /tmp \\; set-option -t "codeman-def67890" history-limit 250000`
+          `tmux -L 'conclave' new-session -ds "codeman-def67890" -c /tmp \\; set-option -t "codeman-def67890" history-limit 250000`
         );
         expect(newSessionCall?.[0]).not.toContain('set-option -g');
 
@@ -1094,7 +1094,7 @@ describe('TmuxManager (unit)', () => {
         const historyCall = mockedExec.mock.calls.find(
           ([cmd]) => typeof cmd === 'string' && cmd.includes(' history-limit ')
         );
-        expect(historyCall?.[0]).toBe(`tmux -L 'codeman' set-option -t 'codeman-def67890' history-limit 200000`);
+        expect(historyCall?.[0]).toBe(`tmux -L 'conclave' set-option -t 'codeman-def67890' history-limit 200000`);
         expect(historyCall?.[0]).not.toContain('set-option -g');
       } finally {
         nonTestManager.destroy();
@@ -1126,7 +1126,7 @@ describe('TmuxManager (unit)', () => {
         const respawnCall = vi
           .mocked(currentExec)
           .mock.calls.find(([cmd]) => typeof cmd === 'string' && cmd.includes(' respawn-pane '));
-        expect(respawnCall?.[0]).toContain(`tmux -L 'codeman' respawn-pane -k -c /tmp -t "codeman-abcd1234"`);
+        expect(respawnCall?.[0]).toContain(`tmux -L 'conclave' respawn-pane -k -c /tmp -t "codeman-abcd1234"`);
         expect(respawnCall?.[0]).toContain('cd \\"/mnt/gdrive/project\\" &&');
       } finally {
         nonTestManager.destroy();

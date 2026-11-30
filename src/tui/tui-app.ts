@@ -1249,7 +1249,7 @@ class TuiApp {
       process.stderr.write(
         `${palette.err('The Codeman server rejected these credentials.')}\n` +
           `Set ${palette.info('CODEMAN_PASSWORD')} (and ${palette.info('CODEMAN_USERNAME')} if it is not "admin"), ` +
-          'or put them in ~/.codeman/.env, then run codeman tui again.\n'
+          'or put them in ~/.conclave/.env, then run codeman tui again.\n'
       );
       return 1;
     }
@@ -2651,7 +2651,7 @@ function authHint(): string {
   return (
     `${palette.err('The Codeman server rejected these credentials.')}\n` +
     `Set ${palette.info('CODEMAN_PASSWORD')} (and ${palette.info('CODEMAN_USERNAME')} if it is not "admin"), ` +
-    'or put them in ~/.codeman/.env.\n'
+    'or put them in ~/.conclave/.env.\n'
   );
 }
 

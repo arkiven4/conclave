@@ -82,8 +82,10 @@ function rejectBearer(
   reply.code(401).send(createErrorResponse(ApiErrorCode.UNAUTHORIZED, 'Device token is invalid, expired or revoked'));
 }
 
-// Auth session cookie name
-export const AUTH_COOKIE_NAME = 'codeman_session';
+// Auth session cookie name (Conclave rename step 2; the old name is aliased in conclave-names.ts)
+export { AUTH_COOKIE_NAME } from '../conclave-names.js';
+import { AUTH_COOKIE_NAME } from '../conclave-names.js';
+import { LEGACY_AUTH_COOKIE_NAME } from '../conclave-names.js';
 
 /** State returned from registerAuthMiddleware for cleanup in server stop() */
 interface AuthState {
@@ -803,6 +805,7 @@ function registerMultiUserAuthHook(
       if (!live || live.disabled) {
         authSessions.delete(sessionToken!);
         reply.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
+        reply.clearCookie(LEGACY_AUTH_COOKIE_NAME, { path: '/' });
         reply.code(401).send('Unauthorized');
         return;
       }

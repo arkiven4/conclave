@@ -56,6 +56,7 @@ import { getDeepSeekWebCookie } from '../../deepseek-web-server.js';
 import { ApiErrorCode, createErrorResponse } from '../../types.js';
 import type { Webview, WebviewOpenData, WebviewProbe } from '../../types.js';
 import { AUTH_COOKIE_NAME } from '../middleware/auth.js';
+import { LEGACY_AUTH_COOKIE_NAME } from '../conclave-names.js';
 import { canAccessOwned, getAuthUser, ownerFor, parseBody } from '../route-helpers.js';
 import { WebviewCreateSchema, WebviewProbeSchema, WebviewUpdateSchema } from '../schemas.js';
 import { SseEvent } from '../sse-events.js';
@@ -768,7 +769,10 @@ function proxyWebSocket(socket: WebSocket, req: FastifyRequest<{ Params: ProxyPa
     // with or without an injected one: the HTTP leg strips it the same way.
     const injectedCookie = await managedDashboardCookie(webview, upstream);
     const browserCookie = webview.trusted
-      ? filterCookieHeader(req.headers.cookie ? String(req.headers.cookie) : undefined, [AUTH_COOKIE_NAME])
+      ? filterCookieHeader(req.headers.cookie ? String(req.headers.cookie) : undefined, [
+          AUTH_COOKIE_NAME,
+          LEGACY_AUTH_COOKIE_NAME,
+        ])
       : undefined;
     const cookie = injectedCookie ? mergeCookieHeader(browserCookie, injectedCookie) : browserCookie;
     // `lookup` is absent from ws's ClientOptions typings but flows through

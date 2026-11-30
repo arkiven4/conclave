@@ -493,7 +493,10 @@ describe('agent spawn', () => {
     // the request that can CREATE a case directory (quick-start), never anything else.
     const spawn = fakeDeps([ok({ sessionId: OTHER, caseName: 'c' }), ok({ wait: { matched: true } })]);
     await agentSpawn(spawn, { caseName: 'c', mode: 'claude', ready: true, timeoutMs: 1000 });
-    expect(spawn.calls[0].headers).toEqual({ 'X-Codeman-Agent-Origin': 'codeman-agent-cli' });
+    expect(spawn.calls[0].headers).toEqual({
+      'X-Codeman-Agent-Origin': 'codeman-agent-cli',
+      'X-Conclave-Agent-Origin': 'codeman-agent-cli',
+    });
     expect(spawn.calls[1].headers?.['X-Codeman-Agent-Origin']).toBeUndefined(); // the readiness wait
 
     const everyOther = fakeDeps((o) =>

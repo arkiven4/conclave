@@ -235,6 +235,7 @@ import {
 import { readDeepSeekLastResponse } from '../../deepseek-transcript.js';
 import { appendClaudeCustomTitle } from '../../claude-session-title.js';
 import { UPLOADS_DIR } from '../paste-image-gc.js';
+import { LEGACY_AUTH_COOKIE_NAME } from '../conclave-names.js';
 
 // Path to linked-cases registry (same file used by case-routes resolveCasePath)
 const LINKED_CASES_FILE = dataPath('linked-cases.json');
@@ -1160,6 +1161,7 @@ export function registerSessionRoutes(
     webviewCapabilities.revokeOwner(ownerFor(req));
     htmlViewCapabilities.revokeOwner(ownerFor(req));
     reply.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
+    reply.clearCookie(LEGACY_AUTH_COOKIE_NAME, { path: '/' });
     return {};
   });
 

@@ -41,9 +41,9 @@ async function getSessionCookie(baseUrl: string): Promise<string> {
   expect(res.status).toBe(200);
   const setCookie = res.headers.get('set-cookie');
   expect(setCookie).toBeTruthy();
-  const cookieMatch = setCookie!.match(/codeman_session=([^;]+)/);
+  const cookieMatch = setCookie!.match(/conclave_session=([^;]+)/);
   expect(cookieMatch).toBeTruthy();
-  return `codeman_session=${cookieMatch![1]}`;
+  return `conclave_session=${cookieMatch![1]}`;
 }
 
 async function exhaustAuthFailures(baseUrl: string, prefix: string): Promise<void> {
@@ -123,7 +123,7 @@ describe('Auth Security', () => {
       expect(res.status).toBe(200);
       const setCookie = res.headers.get('set-cookie');
       expect(setCookie).toBeTruthy();
-      expect(setCookie).toContain('codeman_session=');
+      expect(setCookie).toContain('conclave_session=');
       expect(setCookie).toContain('HttpOnly');
       expect(setCookie).toContain('SameSite=Lax');
     });
@@ -134,9 +134,9 @@ describe('Auth Security', () => {
         headers: { Authorization: basicAuthHeader(TEST_USER, TEST_PASS) },
       });
       const setCookie = authRes.headers.get('set-cookie')!;
-      const cookieMatch = setCookie.match(/codeman_session=([^;]+)/);
+      const cookieMatch = setCookie.match(/conclave_session=([^;]+)/);
       expect(cookieMatch).toBeTruthy();
-      const cookie = `codeman_session=${cookieMatch![1]}`;
+      const cookie = `conclave_session=${cookieMatch![1]}`;
 
       // Use the cookie without Basic Auth header
       const res = await fetch(`${baseUrl}/api/status`, {
@@ -147,7 +147,7 @@ describe('Auth Security', () => {
 
     it('should reject requests with invalid session cookie', async () => {
       const res = await fetch(`${baseUrl}/api/status`, {
-        headers: { Cookie: 'codeman_session=invalid-token-value' },
+        headers: { Cookie: 'conclave_session=invalid-token-value' },
       });
       expect(res.status).toBe(401);
     });
@@ -160,9 +160,9 @@ describe('Auth Security', () => {
         headers: { Authorization: basicAuthHeader(TEST_USER, TEST_PASS) },
       });
       const setCookie = authRes.headers.get('set-cookie')!;
-      const cookieMatch = setCookie.match(/codeman_session=([^;]+)/);
+      const cookieMatch = setCookie.match(/conclave_session=([^;]+)/);
       expect(cookieMatch).toBeTruthy();
-      const cookie = `codeman_session=${cookieMatch![1]}`;
+      const cookie = `conclave_session=${cookieMatch![1]}`;
 
       // Verify cookie works
       const beforeRes = await fetch(`${baseUrl}/api/status`, {
@@ -227,7 +227,7 @@ describe('Auth Security', () => {
       });
 
       expect(res.status).toBe(200);
-      expect(res.headers.get('set-cookie')).toContain('codeman_session=');
+      expect(res.headers.get('set-cookie')).toContain('conclave_session=');
     });
 
     it('should clear failed attempt count after correct credentials recover access', async () => {
@@ -249,7 +249,7 @@ describe('Auth Security', () => {
       // After a restart the open tab's background requests carry only a dead cookie.
       for (let i = 0; i < AUTH_FAILURE_MAX * 3; i++) {
         const res = await fetch(`${rateBaseUrl}/api/status`, {
-          headers: { Cookie: 'codeman_session=stale-from-before-restart' },
+          headers: { Cookie: 'conclave_session=stale-from-before-restart' },
         });
         expect(res.status).toBe(401);
         expect(res.headers.get('www-authenticate')).toBe('Basic realm="Codeman"');

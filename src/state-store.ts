@@ -92,16 +92,9 @@ export class StateStore {
   private _saveInFlight: Promise<void> | null = null;
 
   constructor(filePath?: string) {
-    // Migrate legacy data directory (~/.claudeman → ~/.codeman). Default (prod)
-    // instance only — a named instance (e.g. beta) must never touch the shared
-    // ~/.codeman / ~/codeman-cases layout, preserving instance isolation.
+    // Migrate the legacy cases directory (~/claudeman-cases → ~/codeman-cases). Default (prod)
+    // instance only. The data dir move (~/.codeman → ~/.conclave) is config/instance.ts's.
     if (!filePath && !CODEMAN_INSTANCE) {
-      const legacyDir = join(homedir(), '.claudeman');
-      const newDir = join(homedir(), '.codeman');
-      if (existsSync(legacyDir) && !existsSync(newDir)) {
-        console.log(`[state-store] Migrating data directory: ${legacyDir} → ${newDir}`);
-        renameSync(legacyDir, newDir);
-      }
       const legacyCasesDir = join(homedir(), 'claudeman-cases');
       const newCasesDir = join(homedir(), 'codeman-cases');
       if (existsSync(legacyCasesDir) && !existsSync(newCasesDir)) {

@@ -1,6 +1,6 @@
 /**
  * Per-instance isolation (src/config/instance.ts): the data dir + tmux socket
- * derive from CODEMAN_INSTANCE, defaulting to the production layout so the
+ * derive from CODEMAN_INSTANCE (`~/.conclave[-x]`, `tmux -L conclave[-x]` since rename step 2), defaulting to the production layout so the
  * feature branch is safe to merge to master.
  *
  * instance.ts reads env at module load, so each case re-imports it via
@@ -43,30 +43,30 @@ describe('config/instance', () => {
   it('defaults to the production layout when CODEMAN_INSTANCE is unset', async () => {
     const m = await load({ CODEMAN_INSTANCE: undefined, CODEMAN_DATA_DIR: undefined });
     expect(m.CODEMAN_INSTANCE).toBe('');
-    expect(m.DEFAULT_TMUX_SOCKET).toBe('codeman');
-    expect(m.getDataDir()).toBe(join(homedir(), '.codeman'));
-    expect(m.dataPath('state.json')).toBe(join(homedir(), '.codeman', 'state.json'));
+    expect(m.defaultTmuxSocket()).toBe('conclave');
+    expect(m.getDataDir()).toBe(join(homedir(), '.conclave'));
+    expect(m.dataPath('state.json')).toBe(join(homedir(), '.conclave', 'state.json'));
   });
 
   it('treats an explicitly-empty CODEMAN_INSTANCE as the production layout', async () => {
     const m = await load({ CODEMAN_INSTANCE: '', CODEMAN_DATA_DIR: undefined });
     expect(m.CODEMAN_INSTANCE).toBe('');
-    expect(m.DEFAULT_TMUX_SOCKET).toBe('codeman');
-    expect(m.getDataDir()).toBe(join(homedir(), '.codeman'));
+    expect(m.defaultTmuxSocket()).toBe('conclave');
+    expect(m.getDataDir()).toBe(join(homedir(), '.conclave'));
   });
 
   it('scopes BOTH the data dir and the tmux socket for a named instance', async () => {
     const m = await load({ CODEMAN_INSTANCE: 'beta', CODEMAN_DATA_DIR: undefined });
     expect(m.CODEMAN_INSTANCE).toBe('beta');
-    expect(m.DEFAULT_TMUX_SOCKET).toBe('codeman-beta');
-    expect(m.getDataDir()).toBe(join(homedir(), '.codeman-beta'));
-    expect(m.dataPath('mux-sessions.json')).toBe(join(homedir(), '.codeman-beta', 'mux-sessions.json'));
+    expect(m.defaultTmuxSocket()).toBe('conclave-beta');
+    expect(m.getDataDir()).toBe(join(homedir(), '.conclave-beta'));
+    expect(m.dataPath('mux-sessions.json')).toBe(join(homedir(), '.conclave-beta', 'mux-sessions.json'));
   });
 
   it('supports an arbitrary instance name', async () => {
     const m = await load({ CODEMAN_INSTANCE: 'foo', CODEMAN_DATA_DIR: undefined });
-    expect(m.DEFAULT_TMUX_SOCKET).toBe('codeman-foo');
-    expect(m.getDataDir()).toBe(join(homedir(), '.codeman-foo'));
+    expect(m.defaultTmuxSocket()).toBe('conclave-foo');
+    expect(m.getDataDir()).toBe(join(homedir(), '.conclave-foo'));
   });
 
   it('CODEMAN_DATA_DIR overrides the derived data dir (socket still instance-scoped)', async () => {
@@ -74,14 +74,14 @@ describe('config/instance', () => {
     expect(m.getDataDir()).toBe('/tmp/codeman-test-xyz');
     expect(m.dataPath('a', 'b')).toBe(join('/tmp/codeman-test-xyz', 'a', 'b'));
     // Socket is derived from the instance name, not the data dir override.
-    expect(m.DEFAULT_TMUX_SOCKET).toBe('codeman-beta');
+    expect(m.defaultTmuxSocket()).toBe('conclave-beta');
   });
 });
 
 describe('resolveTmuxSocketName', () => {
   it('is the instance socket when no override is set', async () => {
     const m = await load({ CODEMAN_INSTANCE: 'beta', CODEMAN_TMUX_SOCKET: undefined });
-    expect(m.resolveTmuxSocketName()).toBe('codeman-beta');
+    expect(m.resolveTmuxSocketName()).toBe('conclave-beta');
   });
 
   it('honours a safe CODEMAN_TMUX_SOCKET override', async () => {
@@ -93,6 +93,27 @@ describe('resolveTmuxSocketName', () => {
     // A socket name reaches a command line, so anything outside the pattern
     // falls back to the instance default rather than being escaped.
     const m = await load({ CODEMAN_INSTANCE: undefined, CODEMAN_TMUX_SOCKET: 'bad; rm -rf /' });
-    expect(m.resolveTmuxSocketName()).toBe('codeman');
+    expect(m.resolveTmuxSocketName()).toBe('conclave');
+  });
+});
+
+describe('rename step 2: legacy layout', () => {
+  it('keeps the old data dir AND socket together while only ~/.codeman-<x> exists', async () => {
+    const fsp = await import('node:fs/promises');
+    await fsp.mkdir(join(homedir(), '.codeman-legacyx'), { recursive: true });
+    const m = await load({ CODEMAN_INSTANCE: 'legacyx', CODEMAN_DATA_DIR: undefined });
+    expect(m.legacyLayoutActive()).toBe(true);
+    expect(m.getDataDir()).toBe(join(homedir(), '.codeman-legacyx'));
+    expect(m.resolveTmuxSocketName()).toBe('codeman-legacyx');
+    expect(m.migrateLegacyLayout()).toBe('none'); // never under vitest
+  });
+
+  it('uses the new layout once ~/.conclave-<x> exists', async () => {
+    const fsp = await import('node:fs/promises');
+    await fsp.mkdir(join(homedir(), '.codeman-both'), { recursive: true });
+    await fsp.mkdir(join(homedir(), '.conclave-both'), { recursive: true });
+    const m = await load({ CODEMAN_INSTANCE: 'both', CODEMAN_DATA_DIR: undefined });
+    expect(m.getDataDir()).toBe(join(homedir(), '.conclave-both'));
+    expect(m.resolveTmuxSocketName()).toBe('conclave-both');
   });
 });

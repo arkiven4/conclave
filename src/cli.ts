@@ -989,7 +989,7 @@ function addWebLaunchOptions(cmd: Command): Command {
     )
     .option(
       '--multiuser',
-      'Named user accounts with a login page (the default; users in ~/.codeman/users.json; env: CODEMAN_MULTIUSER)'
+      'Named user accounts with a login page (the default; users in ~/.conclave/users.json; env: CODEMAN_MULTIUSER)'
     )
     .option('--no-multiuser', 'Classic single-user mode: no accounts (CODEMAN_PASSWORD Basic auth only)');
 }
@@ -1239,7 +1239,7 @@ addWebLaunchOptions(
 
 // ============ Multi-user Commands ============
 //
-// Operate directly on ~/.codeman/users.json (via user-store) with NO running
+// Operate directly on ~/.conclave/users.json (via user-store) with NO running
 // server, honoring CODEMAN_INSTANCE. This is the headless bootstrap path and the
 // recovery answer to "locked out: last admin forgot password".
 
@@ -1293,7 +1293,7 @@ function readAllStdin(): Promise<string> {
   });
 }
 
-const usersCmd = program.command('users').description('Manage multi-user accounts (~/.codeman/users.json)');
+const usersCmd = program.command('users').description('Manage multi-user accounts (~/.conclave/users.json)');
 
 usersCmd
   .command('add <name>')

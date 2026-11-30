@@ -80,15 +80,15 @@ const SENSITIVE_PATTERNS: RegExp[] = [
   // Agent CLI credentials, including Codeman's own hook secret and user table.
   // Named individually so the surrounding trees stay attachable (see above).
   /\/\.claude\/\.credentials\.json$/,
-  /\/\.codeman[^/]*\/hook-secret$/,
-  /\/\.codeman[^/]*\/users\.json$/,
+  /\/\.(?:codeman|conclave)[^/]*\/hook-secret$/,
+  /\/\.(?:codeman|conclave)[^/]*\/users\.json$/,
   // The data dir's `.env` is the CODEMAN_USERNAME/PASSWORD fallback `codeman attach`
   // reads. Named here as well as in DOTENV_PATTERNS so `allowDotenv` (the File
   // Viewer editor) cannot reach it from a session whose workspace is $HOME.
   // Case-insensitive, unlike its neighbours: the editor's name rule lowercases
   // (`isEditableFileName`), so `.codeman/.ENV` passes it, and on a case-insensitive
   // filesystem (the macOS default) that IS this file.
-  /\/\.codeman[^/]*\/\.env$/i,
+  /\/\.(?:codeman|conclave)[^/]*\/\.env$/i,
   // Codeman's own state files. Named once `.json` became previewable outside
   // the workspace: `SessionState.envOverrides` persists whatever the user set
   // for a session, and the env allowlist admits key-shaped names
@@ -96,38 +96,44 @@ const SENSITIVE_PATTERNS: RegExp[] = [
   // `state[^/]*` rather than `state`: siblings like state-inner.json carry the
   // same payload. Same reasoning as the two entries above, and it leaves the
   // rest of ~/.codeman attachable.
-  /\/\.codeman[^/]*\/state[^/]*\.json$/,
+  /\/\.(?:codeman|conclave)[^/]*\/state[^/]*\.json$/,
   // settings.json holds a credential BY SCHEMA (`voiceSettings.apiKey`, the
   // Deepgram key); push-keys.json holds the VAPID PRIVATE key (enough to forge
   // push notifications to every subscribed device); intents.json is written
   // 0600 precisely because captured prompts can contain secrets, and is
   // deliberately kept out of /api/search — it must not be readable through a
   // different route instead.
-  /\/\.codeman[^/]*\/settings\.json$/,
-  /\/\.codeman[^/]*\/push-keys\.json$/,
-  /\/\.codeman[^/]*\/intents\.json$/,
+  /\/\.(?:codeman|conclave)[^/]*\/settings\.json$/,
+  /\/\.(?:codeman|conclave)[^/]*\/push-keys\.json$/,
+  /\/\.(?:codeman|conclave)[^/]*\/intents\.json$/,
   // Pending agent-inbox messages (opt-in snapshot): same text as prompts, same 0600.
-  /\/\.codeman[^/]*\/agent-inbox\.json$/,
+  /\/\.(?:codeman|conclave)[^/]*\/agent-inbox\.json$/,
   // The edit history panel's stores (edit-history-store.ts) hold every diff an
   // agent wrote, keys and .env contents included; written 0600 and kept out of
   // /api/search for the same reason as intents.json.
-  /\/\.codeman[^/]*\/edit-history\//,
+  /\/\.(?:codeman|conclave)[^/]*\/edit-history\//,
   // Credentials kept outside settings.json: the Discord bot token, the webhook URL
   // (a bearer secret), the custom endpoints' API keys, and the generated per-session
   // configs, some of which carry that key inline.
-  /\/\.codeman[^/]*\/discord\.json$/,
-  /\/\.codeman[^/]*\/webhook\.json$/,
-  /\/\.codeman[^/]*\/custom-model-hosts\.json$/,
-  /\/\.codeman[^/]*\/custom-model-configs\//,
+  /\/\.(?:codeman|conclave)[^/]*\/discord\.json$/,
+  /\/\.(?:codeman|conclave)[^/]*\/webhook\.json$/,
+  /\/\.(?:codeman|conclave)[^/]*\/custom-model-hosts\.json$/,
+  /\/\.(?:codeman|conclave)[^/]*\/custom-model-configs\//,
   // The local model runtime (src/local-model/) is started with a private HOME inside the data
   // dir and makes a key pair for itself there (`home/.ollama/id_ed25519`). A runtime the user
   // runs on their own keeps the same key under their real home.
-  /\/\.codeman[^/]*\/local-model\/home\//,
+  /\/\.(?:codeman|conclave)[^/]*\/local-model\/home\//,
   /\/\.ollama\/id_ed25519$/,
   // Config backups are dated COPIES of the files above (users.json and settings.json
   // included), which the name-anchored patterns do not match. A custom
   // `configBackupDir` is outside what a pattern here can name.
-  /\/\.codeman[^/]*\/backups\//,
+  /\/\.(?:codeman|conclave)[^/]*\/backups\//,
+  // Conclave: the agent login key and its per-session tokens (conclave-auth.ts), a member
+  // computer's hub token (member.json) and the hub's member records (token hashes).
+  /\/\.(?:codeman|conclave)[^/]*\/agent-key$/,
+  /\/\.(?:codeman|conclave)[^/]*\/agent-tokens\//,
+  /\/\.(?:codeman|conclave)[^/]*\/member\.json$/,
+  /\/\.(?:codeman|conclave)[^/]*\/hub-members\.json$/,
 ];
 
 /**

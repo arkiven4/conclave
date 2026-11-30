@@ -381,9 +381,9 @@ describe('QR Auth Integration', () => {
     });
     expect(authRes.status).toBe(200);
     const setCookie = authRes.headers.get('set-cookie')!;
-    const cookieMatch = setCookie.match(/codeman_session=([^;]+)/);
+    const cookieMatch = setCookie.match(/conclave_session=([^;]+)/);
     expect(cookieMatch).toBeTruthy();
-    const cookie = `codeman_session=${cookieMatch![1]}`;
+    const cookie = `conclave_session=${cookieMatch![1]}`;
 
     // Verify cookie works
     const beforeRes = await fetch(`${baseUrl}/api/status`, {
@@ -414,18 +414,18 @@ describe('QR Auth Integration', () => {
     const auth1 = await fetch(`${baseUrl}/api/status`, {
       headers: { Authorization: basicAuthHeader(TEST_USER, TEST_PASS) },
     });
-    const cookie1 = auth1.headers.get('set-cookie')!.match(/codeman_session=([^;]+)/)![1];
+    const cookie1 = auth1.headers.get('set-cookie')!.match(/conclave_session=([^;]+)/)![1];
 
     const auth2 = await fetch(`${baseUrl}/api/status`, {
       headers: { Authorization: basicAuthHeader(TEST_USER, TEST_PASS) },
     });
-    const cookie2 = auth2.headers.get('set-cookie')!.match(/codeman_session=([^;]+)/)![1];
+    const cookie2 = auth2.headers.get('set-cookie')!.match(/conclave_session=([^;]+)/)![1];
 
     // Revoke only cookie1
     await fetch(`${baseUrl}/api/auth/revoke`, {
       method: 'POST',
       headers: {
-        Cookie: `codeman_session=${cookie2}`,
+        Cookie: `conclave_session=${cookie2}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ sessionToken: cookie1 }),
@@ -433,13 +433,13 @@ describe('QR Auth Integration', () => {
 
     // cookie1 should fail
     const res1 = await fetch(`${baseUrl}/api/status`, {
-      headers: { Cookie: `codeman_session=${cookie1}` },
+      headers: { Cookie: `conclave_session=${cookie1}` },
     });
     expect(res1.status).toBe(401);
 
     // cookie2 should still work
     const res2 = await fetch(`${baseUrl}/api/status`, {
-      headers: { Cookie: `codeman_session=${cookie2}` },
+      headers: { Cookie: `conclave_session=${cookie2}` },
     });
     expect(res2.status).toBe(200);
   });
@@ -470,12 +470,12 @@ describe('QR Auth Integration', () => {
       expect(qrRes.headers.get('location')).toBe('/');
 
       const setCookie = qrRes.headers.get('set-cookie')!;
-      const cookieMatch = setCookie.match(/codeman_session=([^;]+)/);
+      const cookieMatch = setCookie.match(/conclave_session=([^;]+)/);
       expect(cookieMatch).toBeTruthy();
 
       // Use the cookie to access an authenticated endpoint
       const apiRes = await fetch(`${baseUrl}/api/status`, {
-        headers: { Cookie: `codeman_session=${cookieMatch![1]}` },
+        headers: { Cookie: `conclave_session=${cookieMatch![1]}` },
       });
       expect(apiRes.status).toBe(200);
     } finally {
@@ -581,7 +581,7 @@ describe('QR Auth Integration', () => {
       expect(res.status).toBe(302);
 
       const setCookie = res.headers.get('set-cookie')!;
-      const token = setCookie.match(/codeman_session=([^;]+)/)![1];
+      const token = setCookie.match(/conclave_session=([^;]+)/)![1];
 
       const authSessions = (
         server as unknown as {

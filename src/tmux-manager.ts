@@ -41,7 +41,7 @@ import { dirname } from 'node:path';
 import { homedir } from 'node:os';
 import {
   dataPath,
-  DEFAULT_TMUX_SOCKET,
+  defaultTmuxSocket,
   CODEMAN_INSTANCE,
   SAFE_TMUX_SOCKET_PATTERN,
   resolveTmuxSocketName,
@@ -258,10 +258,6 @@ const LEGACY_MUX_NAME_PATTERN = /^claudeman-[a-f0-9-]+$/;
 
 /** Regex to validate tmux pane targets (e.g., "%0", "%1", "0", "1") */
 const SAFE_PANE_TARGET_PATTERN = /^(%\d+|\d+)$/;
-
-/** Dedicated tmux socket for new Codeman-owned sessions (instance-scoped:
- *  `codeman` for prod, `codeman-beta` on the beta branch). */
-const DEFAULT_CODEMAN_TMUX_SOCKET = DEFAULT_TMUX_SOCKET;
 
 /**
  * Separator used in `tmux list-panes -F` output between session name and pid.
@@ -1185,7 +1181,7 @@ function isValidPath(path: string): boolean {
  * name: `CODEMAN_TMUX_SOCKET` env override if safe, else the built-in default.
  */
 function resolveConfiguredTmuxSocket(): string {
-  const raw = process.env.CODEMAN_TMUX_SOCKET ?? DEFAULT_CODEMAN_TMUX_SOCKET;
+  const raw = process.env.CODEMAN_TMUX_SOCKET ?? defaultTmuxSocket();
   if (!SAFE_TMUX_SOCKET_PATTERN.test(raw)) {
     console.warn(`[TmuxManager] Ignoring invalid CODEMAN_TMUX_SOCKET: ${JSON.stringify(raw)}`);
   }
@@ -1923,6 +1919,8 @@ export function resolveDockerLaunchOptions(
     LC_ALL: 'C.UTF-8',
     CODEMAN_SESSION_ID: sessionId.slice(0, 8),
     CODEMAN_MUX: '1',
+    CONCLAVE_SESSION_ID: sessionId.slice(0, 8),
+    CONCLAVE_MUX: '1',
   };
   // NAME-ONLY exec env forwarded from Codeman's process env (the docker client
   // inherits it), so API-key CLIs get their key without it appearing in argv.
@@ -2409,6 +2407,12 @@ export class TmuxManager extends EventEmitter implements TerminalMultiplexer {
       `export CODEMAN_HOOK_SECRET_FILE="${dataPath('hook-secret')}"`,
       // Path only, like the hook secret: the agent's API login (conclave-auth.ts).
       ...(tokenFile ? [`export CONCLAVE_AGENT_TOKEN_FILE="${tokenFile}"`] : []),
+      // Rename step 2: the CONCLAVE_* names, beside the CODEMAN_* ones kept for one release.
+      'export CONCLAVE_MUX=1',
+      `export CONCLAVE_SESSION_ID=${sessionId}`,
+      `export CONCLAVE_MUX_NAME=${muxName}`,
+      `export CONCLAVE_HOOK_SECRET_FILE="${dataPath('hook-secret')}"`,
+      ...(process.env.CODEMAN_API_URL ? [`export CONCLAVE_API_URL=${process.env.CODEMAN_API_URL}`] : []),
     ];
   }
 

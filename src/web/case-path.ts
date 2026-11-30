@@ -100,7 +100,7 @@ export function blockedReason(
   // the one this process uses.
   if (absPath.startsWith(ctx.home + sep)) {
     const firstSegment = absPath.slice(ctx.home.length + 1).split(sep)[0];
-    if (/^\.codeman/.test(firstSegment)) return "Codeman's own data folder cannot be a case";
+    if (/^\.(?:codeman|conclave)/.test(firstSegment)) return "Codeman's own data folder cannot be a case";
   }
   // Only the cases folder itself and its DIRECT children are listed as local cases (GET /api/cases reads
   // that one level), so only those would be registered twice. A deeper folder is not listed and is a

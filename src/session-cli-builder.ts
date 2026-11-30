@@ -189,6 +189,16 @@ export function buildPromptArgs(
   return args;
 }
 
+/** Rename step 2: the CONCLAVE_* names, beside the CODEMAN_* ones kept for one release. */
+function conclaveTwins(sessionId: string): Record<string, string> {
+  return {
+    CONCLAVE_MUX: '1',
+    CONCLAVE_SESSION_ID: sessionId,
+    CONCLAVE_HOOK_SECRET_FILE: dataPath('hook-secret'),
+    ...(process.env.CODEMAN_API_URL ? { CONCLAVE_API_URL: process.env.CODEMAN_API_URL } : {}),
+  };
+}
+
 /**
  * Build environment variables for Claude CLI processes (direct PTY, non-mux).
  *
@@ -248,6 +258,7 @@ export function buildClaudeEnv(sessionId: string): Record<string, string | undef
     // Path only (not the secret value) — hook curls cat it at execution time (COD-54)
     CODEMAN_HOOK_SECRET_FILE: dataPath('hook-secret'),
     ...tokenEnv(sessionId),
+    ...conclaveTwins(sessionId),
   });
   return env;
 }
@@ -304,5 +315,6 @@ export function buildShellEnv(sessionId: string): Record<string, string | undefi
     // Path only (not the secret value) — hook curls cat it at execution time (COD-54)
     CODEMAN_HOOK_SECRET_FILE: dataPath('hook-secret'),
     ...tokenEnv(sessionId),
+    ...conclaveTwins(sessionId),
   };
 }

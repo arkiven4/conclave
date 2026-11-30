@@ -155,7 +155,7 @@ describe("a non-admin's Revoke All", () => {
     const res = await fetch(url('/api/status'), { headers });
     expect(res.status).toBe(200);
     const cookie = (res.headers.get('set-cookie') || '').split(';')[0];
-    expect(cookie).toMatch(/^codeman_session=/);
+    expect(cookie).toMatch(/^conclave_session=/);
     return { Cookie: cookie };
   }
 
