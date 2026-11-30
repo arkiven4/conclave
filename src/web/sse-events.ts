@@ -506,6 +506,8 @@ export const AgentSkillLearned = 'agent:skillLearned' as const;
 export const AgentTask = 'agent:task' as const;
 /** AgentMeet: the usage monitor has a new reading (`{ readings }`). */
 export const AgentUsage = 'agent:usage' as const;
+/** Conclave: a chat message was posted (`{ workspace, message }`). */
+export const ChatMessage = 'chat:message' as const;
 
 // ─── Namespace Re-export ─────────────────────────────────────────────────────
 
@@ -737,4 +739,5 @@ export const SseEvent = {
   AgentSkillLearned,
   AgentTask,
   AgentUsage,
+  ChatMessage,
 } as const;

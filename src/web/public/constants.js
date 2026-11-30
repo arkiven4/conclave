@@ -1946,6 +1946,7 @@ const SSE_EVENTS = {
   AGENT_SKILL_LEARNED: 'agent:skillLearned',
   AGENT_TASK: 'agent:task',
   AGENT_USAGE: 'agent:usage',
+  CHAT_MESSAGE: 'chat:message',
 };
 
 // ═══════════════════════════════════════════════════════════════

@@ -3149,6 +3149,9 @@ export class WebServer extends EventEmitter {
       event.startsWith('update:') ||
       event.startsWith('system:') ||
       event.startsWith('cron:') ||
+      // Conclave: agents, tasks and chat are admin-only routes, so their events are too.
+      event.startsWith('agent:') ||
+      event.startsWith('chat:') ||
       event === SseEvent.SessionStatusTelemetry
     ) {
       return { adminOnly: true };

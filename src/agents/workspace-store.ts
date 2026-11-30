@@ -41,6 +41,16 @@ export const WorkspaceFolderSchema = z
 
 const agentId = z.string().regex(AGENT_ID_PATTERN);
 
+/** Channel ids: lowercase slug; `dm-` is reserved for direct messages (implied by the agents). */
+export const CHANNEL_ID_PATTERN = /^(?!dm-)[a-z0-9][a-z0-9-]{0,39}$/;
+export const ChannelSchema = z
+  .object({ id: z.string().regex(CHANNEL_ID_PATTERN), topic: z.string().max(200).default('') })
+  .strict();
+export const DEFAULT_CHANNELS = [
+  { id: 'general', topic: 'Anything about this workspace' },
+  { id: 'tasks', topic: 'Work handed between agents' },
+];
+
 export const WorkspaceSchema = z
   .object({
     id: z.string().regex(WORKSPACE_ID_PATTERN),
@@ -54,6 +64,10 @@ export const WorkspaceSchema = z
     /** The main folder, as a case name. */
     caseName: z.string().regex(CASE_NAME),
     folders: z.array(WorkspaceFolderSchema).max(20).default([]),
+    channels: z
+      .array(ChannelSchema)
+      .max(100)
+      .default(() => DEFAULT_CHANNELS.map((c) => ({ ...c }))),
     lead: agentId.optional(),
     agents: z.array(agentId).max(50).default([]),
     org: OrgSchema.default(() => OrgSchema.parse({})),
@@ -93,6 +107,10 @@ async function writeAll(list: Workspace[]): Promise<void> {
  * Called on every write.
  */
 export function assertConsistent(ws: Workspace): void {
+  const ids = ws.channels.map((c) => c.id);
+  if (new Set(ids).size !== ids.length) throw new AgentStoreError('Two channels share a name', 'invalid');
+  for (const must of ['general', 'tasks'])
+    if (!ids.includes(must)) throw new AgentStoreError(`#${must} cannot be removed`, 'invalid');
   const members = new Set(ws.agents);
   if (ws.lead && !members.has(ws.lead)) throw new AgentStoreError('The lead must be one of the agents', 'invalid');
   for (const [id, node] of Object.entries(ws.org.nodes)) {
