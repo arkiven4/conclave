@@ -672,11 +672,111 @@ Questions:
 7. Rename env vars, data dir and headers too (step 2), or keep those internal names?
 8. Classic UI: dev flag then remove (rec.), or keep serving it?
 
-### Open questions for the human
+### H. Product flow: Slack + Zoom (human, 2026-11-30). Supersedes B and E
 
-1. Tech: Preact + htm (rec.), or plain DOM, or React+Vite?
-2. Path: new UI at `/meet/` first (rec.), or take `/` now and move classic to `/classic/`?
-3. Meetings use each agent's own live session (rec.: it keeps its context and memory), or a fresh
-   session per meeting?
-4. Default moderator: coordinator round robin (rec., no extra cost) or a chosen agent?
-5. Any "classic" row above you want in v1 (file browser? cron? approvals?)
+**Flow**
+
+```text
+/  -> not logged in ............ /login
+   -> no admin account yet ..... /setup/admin      (first run only: create the admin)
+   -> setup not finished ....... /setup            (wizard)
+   -> otherwise ................ /home             (pick or create a project)
+/p/<project>                     Slack-style workspace of that project
+/p/<project>/meet/<id>           Zoom-style meeting inside that project
+```
+
+1. **Auth.** Every page except `/login` and `/setup/admin` needs a login. First run (no account in the
+   user store) shows "create admin" once, then never again. Reuse the scrypt user store of multi-user
+   mode (`users.json`, 0600) as the one account source; `CODEMAN_PASSWORD`-only login goes away
+   (env password stays only as a recovery path, decided at build).
+2. **Setup wizard** (resumable, each step skippable, re-openable from Settings):
+   detected CLIs + sign-in state (read only, the CLI logs itself in) · model endpoints (OpenRouter key,
+   local llama) · this computer's role (hub / member + token) and member computers · first agents and
+   the org chart (templates: manager, coder, analyst) · done.
+3. **Home** = project list + "New project". A project = one case (folder, git) + its agents, channels,
+   meetings, tasks. Existing cases show up as projects.
+4. **Project workspace (Slack style).** Left: channels (`#general`, `#tasks` (task events), one per
+   topic the user makes), DMs (one per agent), meetings (live / past). Middle: the channel's messages.
+   Right: a panel for the thing clicked (agent profile, task, file preview, terminal).
+   - Humans and agents post. An agent posts with a new MCP tool `post_message({channel, text, files?})`;
+     a file (image, pdf, md, csv, ...) is an upload into the project folder `.agentmeet-files/`
+     (same allowlist + magic checks as Codeman's prompt uploads) and renders inline.
+   - `@agent` in a channel, or any message in its DM, is delivered to that agent as a turn in its
+     live session (started if needed, same path as delegation); its answer comes back through
+     `post_message`, never by reading the screen.
+   - Task created / done / failed, rerouted, e-stop: system messages in `#tasks`.
+5. **Meeting (Zoom style)**, started from a channel ("Start meeting" with agents + mode). Gallery of
+   tiles (section D states), a meeting chat beside it, controls at the bottom (mode, pause, next,
+   end, invite, private message, e-stop).
+   - **Share screen** = an agent's live terminal on the big stage (read-only for everyone; the user
+     can take control). An agent can ask to share (`meeting_share`), the user can also pick a tile.
+   - While the user is in a meeting, an agent's `post_message` and files go to the **meeting chat**;
+     otherwise to the channel. At the end the transcript, summary and decisions are posted to the
+     channel that started it, and decisions can become tasks.
+
+**Server additions** (all JSON/JSONL under the data dir, one serialized writer each, the same pattern
+as tasks): projects (`projects.json`, wraps cases), channels + messages (`projects/<id>/channels/<ch>.jsonl`,
+capped, paged), files (in the project folder), meetings (section D). One SSE event per kind
+(`chat:message`, `agent:meeting`). Multi-user stays: a project has members (users); session ownership
+rules apply.
+
+**Tech (human: lightweight, few dependencies).** Preact + htm, vendored, no build step, no transitive
+deps (about 13 KB together); xterm.js (already vendored) for terminals. No CSS framework. Plain-DOM is
+the fallback if even that is too much.
+
+**Paths.** The new UI owns `/` (the human's first visit is `/`). Codeman's UI moves to `/classic/`
+behind a dev flag, then is removed (section G).
+
+**Naming (human asked for a recommendation; quick web check 2026-11-30, not a trademark search).**
+"AgentMeet" is taken: agentmeet.net bills itself "Google Meet, but for AI agents". "Roundtable" is an
+open-source AI dev-squad repo. Candidates with no AI-agent product found:
+
+| Name | Why | Bin / env / data dir |
+|---|---|---|
+| **Conclave** (rec.) | a closed meeting that decides; short, unused in this space | `conclave`, `CONCLAVE_*`, `~/.conclave` |
+| Bullpen | the open room where a team works and huddles (Slack + meeting) | `bullpen`, `BULLPEN_*`, `~/.bullpen` (a VC firm uses "Bullpen Capital") |
+| Quorum | the members needed to decide | taken by a JPMorgan blockchain |
+
+Rename internals: **yes** (human). Step 2 of section G, with the old `CODEMAN_*` names read as a
+fallback for one release and a one-shot data-dir move.
+
+**Build order (each step testable)**
+
+1. Rename step 1 (name, package, bin, MCP, notices) + vendor Preact/htm + the `/` shell:
+   auth gate, first-run admin, login, router, SSE client. Classic UI to `/classic/`.
+2. Setup wizard.
+3. Home + projects store.
+4. Channels + messages + files store, `post_message`, `@agent`/DM delivery; workspace UI.
+5. Agent panel (terminal, tasks, memory, skills, org, host, usage) in the right panel.
+6. Meeting store + coordinator + `meeting_say`/`meeting_share` (unit tested with fake sessions).
+7. Meeting UI: gallery, stage (share screen), meeting chat, controls; live acceptance.
+8. Rename step 2 (env, data dir, socket, headers, cookie) on both PCs + the tablet at once.
+9. Android client on the same API (later, human).
+
+**Acceptance (P4), replaces F**
+
+1. Fresh data dir: `/` -> create admin -> wizard -> home -> new project, in one pass, no terminal.
+2. In `#general`, `@coder fix X` reaches the coder's session; its reply and a screenshot it sends
+   show in the channel.
+3. A 4-agent standup meeting (claude, agy on computer B, opencode, codex/copilot) runs to its limit
+   alone; summary posted to the channel; a decision becomes a task that obeys the org rules.
+4. Share screen shows the real terminal; the user takes control and types.
+5. During the meeting an agent's file lands in the meeting chat, not the channel.
+6. Pause, private message and e-stop work mid-meeting.
+
+### Open questions for the human (P4, round 2)
+
+1. **Name**: Conclave (rec.), Bullpen, or your own?
+2. **Agent replies in chat**: an agent answers only when `@`-mentioned or DMed (rec., saves quota), or
+   reads every message in channels it is in?
+3. **Meeting sessions**: each agent's own live session (rec., keeps its context), or a fresh one?
+4. **Moderator** default: plain round robin (rec., no extra cost), or a chosen agent?
+5. **Projects vs cases**: one project = one case folder (rec.), or a project can hold several folders?
+
+### Open questions round 1 (answered 2026-11-30)
+
+1. Tech: lightweight, few deps -> Preact + htm vendored (section H).
+2. Path: the new UI owns `/`; classic to `/classic/` (section H).
+3-4. Carried to round 2.
+5. Classic features in v1: superseded by the Slack + Zoom flow (section H).
+6-8 (section G). Name: recommendation asked (section H). Rename internals: yes. Classic UI: dev flag, then removed.
