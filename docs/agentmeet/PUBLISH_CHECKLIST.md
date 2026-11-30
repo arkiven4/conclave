@@ -22,8 +22,10 @@ Decision (human, 2026-11-30): Conclave will be open source (AGPL-3.0-only, open 
 
 - [ ] Rename done (build steps 1 and 8): no user-facing "Codeman" left except the credits.
 - [ ] npm package name `conclave` (check it is free) or another; MCP server name.
-- [ ] README rewritten for Conclave: what it is, demo GIF/video, install, "built on Codeman,
-      inspired by Hermes Agent and agent-standup" with links. Same for `README.zh-CN.md` or drop it.
+- [x] README rewritten for Conclave (2026-11-30): what it is, install verified on a fresh clone,
+      first run, free mode, credits. Left: replace `YOUR-ORG/conclave` with the real clone URL, add a
+      demo GIF/video, refresh the screenshots in `docs/images/conclave/` on publish day.
+- [ ] `README.zh-CN.md` is still Codeman's: translate the new README or drop it.
 - [ ] `.github/SECURITY.md` and `.github/CONTRIBUTING.md` rewritten for Conclave (where to report,
       supported versions).
 - [ ] Contributor agreement: decide CLA (keeps the option to sell other licenses) or DCO
