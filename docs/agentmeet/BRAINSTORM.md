@@ -1009,3 +1009,38 @@ fallback for one release and a one-shot data-dir move.
   thread), and delegated tasks whose case is that workspace's main folder (the router skips non-free entries,
   holds the task when none is left). The lead is never limited.
 - **Shortcut:** a session already running keeps its CLI until it ends; switching free mode on does not restart it.
+
+### W. Support agent: change Conclave from inside Conclave (human, 2026-11-30). APPROVED
+
+**Goal:** a "Support" agent the user talks to in the web UI ("the meeting button is broken", "add a
+mute toggle"); it changes Conclave's own code and the running server picks it up without the user
+touching a terminal.
+
+**Why this is risky:** it is an agent with write access to the program that holds every other
+agent, its memory, the hub token and the user's logins. A bad edit can stop the server it needs to
+fix itself, and a prompt-injected agent elsewhere could ask it for a backdoor. Codeman's self-updater
+stays off (AGENTMEET rules), so this must not become a second, looser updater.
+
+| Option | How a change goes live | Cons |
+|---|---|---|
+| A. Edit in place, restart | agent edits the checkout, build, restart | one bad edit takes the server down; no review |
+| B. Branch + checks + one-click apply (recommended) | agent works in a git worktree on a `support/<n>` branch; Conclave runs typecheck, lint and the related tests; the user sees a summary + diff and clicks **Apply**; Conclave merges, builds and restarts; the previous commit is kept for **Undo** | one click per change |
+| C. Same as B, auto-apply when checks pass | no click | the checks are the only gate on code that runs with all your keys |
+
+**Recommendation:** B. A built-in agent (`support`, the user's chosen coding agent) with a
+`#support` channel. It works only in a worktree of the Conclave checkout, never on the live tree.
+Apply = fast-forward merge onto the running branch, `npm run build`, restart through the service
+manager (needs `service install`, else Conclave relaunches itself detached like `web -d`). Before the
+restart Conclave records the old commit; if the new server does not answer `/api/status` within 60 s
+it rolls back and restarts the old build. Tmux sessions (every agent) survive the restart.
+Admin only. Messages from other agents never reach the support agent (only the human's #support).
+Frontend-only changes need no restart (cache-busting already reloads them); the summary says which.
+
+**Open questions**
+1. Option B (click Apply) or C (auto when checks pass)?
+2. Which coding agent runs Support: the lead's subscription CLI, or its own choice in settings?
+3. Should Support also be allowed to commit/push to your GitHub repo, or only to the local checkout?
+
+**Decisions (human, 2026-11-30):** option B, a change goes live only after the user clicks Apply;
+Support runs on the lead's coding agent (the subscription); commits stay local, never pushed.
+Build is the next session's work (the user cleared this one).
