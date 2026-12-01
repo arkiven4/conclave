@@ -4,8 +4,9 @@ import fs from 'node:fs/promises';
 import { dataPath } from '../src/config/instance.js';
 import { agentsRoot, createAgent } from '../src/agents/agent-store.js';
 import { createWorkspace, type Workspace } from '../src/agents/workspace-store.js';
-import { meetingsDir, getMeeting, roundOrder } from '../src/agents/meeting-store.js';
+import { clearMeetings, getMeeting, roundOrder } from '../src/agents/meeting-store.js';
 import { createMeetingService } from '../src/web/meeting-service.js';
+import { resetConclaveDbForTests } from '../src/agents/conclave-db.js';
 
 let ws: Workspace;
 let prompts: Array<{ to: string; text: string }>;
@@ -39,9 +40,8 @@ const lastTimer = () => timers.filter((t) => !t.cleared).at(-1)!;
 
 beforeEach(async () => {
   await fs.rm(agentsRoot(), { recursive: true, force: true });
-  await fs.rm(dataPath('workspaces.json'), { force: true });
-  await fs.rm(meetingsDir(), { recursive: true, force: true });
-  await fs.rm(dataPath('chat'), { recursive: true, force: true });
+  resetConclaveDbForTests();
+  clearMeetings();
   for (const id of ['lead', 'ann', 'bob']) await createAgent({ id, name: id.toUpperCase() });
   ws = await createWorkspace({ name: 'Shop', caseName: 'shop', agents: ['lead', 'ann', 'bob'], lead: 'lead' });
   prompts = [];

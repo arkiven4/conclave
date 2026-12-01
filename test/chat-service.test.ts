@@ -7,6 +7,7 @@ import { createWorkspace, type Workspace } from '../src/agents/workspace-store.j
 import { readChannel, readThread } from '../src/agents/chat-store.js';
 import { createChatService, type ChatDeps } from '../src/web/chat-service.js';
 import type { Task } from '../src/agents/task-store.js';
+import { resetConclaveDbForTests } from '../src/agents/conclave-db.js';
 
 const boss = { kind: 'human' as const, id: 'boss', name: 'Boss' };
 let ws: Workspace;
@@ -41,8 +42,7 @@ const settle = () => new Promise((r) => setTimeout(r, 30));
 
 beforeEach(async () => {
   await fs.rm(agentsRoot(), { recursive: true, force: true });
-  await fs.rm(dataPath('workspaces.json'), { force: true });
-  await fs.rm(dataPath('chat'), { recursive: true, force: true });
+  resetConclaveDbForTests();
   for (const [id, name] of [
     ['mira', 'Mira'],
     ['coder', 'Coder'],

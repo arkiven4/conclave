@@ -1,7 +1,6 @@
 /**
  * @fileoverview Conclave meetings (BRAINSTORM D, L step 6): the stored meeting and the pure turn rules.
- * One JSON file per meeting under `dataPath('meetings')`, 0600, written temp file + rename through
- * the shared serialized writer. The coordinator (web/meeting-service.ts) owns timers and delivery.
+ * One row per meeting in conclave.db, written through the shared serialized writer. The coordinator (web/meeting-service.ts) owns timers and delivery.
  *
  * Turn order per mode: standup = one round robin; brainstorm = round 1 all at once, then round
  * robin; review / research / planning / debate = round robin with the moderator closing each
@@ -11,11 +10,9 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import fs from 'node:fs/promises';
-import { join } from 'node:path';
 import { z } from 'zod';
-import { dataPath } from '../config/instance.js';
-import { AGENT_ID_PATTERN, AgentStoreError, readJsonFile, serialized, writeFileAtomic } from './agent-store.js';
+import { AGENT_ID_PATTERN, AgentStoreError, serialized } from './agent-store.js';
+import { db, getDoc, listDocs, putDoc } from './conclave-db.js';
 import { WORKSPACE_ID_PATTERN } from './workspace-store.js';
 
 export const MEETING_MODES = ['standup', 'brainstorm', 'debate', 'review', 'research', 'planning', 'free'] as const;
@@ -79,11 +76,15 @@ export interface Meeting {
   updatedAt: number;
 }
 
-export const meetingsDir = () => dataPath('meetings');
-const fileOf = (id: string) => {
+const checkId = (id: string) => {
   if (!MEETING_ID_PATTERN.test(id)) throw new AgentStoreError(`Meeting ${id} not found`, 'not_found');
-  return join(meetingsDir(), `${id}.json`);
+  return id;
 };
+
+/** Removes every stored meeting (tests). */
+export function clearMeetings(): void {
+  db().prepare("DELETE FROM docs WHERE kind = 'meeting'").run();
+}
 
 export function newMeetingId(now = Date.now()): string {
   return `mt-${now.toString(36)}-${randomBytes(3).toString('hex')}`;
@@ -148,23 +149,15 @@ export function roundAllPassed(m: Pick<Meeting, 'turns' | 'round'>): boolean {
 }
 
 export async function saveMeeting(m: Meeting): Promise<void> {
-  await serialized(() => writeFileAtomic(fileOf(m.id), JSON.stringify(m, null, 2) + '\n'));
+  await serialized(async () => putDoc('meeting', checkId(m.id), m, m.createdAt));
 }
 
 export async function getMeeting(id: string): Promise<Meeting | undefined> {
-  return (await readJsonFile(fileOf(id))) as Meeting | undefined;
+  return getDoc<Meeting>('meeting', checkId(id));
 }
 
 export async function listMeetings(workspace?: string): Promise<Meeting[]> {
-  const names = await fs.readdir(meetingsDir()).catch(() => [] as string[]);
-  const all = await Promise.all(
-    names
-      .filter((n) => n.endsWith('.json') && MEETING_ID_PATTERN.test(n.slice(0, -5)))
-      .map((n) => getMeeting(n.slice(0, -5)).catch(() => undefined))
-  );
-  return all
-    .filter((m): m is Meeting => !!m && (!workspace || m.workspace === workspace))
-    .sort((a, b) => b.createdAt - a.createdAt);
+  return listDocs<Meeting>('meeting').filter((m) => !workspace || m.workspace === workspace);
 }
 
 export const isLive = (m: Meeting) => m.state === 'running' || m.state === 'paused' || m.state === 'closing';

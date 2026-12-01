@@ -12,9 +12,11 @@ import {
 import { createPickCli } from '../src/agents/auto-router.js';
 import { delegate, tick, type DelegationDeps } from '../src/agents/delegation.js';
 import { listTasks, type Task } from '../src/agents/task-store.js';
+import { resetConclaveDbForTests } from '../src/agents/conclave-db.js';
 
 beforeEach(async () => {
   await fs.rm(agentsRoot(), { recursive: true, force: true });
+  resetConclaveDbForTests();
 });
 
 describe('usage readers', () => {

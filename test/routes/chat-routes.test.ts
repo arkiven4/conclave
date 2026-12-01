@@ -9,14 +9,14 @@ import { agentsRoot, createAgent, recordAgentSession } from '../../src/agents/ag
 import { createWorkspace } from '../../src/agents/workspace-store.js';
 import { createChatService } from '../../src/web/chat-service.js';
 import { registerChatRoutes } from '../../src/web/routes/chat-routes.js';
+import { resetConclaveDbForTests } from '../../src/agents/conclave-db.js';
 
 let app: FastifyInstance;
 const sent: string[] = [];
 
 beforeEach(async () => {
   await fs.rm(agentsRoot(), { recursive: true, force: true });
-  await fs.rm(dataPath('workspaces.json'), { force: true });
-  await fs.rm(dataPath('chat'), { recursive: true, force: true });
+  resetConclaveDbForTests();
   await createAgent({ id: 'coder', name: 'Coder' });
   await createAgent({ id: 'outsider', name: 'Outsider' });
   await createWorkspace({ name: 'Shop', caseName: 'shop', agents: ['coder'] });

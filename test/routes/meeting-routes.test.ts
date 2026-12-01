@@ -5,17 +5,18 @@ import fs from 'node:fs/promises';
 import { dataPath } from '../../src/config/instance.js';
 import { agentsRoot, createAgent, recordAgentSession } from '../../src/agents/agent-store.js';
 import { createWorkspace } from '../../src/agents/workspace-store.js';
-import { meetingsDir } from '../../src/agents/meeting-store.js';
+import { clearMeetings } from '../../src/agents/meeting-store.js';
 import { createMeetingService } from '../../src/web/meeting-service.js';
 import { registerMeetingRoutes } from '../../src/web/routes/meeting-routes.js';
+import { resetConclaveDbForTests } from '../../src/agents/conclave-db.js';
 
 let app: FastifyInstance;
 const delivered: string[] = [];
 
 beforeEach(async () => {
   await fs.rm(agentsRoot(), { recursive: true, force: true });
-  await fs.rm(dataPath('workspaces.json'), { force: true });
-  await fs.rm(meetingsDir(), { recursive: true, force: true });
+  resetConclaveDbForTests();
+  clearMeetings();
   await createAgent({ id: 'ann', name: 'Ann' });
   await createAgent({ id: 'bob', name: 'Bob' });
   await createWorkspace({ name: 'Shop', caseName: 'shop', agents: ['ann', 'bob'] });

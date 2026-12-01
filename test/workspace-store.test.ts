@@ -1,7 +1,6 @@
 /** Workspaces: create/update/delete, consistency rules, and the per-workspace org used by delegation. */
 import { describe, it, expect, beforeEach } from 'vitest';
 import fs from 'node:fs/promises';
-import { join } from 'node:path';
 import { dataPath } from '../src/config/instance.js';
 import { agentsRoot, createAgent } from '../src/agents/agent-store.js';
 import { delegatesOf, writeOrg } from '../src/agents/org-store.js';
@@ -14,6 +13,7 @@ import {
   updateWorkspace,
 } from '../src/agents/workspace-store.js';
 import { delegate, type DelegationDeps } from '../src/agents/delegation.js';
+import { resetConclaveDbForTests } from '../src/agents/conclave-db.js';
 
 const deps: DelegationDeps = {
   startWorker: async () => ({ sessionId: 'w-1' }),
@@ -27,7 +27,7 @@ const deps: DelegationDeps = {
 
 beforeEach(async () => {
   await fs.rm(agentsRoot(), { recursive: true, force: true });
-  await fs.rm(dataPath('workspaces.json'), { force: true });
+  resetConclaveDbForTests();
   for (const id of ['mira', 'coder', 'analyst', 'solo']) await createAgent({ id, name: id });
   // Global org: solo may hand work to coder; mira leads nobody.
   await writeOrg({ nodes: { solo: { reportsTo: 'human', canDelegateTo: ['coder'] } } });
@@ -74,12 +74,6 @@ describe('workspace store', () => {
     expect((await updateWorkspace(ws.id, { lead: null })).lead).toBeUndefined();
   });
 
-  it('refuses to touch a file that does not parse', async () => {
-    await fs.writeFile(dataPath('workspaces.json'), '{"workspaces": 3}');
-    await expect(createWorkspace({ name: 'c', caseName: 'c' })).rejects.toThrow(/not valid/);
-    expect(await fs.readFile(dataPath('workspaces.json'), 'utf8')).toBe('{"workspaces": 3}');
-  });
-
   it('delete removes only the record', async () => {
     const ws = await createWorkspace({ name: 'd', caseName: 'd', agents: ['coder'] });
     await deleteWorkspace(ws.id);
@@ -108,7 +102,7 @@ describe('per-workspace org', () => {
   });
 });
 
-it('keeps the file private', async () => {
+it('keeps the database private', async () => {
   await createWorkspace({ name: 'e', caseName: 'e' });
-  expect((await fs.stat(join(dataPath('workspaces.json')))).mode & 0o077).toBe(0);
+  expect((await fs.stat(dataPath('conclave.db'))).mode & 0o077).toBe(0);
 });

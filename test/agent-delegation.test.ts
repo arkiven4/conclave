@@ -6,6 +6,7 @@ import { canDelegate, delegatesOf, orgSliceItems, OrgSchema, writeOrg, readOrg }
 import { reduceTask, listTasks, type Task } from '../src/agents/task-store.js';
 import { cancelTask, delegate, reportResult, tick, type DelegationDeps } from '../src/agents/delegation.js';
 import { setEstop } from '../src/agents/estop.js';
+import { resetConclaveDbForTests } from '../src/agents/conclave-db.js';
 
 function fakeDeps(over: Partial<DelegationDeps> = {}) {
   const alive = new Set<string>();
@@ -35,6 +36,7 @@ function fakeDeps(over: Partial<DelegationDeps> = {}) {
 
 beforeEach(async () => {
   await fs.rm(join(agentsRoot()), { recursive: true, force: true });
+  resetConclaveDbForTests();
   await setEstop(false).catch(() => {});
   for (const id of ['lead', 'analyst', 'coder', 'tester', 'other'])
     await createAgent({ id, name: id[0].toUpperCase() + id.slice(1) });
@@ -182,15 +184,15 @@ describe('delegation', () => {
 });
 
 describe('org memory and task history (P3 §9)', () => {
-  it('records a finished task in index.jsonl, in search, and in insights', async () => {
+  it('records a finished task in the tasks table, in search, and in insights', async () => {
     const f = fakeDeps();
     const { task } = await delegate(
       { from: 'human', to: 'coder', title: 'Fix login', brief: 'the oauth callback 500s' },
       f.deps
     );
     await reportResult(task.workerSessionId!, { status: 'done', summary: 'patched redirect uri' }, f.deps);
-    const rows = (await fs.readFile(join(agentsRoot(), '_tasks', 'index.jsonl'), 'utf-8')).trim().split('\n');
-    expect(JSON.parse(rows[0])).toMatchObject({ id: task.id, state: 'done', summary: 'patched redirect uri' });
+    const { getTask } = await import('../src/agents/task-store.js');
+    expect(await getTask(task.id)).toMatchObject({ state: 'done', result: { summary: 'patched redirect uri' } });
     const { searchAgentSessions } = await import('../src/agents/session-index.js');
     expect((await searchAgentSessions('coder', 'oauth callback')).map((h) => h.sessionId)).toContain(task.id);
     const { taskCounts } = await import('../src/agents/task-store.js');

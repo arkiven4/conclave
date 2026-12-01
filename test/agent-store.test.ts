@@ -47,16 +47,6 @@ describe('agent store', () => {
     expect(trash.some((n) => n.startsWith('builder-'))).toBe(true);
     expect((await listAgents()).map((x) => x.id)).toContain('builder-2');
   });
-
-  it('refuses to overwrite a corrupt session map', async () => {
-    await fs.mkdir(agentsRoot(), { recursive: true });
-    await fs.writeFile(join(agentsRoot(), '_sessions.json'), '{broken');
-    await expect(recordAgentSession('s2', { agentId: 'x', startedAt: 1, mode: 'claude' })).rejects.toThrow(
-      /not valid JSON/
-    );
-    expect(await fs.readFile(join(agentsRoot(), '_sessions.json'), 'utf-8')).toBe('{broken');
-    await fs.rm(join(agentsRoot(), '_sessions.json'));
-  });
 });
 
 describe('agent routes', () => {

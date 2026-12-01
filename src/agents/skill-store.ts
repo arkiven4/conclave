@@ -9,7 +9,7 @@
  * skill that fails the injection scan, which stays a draft with the reason.
  * Every write keeps the previous text in `.versions/<n>.md` (history + revert). A PINNED skill is changed
  * by a human only (the reference agent curator invariant). Support files live under `references/` (markdown only).
- * Every non-human save is appended to the "What agents learned" feed (`agents/_learned.jsonl`) and
+ * Every non-human save is appended to the "What agents learned" feed (conclave.db `learned`) and
  * announced through `onSkillLearned` (the server turns it into an SSE event + push).
  */
 
@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { AgentStoreError, agentDir, agentsRoot, readJsonFile, serialized, writeFileAtomic } from './agent-store.js';
 import { firstThreatMessage, redactSecrets } from './text-safety.js';
 import type { Writer } from './memory-store.js';
+import { db, tx } from './conclave-db.js';
 
 export const SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const SKILL_DESCRIPTION_MAX = 300;
@@ -430,7 +431,6 @@ export interface LearnedEvent {
   at: number;
 }
 const LEARNED_MAX_LINES = 1000;
-const learnedPath = () => join(agentsRoot(), '_learned.jsonl');
 let learnedListener: ((e: LearnedEvent) => void) | undefined;
 
 /** The server sets this once (SSE broadcast + push). */
@@ -451,9 +451,10 @@ function pickLearned(m: SkillMeta): Omit<LearnedEvent, 'agentId'> {
 
 /** Called inside `serialized` by saveSkill. Keeps the newest LEARNED_MAX_LINES lines. */
 async function recordLearned(e: LearnedEvent): Promise<void> {
-  const old = await fs.readFile(learnedPath(), 'utf-8').catch(() => '');
-  const lines = [...old.split('\n').filter(Boolean), JSON.stringify(e)].slice(-LEARNED_MAX_LINES);
-  await writeFileAtomic(learnedPath(), `${lines.join('\n')}\n`);
+  tx((d) => {
+    d.prepare('INSERT INTO learned (doc) VALUES (?)').run(JSON.stringify(e));
+    d.prepare('DELETE FROM learned WHERE seq <= (SELECT MAX(seq) FROM learned) - ?').run(LEARNED_MAX_LINES);
+  });
   try {
     learnedListener?.(e);
   } catch {
@@ -462,14 +463,8 @@ async function recordLearned(e: LearnedEvent): Promise<void> {
 }
 
 export async function readLearned(limit = 50): Promise<LearnedEvent[]> {
-  const raw = await fs.readFile(learnedPath(), 'utf-8').catch(() => '');
-  const out: LearnedEvent[] = [];
-  for (const l of raw.split('\n').filter(Boolean).slice(-limit).reverse()) {
-    try {
-      out.push(JSON.parse(l) as LearnedEvent);
-    } catch {
-      /* skip a torn line */
-    }
-  }
-  return out;
+  return db()
+    .prepare('SELECT doc FROM learned ORDER BY seq DESC LIMIT ?')
+    .all(Math.max(limit, 0))
+    .map((r) => JSON.parse(r.doc as string) as LearnedEvent);
 }

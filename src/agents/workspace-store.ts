@@ -1,27 +1,19 @@
 /**
- * @fileoverview Conclave workspaces (BRAINSTORM K, L step 3, M): one file `workspaces.json` in the
- * data dir, one serialized writer (the agent store's queue).
+ * @fileoverview Conclave workspaces (BRAINSTORM K, L step 3, M): one row each in conclave.db, one
+ * serialized writer (the agent store's queue).
  *
  * A workspace lives on one computer (`host`), has a main folder (a case: sessions start there) plus
  * extra folders marked read-only or editable, a lead agent, its agents, and its own org chart. The
  * human sits above every lead. A session whose case is a workspace's main folder uses that
- * workspace's org; everything else keeps the global `_org.json` (`orgForCase`), so nothing that
+ * workspace's org; everything else keeps the global org (`orgForCase`), so nothing that
  * existed before workspaces changes behaviour.
  *
  * Deleting a workspace removes its record only: never a folder, an agent or a case.
  */
 
 import { z } from 'zod';
-import { dataPath } from '../config/instance.js';
-import {
-  AGENT_ID_PATTERN,
-  AgentStoreError,
-  getAgent,
-  readJsonFile,
-  serialized,
-  slugifyAgentId,
-  writeFileAtomic,
-} from './agent-store.js';
+import { AGENT_ID_PATTERN, AgentStoreError, getAgent, serialized, slugifyAgentId } from './agent-store.js';
+import { deleteDoc, listDocs, putDoc } from './conclave-db.js';
 import { assertNoCycle, ORG_ROOT, OrgSchema, readOrg, type Org } from './org-store.js';
 
 export const WORKSPACE_ID_PATTERN = AGENT_ID_PATTERN;
@@ -93,21 +85,12 @@ export const WorkspaceUpdateSchema = WorkspaceSchema.omit({ id: true, createdAt:
   .extend({ lead: agentId.nullable().optional() })
   .strict();
 
-const FileSchema = z.object({ workspaces: z.array(WorkspaceSchema).default([]) });
-const filePath = () => dataPath('workspaces.json');
-
-/** Missing file = none. A file that does not parse refuses, never reads as empty (a write would erase all). */
+/** Every workspace, oldest first. */
 async function readAll(): Promise<Workspace[]> {
-  const raw = await readJsonFile(filePath());
-  if (raw === undefined) return [];
-  const parsed = FileSchema.safeParse(raw);
-  if (!parsed.success) throw new AgentStoreError(`${filePath()} is not valid; fix or remove it`, 'refused');
-  return parsed.data.workspaces;
+  return listDocs<Workspace>('workspace').reverse();
 }
 
-async function writeAll(list: Workspace[]): Promise<void> {
-  await writeFileAtomic(filePath(), JSON.stringify({ workspaces: list }, null, 2) + '\n');
-}
+const save = (ws: Workspace) => putDoc('workspace', ws.id, ws, ws.createdAt);
 
 /**
  * Lead in the agent list; org nodes only for members; reporting lines end at the human or a member.
@@ -184,7 +167,7 @@ export async function createWorkspace(input: unknown, now = Date.now()): Promise
     assertConsistent(ws);
     assertFolderFree(list, ws);
     await assertAgentsExist(ws.agents);
-    await writeAll([...list, ws]);
+    save(ws);
     return ws;
   });
 }
@@ -220,8 +203,7 @@ export async function updateWorkspace(id: string, patch: unknown, now = Date.now
     assertConsistent(next);
     assertFolderFree(list, next);
     await assertAgentsExist(next.agents);
-    list[at] = next;
-    await writeAll(list);
+    save(next);
     return next;
   });
 }
@@ -230,7 +212,7 @@ export function deleteWorkspace(id: string): Promise<void> {
   return serialized(async () => {
     const list = await readAll();
     if (!list.some((w) => w.id === id)) throw new AgentStoreError(`Workspace "${id}" not found`, 'not_found');
-    await writeAll(list.filter((w) => w.id !== id));
+    deleteDoc('workspace', id);
   });
 }
 

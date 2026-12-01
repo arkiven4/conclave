@@ -1,13 +1,73 @@
 /**
- * @fileoverview Conclave backup/export (REFERENCE_COVERAGE audit 3): the whole `agents/` store (profiles,
+ * @fileoverview Conclave backup/export (REFERENCE_COVERAGE audit 3): the whole agents store (profiles,
  * SOUL, memory, USER.md, project memory, skills with their versions and references, session map,
- * learned feed) as one JSON bundle of text files, and a restore that only ADDS files: an existing file is
- * never overwritten, so a restore can never destroy current state. Session snapshots are left out (they are
+ * learned feed) as one JSON bundle of text files, and a restore that only ADDS: an existing file or record
+ * is never overwritten, so a restore can never destroy current state. Profiles, the session map and the
+ * learned feed live in conclave.db; the bundle carries them under their old file names
+ * (`<id>/profile.json`, `_sessions.json`, `_learned.jsonl`) so bundles made before the move still restore. Session snapshots are left out (they are
  * rebuilt at every launch). Human only (the routes check it): a bundle holds every memory entry.
  */
 import fs from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { AgentStoreError, agentsRoot, serialized, writeFileAtomic } from './agent-store.js';
+import {
+  AGENT_ID_PATTERN,
+  AgentProfileSchema,
+  type AgentProfile,
+  type AgentSessionEntry,
+  AgentStoreError,
+  agentsRoot,
+  allAgentSessions,
+  listAgents,
+  serialized,
+  writeFileAtomic,
+} from './agent-store.js';
+import { db, getDoc, putDoc, tx } from './conclave-db.js';
+
+const PROFILE_PATH = /^([a-z0-9][a-z0-9-]{0,39})\/profile\.json$/;
+const SESSIONS_PATH = '_sessions.json';
+const LEARNED_PATH = '_learned.jsonl';
+
+/** The records kept in conclave.db, as bundle files. */
+async function databaseFiles(): Promise<Record<string, string>> {
+  const files: Record<string, string> = {};
+  for (const a of await listAgents()) files[`${a.id}/profile.json`] = JSON.stringify(a, null, 2);
+  const sessions = Object.fromEntries((await allAgentSessions()).map(({ sessionId, ...e }) => [sessionId, e]));
+  if (Object.keys(sessions).length) files[SESSIONS_PATH] = JSON.stringify(sessions, null, 2);
+  const learned = db().prepare('SELECT doc FROM learned ORDER BY seq').all();
+  if (learned.length) files[LEARNED_PATH] = learned.map((r) => r.doc as string).join('\n') + '\n';
+  return files;
+}
+
+/** Adds one database-held bundle file. Returns false when everything in it already exists. */
+function restoreDatabaseFile(rel: string, text: string): boolean {
+  const profile = PROFILE_PATH.exec(rel);
+  if (profile) {
+    if (getDoc('agent', profile[1])) return false;
+    const p: AgentProfile = AgentProfileSchema.parse(JSON.parse(text));
+    if (p.id !== profile[1]) throw new AgentStoreError(`${rel} names agent "${p.id}"`, 'invalid');
+    putDoc('agent', p.id, p, p.createdAt);
+    return true;
+  }
+  if (rel === SESSIONS_PATH) {
+    let added = false;
+    for (const [sid, e] of Object.entries(JSON.parse(text) as Record<string, AgentSessionEntry>)) {
+      if (getDoc('session', sid) || !AGENT_ID_PATTERN.test(e?.agentId ?? '')) continue;
+      putDoc('session', sid, e, e.startedAt ?? 0);
+      added = true;
+    }
+    return added;
+  }
+  // _learned.jsonl: like a file, added only when the feed is empty.
+  if (db().prepare('SELECT 1 FROM learned LIMIT 1').get()) return false;
+  const lines = text.split('\n').filter(Boolean);
+  tx((d) => {
+    const ins = d.prepare('INSERT INTO learned (doc) VALUES (?)');
+    for (const l of lines) ins.run(JSON.stringify(JSON.parse(l)));
+  });
+  return lines.length > 0;
+}
+
+const isDatabaseFile = (rel: string) => PROFILE_PATH.test(rel) || rel === SESSIONS_PATH || rel === LEARNED_PATH;
 
 export const BACKUP_VERSION = 1;
 const MAX_FILES = 5000;
@@ -51,6 +111,12 @@ export async function exportAgents(): Promise<AgentBackup> {
     }
   };
   await walk(root);
+  for (const [rel, text] of Object.entries(await databaseFiles())) {
+    bytes += text.length;
+    files[rel] = text;
+  }
+  if (Object.keys(files).length > MAX_FILES || bytes > MAX_BYTES)
+    throw new AgentStoreError('The agents store is too large to export in one bundle', 'refused');
   return { version: BACKUP_VERSION, createdAt: Date.now(), files };
 }
 
@@ -85,6 +151,15 @@ export async function restoreAgents(b: AgentBackup): Promise<{ written: string[]
     const written: string[] = [];
     const skipped: string[] = [];
     for (const rel of names) {
+      if (isDatabaseFile(rel)) {
+        try {
+          (restoreDatabaseFile(rel, b.files[rel]) ? written : skipped).push(rel);
+        } catch (err) {
+          if (err instanceof AgentStoreError) throw err;
+          throw new AgentStoreError(`Invalid file in bundle: ${rel}`, 'invalid');
+        }
+        continue;
+      }
       const abs = join(root, ...rel.split('/'));
       const exists = await fs.lstat(abs).then(
         () => true,

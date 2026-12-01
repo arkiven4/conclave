@@ -1,22 +1,14 @@
 /**
- * @fileoverview Conclave delegated tasks (BRAINSTORM.md P3 §2): one JSON file per task under
- * `agents/_tasks/`, changed only through the pure `reduceTask()` and the store's serialized writer.
+ * @fileoverview Conclave delegated tasks (BRAINSTORM.md P3 §2): one row per task in conclave.db, changed
+ * only through the pure `reduceTask()` and the store's serialized writer.
  *
  * States: queued → running → done | failed | cancelled; failed/cancelled → queued again on retry.
  * An event the table does not list for the current state is refused (409), never applied.
  */
 import { createHash, randomUUID } from 'node:crypto';
-import fs from 'node:fs/promises';
-import { join } from 'node:path';
 import { z } from 'zod';
-import {
-  AGENT_ID_PATTERN,
-  AgentStoreError,
-  agentsRoot,
-  readJsonFile,
-  serialized,
-  writeFileAtomic,
-} from './agent-store.js';
+import { AGENT_ID_PATTERN, AgentStoreError, serialized } from './agent-store.js';
+import { getDoc, listDocs, putDoc } from './conclave-db.js';
 
 export const TASK_STATES = ['queued', 'running', 'done', 'failed', 'cancelled'] as const;
 export type TaskState = (typeof TASK_STATES)[number];
@@ -143,31 +135,25 @@ export function reduceTask(t: Task, e: TaskEvent): Task {
   }
 }
 
-const tasksDir = () => join(agentsRoot(), '_tasks');
 const TASK_ID_RE = /^t-[a-z0-9-]{8,40}$/;
-const taskPath = (id: string) => {
+const checkId = (id: string) => {
   if (!TASK_ID_RE.test(id)) throw new AgentStoreError('Invalid task id', 'invalid');
-  return join(tasksDir(), `${id}.json`);
+  return id;
 };
+const saveTask = (t: Task) => putDoc('task', t.id, t, t.createdAt);
 
 export function dedupeKey(from: string, to: string, brief: string): string {
   return createHash('sha256').update(`${from}\0${to}\0${brief.trim()}`).digest('hex').slice(0, 32);
 }
 
 export async function getTask(id: string): Promise<Task | undefined> {
-  return (await readJsonFile(taskPath(id))) as Task | undefined;
+  return getDoc<Task>('task', checkId(id));
 }
 
-// shortcut: lists by reading every file (newest MAX_LIST first), move to an index file past ~5k tasks.
 const MAX_LIST = 2000;
+/** The newest MAX_LIST tasks, newest first. */
 export async function listTasks(): Promise<Task[]> {
-  const names = (await fs.readdir(tasksDir()).catch(() => [] as string[])).filter((n) => n.endsWith('.json'));
-  const out: Task[] = [];
-  for (const n of names) {
-    const t = (await readJsonFile(join(tasksDir(), n)).catch(() => undefined)) as Task | undefined;
-    if (t?.id) out.push(t);
-  }
-  return out.sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_LIST);
+  return listDocs<Task>('task', MAX_LIST);
 }
 
 export interface NewTask {
@@ -200,7 +186,7 @@ export async function createTask(input: NewTask, now = Date.now()): Promise<{ ta
       createdAt: now,
       updatedAt: now,
     };
-    await writeFileAtomic(taskPath(task.id), JSON.stringify(task, null, 2));
+    saveTask(task);
     return { task, duplicate: false };
   });
 }
@@ -211,36 +197,24 @@ export function applyTaskEvent(id: string, event: TaskEvent): Promise<Task> {
     const t = await getTask(id);
     if (!t) throw new AgentStoreError(`Task ${id} not found`, 'not_found');
     const next = reduceTask(t, event);
-    await writeFileAtomic(taskPath(id), JSON.stringify(next, null, 2));
+    saveTask(next);
     if (TERMINAL.has(next.state) && !TERMINAL.has(t.state)) await recordTaskHistory(next);
     return next;
   });
 }
 
 /**
- * P3 §9: one row per finished task in `_tasks/index.jsonl`, and the task in each agent's session search
- * (title + brief + result), so "who did X before" is findable. A failed index write never fails the task.
+ * P3 §9: a finished task goes into each agent's session search (title + brief + result), so "who did X
+ * before" is findable. A failed index write never fails the task (the tasks table still holds it).
  */
 async function recordTaskHistory(t: Task): Promise<void> {
-  const row = {
-    id: t.id,
-    title: t.title,
-    from: t.from,
-    to: t.to,
-    state: t.state,
-    reason: t.reason,
-    cli: t.cli,
-    summary: t.result?.summary,
-    endedAt: t.endedAt,
-  };
-  await fs.appendFile(join(tasksDir(), 'index.jsonl'), JSON.stringify(row) + '\n', { mode: 0o600 }).catch(() => {});
   try {
     const { addSummary } = await import('./session-index.js');
     const text = `Task ${t.id} (${t.state}) from ${t.from} to ${t.to}: ${t.title}\n${t.brief.slice(0, 2000)}\n${t.result ? `Result: ${t.result.summary}` : (t.reason ?? '')}`;
     for (const agentId of new Set([t.to, t.from].filter((a) => a !== 'human')))
       addSummary(agentId, t.id, text, { caseName: t.caseName });
   } catch {
-    /* search index unavailable: the jsonl row still records it */
+    /* search index unavailable: the task row still records it */
   }
 }
 

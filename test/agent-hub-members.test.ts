@@ -6,6 +6,7 @@ import {
   createMember,
   enqueueJob,
   jobForSession,
+  listMembers,
   memberSessionAlive,
   notePresence,
   reportJob,
@@ -24,6 +25,7 @@ import {
   writeMemberConfig,
 } from '../src/agents/member-client.js';
 import { registerHubRoutes } from '../src/web/routes/hub-routes.js';
+import { resetConclaveDbForTests } from '../src/agents/conclave-db.js';
 
 const startJob = (over: Partial<StartJob> = {}) => ({
   kind: 'start' as const,
@@ -39,15 +41,15 @@ const startJob = (over: Partial<StartJob> = {}) => ({
 
 beforeEach(async () => {
   resetHubForTests();
-  for (const f of ['hub-members.json', 'member.json', 'member-sessions.json'])
-    await fs.rm(dataPath(f), { force: true });
+  resetConclaveDbForTests();
+  for (const f of ['member.json', 'member-sessions.json']) await fs.rm(dataPath(f), { force: true });
 });
 
 describe('hub members', () => {
   it('verifies a token until it is revoked, and stores only its hash', async () => {
     const { member, token } = createMember('laptop');
     expect(verifyMemberToken(token)?.id).toBe(member.id);
-    expect(await fs.readFile(dataPath('hub-members.json'), 'utf-8')).not.toContain(token);
+    expect(JSON.stringify(listMembers())).not.toContain(token);
     expect(verifyMemberToken(token + 'x')).toBeUndefined();
     expect(verifyMemberToken('cmdt_whatever')).toBeUndefined();
     revokeMember(member.id);
@@ -238,6 +240,7 @@ describe('offline session rejoins the hub', () => {
   it('gets a hub id at the next round, so its saves forward again; another agent is refused', async () => {
     const { createAgent, agentsRoot } = await import('../src/agents/agent-store.js');
     await fs.rm(agentsRoot(), { recursive: true, force: true });
+    resetConclaveDbForTests();
     const app = Fastify();
     app.get('/api/agents/self/ping', async (req) => ({
       success: true,

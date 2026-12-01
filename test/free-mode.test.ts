@@ -5,6 +5,7 @@ import { createPickCli } from '../src/agents/auto-router.js';
 import { freeChain, freeModeApplies, isFreeChoice } from '../src/agents/free-mode.js';
 import type { Task } from '../src/agents/task-store.js';
 import type { Workspace } from '../src/agents/workspace-store.js';
+import { resetConclaveDbForTests } from '../src/agents/conclave-db.js';
 
 const endpoints = [
   { id: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1' },
@@ -14,6 +15,7 @@ const endpoints = [
 
 beforeEach(async () => {
   await fs.rm(agentsRoot(), { recursive: true, force: true });
+  resetConclaveDbForTests();
 });
 
 describe('free mode', () => {

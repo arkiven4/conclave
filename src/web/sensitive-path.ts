@@ -134,6 +134,10 @@ const SENSITIVE_PATTERNS: RegExp[] = [
   /\/\.conclave[^/]*\/agent-tokens\//,
   /\/\.conclave[^/]*\/member\.json$/,
   /\/\.conclave[^/]*\/hub-members\.json$/,
+  // Team data (chat, tasks, member token hashes), the session search index, and the files the
+  // database import moved aside.
+  /\/\.conclave[^/]*\/(?:conclave|agents)\.db(?:-wal|-shm|-journal)?$/,
+  /\/\.conclave[^/]*\/imported-[^/]+\//,
 ];
 
 /**

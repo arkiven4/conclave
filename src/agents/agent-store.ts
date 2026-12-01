@@ -1,15 +1,15 @@
 /**
- * @fileoverview Conclave persistent agents: the on-disk store (docs/conclave/BRAINSTORM.md, P2).
+ * @fileoverview Conclave persistent agents (docs/conclave/BRAINSTORM.md, P2).
  *
- * Layout under `dataPath('agents')`:
- *   <id>/profile.json      the agent's profile (this module)
+ * In conclave.db: each agent's profile (kind `agent`, this module) and the Conclave session id → agent
+ * map (kind `session`: which agent a session runs as).
+ * Under `dataPath('agents')`, as files people can read and edit:
  *   <id>/SOUL.md, MEMORY.md, skills/   (memory-store.ts, skill-store.ts)
- *   _sessions.json         Conclave session id → agent id (which agent a session runs as)
- *   _trash/<id>-<ts>/      deleted agents (delete is a move, never rm -r)
+ *   _trash/<id>-<ts>/      deleted agents (delete is a move, never rm -r; the profile is written there too)
  *
- * Every write goes through ONE promise chain (`serialized()`) and lands via temp file + rename,
- * like Conclave's other stores (linked-cases-writer.ts). A file that does not parse is refused, never
- * read as empty and overwritten. Names starting with `_` are reserved for the store itself.
+ * Every write goes through ONE promise chain (`serialized()`); files land via temp file + rename. A file
+ * that does not parse is refused, never read as empty and overwritten. Names starting with `_` are
+ * reserved for the store itself.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -17,6 +17,7 @@ import fs from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { dataPath } from '../config/instance.js';
+import { db, getDoc, listDocs, putDoc, tx } from './conclave-db.js';
 
 export const AGENT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** Ids that would collide with fixed `/api/agents/<x>` routes. */
@@ -143,12 +144,6 @@ export function agentDir(id: string): string {
   if (!AGENT_ID_PATTERN.test(id)) throw new AgentStoreError(`Invalid agent id "${id}"`, 'invalid');
   return join(agentsRoot(), id);
 }
-function profilePath(id: string): string {
-  return join(agentDir(id), 'profile.json');
-}
-function sessionsPath(): string {
-  return join(agentsRoot(), '_sessions.json');
-}
 
 export function slugifyAgentId(name: string): string {
   const slug = name
@@ -204,29 +199,25 @@ export function serialized<T>(fn: () => Promise<T>): Promise<T> {
 // ---------- profiles ----------
 
 export async function getAgent(id: string): Promise<AgentProfile | undefined> {
-  const raw = await readJsonFile(profilePath(id));
+  agentDir(id); // validates the id
+  const raw = getDoc('agent', id);
   if (raw === undefined) return undefined;
   const parsed = AgentProfileSchema.safeParse(raw);
   if (!parsed.success)
-    throw new AgentStoreError(`${profilePath(id)} is invalid: ${parsed.error.issues[0]?.message}`, 'refused');
+    throw new AgentStoreError(`Agent "${id}" is invalid: ${parsed.error.issues[0]?.message}`, 'refused');
   return parsed.data;
 }
 
+const saveAgent = (p: AgentProfile) => putDoc('agent', p.id, p, p.createdAt);
+
 export async function listAgents(): Promise<AgentProfile[]> {
-  let names: string[];
-  try {
-    names = await fs.readdir(agentsRoot());
-  } catch {
-    return [];
-  }
   const out: AgentProfile[] = [];
-  for (const name of names.sort()) {
-    if (!AGENT_ID_PATTERN.test(name)) continue;
+  for (const raw of listDocs('agent')) {
     // One broken profile must not hide every other agent.
-    const agent = await getAgent(name).catch(() => undefined);
-    if (agent) out.push(agent);
+    const parsed = AgentProfileSchema.safeParse(raw);
+    if (parsed.success) out.push(parsed.data);
   }
-  return out;
+  return out.sort((a, b) => a.id.localeCompare(b.id));
 }
 
 export function createAgent(input: z.input<typeof AgentCreateSchema>): Promise<AgentProfile> {
@@ -243,7 +234,7 @@ export function createAgent(input: z.input<typeof AgentCreateSchema>): Promise<A
     }
     const now = Date.now();
     const profile = AgentProfileSchema.parse({ ...body, id, createdAt: now, updatedAt: now });
-    await writeFileAtomic(profilePath(id), JSON.stringify(profile, null, 2));
+    saveAgent(profile);
     return profile;
   });
 }
@@ -266,27 +257,29 @@ export function updateAgent(id: string, patch: z.input<typeof AgentUpdateSchema>
       createdAt: current.createdAt,
       updatedAt: Date.now(),
     });
-    await writeFileAtomic(profilePath(id), JSON.stringify(next, null, 2));
+    saveAgent(next);
     return next;
   });
 }
 
-/** Moves the agent folder to `_trash/` (recoverable by hand); never deletes files. */
+/**
+ * Moves the agent folder to `_trash/` with its profile written beside the files (recoverable by hand), then
+ * drops the profile and its session entries from the database. Never deletes files.
+ */
 export function deleteAgent(id: string): Promise<void> {
   return serialized(async () => {
-    if (!(await getAgent(id))) throw new AgentStoreError(`Agent "${id}" not found`, 'not_found');
-    const trash = join(agentsRoot(), '_trash');
-    await fs.mkdir(trash, { recursive: true, mode: 0o700 });
-    await fs.rename(agentDir(id), join(trash, `${id}-${Date.now()}`));
-    const map = await readSessionMap();
-    let changed = false;
-    for (const [sid, entry] of Object.entries(map)) {
-      if (entry.agentId === id) {
-        delete map[sid];
-        changed = true;
-      }
-    }
-    if (changed) await writeFileAtomic(sessionsPath(), JSON.stringify(map, null, 2));
+    const profile = await getAgent(id);
+    if (!profile) throw new AgentStoreError(`Agent "${id}" not found`, 'not_found');
+    const dest = join(agentsRoot(), '_trash', `${id}-${Date.now()}`);
+    await fs.mkdir(dirname(dest), { recursive: true, mode: 0o700 });
+    await fs.rename(agentDir(id), dest).catch((err: NodeJS.ErrnoException) => {
+      if (err.code !== 'ENOENT') throw err; // an agent with no files yet has no folder
+    });
+    await writeFileAtomic(join(dest, 'profile.json'), JSON.stringify(profile, null, 2));
+    tx((d) => {
+      d.prepare("DELETE FROM docs WHERE kind = 'agent' AND id = ?").run(id);
+      d.prepare("DELETE FROM docs WHERE kind = 'session' AND json_extract(doc, '$.agentId') = ?").run(id);
+    });
   });
 }
 
@@ -303,49 +296,40 @@ export interface AgentSessionEntry {
   usage?: { inputTokens: number; outputTokens: number; totalCost: number; endedAt: number };
   goal?: { text: string; finishLine: string; deadlineAt?: number; stoppedAt?: number; stopReason?: string };
 }
-type SessionMap = Record<string, AgentSessionEntry>;
-
-async function readSessionMap(): Promise<SessionMap> {
-  const raw = await readJsonFile(sessionsPath());
-  if (raw === undefined) return {};
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    throw new AgentStoreError(`${sessionsPath()} is not a JSON object`, 'refused');
-  }
-  return raw as SessionMap;
-}
+const saveSession = (sessionId: string, e: AgentSessionEntry) => putDoc('session', sessionId, e, e.startedAt);
 
 export function recordAgentSession(sessionId: string, entry: AgentSessionEntry): Promise<void> {
-  return serialized(async () => {
-    const map = await readSessionMap();
-    map[sessionId] = entry;
-    await writeFileAtomic(sessionsPath(), JSON.stringify(map, null, 2));
-  });
+  return serialized(async () => saveSession(sessionId, entry));
 }
 
 /** Merge `patch` into an existing entry (no-op when the session is not in the map). */
 export function updateAgentSession(sessionId: string, patch: Partial<AgentSessionEntry>): Promise<void> {
   return serialized(async () => {
-    const map = await readSessionMap();
-    if (!map[sessionId]) return;
-    map[sessionId] = { ...map[sessionId], ...patch };
-    await writeFileAtomic(sessionsPath(), JSON.stringify(map, null, 2));
+    const current = getDoc<AgentSessionEntry>('session', sessionId);
+    if (current) saveSession(sessionId, { ...current, ...patch });
   });
+}
+
+function sessionRows(rows: Array<Record<string, unknown>>): Array<AgentSessionEntry & { sessionId: string }> {
+  return rows.map((r) => ({ sessionId: r.id as string, ...(JSON.parse(r.doc as string) as AgentSessionEntry) }));
 }
 
 /** Every session → agent entry (goal watcher, e-stop). */
 export async function allAgentSessions(): Promise<Array<AgentSessionEntry & { sessionId: string }>> {
-  return Object.entries(await readSessionMap()).map(([sessionId, e]) => ({ sessionId, ...e }));
+  return sessionRows(db().prepare("SELECT id, doc FROM docs WHERE kind = 'session' ORDER BY sort").all());
 }
 
 export async function agentForSession(sessionId: string): Promise<AgentSessionEntry | undefined> {
-  return (await readSessionMap())[sessionId];
+  return getDoc<AgentSessionEntry>('session', sessionId);
 }
 
 /** Session ids (with entries) that ran as `agentId`, newest first. */
 export async function sessionsOfAgent(agentId: string): Promise<Array<AgentSessionEntry & { sessionId: string }>> {
-  const map = await readSessionMap();
-  return Object.entries(map)
-    .filter(([, e]) => e.agentId === agentId)
-    .map(([sessionId, e]) => ({ sessionId, ...e }))
-    .sort((a, b) => b.startedAt - a.startedAt);
+  return sessionRows(
+    db()
+      .prepare(
+        "SELECT id, doc FROM docs WHERE kind = 'session' AND json_extract(doc, '$.agentId') = ? ORDER BY sort DESC"
+      )
+      .all(agentId)
+  );
 }

@@ -1,22 +1,14 @@
 /**
  * @fileoverview Conclave organization chart (BRAINSTORM.md P3 §1): who reports to whom, and who may hand
- * work to whom. Stored in `agents/_org.json`, written through the store's one serialized writer; a file that
- * does not parse is refused, never read as empty. Only the human edits it (routes refuse agent callers).
+ * work to whom. Stored in conclave.db, written through the store's one serialized writer. Only the human edits it (routes refuse agent callers).
  *
  * Delegation rule (human decision 2026-11-29): an agent may hand work to its direct reports and its listed
  * peers (down and sideways), never upward and never into another manager's team. `canDelegateTo`, when set,
  * replaces that default for the node. The server enforces it; the snapshot only tells the agent.
  */
-import { join } from 'node:path';
 import { z } from 'zod';
-import {
-  AGENT_ID_PATTERN,
-  AgentStoreError,
-  agentsRoot,
-  readJsonFile,
-  serialized,
-  writeFileAtomic,
-} from './agent-store.js';
+import { AGENT_ID_PATTERN, AgentStoreError, serialized } from './agent-store.js';
+import { getDoc, putDoc } from './conclave-db.js';
 
 export const ORG_ROOT = 'human';
 const idOrHuman = z.string().refine((v) => v === ORG_ROOT || AGENT_ID_PATTERN.test(v), 'Invalid agent id');
@@ -54,8 +46,6 @@ export const OrgSchema = z
 export type Org = z.infer<typeof OrgSchema>;
 export type OrgNode = z.infer<typeof OrgNodeSchema>;
 
-const orgPath = () => join(agentsRoot(), '_org.json');
-
 /** Throws on a cycle in `reportsTo` or a node reporting to itself. */
 export function assertNoCycle(org: Org): void {
   for (const start of Object.keys(org.nodes)) {
@@ -70,14 +60,14 @@ export function assertNoCycle(org: Org): void {
 }
 
 export async function readOrg(): Promise<Org> {
-  return OrgSchema.parse((await readJsonFile(orgPath())) ?? {});
+  return OrgSchema.parse(getDoc('org', 'global') ?? {});
 }
 
 export async function writeOrg(input: unknown): Promise<Org> {
   const org = OrgSchema.parse(input);
   assertNoCycle(org);
   return serialized(async () => {
-    await writeFileAtomic(orgPath(), JSON.stringify(org, null, 2) + '\n');
+    putDoc('org', 'global', org);
     return org;
   });
 }

@@ -10,12 +10,12 @@
  * - an OpenRouter endpoint: GET https://openrouter.ai/api/v1/key (`free_model_daily_requests`), with the
  *   endpoint's own key, sent only to openrouter.ai;
  * - any other endpoint: reachable or not (a local model has no quota, only uptime).
- * Config and bench live in `agents/_quota.json`: `{ minRemainingPct, sources: { id: { minRemainingPct } },
+ * Config and bench live in conclave.db (kind `quota`): `{ minRemainingPct, sources: { id: { minRemainingPct } },
  * bench: { id: { until, reason } } }`.
  */
-import { join } from 'node:path';
 import { z } from 'zod';
-import { agentsRoot, readJsonFile, serialized, writeFileAtomic } from './agent-store.js';
+import { serialized } from './agent-store.js';
+import { getDoc, putDoc } from './conclave-db.js';
 
 export type UsageTier = 'subscription' | 'free' | 'local';
 
@@ -40,18 +40,16 @@ const QuotaSchema = z
   .strict();
 export type QuotaConfig = z.infer<typeof QuotaSchema>;
 
-const quotaPath = () => join(agentsRoot(), '_quota.json');
-
 export async function readQuota(): Promise<QuotaConfig> {
-  return QuotaSchema.parse((await readJsonFile(quotaPath())) ?? {});
+  return QuotaSchema.parse(getDoc('quota', 'global') ?? {});
 }
 
 /** Benches a source until `until` (its reset, when known). */
 export function benchSource(source: string, until: number, reason: string): Promise<QuotaConfig> {
   return serialized(async () => {
-    const q = QuotaSchema.parse((await readJsonFile(quotaPath())) ?? {});
+    const q = QuotaSchema.parse(getDoc('quota', 'global') ?? {});
     q.bench[source] = { until, reason: reason.slice(0, 300) };
-    await writeFileAtomic(quotaPath(), JSON.stringify(q, null, 2) + '\n');
+    putDoc('quota', 'global', q);
     return q;
   });
 }

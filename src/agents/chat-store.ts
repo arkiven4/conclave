@@ -1,7 +1,7 @@
 /**
  * @fileoverview Conclave chat (BRAINSTORM H4, K, L step 4): messages of a workspace's channels and
- * DMs, threads everywhere. One JSONL file per channel, `chat/<workspace>/<channel>.jsonl` in the data
- * dir (0600), appended through one serialized writer.
+ * DMs, threads everywhere. Stored in conclave.db (`messages`, with an FTS5 index), written through one
+ * serialized writer. History is kept whole.
  *
  * A message is top level, or a reply in a thread (`thread` = the root's id). A channel read returns
  * top-level messages with a reply summary; a thread read returns its root and replies. DMs are the
@@ -12,18 +12,13 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { appendFile, chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { dataPath } from '../config/instance.js';
 import { AgentStoreError, serialized } from './agent-store.js';
+import { db } from './conclave-db.js';
 import { redactSecrets } from './text-safety.js';
 import type { Workspace } from './workspace-store.js';
 
 export const MAX_MESSAGE_CHARS = 8000;
-/** shortcut: a channel file keeps its newest KEEP_LINES once it passes MAX_LINES; move to SQLite if history must stay whole. */
-const MAX_LINES = 5000;
-const KEEP_LINES = 4000;
 
 export const MESSAGE_ID_PATTERN = /^m-[a-z0-9]{8,24}$/;
 
@@ -71,9 +66,8 @@ export function channelExists(ws: Workspace, channel: string): boolean {
   return ws.channels.some((c) => c.id === channel);
 }
 
-function filePath(wsId: string, channel: string): string {
+function channelGuard(channel: string): void {
   if (!/^[a-z0-9][a-z0-9-]{0,43}$/.test(channel)) throw new AgentStoreError('Invalid channel', 'invalid');
-  return join(dataPath('chat'), wsId, `${channel}.jsonl`);
 }
 
 export function newMessageId(now = Date.now()): string {
@@ -94,28 +88,19 @@ export function parseMentions(text: string, agents: Array<{ id: string; name: st
   return out;
 }
 
-async function readRaw(wsId: string, channel: string): Promise<string> {
-  try {
-    return await readFile(filePath(wsId, channel), 'utf8');
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return '';
-    throw err;
-  }
-}
-
-async function readAll(wsId: string, channel: string, raw?: string): Promise<ChatMessage[]> {
-  raw ??= await readRaw(wsId, channel);
+function rowsToMessages(rows: Array<Record<string, unknown>>): ChatMessage[] {
   const out: ChatMessage[] = [];
-  for (const line of raw.split('\n')) {
-    if (!line) continue;
-    try {
-      const m = MessageSchema.safeParse(JSON.parse(line));
-      if (m.success) out.push(m.data);
-    } catch {
-      /* a torn last line is skipped, never fatal */
-    }
+  for (const r of rows) {
+    const m = MessageSchema.safeParse(JSON.parse(r.doc as string));
+    if (m.success) out.push(m.data);
   }
   return out;
+}
+
+function getMessage(wsId: string, channel: string, id: string): ChatMessage | undefined {
+  return rowsToMessages(
+    db().prepare('SELECT doc FROM messages WHERE ws = ? AND channel = ? AND id = ?').all(wsId, channel, id)
+  )[0];
 }
 
 export interface AppendInput {
@@ -131,31 +116,20 @@ export interface AppendInput {
 /** Validates and appends one message. Refuses an unknown channel or a thread root that is not there. */
 export function appendMessage(ws: Workspace, input: AppendInput, now = Date.now()): Promise<ChatMessage> {
   return serialized(async () => {
+    channelGuard(input.channel);
     if (!channelExists(ws, input.channel))
       throw new AgentStoreError(`No channel "${input.channel}" in this workspace`, 'not_found');
     const text = input.author.kind === 'agent' ? redactSecrets(input.text) : input.text;
     if (!text.trim() && !input.files?.length) throw new AgentStoreError('Empty message', 'invalid');
-    const raw = await readRaw(ws.id, input.channel);
-    const all = await readAll(ws.id, input.channel, raw);
     if (input.thread) {
-      const root = all.find((m) => m.id === input.thread);
+      const root = getMessage(ws.id, input.channel, input.thread);
       if (!root) throw new AgentStoreError('That thread is not in this channel', 'not_found');
       if (root.thread) input = { ...input, thread: root.thread }; // replies to a reply join the root thread
     }
     const msg = MessageSchema.parse({ id: newMessageId(now), ts: now, ...input, text });
-    const path = filePath(ws.id, input.channel);
-    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-    if (all.length + 1 > MAX_LINES) {
-      const keep = [...all.slice(-(KEEP_LINES - 1)), msg];
-      const tmp = `${path}.${process.pid}.tmp`;
-      await writeFile(tmp, keep.map((m) => JSON.stringify(m)).join('\n') + '\n', { mode: 0o600 });
-      await rename(tmp, path);
-    } else {
-      // A torn last line (crash mid-write) must not swallow this message.
-      const lead = raw && !raw.endsWith('\n') ? '\n' : '';
-      await appendFile(path, lead + JSON.stringify(msg) + '\n', { mode: 0o600 });
-    }
-    await chmod(path, 0o600);
+    db()
+      .prepare('INSERT INTO messages (id, ws, channel, thread, ts, text, doc) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(msg.id, ws.id, msg.channel, msg.thread ?? null, msg.ts, msg.text, JSON.stringify(msg));
     return msg;
   });
 }
@@ -166,35 +140,78 @@ export async function readChannel(
   channel: string,
   opts: { before?: number; limit?: number } = {}
 ): Promise<{ messages: ChannelItem[]; more: boolean }> {
-  const all = await readAll(wsId, channel);
-  const replies = new Map<string, ChatMessage[]>();
-  for (const m of all) if (m.thread) replies.set(m.thread, [...(replies.get(m.thread) ?? []), m]);
-  const top = all.filter((m) => !m.thread && (opts.before === undefined || m.ts < opts.before));
+  channelGuard(channel);
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
-  const page = top.slice(-limit).map((m): ChannelItem => {
-    const r = replies.get(m.id);
-    if (!r) return m;
+  const before = opts.before ?? Number.MAX_SAFE_INTEGER;
+  // One row past the page tells whether there is more.
+  const top = rowsToMessages(
+    db()
+      .prepare(
+        'SELECT doc FROM messages WHERE ws = ? AND channel = ? AND thread IS NULL AND ts < ? ORDER BY ts DESC, seq DESC LIMIT ?'
+      )
+      .all(wsId, channel, before, limit + 1)
+  ).reverse();
+  const more = top.length > limit;
+  const page = more ? top.slice(1) : top;
+  const replyOf = db().prepare('SELECT doc FROM messages WHERE ws = ? AND channel = ? AND thread = ? ORDER BY ts, seq');
+  const items = page.map((m): ChannelItem => {
+    const r = rowsToMessages(replyOf.all(wsId, channel, m.id));
+    if (r.length === 0) return m;
     const authors: ChatAuthor[] = [];
     for (const x of r)
       if (!authors.some((a) => a.kind === x.author.kind && a.id === x.author.id)) authors.push(x.author);
     return { ...m, replies: { count: r.length, lastTs: r[r.length - 1].ts, authors: authors.slice(0, 5) } };
   });
-  return { messages: page, more: top.length > page.length };
+  return { messages: items, more };
 }
 
 /** A thread: its root, then the replies in order. */
 export async function readThread(wsId: string, channel: string, rootId: string): Promise<ChatMessage[]> {
-  const all = await readAll(wsId, channel);
-  const root = all.find((m) => m.id === rootId);
+  channelGuard(channel);
+  const root = getMessage(wsId, channel, rootId);
   if (!root) throw new AgentStoreError('Thread not found', 'not_found');
-  return [root, ...all.filter((m) => m.thread === rootId)];
+  const replies = rowsToMessages(
+    db()
+      .prepare('SELECT doc FROM messages WHERE ws = ? AND channel = ? AND thread = ? ORDER BY ts, seq')
+      .all(wsId, channel, rootId)
+  );
+  return [root, ...replies];
 }
 
 export async function findMessage(wsId: string, channel: string, id: string): Promise<ChatMessage | undefined> {
-  return (await readAll(wsId, channel)).find((m) => m.id === id);
+  channelGuard(channel);
+  return getMessage(wsId, channel, id);
 }
 
 /** The root of the #tasks thread for a task, if one was posted. */
 export async function taskThreadRoot(wsId: string, taskId: string): Promise<ChatMessage | undefined> {
-  return (await readAll(wsId, 'tasks')).find((m) => !m.thread && m.taskId === taskId);
+  return rowsToMessages(
+    db()
+      .prepare(
+        "SELECT doc FROM messages WHERE ws = ? AND channel = 'tasks' AND thread IS NULL AND json_extract(doc, '$.taskId') = ? ORDER BY seq LIMIT 1"
+      )
+      .all(wsId, taskId)
+  )[0];
+}
+
+/**
+ * Full-text search over a workspace's messages (SQLite FTS5 syntax: words, "phrases", prefix*), newest first.
+ * A query FTS5 cannot parse is searched as one quoted phrase instead of failing.
+ */
+export async function searchMessages(wsId: string, query: string, limit = 50): Promise<ChatMessage[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const run = (match: string) =>
+    rowsToMessages(
+      db()
+        .prepare(
+          'SELECT m.doc FROM messages_fts f JOIN messages m ON m.seq = f.rowid WHERE messages_fts MATCH ? AND m.ws = ? ORDER BY m.ts DESC LIMIT ?'
+        )
+        .all(match, wsId, Math.min(Math.max(limit, 1), 200))
+    );
+  try {
+    return run(q);
+  } catch {
+    return run(`"${q.replace(/"/g, '""')}"`);
+  }
 }

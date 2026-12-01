@@ -1,11 +1,18 @@
 /** Conclave chat store: channels and DMs, threads, mentions, redaction, paging, private files. */
 import { describe, it, expect, beforeEach } from 'vitest';
 import fs from 'node:fs/promises';
-import { join } from 'node:path';
 import { dataPath } from '../src/config/instance.js';
 import { agentsRoot, createAgent } from '../src/agents/agent-store.js';
 import { createWorkspace, updateWorkspace, type Workspace } from '../src/agents/workspace-store.js';
-import { appendMessage, parseMentions, readChannel, readThread, taskThreadRoot } from '../src/agents/chat-store.js';
+import {
+  appendMessage,
+  parseMentions,
+  readChannel,
+  readThread,
+  searchMessages,
+  taskThreadRoot,
+} from '../src/agents/chat-store.js';
+import { resetConclaveDbForTests } from '../src/agents/conclave-db.js';
 
 const human = { kind: 'human' as const, id: 'boss', name: 'Boss' };
 const mira = { kind: 'agent' as const, id: 'mira', name: 'Mira' };
@@ -13,8 +20,7 @@ let ws: Workspace;
 
 beforeEach(async () => {
   await fs.rm(agentsRoot(), { recursive: true, force: true });
-  await fs.rm(dataPath('workspaces.json'), { force: true });
-  await fs.rm(dataPath('chat'), { recursive: true, force: true });
+  resetConclaveDbForTests();
   await createAgent({ id: 'mira', name: 'Mira' });
   await createAgent({ id: 'coder', name: 'Coder' });
   ws = await createWorkspace({ name: 'Shop', caseName: 'shop', lead: 'mira', agents: ['coder'] });
@@ -75,13 +81,20 @@ describe('chat store', () => {
     ]);
   });
 
-  it('keeps files private and skips a torn line', async () => {
-    await appendMessage(ws, { channel: 'general', author: human, text: 'a' });
-    const file = join(dataPath('chat'), ws.id, 'general.jsonl');
-    expect((await fs.stat(file)).mode & 0o077).toBe(0);
-    await fs.appendFile(file, '{"id":"m-broken');
-    await appendMessage(ws, { channel: 'general', author: human, text: 'b' });
-    // The torn line sits before "b" now; reading still works.
-    expect((await readChannel(ws.id, 'general')).messages.map((m) => m.text)).toEqual(['a', 'b']);
+  it('keeps the database private and history whole', async () => {
+    for (let i = 0; i < 260; i++) await appendMessage(ws, { channel: 'general', author: human, text: `n${i}` }, i + 1);
+    expect((await fs.stat(dataPath('conclave.db'))).mode & 0o077).toBe(0);
+    const first = await readChannel(ws.id, 'general', { before: 2, limit: 5 });
+    expect(first.messages.map((m) => m.text)).toEqual(['n0']);
+  });
+
+  it('searches a workspace by words, prefix and a phrase FTS cannot parse', async () => {
+    await appendMessage(ws, { channel: 'general', author: human, text: 'deploy the billing service' }, 10);
+    await appendMessage(ws, { channel: 'dm-coder', author: human, text: 'billing bug in checkout' }, 20);
+    await appendMessage(ws, { channel: 'general', author: human, text: 'lunch?' }, 30);
+    expect((await searchMessages(ws.id, 'billing')).map((m) => m.ts)).toEqual([20, 10]);
+    expect((await searchMessages(ws.id, 'check*')).map((m) => m.ts)).toEqual([20]);
+    expect(await searchMessages(ws.id, 'bill AND "')).toEqual([]);
+    expect(await searchMessages('other-ws', 'billing')).toEqual([]);
   });
 });

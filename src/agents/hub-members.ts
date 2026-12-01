@@ -1,9 +1,9 @@
 /**
  * @fileoverview Conclave hub side of hub + members (BRAINSTORM.md P3 §6, human decision 2026-11-29).
  *
- * - Members: `hub-members.json` (0600, `dataPath()`), one record per computer: id, name, SHA-256 of its token.
- *   The token (`amm_` + 32 random bytes) is shown once at creation; revoking deletes the record. Synchronous,
- *   cached reads, because the auth middleware verifies a token on every member request.
+ * - Members: conclave.db (kind `member`), one record per computer: id, name, SHA-256 of its token.
+ *   The token (`amm_` + 32 random bytes) is shown once at creation; revoking deletes the record. Synchronous
+ *   reads, because the auth middleware verifies a token on every member request.
  * - Presence (memory only): last seen, the CLIs and case names the member allows, its e-stop.
  * - Jobs (memory only): "start agent X on CLI C in case K" and "stop session S", long-polled by the member.
  *   A member session is known on the hub by a placeholder id `m-<member>-<job>`, recorded in the agent
@@ -12,10 +12,8 @@
  *   ended"); persist them if hub restarts during work become common.
  */
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { dataPath } from '../config/instance.js';
 import { AgentStoreError } from './agent-store.js';
+import { deleteDoc, listDocs, putDoc } from './conclave-db.js';
 
 export const MEMBER_TOKEN_PREFIX = 'amm_';
 const MEMBER_ID_RE = /^mb-[a-z0-9]{8}$/;
@@ -63,29 +61,9 @@ export type MemberJob = StartJob | StopJob;
 export type JobState = 'queued' | 'delivered' | 'started' | 'refused' | 'ended';
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
-const filePath = () => dataPath('hub-members.json');
-let cache: MemberRecord[] | null = null;
-
+/** Members, oldest first. A read per call: SQLite serves it from its page cache. */
 function load(): MemberRecord[] {
-  if (cache) return cache;
-  try {
-    const parsed = JSON.parse(readFileSync(filePath(), 'utf-8')) as unknown;
-    if (!Array.isArray(parsed)) throw new AgentStoreError('hub-members.json is not a list', 'invalid');
-    cache = parsed as MemberRecord[];
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err; // never read a broken file as empty
-    cache = [];
-  }
-  return cache;
-}
-
-function save(records: MemberRecord[]): void {
-  const p = filePath();
-  mkdirSync(dirname(p), { recursive: true });
-  const tmp = `${p}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(records, null, 2) + '\n', { mode: 0o600 });
-  renameSync(tmp, p);
-  cache = records;
+  return listDocs<MemberRecord>('member').reverse();
 }
 
 export function listMembers(): MemberRecord[] {
@@ -107,14 +85,12 @@ export function createMember(name: string, now = Date.now()): { member: MemberRe
     hash: sha256(token),
     createdAt: now,
   };
-  save([...load(), member]);
+  putDoc('member', member.id, member, member.createdAt);
   return { member, token };
 }
 
 export function revokeMember(id: string): boolean {
-  const list = load();
-  if (!list.some((m) => m.id === id)) return false;
-  save(list.filter((m) => m.id !== id));
+  if (!deleteDoc('member', id)) return false;
   presence.delete(id);
   for (const w of waiters.get(id) ?? []) w([]);
   waiters.delete(id);
@@ -270,7 +246,6 @@ export function memberSessionAlive(sessionId: string, now = Date.now()): boolean
 }
 
 export function resetHubForTests(): void {
-  cache = null;
   presence.clear();
   queues.clear();
   waiters.clear();
