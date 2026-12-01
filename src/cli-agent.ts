@@ -1,6 +1,6 @@
 /**
- * @fileoverview `codeman agent …` — session-to-session verbs for the agent running
- * inside a Codeman session, in every CLI mode.
+ * @fileoverview `conclave agent …` — session-to-session verbs for the agent running
+ * inside a Conclave session, in every CLI mode.
  *
  * A thin HTTP client over the server's endpoints (`quick-start` for a named
  * case, `POST sessions` + `sessions/:id/interactive|shell` for a worker in an
@@ -9,15 +9,15 @@
  * `agent-inbox/summary`, and the experimental, opt-in
  * `inspect`/`stage`/`submit` of `web/routes/agent-session-routes.ts`, which answer 403
  * until `agentCoordinationEnabled` is on; that refusal is printed verbatim). It uses no
- * transport of its own: everything goes through `CODEMAN_API_URL`, so auth, ownership
+ * transport of its own: everything goes through `CONCLAVE_API_URL`, so auth, ownership
  * and the per-session waiter cap apply unchanged. The behaviour is
- * the packaged agent skill's (`skills/codeman`), ported from shell prose into code
+ * the packaged agent skill's (`skills/conclave`), ported from shell prose into code
  * with tests, so a `codex`/`opencode`/`pi` agent — which never gets the claude-only
  * preamble — has the same verbs from one line in its AGENTS.md.
  *
  * Invariants (each asserted in `test/cli-agent.test.ts` or
  * `test/cli-agent-project-spawn.test.ts`):
- * 1. Refuses outside a Codeman session (`CODEMAN_MUX=1` + `CODEMAN_API_URL`); it
+ * 1. Refuses outside a Conclave session (`CONCLAVE_MUX=1` + `CONCLAVE_API_URL`); it
  *    never guesses a URL — a server you are not part of is not yours to drive.
  * 2. `send` transmits printable text plus `\r` only. ESC exists solely as
  *    `interrupt`, which never appends `\r`. A stray control byte is a dead session
@@ -30,7 +30,7 @@
  *    character, the user's own interactive tab included.
  * 5. `spawn` without a case starts the worker in an existing directory (cwd, or
  *    `--working-dir`) via `POST sessions` + `interactive|shell`, without the
- *    `X-Codeman-Agent-Origin` header, so no agent-case marker is written. It refuses
+ *    `X-Conclave-Agent-Origin` header, so no agent-case marker is written. It refuses
  *    (exit 4, before any request) an empty `--working-dir` and a bare spawn from a
  *    HOME cwd: it always sends an explicit `workingDir`, so the server's skip of
  *    workspace hooks for a request that names none cannot protect `~/.claude`.
@@ -52,9 +52,9 @@ import type { Command } from 'commander';
 import {
   basicAuthHeader,
   credentialsFrom,
-  readCodemanEnvFile,
-  type CodemanCredentials,
-} from './codeman-credentials.js';
+  readConclaveEnvFile,
+  type ConclaveCredentials,
+} from './conclave-credentials.js';
 import { getCli } from './config/cli-registry/registry.js';
 import { GLYPH, palette, table } from './cli-style.js';
 import { getErrorMessage } from './types.js';
@@ -66,17 +66,17 @@ import { readAgentToken } from './web/conclave-auth.js';
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface AgentContext {
-  /** Base URL of the Codeman server, from `CODEMAN_API_URL`. */
+  /** Base URL of the Conclave server, from `CONCLAVE_API_URL`. */
   apiUrl: string;
-  /** This session's id, from `CODEMAN_SESSION_ID`. */
+  /** This session's id, from `CONCLAVE_SESSION_ID`. */
   selfId: string;
   /** Basic-auth credentials, when the server has a password. */
-  auth?: CodemanCredentials;
+  auth?: ConclaveCredentials;
   /** This pane's Conclave agent token (multi-user login), from `CONCLAVE_AGENT_TOKEN_FILE`. */
   agentToken?: string;
 }
 
-/** Thrown when the process is not inside a Codeman-managed session. */
+/** Thrown when the process is not inside a Conclave-managed session. */
 export class AgentGuardError extends Error {}
 
 /** Exit codes shared by every verb; a shell agent can branch on them. */
@@ -92,24 +92,24 @@ export const EXIT = {
  * Resolve the context from the environment, or throw `AgentGuardError`.
  *
  * Credentials in the order every client of the API uses (`credentialsFrom`, shared
- * with `codeman attach` and the TUI): each field from the environment (a session
+ * with `conclave attach` and the TUI): each field from the environment (a session
  * inherits the server's), then the data dir's `.env`. No password means the server
  * is open (single-user) — or it is not, and the 401 says so.
  */
 export function resolveAgentContext(
   env: NodeJS.ProcessEnv = process.env,
-  envFile: () => Record<string, string> = readCodemanEnvFile
+  envFile: () => Record<string, string> = readConclaveEnvFile
 ): AgentContext {
-  if (env.CODEMAN_MUX !== '1') {
-    throw new AgentGuardError('Not inside a Codeman-managed session (CODEMAN_MUX is not 1); refusing to act.');
+  if (env.CONCLAVE_MUX !== '1') {
+    throw new AgentGuardError('Not inside a Conclave-managed session (CONCLAVE_MUX is not 1); refusing to act.');
   }
-  const apiUrl = env.CODEMAN_API_URL?.trim();
+  const apiUrl = env.CONCLAVE_API_URL?.trim();
   if (!apiUrl) {
-    throw new AgentGuardError('CODEMAN_API_URL is not set; refusing to guess a server.');
+    throw new AgentGuardError('CONCLAVE_API_URL is not set; refusing to guess a server.');
   }
-  const selfId = env.CODEMAN_SESSION_ID?.trim();
+  const selfId = env.CONCLAVE_SESSION_ID?.trim();
   if (!selfId) {
-    throw new AgentGuardError('CODEMAN_SESSION_ID is not set; cannot tell which session is me.');
+    throw new AgentGuardError('CONCLAVE_SESSION_ID is not set; cannot tell which session is me.');
   }
   const credentials = credentialsFrom(env, envFile());
   return { apiUrl, selfId, auth: credentials.password ? credentials : undefined, agentToken: readAgentToken(env) };
@@ -199,7 +199,7 @@ export function buildInterruptBody(clientId: string, seq: number): Record<string
 
 /** `clientId` for this caller: fixed per sending session, so `seq` stays monotonic. */
 export function defaultClientId(selfId: string, suffix = ''): string {
-  return `codeman-agent-cli-${selfId.slice(0, 8)}${suffix ? `-${suffix}` : ''}`;
+  return `conclave-agent-cli-${selfId.slice(0, 8)}${suffix ? `-${suffix}` : ''}`;
 }
 
 /**
@@ -302,12 +302,11 @@ export type ApiRequest = (ctx: AgentContext, options: RequestOptions) => Promise
 export function baseHeaders(ctx: AgentContext): Record<string, string> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   // Tags sessions this caller spawns as its children (lineage in the web UI).
-  // Cosmetic, never fails a call. NOT X-Codeman-Agent-Origin: that one marks a case
+  // Cosmetic, never fails a call. NOT X-Conclave-Agent-Origin: that one marks a case
   // directory as deletable agent scratch, so it rides only the spawn request that
   // may create one (see agentSpawn), never anything else. Absent for a caller outside
-  // any session (`codeman mcp` launched by a desktop MCP client), which has no self.
-  // Both names for one release (rename step 2): an older server reads only X-Codeman-*.
-  if (ctx.selfId) headers['X-Codeman-Parent-Session'] = headers['X-Conclave-Parent-Session'] = ctx.selfId;
+  // any session (`conclave mcp` launched by a desktop MCP client), which has no self.
+  if (ctx.selfId) headers['X-Conclave-Parent-Session'] = ctx.selfId;
   const authorization = ctx.auth ? basicAuthHeader(ctx.auth) : undefined;
   if (authorization) headers.Authorization = authorization;
   if (ctx.agentToken && ctx.selfId) headers['X-Conclave-Agent-Token'] = ctx.agentToken;
@@ -344,7 +343,7 @@ export const httpRequest: ApiRequest = (ctx, options) => {
         const chunks: Buffer[] = [];
         res.on('data', (chunk: Buffer) => chunks.push(chunk));
         // A connection dropped mid-body emits 'error' and never 'end'; without this the
-        // promise never settles (and a long-lived `codeman mcp` never answers the call).
+        // promise never settles (and a long-lived `conclave mcp` never answers the call).
         res.on('error', reject);
         res.on('end', () => {
           const text = Buffer.concat(chunks).toString('utf-8');
@@ -384,7 +383,7 @@ export function describeFailure(res: ApiResponse): string {
   }
   const text = res.text.trim().split('\n')[0] ?? '';
   if (res.status === 401)
-    return `HTTP 401 ${text}: the server wants a password (CODEMAN_PASSWORD, or the data dir's .env)`;
+    return `HTTP 401 ${text}: the server wants a password (CONCLAVE_PASSWORD, or the data dir's .env)`;
   return `HTTP ${res.status}${text ? ` ${text}` : ''}`;
 }
 
@@ -565,8 +564,7 @@ export interface SpawnOptions {
  * real repo there is the one failure in this area that costs actual work.
  */
 export const AGENT_ORIGIN_HEADER = {
-  'X-Codeman-Agent-Origin': 'codeman-agent-cli',
-  'X-Conclave-Agent-Origin': 'codeman-agent-cli',
+  'X-Conclave-Agent-Origin': 'conclave-agent-cli',
 } as const;
 
 /**
@@ -711,7 +709,7 @@ export async function agentSpawn(deps: AgentDeps, options: SpawnOptions): Promis
   if (deps.json) {
     emitJson(deps, { ...data, ready, readinessError });
   } else {
-    // Human lines go to stderr so `SID=$(codeman agent spawn …)` captures the id alone.
+    // Human lines go to stderr so `SID=$(conclave agent spawn …)` captures the id alone.
     const say = (line: string) => deps.io.err(line);
     say(palette.ok(`${GLYPH.ok} spawned ${sid} (${options.mode}, ${workingDir ?? data.caseName ?? options.caseName})`));
     if (ready === true) say(palette.muted('  composer up: the worker can take a prompt'));
@@ -808,7 +806,7 @@ export async function agentSend(deps: AgentDeps, options: SendOptions): Promise<
     } else if (data?.buffered) {
       deps.io.out(
         palette.ok(
-          `${GLYPH.ok} buffered for ${target.id}${noEnter}: its host is asleep; Codeman is waking it and types this once the pane is back`
+          `${GLYPH.ok} buffered for ${target.id}${noEnter}: its host is asleep; Conclave is waking it and types this once the pane is back`
         )
       );
     } else if (data?.delivered === true) {
@@ -1209,7 +1207,7 @@ export async function agentInboxRead(deps: AgentDeps, options: InboxReadOptions)
   } else if (data?.receiver) {
     deps.io.err(
       palette.muted(
-        `${messages.length} pending. Nothing is removed by reading: when done, \`codeman agent ack <id>…\` (full ids above).`
+        `${messages.length} pending. Nothing is removed by reading: when done, \`conclave agent ack <id>…\` (full ids above).`
       )
     );
   } else {
@@ -1275,7 +1273,7 @@ async function run(json: boolean, verb: (deps: AgentDeps) => Promise<number>): P
   }
 }
 
-/** Register `codeman agent …` on the program. */
+/** Register `conclave agent …` on the program. */
 export function registerAgentCommands(program: Command): Command {
   const agent = program
     .command('agent')
@@ -1370,7 +1368,7 @@ export function registerAgentCommands(program: Command): Command {
     )
     .option(
       '-u, --until <signals>',
-      'Comma list: stop,idle,exit,working,blocked (stop needs hook signals for the session, blocked hooks or a dialog Codeman reads off the screen, as for codex; where there are none the server answers 400, passed through)'
+      'Comma list: stop,idle,exit,working,blocked (stop needs hook signals for the session, blocked hooks or a dialog Conclave reads off the screen, as for codex; where there are none the server answers 400, passed through)'
     )
     .option(
       '-m, --match <marker>',

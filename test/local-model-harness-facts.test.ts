@@ -227,7 +227,7 @@ describe('buildHarnessFacts', () => {
     const byCli = new Map(facts.map((f) => [f.cli, f]));
     expect(byCli.get('claude')?.readyMark).toBe(stockEntry('claude').capabilities.composerReadyMark);
     expect(byCli.get('deepseek')?.readyMark).toBe('❯');
-    // opencode's registry mark (AgentMeet, its footer hint) passes on; the catalogue row's own
+    // opencode's registry mark (Conclave, its footer hint) passes on; the catalogue row's own
     // measured mark still wins where install-job.ts reads both (`entry.readyMark ?? fact.readyMark`).
     expect(byCli.get('opencode')?.readyMark).toBe(stockEntry('opencode').capabilities.composerReadyMark);
 
@@ -352,7 +352,7 @@ describe('buildHarnessFacts', () => {
     const before = await buildHarnessFacts(catalogWith(['opencode', 'claude']));
     expect(before.map((f) => f.cli)).toEqual(['opencode', 'claude']);
 
-    // The user disables a CLI in ~/.codeman/clis.json after the module was imported.
+    // The user disables a CLI in ~/.conclave/clis.json after the module was imported.
     const path = registryFilePath();
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, JSON.stringify({ schemaVersion: 1, clis: { opencode: { enabled: false } } }), { mode: 0o600 });

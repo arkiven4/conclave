@@ -5,11 +5,11 @@ import { join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { safeRmHomeTree } from './mocks/index.js';
 
-const CASES_DIR = join(homedir(), 'codeman-cases');
+const CASES_DIR = join(homedir(), 'conclave-cases');
 // A folder of this file's own for the sessions below, never the machine's real `/tmp`:
 // a create writes the workspace hooks and the agent skill (on by default) into its
 // working dir, and those would outlive the run there.
-const WORK_DIR = mkdtempSync(join(tmpdir(), 'codeman-edge-cases-'));
+const WORK_DIR = mkdtempSync(join(tmpdir(), 'conclave-edge-cases-'));
 afterAll(() => rmSync(WORK_DIR, { recursive: true, force: true }));
 
 describe('Edge Cases and Error Handling', () => {
@@ -353,9 +353,9 @@ describe('Concurrent Session Handling', () => {
       }
     }
 
-    // Cleanup (containment-gated: never touch prod ~/codeman-cases)
+    // Cleanup (containment-gated: never touch prod ~/conclave-cases)
     for (const name of createdCases) {
-      safeRmHomeTree(join(homedir(), 'codeman-cases', name));
+      safeRmHomeTree(join(homedir(), 'conclave-cases', name));
     }
   });
 });

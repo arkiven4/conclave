@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Codeman postinstall verification script
+ * Conclave postinstall verification script
  * Runs after `npm install` to check environment readiness
  */
 
@@ -125,7 +125,7 @@ function getTmuxInstallInstructions() {
 // Main Checks
 // ============================================================================
 
-console.log(colors.bold('Codeman postinstall check...'));
+console.log(colors.bold('Conclave postinstall check...'));
 console.log('');
 
 let hasWarnings = false;
@@ -359,7 +359,7 @@ if (!isGlobalInstall) {
 
 // ----------------------------------------------------------------------------
 // 4b. Fetch gesture-overlay runtime assets (MediaPipe wasm + model) for dev mode
-//     (src/web/public/gesture/). Opt-in feature (CODEMAN_GESTURE=1); non-fatal.
+//     (src/web/public/gesture/). Opt-in feature (CONCLAVE_GESTURE=1); non-fatal.
 //     Large binaries kept out of git; the build copies them into dist/.
 // ----------------------------------------------------------------------------
 
@@ -405,7 +405,7 @@ fi
             if (action === 'write') {
                 console.log(colors.green('✓ Git pre-push hook installed') + colors.dim(' (static CI checks, ~10-40s)'));
             } else if (action === 'skip-foreign') {
-                console.log(colors.dim('  Existing pre-push hook left untouched (not Codeman-managed)'));
+                console.log(colors.dim('  Existing pre-push hook left untouched (not Conclave-managed)'));
             }
         }
     } catch {
@@ -430,21 +430,21 @@ if (hasWarnings) {
 }
 
 // ----------------------------------------------------------------------------
-// Auto-start Codeman web server
+// Auto-start Conclave web server
 // ----------------------------------------------------------------------------
 
 const port = parseInt(process.env.PORT || '3000', 10);
 const projectRoot = join(import.meta.dirname, '..');
 
-if (process.env.CI || process.env.CODEMAN_NO_AUTOSTART) {
+if (process.env.CI || process.env.CONCLAVE_NO_AUTOSTART) {
     // CI or explicit opt-out — just print next steps
     console.log(colors.bold('Next steps:'));
     if (isGlobalInstall) {
-        console.log(colors.dim('  1. Start:  ') + colors.cyan('codeman web'));
+        console.log(colors.dim('  1. Start:  ') + colors.cyan('conclave web'));
         console.log(colors.dim('  2. Open:   ') + colors.cyan(`http://localhost:${port}`));
     } else {
         console.log(colors.dim('  1. Build:  ') + colors.cyan('npm run build'));
-        console.log(colors.dim('  2. Start:  ') + colors.cyan('npx codeman web'));
+        console.log(colors.dim('  2. Start:  ') + colors.cyan('npx conclave web'));
         console.log(colors.dim('  3. Open:   ') + colors.cyan(`http://localhost:${port}`));
     }
     console.log('');
@@ -453,7 +453,7 @@ if (process.env.CI || process.env.CODEMAN_NO_AUTOSTART) {
     const portInUse = await isPortBusy(port);
 
     if (portInUse) {
-        console.log(colors.green('✓ Codeman appears to be already running'));
+        console.log(colors.green('✓ Conclave appears to be already running'));
         console.log('');
         console.log(colors.bold('  ┌──────────────────────────────────────────┐'));
         console.log(colors.bold(`  │  ${colors.cyan(`→ http://localhost:${port}`)}${' '.repeat(Math.max(0, 21 - String(port).length))}│`));
@@ -467,7 +467,7 @@ if (process.env.CI || process.env.CODEMAN_NO_AUTOSTART) {
         if (!buildOk && !isGlobalInstall) {
             const hasTsc = existsSync(join(projectRoot, 'node_modules', '.bin', 'tsc'));
             if (hasTsc) {
-                console.log(colors.dim('  Building Codeman...'));
+                console.log(colors.dim('  Building Conclave...'));
                 try {
                     execSync('npm run build', {
                         stdio: ['ignore', 'pipe', 'pipe'],
@@ -477,7 +477,7 @@ if (process.env.CI || process.env.CODEMAN_NO_AUTOSTART) {
                     console.log(colors.green('✓ Build complete'));
                     buildOk = true;
                 } catch {
-                    console.log(colors.yellow('⚠ Build failed — start manually: npm run build && npx codeman web'));
+                    console.log(colors.yellow('⚠ Build failed — start manually: npm run build && npx conclave web'));
                 }
             } else {
                 console.log(colors.yellow('⚠ TypeScript not found — run: npm run build'));
@@ -485,7 +485,7 @@ if (process.env.CI || process.env.CODEMAN_NO_AUTOSTART) {
         }
 
         if (buildOk) {
-            console.log(colors.dim('  Starting Codeman web server...'));
+            console.log(colors.dim('  Starting Conclave web server...'));
             try {
                 const child = spawn('node', [join(projectRoot, 'dist', 'index.js'), 'web'], {
                     detached: true,
@@ -499,7 +499,7 @@ if (process.env.CI || process.env.CODEMAN_NO_AUTOSTART) {
 
                 console.log('');
                 if (ready) {
-                    console.log(colors.green('✓ Codeman is running'));
+                    console.log(colors.green('✓ Conclave is running'));
                 } else {
                     console.log(colors.yellow('⚠ Server may still be starting...'));
                 }
@@ -511,7 +511,7 @@ if (process.env.CI || process.env.CODEMAN_NO_AUTOSTART) {
                 console.log('');
             } catch (err) {
                 console.log(colors.yellow(`⚠ Could not auto-start: ${err.message}`));
-                console.log(colors.dim('  Start manually: npx codeman web'));
+                console.log(colors.dim('  Start manually: npx conclave web'));
                 console.log('');
             }
         }
@@ -523,10 +523,10 @@ if (process.env.CI || process.env.CODEMAN_NO_AUTOSTART) {
 // ----------------------------------------------------------------------------
 
 console.log(colors.bold('Security:'));
-console.log(colors.dim('  Codeman binds ') + colors.cyan('127.0.0.1') + colors.dim(' (this machine only) — no password needed by default.'));
+console.log(colors.dim('  Conclave binds ') + colors.cyan('127.0.0.1') + colors.dim(' (this machine only) — no password needed by default.'));
 console.log(colors.dim('  To reach it from another device, do ONE of:'));
 console.log(colors.dim('    • ') + colors.cyan('tailscale serve') + colors.dim(' / ') + colors.cyan('cloudflared tunnel') + colors.dim('   (recommended), or'));
-console.log(colors.dim('    • ') + colors.cyan('codeman web --host 0.0.0.0') + colors.dim('  AND set ') + colors.cyan('CODEMAN_PASSWORD'));
+console.log(colors.dim('    • ') + colors.cyan('conclave web --host 0.0.0.0') + colors.dim('  AND set ') + colors.cyan('CONCLAVE_PASSWORD'));
 console.log(colors.dim('  A non-loopback bind without a password still starts, but warns loudly.'));
 console.log(colors.dim('  Details: docs/security-architecture.md'));
 console.log('');

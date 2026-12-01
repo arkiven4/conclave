@@ -1,11 +1,11 @@
 /**
- * @fileoverview `codeman history read`: the command-line front of the offline
+ * @fileoverview `conclave history read`: the command-line front of the offline
  * Codex history reader (`local-history.ts`).
  *
- * Deliberately separate from `codeman agent` (`cli-agent.ts`): that command is
- * a client of a running Codeman and refuses outside a managed session, while
+ * Deliberately separate from `conclave agent` (`cli-agent.ts`): that command is
+ * a client of a running Conclave and refuses outside a managed session, while
  * this one reads rollout files from disk and needs neither a server nor
- * `CODEMAN_MUX`. It never writes, never inspects a live pane and never sends
+ * `CONCLAVE_MUX`. It never writes, never inspects a live pane and never sends
  * input.
  *
  * Every bound the reader enforces has a flag here with the reader's own

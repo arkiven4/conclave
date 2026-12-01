@@ -103,7 +103,7 @@ const DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/;
 const VERSION_PATTERN = /^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})$/;
 const RELEASE_TAG_PATTERN = /^v\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 const ISO_DAY_PATTERN = /^(\d{4}-\d{2}-\d{2})T/;
-const USER_AGENT = 'codeman-local-model-catalog-check';
+const USER_AGENT = 'conclave-local-model-catalog-check';
 
 /** The check could not finish: the run ends with exit code 2. */
 export class CheckFailure extends Error {

@@ -13,7 +13,7 @@
  * repository, so the "behind" number reflects the last `git fetch`, which the panel footer says. Fetching
  * happens when the user clicks Fetch in that window's header (`POST /api/sessions/:id/git-fetch`,
  * src/git-fetch.ts), or on the interval when the session is on: this is the only git command the Git panel
- * runs that writes, and the only one Codeman runs on a timer (cloning and worktree management write too,
+ * runs that writes, and the only one Conclave runs on a timer (cloning and worktree management write too,
  * but only when the user asked for them at that moment). Remote (SSH)
  * and Docker sessions answer `unsupported`, show no indicator, and cannot be fetched.
  *
@@ -23,7 +23,7 @@
  * The bottom toolbar's right group is hidden on phones (mobile.css), so this surface is desktop and
  * tablet only by construction.
  *
- * @mixin Extends CodemanApp.prototype via Object.assign
+ * @mixin Extends ConclaveApp.prototype via Object.assign
  * @dependency app.js (this.activeSessionId, this.loadAppSettingsFromStorage, this.getDefaultSettings, this.$)
  * @dependency panels-ui.js (openFilePreview)
  * @loadorder 12.57 of 16, after home-sessions.js, before entrance-animations.js
@@ -47,7 +47,7 @@ const GIT_STATUS_BADGE_TITLE = {
   '?': 'Untracked',
 };
 
-Object.assign(CodemanApp.prototype, {
+Object.assign(ConclaveApp.prototype, {
   /** Per-device setting, default OFF. */
   isGitStatusEnabled() {
     const settings = this.loadAppSettingsFromStorage();
@@ -272,7 +272,7 @@ Object.assign(CodemanApp.prototype, {
   /**
    * Fetch, on this click only: one `git fetch --quiet` per repository the panel shows
    * (`POST /api/sessions/:id/git-fetch`). It is the only git command the Git panel runs that writes, and the
-   * only one Codeman runs on a timer, and it updates remote-tracking refs only: nothing here commits or
+   * only one Conclave runs on a timer, and it updates remote-tracking refs only: nothing here commits or
    * touches the working tree, so an agent's own work is left alone, though a fetch does hold git's ref lock,
    * so an agent's `git pull` in the same repository can hit the same `cannot lock ref` while it runs. One
    * click means one fetch per repository: the button is busy and a second click is ignored while it runs, and
@@ -426,7 +426,7 @@ Object.assign(CodemanApp.prototype, {
           ? 'No git repository here: this session’s folder is not one, and none was found inside it (up to two levels down).'
           : overview.state === 'unsupported'
             ? overview.reason === 'adopted'
-              ? 'Git status is not available for a tmux session opened outside Codeman.'
+              ? 'Git status is not available for a tmux session opened outside Conclave.'
               : overview.reason === 'docker'
                 ? 'Git status is not available for Docker sessions, or for folders inside a Docker case workspace.'
                 : 'Git status is not available for remote (SSH) sessions.'
@@ -464,7 +464,7 @@ Object.assign(CodemanApp.prototype, {
     if (foot) {
       // Runtime text (the panel footer carries data-i18n-skip), so naming the interval here does not fight the
       // translator. It says what actually runs: this click, or the interval the user turned on.
-      foot.textContent = `Checked ${new Date(overview.checkedAt).toLocaleTimeString()}. Read-only apart from Fetch: Codeman fetches on your click, or on the interval you turned on in Settings, and never commits or changes the repository, so “behind” is as of the last fetch.`;
+      foot.textContent = `Checked ${new Date(overview.checkedAt).toLocaleTimeString()}. Read-only apart from Fetch: Conclave fetches on your click, or on the interval you turned on in Settings, and never commits or changes the repository, so “behind” is as of the last fetch.`;
     }
     if (focusKey) {
       const again = [...body.querySelectorAll('[data-git-key]')].find((n) => n.dataset.gitKey === focusKey);

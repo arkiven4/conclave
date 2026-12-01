@@ -53,19 +53,19 @@ beforeAll(async () => {
   dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'mu-auth-data-'));
   spacesDir = await fs.mkdtemp(path.join(os.tmpdir(), 'mu-auth-spaces-'));
   for (const k of [
-    'CODEMAN_DATA_DIR',
-    'CODEMAN_USER_SPACES_DIR',
-    'CODEMAN_MULTIUSER',
-    'CODEMAN_PASSWORD',
-    'CODEMAN_USERNAME',
+    'CONCLAVE_DATA_DIR',
+    'CONCLAVE_USER_SPACES_DIR',
+    'CONCLAVE_MULTIUSER',
+    'CONCLAVE_PASSWORD',
+    'CONCLAVE_USERNAME',
   ]) {
     saved[k] = process.env[k];
   }
-  process.env.CODEMAN_DATA_DIR = dataDir;
-  process.env.CODEMAN_USER_SPACES_DIR = spacesDir;
-  process.env.CODEMAN_MULTIUSER = '1';
-  delete process.env.CODEMAN_PASSWORD;
-  delete process.env.CODEMAN_USERNAME;
+  process.env.CONCLAVE_DATA_DIR = dataDir;
+  process.env.CONCLAVE_USER_SPACES_DIR = spacesDir;
+  process.env.CONCLAVE_MULTIUSER = '1';
+  delete process.env.CONCLAVE_PASSWORD;
+  delete process.env.CONCLAVE_USERNAME;
   invalidateUsersCache();
 
   await createUser({ username: 'alice', role: 'admin', password: 'alicepass1' });
@@ -285,7 +285,7 @@ describe('multi-user auth', () => {
     for (let i = 0; i < AUTH_IP_FAILURE_MAX + 5; i++) {
       const res = await bare();
       expect(res.statusCode, `request ${i + 1}`).toBe(401);
-      expect(res.headers['www-authenticate']).toBe('Basic realm="Codeman"');
+      expect(res.headers['www-authenticate']).toBe('Basic realm="Conclave"');
     }
     expect(buckets.authFailures.get(ip)).toBeUndefined();
     expect((await login(ip, 'alice', 'alicepass1')).statusCode).toBe(200);
@@ -314,7 +314,7 @@ describe('multi-user auth', () => {
     // A 429 never makes a browser show its login dialog; a 401 challenge does.
     const bare = await app.inject({ method: 'GET', url: '/api/status', remoteAddress: ip });
     expect(bare.statusCode).toBe(401);
-    expect(bare.headers['www-authenticate']).toBe('Basic realm="Codeman"');
+    expect(bare.headers['www-authenticate']).toBe('Basic realm="Conclave"');
     expect((await malformed()).statusCode).toBe(429);
   });
 

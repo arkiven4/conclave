@@ -1,5 +1,5 @@
 /**
- * @fileoverview The model runtime: which build Codeman runs, how it gets onto the disk, and
+ * @fileoverview The model runtime: which build Conclave runs, how it gets onto the disk, and
  * how it is kept running.
  *
  * What this module does:
@@ -17,7 +17,7 @@
  *    set: `OLLAMA_HOST=127.0.0.1:<port>`, `OLLAMA_MODELS`, `OLLAMA_CONTEXT_LENGTH`,
  *    `OLLAMA_NO_CLOUD=1`, `OLLAMA_KEEP_ALIVE=10m`, `OLLAMA_NUM_PARALLEL=1`,
  *    `OLLAMA_MAX_LOADED_MODELS=1`, and the four memory settings of the llama.cpp runner (see
- *    MEMORY below). Nothing else gets through: no `CODEMAN_*` and none of the user's own
+ *    MEMORY below). Nothing else gets through: no `CONCLAVE_*` and none of the user's own
  *    `OLLAMA_*` or `LLAMA_ARG_*`.
  *  - MEMORY (what the catalogue's figures for its `llamacpp` rows assume, so change both
  *    together: test/local-model-catalog.test.ts holds them to each other). Read in the
@@ -92,7 +92,7 @@ import { isInsideLocalModelRoot, localModelPaths, runtimeBinaryForVersion, type 
 
 // ---------- The pin and the constants ----------
 
-/** The one runtime build Codeman downloads and runs. See the file header. */
+/** The one runtime build Conclave downloads and runs. See the file header. */
 export const OLLAMA_RUNTIME_PIN: LocalModelRuntimePin = Object.freeze({
   id: 'ollama',
   version: '0.40.15',
@@ -737,7 +737,7 @@ async function rootIsDeletable(root: string): Promise<'absent' | 'folder'> {
     throw err;
   }
   if (info.isSymbolicLink()) {
-    throw new Error(`Refusing to delete in ${root}: it is a symbolic link, not the folder Codeman made`);
+    throw new Error(`Refusing to delete in ${root}: it is a symbolic link, not the folder Conclave made`);
   }
   if (!info.isDirectory()) throw new Error(`Refusing to delete in ${root}: it is not a folder`);
   return 'folder';
@@ -894,7 +894,7 @@ export async function chooseRuntimePort(options: ChooseRuntimePortOptions = {}):
 
 /** What the supervisor knows about the runtime right now. Plain data. */
 export interface RuntimeStatus {
-  /** The child Codeman started (or adopted) is alive and answered `/api/version`. */
+  /** The child Conclave started (or adopted) is alive and answered `/api/version`. */
   running: boolean;
   /**
    * The pid of the child. Present from the moment it is SPAWNED, so also while `running` is
@@ -1432,7 +1432,7 @@ export function createRuntimeSupervisor(overrides: Partial<RuntimeSupervisorDeps
       return {
         ok: false,
         code: 'port-in-use',
-        detail: `A model runtime that Codeman did not start answers on port ${port} (version ${answering})`,
+        detail: `A model runtime that Conclave did not start answers on port ${port} (version ${answering})`,
       };
     }
     if (!(await portFreeWithin(port, orphan === 'replaced' ? STOP_GRACE_MS : 0))) {

@@ -1,7 +1,7 @@
 /**
- * @fileoverview AgentMeet organization and delegation routes (BRAINSTORM.md P3 §1-§4).
+ * @fileoverview Conclave organization and delegation routes (BRAINSTORM.md P3 §1-§4).
  *
- * Human (refused with the X-Codeman-Parent-Session header):
+ * Human (refused with the X-Conclave-Parent-Session header):
  * - GET/PUT /api/org                       org chart + limits
  * - POST    /api/tasks { to, title, brief, caseName?, worktree?, deadlineMinutes?, budgetUsd? }
  * - POST    /api/tasks/:id/retry
@@ -53,12 +53,12 @@ const DelegateSchema = z
 const HumanTaskSchema = DelegateSchema.extend({ caseName: caseName.optional() }).strict();
 
 export function humanOnly(req: FastifyRequest, what: string): void {
-  if (req.headers['x-codeman-parent-session']) throw new AgentStoreError(`Only the user ${what}`, 'forbidden');
+  if (req.headers['x-conclave-parent-session']) throw new AgentStoreError(`Only the user ${what}`, 'forbidden');
 }
 
 /** Who is asking: 'human', or the agent of the calling session (its id + session). */
 export async function asker(req: FastifyRequest): Promise<{ id: string; sessionId?: string; caseName?: string }> {
-  if (!req.headers['x-codeman-parent-session']) return { id: ORG_ROOT };
+  if (!req.headers['x-conclave-parent-session']) return { id: ORG_ROOT };
   const c = await resolveCaller(req, 'self');
   return { id: c.agent.id, sessionId: c.sessionId, caseName: c.caseName };
 }
@@ -224,7 +224,8 @@ export function registerAgentOrgRoutes(app: FastifyInstance, deps: DelegationDep
     if (!agentGate(req, reply)) return;
     try {
       const who = await asker(req);
-      if (who.id === ORG_ROOT) throw new AgentStoreError('"self" needs the X-Codeman-Parent-Session header', 'invalid');
+      if (who.id === ORG_ROOT)
+        throw new AgentStoreError('"self" needs the X-Conclave-Parent-Session header', 'invalid');
       const allowed = new Set(delegatesOf(await orgForCase(who.caseName), who.id));
       const team = (await listAgents())
         .filter((a) => allowed.has(a.id))
@@ -239,7 +240,8 @@ export function registerAgentOrgRoutes(app: FastifyInstance, deps: DelegationDep
     if (!agentGate(req, reply)) return;
     try {
       const who = await asker(req);
-      if (who.id === ORG_ROOT) throw new AgentStoreError('"self" needs the X-Codeman-Parent-Session header', 'invalid');
+      if (who.id === ORG_ROOT)
+        throw new AgentStoreError('"self" needs the X-Conclave-Parent-Session header', 'invalid');
       const b = DelegateSchema.parse(req.body ?? {});
       if (!(await getAgent(b.to))) throw new AgentStoreError(`Agent "${b.to}" not found`, 'not_found');
       const r = await delegate({ ...b, from: who.id, fromSessionId: who.sessionId, caseName: who.caseName }, deps);
@@ -253,7 +255,7 @@ export function registerAgentOrgRoutes(app: FastifyInstance, deps: DelegationDep
     if (!agentGate(req, reply)) return;
     try {
       const who = await asker(req);
-      if (!who.sessionId) throw new AgentStoreError('"self" needs the X-Codeman-Parent-Session header', 'invalid');
+      if (!who.sessionId) throw new AgentStoreError('"self" needs the X-Conclave-Parent-Session header', 'invalid');
       return { success: true, data: await reportResult(who.sessionId, req.body ?? {}, deps) };
     } catch (err) {
       return agentErrorReply(reply, err);

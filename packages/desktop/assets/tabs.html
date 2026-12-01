@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Codeman tabs</title>
+<title>Conclave tabs</title>
 <style>
   /* The tab strip: a 38px web view across the top of the window, under the
-     macOS traffic lights. One tab per Codeman server; the native side owns
+     macOS traffic lights. One tab per Conclave server; the native side owns
      the tabs and sends the whole list on every change. */
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -590,7 +590,7 @@
     }
   }
 
-  Object.defineProperty(window, '__codemanTabs', {
+  Object.defineProperty(window, '__conclaveTabs', {
     value: Object.freeze({ onNative: onNative }),
     writable: false,
     configurable: false,

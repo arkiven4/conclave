@@ -202,7 +202,7 @@ export function registerCliRegistryRoutes(app: FastifyInstance): void {
   // enabledClis() instead). Deliberately excludes launch/env/capabilities/
   // overlays/discovery — the same rule every other catalogue-export surface in
   // this codebase follows, with one deliberate exception: the page catalog
-  // (`window.__codemanCliCatalog`, server.ts) carries `capabilities.external`,
+  // (`window.__conclaveCliCatalog`, server.ts) carries `capabilities.external`,
   // which Session Options reads to keep Claude's Respawn and Ralph tabs.
   //
   // NOT gated on cliManagementEnabled: reading the list is cheap and is not
@@ -264,7 +264,7 @@ export function registerCliRegistryRoutes(app: FastifyInstance): void {
   });
 
   // ---- Phase 4: auto-install (stock only) --------------------------------
-  // One install per id at a time (409 otherwise), and the script never sees CODEMAN_* env.
+  // One install per id at a time (409 otherwise), and the script never sees CONCLAVE_* env.
   // Bounded execution (`CLI_INSTALL_TIMEOUT_MS`), output capped, process GROUP killed on
   // timeout: all of that is `runInstallCommand()` in src/cli-install-runner.ts.
   // POST /api/clis/:id/install — runs the entry's already-vetted install

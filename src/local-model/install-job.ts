@@ -9,7 +9,7 @@
  * A LIBRARY with ONE model in use. The store can hold several models; exactly one of them is
  * the model in use: the one the saved endpoint record lists, the runtime is started for and a
  * session may be launched on. `LocalModelStateFile.library` lists every model that passed the
- * check through Codeman. A job makes its model the one in use when it ends: an install (also
+ * check through Conclave. A job makes its model the one in use when it ends: an install (also
  * from `installed`, which adds a model and keeps the earlier ones) or a switch (`use`, the two
  * steps `USE_JOB_STEPS`: nothing is downloaded, the model is loaded and checked again and its
  * digest must still be the stored one).
@@ -1189,7 +1189,7 @@ export interface LocalModelService {
    * yes, which is also the answer for every endpoint that is not this feature's. Otherwise the
    * error that refuses the launch. While a job that changes the model in use is running or
    * stopped (any state but `installed` that holds a connection of ours) it is `job-unfinished`.
-   * While the runtime child Codeman started is not alive (whatever answers on the port then
+   * While the runtime child Conclave started is not alive (whatever answers on the port then
    * is not ours), the reason is the one that is known: `port-in-use`, `runtime-stopped`,
    * `runtime-start-failed`, else `runtime-not-running`.
    * While it runs, the digest is read again: `model-changed` when it is not the stored one or

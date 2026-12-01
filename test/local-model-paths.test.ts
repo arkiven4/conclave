@@ -1,7 +1,7 @@
 /**
  * @fileoverview Tests for src/local-model/paths.ts: where the local model lives on disk.
  *
- * Pinned: every path sits under the data dir (so a second Codeman instance has its own),
+ * Pinned: every path sits under the data dir (so a second Conclave instance has its own),
  * everything but the state file sits inside the one folder uninstall owns, a version string
  * can never add a path segment, and the inside-the-folder check resolves `..` first.
  *

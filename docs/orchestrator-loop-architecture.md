@@ -6,7 +6,7 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│                          CODEMAN WEB UI                             │
+│                          CONCLAVE WEB UI                             │
 │  ┌──────────────────────────────────────────────────────────────┐  │
 │  │  Orchestrator Dashboard                                       │  │
 │  │  [Goal Input] [Plan View] [Phase Progress] [Agent Activity]  │  │
@@ -32,7 +32,7 @@
 │         │                   │                       │              │
 │         ▼                   ▼                       ▼              │
 │  ┌──────────────────────────────────────────────────────────────┐  │
-│  │              EXISTING CODEMAN INFRASTRUCTURE                  │  │
+│  │              EXISTING CONCLAVE INFRASTRUCTURE                  │  │
 │  │                                                               │  │
 │  │  SessionManager ←→ Sessions ←→ PTY (Claude CLI)              │  │
 │  │       ↑                ↑              ↑                       │  │

@@ -14,14 +14,14 @@
  *    directories on the PATH the root entrypoint resolves commands through: a
  *    planted `setpriv` in a PUID-writable prefix ran as uid 0 (measured with a
  *    minimal image of the same shape).
- * 3. `Start-Codeman.sh` derives PUID/PGID BEFORE it creates
- *    `CODEMAN_CASES_PATH`, so the directory it creates has the owner the
+ * 3. `Start-Conclave.sh` derives PUID/PGID BEFORE it creates
+ *    `CONCLAVE_CASES_PATH`, so the directory it creates has the owner the
  *    container will accept, and its `git_head_commit` helper (a pure function
  *    over `.git`) resolves the three ref layouts a checkout can have.
- * 4. `Update-Codeman.sh` (the scripted major update) runs its collision guard
+ * 4. `Update-Conclave.sh` (the scripted major update) runs its collision guard
  *    before its own `--no-cache` build and `down`, removes exactly the two
  *    build-artefact volumes rather than every volume in the project, and hands
- *    off to `Start-Codeman.sh`; checked statically and by an end-to-end run
+ *    off to `Start-Conclave.sh`; checked statically and by an end-to-end run
  *    against a stub `docker`.
  */
 
@@ -37,8 +37,8 @@ const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf-8');
 const compose = read('docker/docker-compose.yaml');
 const entrypoint = read('docker/entrypoint.sh');
 const dockerfile = read('docker/server.Dockerfile');
-const startScript = read('docker/Start-Codeman.sh');
-const updateScript = read('docker/Update-Codeman.sh');
+const startScript = read('docker/Start-Conclave.sh');
+const updateScript = read('docker/Update-Conclave.sh');
 
 /** The `- NAME` entries under `cap_add:` (the block ends at the next key at the same indent). */
 function composeCapAdd(text: string): string[] {
@@ -116,8 +116,8 @@ describe('the runtime-owned CLI prefix never shadows root commands', () => {
     for (const line of pathLines) {
       expect(line, 'a writable prefix ahead of $PATH lets a planted setpriv run as root').toMatch(/^ENV PATH=\$PATH:/);
     }
-    expect(pathLines).toContain('ENV PATH=$PATH:/opt/codeman-cli/bin');
-    expect(pathLines).toContain('ENV PATH=$PATH:/home/${CODEMAN_RUNTIME_USER}/.local/bin');
+    expect(pathLines).toContain('ENV PATH=$PATH:/opt/conclave-cli/bin');
+    expect(pathLines).toContain('ENV PATH=$PATH:/home/${CONCLAVE_RUNTIME_USER}/.local/bin');
   });
 
   it('entrypoint.sh pins PATH to the system directories before its first command', () => {
@@ -147,13 +147,13 @@ describe('the runtime-owned CLI prefix never shadows root commands', () => {
   });
 });
 
-describe('Start-Codeman.sh', () => {
+describe('Start-Conclave.sh', () => {
   it('parses under bash -n', () => {
-    execFileSync('bash', ['-n', join(ROOT, 'docker/Start-Codeman.sh')]);
+    execFileSync('bash', ['-n', join(ROOT, 'docker/Start-Conclave.sh')]);
     execFileSync('sh', ['-n', join(ROOT, 'docker/entrypoint.sh')]);
   });
 
-  it('derives PUID/PGID before creating CODEMAN_CASES_PATH, so the new directory gets that owner', () => {
+  it('derives PUID/PGID before creating CONCLAVE_CASES_PATH, so the new directory gets that owner', () => {
     const puid = startScript.indexOf('export PUID=');
     const mkdirCases = startScript.indexOf('mkdir -p -- "$cases_path"');
     expect(puid).toBeGreaterThan(-1);
@@ -179,25 +179,25 @@ describe('Start-Codeman.sh', () => {
   });
 });
 
-describe('Update-Codeman.sh (the scripted major-update path — docker/README.md "Major updates")', () => {
+describe('Update-Conclave.sh (the scripted major-update path — docker/README.md "Major updates")', () => {
   it('parses under bash -n', () => {
-    execFileSync('bash', ['-n', join(ROOT, 'docker/Update-Codeman.sh')]);
+    execFileSync('bash', ['-n', join(ROOT, 'docker/Update-Conclave.sh')]);
   });
 
-  it('force-rebuilds with --no-cache BEFORE stopping the stack, THEN hands off to Start-Codeman.sh via `bash`', () => {
+  it('force-rebuilds with --no-cache BEFORE stopping the stack, THEN hands off to Start-Conclave.sh via `bash`', () => {
     const build = updateScript.indexOf('"${compose_command[@]}" build --no-cache');
     const down = updateScript.indexOf('"${compose_command[@]}" down');
-    const handoff = updateScript.indexOf('exec bash "$script_dir/Start-Codeman.sh"');
+    const handoff = updateScript.indexOf('exec bash "$script_dir/Start-Conclave.sh"');
     expect(build).toBeGreaterThan(-1);
     expect(down).toBeGreaterThan(build);
     expect(handoff).toBeGreaterThan(down);
-    // A bare `exec "$script_dir/Start-Codeman.sh"` fails EACCES — Start-Codeman.sh
+    // A bare `exec "$script_dir/Start-Conclave.sh"` fails EACCES — Start-Conclave.sh
     // is committed non-executable (100644), same as this script.
-    expect(updateScript).not.toMatch(/exec "\$script_dir\/Start-Codeman\.sh"/);
+    expect(updateScript).not.toMatch(/exec "\$script_dir\/Start-Conclave\.sh"/);
   });
 
   it('resolves the collision guard BEFORE the --no-cache build and the down, not after', () => {
-    // Start-Codeman.sh has no such guard, so this is the only one, and it has
+    // Start-Conclave.sh has no such guard, so this is the only one, and it has
     // to run before this script's own build, down and volume removal.
     const projectName = updateScript.indexOf('project_name=$(');
     const guard = updateScript.indexOf('other_working_dir=$(');
@@ -214,7 +214,7 @@ describe('Update-Codeman.sh (the scripted major-update path — docker/README.md
 
   it('clears exactly the two build-artefact volumes by DEFAULT, by label, scoped to the project', () => {
     expect(updateScript).toMatch(/--keep-volumes\)\s*\n\s*keep_volumes=1/);
-    expect(updateScript).toMatch(/for key in codeman-node-modules codeman-dist; do/);
+    expect(updateScript).toMatch(/for key in conclave-node-modules conclave-dist; do/);
     expect(updateScript).toMatch(/--filter "label=com\.docker\.compose\.volume=\$key"/);
     expect(updateScript).toMatch(/docker volume rm -- "\$volume_name"/);
     // `down --volumes` survives only as the fallback for an unresolvable
@@ -236,10 +236,10 @@ describe('Update-Codeman.sh (the scripted major-update path — docker/README.md
     expect(updateScript).toMatch(/exit 1/);
   });
 
-  it('resolves the override file exactly like Start-Codeman.sh, so `down` and `up` never target different Compose files', () => {
+  it('resolves the override file exactly like Start-Conclave.sh, so `down` and `up` never target different Compose files', () => {
     // \r stripped before comparing: git's autocrlf normalises the COMMITTED blob to LF
     // either way, but a Windows checkout can have already converted one file's line
-    // endings on disk and not the other's (e.g. Start-Codeman.sh checked out before this
+    // endings on disk and not the other's (e.g. Start-Conclave.sh checked out before this
     // script existed), which would fail a raw byte comparison for a reason that has
     // nothing to do with the two scripts actually agreeing.
     const normalise = (s: string) => s.replace(/\r\n/g, '\n');
@@ -248,7 +248,7 @@ describe('Update-Codeman.sh (the scripted major-update path — docker/README.md
     expect(overrideBlock(updateScript)).toBe(overrideBlock(startScript));
   });
 
-  it('derives PUID/PGID from the SAME owner_of() helper Start-Codeman.sh uses, so the --no-cache build gets the right build args', () => {
+  it('derives PUID/PGID from the SAME owner_of() helper Start-Conclave.sh uses, so the --no-cache build gets the right build args', () => {
     const normalise = (s: string) => s.replace(/\r\n/g, '\n');
     const ownerOfBlock = (script: string) => {
       const start = script.indexOf('owner_of() {');
@@ -270,7 +270,7 @@ describe('Update-Codeman.sh (the scripted major-update path — docker/README.md
     /**
      * Reproduces the exact scenario the review on PR #465 caught by hand: a bare
      * `exec` of a non-executable script exits 126 with no further `docker` calls
-     * at all. Runs the REAL Update-Codeman.sh against a synthetic deployment,
+     * at all. Runs the REAL Update-Conclave.sh against a synthetic deployment,
      * asserting the actual command sequence a shell would issue — string-matching
      * the source (the tests above) cannot tell a working `exec bash "…"` apart
      * from a silently-broken bare `exec "…"` the way actually running it can.
@@ -278,10 +278,10 @@ describe('Update-Codeman.sh (the scripted major-update path — docker/README.md
      * The harness intentionally does NOT create a real Unix socket for
      * DOCKER_SOCKET (net.createServer().listen(path) is unreliable off Linux —
      * measured EACCES on this Windows sandbox even outside any container). So the
-     * handoff to Start-Codeman.sh is real and fully exercises this script's own
-     * build/down/handoff sequence, but Start-Codeman.sh's OWN socket check is
+     * handoff to Start-Conclave.sh is real and fully exercises this script's own
+     * build/down/handoff sequence, but Start-Conclave.sh's OWN socket check is
      * expected to then fail — which is itself the proof the handoff worked: a
-     * process that failed to exec would never reach a Start-Codeman.sh-only error
+     * process that failed to exec would never reach a Start-Conclave.sh-only error
      * message, and would exit 126, not 1.
      */
     // Windows join()/mkdtempSync() paths carry backslashes, which the stub
@@ -297,12 +297,12 @@ describe('Update-Codeman.sh (the scripted major-update path — docker/README.md
       args: string[],
       extraEnv: Record<string, string> = {}
     ): { status: number; stderr: string; log: string[] } {
-      const dir = mkdtempSync(join(tmpdir(), 'codeman-update-smoke-'));
+      const dir = mkdtempSync(join(tmpdir(), 'conclave-update-smoke-'));
       try {
         const dockerDir = join(dir, 'docker');
         mkdirSync(dockerDir);
-        writeFileSync(join(dockerDir, 'Update-Codeman.sh'), updateScript);
-        writeFileSync(join(dockerDir, 'Start-Codeman.sh'), startScript);
+        writeFileSync(join(dockerDir, 'Update-Conclave.sh'), updateScript);
+        writeFileSync(join(dockerDir, 'Start-Conclave.sh'), startScript);
         writeFileSync(join(dockerDir, 'docker-compose.yaml'), compose);
 
         const appdataPath = join(dir, 'appdata');
@@ -319,7 +319,7 @@ describe('Update-Codeman.sh (the scripted major-update path — docker/README.md
           try {
             chownSync(appdataPath, 99, 100);
           } catch {
-            // No CAP_CHOWN (root with --cap-drop ALL, as Codeman's own Docker
+            // No CAP_CHOWN (root with --cap-drop ALL, as Conclave's own Docker
             // case containers run) or a single-uid user namespace: leave it
             // root-owned and let the scripts' own guard refuse, as before.
           }
@@ -330,19 +330,19 @@ describe('Update-Codeman.sh (the scripted major-update path — docker/README.md
         writeFileSync(
           join(dockerDir, '.env'),
           [
-            `CODEMAN_APPDATA_PATH=${posix(appdataPath)}`,
-            `CODEMAN_CASES_PATH=${posix(casesPath)}`,
+            `CONCLAVE_APPDATA_PATH=${posix(appdataPath)}`,
+            `CONCLAVE_CASES_PATH=${posix(casesPath)}`,
             `DOCKER_SOCKET=${posix(socketPath)}`,
-            'CODEMAN_RUNTIME_USER=codeman',
-            'CODEMAN_PORT=3000',
-            'CODEMAN_HOST=127.0.0.1',
-            'CODEMAN_PASSWORD=x',
-            'CODEMAN_USERNAME=admin',
+            'CONCLAVE_RUNTIME_USER=conclave',
+            'CONCLAVE_PORT=3000',
+            'CONCLAVE_HOST=127.0.0.1',
+            'CONCLAVE_PASSWORD=x',
+            'CONCLAVE_USERNAME=admin',
             'GEMINI_API_KEY=',
-            'CODEMAN_DOCKER_BRIDGE_HOOKS=',
-            'CODEMAN_DOCKER_DISABLE_SWAP_LIMIT=',
+            'CONCLAVE_DOCKER_BRIDGE_HOOKS=',
+            'CONCLAVE_DOCKER_DISABLE_SWAP_LIMIT=',
             'TZ=UTC',
-            'CODEMAN_IMAGE=codeman:test',
+            'CONCLAVE_IMAGE=conclave:test',
             '',
           ].join('\n')
         );
@@ -368,8 +368,8 @@ describe('Update-Codeman.sh (the scripted major-update path — docker/README.md
           '  done',
           '  if [[ " $* " == *" config "* && " $* " == *" --environment "* ]]; then',
           '    source "$envfile"',
-          '    echo "CODEMAN_APPDATA_PATH=$CODEMAN_APPDATA_PATH"',
-          '    echo "CODEMAN_CASES_PATH=$CODEMAN_CASES_PATH"',
+          '    echo "CONCLAVE_APPDATA_PATH=$CONCLAVE_APPDATA_PATH"',
+          '    echo "CONCLAVE_CASES_PATH=$CONCLAVE_CASES_PATH"',
           '    echo "DOCKER_SOCKET=$DOCKER_SOCKET"',
           '    exit 0',
           '  fi',
@@ -381,7 +381,7 @@ describe('Update-Codeman.sh (the scripted major-update path — docker/README.md
           // compact one-liner here would silently resolve project_name to
           // empty, exercising neither script's guard the way real Compose
           // output does.
-          '    printf \'{\\n  "name": "codeman"\\n}\\n\'',
+          '    printf \'{\\n  "name": "conclave"\\n}\\n\'',
           '    exit 0',
           '  fi',
           '  exit 0',
@@ -399,7 +399,7 @@ describe('Update-Codeman.sh (the scripted major-update path — docker/README.md
           // answer with the Compose-style `<project>_<key>` name for that key.
           'if [[ "$1" == "volume" && "$2" == "ls" ]]; then',
           '  for a in "$@"; do',
-          '    case "$a" in label=com.docker.compose.volume=*) echo "codeman_${a#label=com.docker.compose.volume=}" ;; esac',
+          '    case "$a" in label=com.docker.compose.volume=*) echo "conclave_${a#label=com.docker.compose.volume=}" ;; esac',
           '  done',
           '  exit 0',
           'fi',
@@ -415,7 +415,7 @@ describe('Update-Codeman.sh (the scripted major-update path — docker/README.md
         let status = 0;
         let stderr = '';
         try {
-          execFileSync('bash', [join(dockerDir, 'Update-Codeman.sh'), ...args], {
+          execFileSync('bash', [join(dockerDir, 'Update-Conclave.sh'), ...args], {
             env: { ...process.env, PATH: `${binDir}:${process.env.PATH}`, CMDLOG: logPath, ...extraEnv },
             encoding: 'utf-8',
             stdio: ['ignore', 'pipe', 'pipe'],
@@ -435,7 +435,7 @@ describe('Update-Codeman.sh (the scripted major-update path — docker/README.md
       }
     }
 
-    it('default: build --no-cache, THEN a plain down, THEN removes exactly the two volumes, THEN the handoff runs Start-Codeman.sh', () => {
+    it('default: build --no-cache, THEN a plain down, THEN removes exactly the two volumes, THEN the handoff runs Start-Conclave.sh', () => {
       const { status, stderr, log } = runSmokeTest([]);
 
       const buildIdx = log.findIndex((l) => l.includes('build --no-cache'));
@@ -446,19 +446,19 @@ describe('Update-Codeman.sh (the scripted major-update path — docker/README.md
       expect(log.some((l) => l.includes('down --volumes'))).toBe(false);
       const removed = log.filter((l) => l.startsWith('docker volume rm'));
       expect(removed).toEqual([
-        'docker volume rm -- codeman_codeman-node-modules',
-        'docker volume rm -- codeman_codeman-dist',
+        'docker volume rm -- conclave_conclave-node-modules',
+        'docker volume rm -- conclave_conclave-dist',
       ]);
       expect(log.findIndex((l) => l.startsWith('docker volume rm'))).toBeGreaterThan(downIdx);
 
-      // Proof the handoff really executed Start-Codeman.sh rather than dying
+      // Proof the handoff really executed Start-Conclave.sh rather than dying
       // with EACCES right after printing "Handing off...": more `docker`
-      // invocations appear AFTER the down, which only Start-Codeman.sh's own
+      // invocations appear AFTER the down, which only Start-Conclave.sh's own
       // config-resolution lines would produce.
       const configCallsAfterDown = log.slice(downIdx + 1).filter((l) => l.includes('config'));
       expect(configCallsAfterDown.length).toBeGreaterThan(0);
 
-      // A working handoff fails HONESTLY at Start-Codeman.sh's own socket
+      // A working handoff fails HONESTLY at Start-Conclave.sh's own socket
       // check (this harness deliberately supplies no real Unix socket) — never
       // with an EACCES/126 from a broken `exec`.
       expect(status).toBe(1);
@@ -490,7 +490,7 @@ describe('Update-Codeman.sh (the scripted major-update path — docker/README.md
     });
 
     it('refuses BEFORE the --no-cache build when the resolved project belongs to a different checkout', () => {
-      // Start-Codeman.sh has no such guard, so nothing downstream of this
+      // Start-Conclave.sh has no such guard, so nothing downstream of this
       // script would catch the collision.
       const { status, stderr, log } = runSmokeTest([], { STUB_PS_WORKING_DIR: '/some/other/checkout/docker' });
       expect(status).toBe(1);
@@ -521,7 +521,7 @@ describe('git_head_commit resolves every ref layout a checkout can have', () => 
   const headCommit = (repo: string): { out: string; status: number } => {
     const script = [`eval "$(sed -n '/^git_head_commit() {/,/^}/p' "$1")"`, 'git_head_commit "$2"'].join('\n');
     try {
-      const out = execFileSync('bash', ['-c', script, '_', join(ROOT, 'docker/Start-Codeman.sh'), repo], {
+      const out = execFileSync('bash', ['-c', script, '_', join(ROOT, 'docker/Start-Conclave.sh'), repo], {
         encoding: 'utf-8',
       });
       return { out: out.trim(), status: 0 };
@@ -541,7 +541,7 @@ describe('git_head_commit resolves every ref layout a checkout can have', () => 
   };
 
   beforeAll(() => {
-    base = mkdtempSync(join(tmpdir(), 'codeman-head-commit-'));
+    base = mkdtempSync(join(tmpdir(), 'conclave-head-commit-'));
   });
   afterAll(() => {
     rmSync(base, { recursive: true, force: true });

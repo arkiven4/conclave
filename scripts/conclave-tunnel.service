@@ -1,0 +1,19 @@
+[Unit]
+Description=Conclave Cloudflare Tunnel
+After=network-online.target conclave-web.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -c 'exec %h/.local/bin/cloudflared tunnel --url https://localhost:3000 --no-tls-verify 2>&1 | tee %h/.conclave/tunnel.log'
+Restart=always
+RestartSec=5
+KillMode=process
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=conclave-tunnel
+
+[Install]
+WantedBy=default.target

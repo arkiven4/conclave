@@ -35,9 +35,9 @@ function harness(settings: Record<string, unknown>, options: { hold?: boolean } 
   const fetched: string[] = [];
   let release: () => void = () => undefined;
   const gate = options.hold ? new Promise<void>((resolve) => (release = resolve)) : null;
-  class CodemanApp {}
+  class ConclaveApp {}
   const context = vm.createContext({
-    CodemanApp,
+    ConclaveApp,
     window: {},
     document: { getElementById: () => ({ style: {} }) },
     fetch: async (url: string) => {
@@ -51,7 +51,7 @@ function harness(settings: Record<string, unknown>, options: { hold?: boolean } 
     console,
   });
   vm.runInContext(read('panels-ui.js'), context, { filename: 'panels-ui.js' });
-  const app = new (context.CodemanApp as new () => Record<string, (...a: unknown[]) => unknown>)();
+  const app = new (context.ConclaveApp as new () => Record<string, (...a: unknown[]) => unknown>)();
   Object.assign(app, {
     loadAppSettingsFromStorage: () => settings,
     $: (id: string) => {

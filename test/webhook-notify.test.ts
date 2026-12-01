@@ -29,7 +29,7 @@ const MSG: WebhookMessage = {
   urgency: 'critical',
   sessionId: 's1',
   sessionName: 'w1-app',
-  host: 'codeman:box',
+  host: 'conclave:box',
 };
 const CFG: WebhookConfig = {
   enabled: true,
@@ -89,7 +89,7 @@ describe('buildWebhookRequest', () => {
   it('ntfy: plain-text body, priority and tag by urgency, host-prefixed title', () => {
     const r = buildWebhookRequest('ntfy', MSG);
     expect(r.body).toBe('[w1-app] Tool: Bash');
-    expect(r.headers.Title).toBe('codeman:box: Permission Required');
+    expect(r.headers.Title).toBe('conclave:box: Permission Required');
     expect(r.headers.Priority).toBe('5');
     expect(buildWebhookRequest('ntfy', { ...MSG, urgency: 'info' }).headers.Priority).toBe('3');
     expect(buildWebhookRequest('ntfy', { ...MSG, urgency: 'warning' }).headers.Priority).toBe('4');
@@ -126,7 +126,7 @@ describe('buildWebhookRequest', () => {
       urgency: 'critical',
       sessionId: 's1',
       sessionName: 'w1-app',
-      host: 'codeman:box',
+      host: 'conclave:box',
       at: '2026-10-02T12:00:00.000Z',
     });
   });
@@ -335,12 +335,12 @@ describe('WebhookNotifier', () => {
 
   it('a test send ignores enabled and scope, bypasses dedupe, and records the result', async () => {
     const { notifier, sent } = make({ enabled: false });
-    const r1 = await notifier.sendTest(CFG, 'codeman:box');
+    const r1 = await notifier.sendTest(CFG, 'conclave:box');
     const r2 = await notifier.sendTest(CFG);
     expect(r1.ok && r2.ok).toBe(true);
     expect(sent).toHaveBeenCalledTimes(2);
     expect(notifier.lastResult).toBe(r2);
-    expect(JSON.parse(sent.mock.calls[0][1].body as string).host).toBe('codeman:box');
+    expect(JSON.parse(sent.mock.calls[0][1].body as string).host).toBe('conclave:box');
   });
 
   it('never throws on a failing endpoint', async () => {

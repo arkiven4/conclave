@@ -2,16 +2,16 @@
  * @fileoverview The "sessions someone opened by hand" block on the home screen.
  *
  * A tmux session a human started (`tmux new -s work`, then `claude`, or just a
- * shell) is invisible to Codeman: it lives on the DEFAULT socket, not the
- * instance-scoped one Codeman owns. `GET /api/mux/foreign` finds those, and one
- * click wraps one in a Codeman tab (`POST /api/sessions/adopt`).
+ * shell) is invisible to Conclave: it lives on the DEFAULT socket, not the
+ * instance-scoped one Conclave owns. `GET /api/mux/foreign` finds those, and one
+ * click wraps one in a Conclave tab (`POST /api/sessions/adopt`).
  *
  * ## One renderer, two containers
  *
  * The welcome screen and the phone overview both show this list. They call the
  * SAME `renderForeignSessions(container)` rather than each building rows, because
  * two renderers are how one surface ends up calling a session "shell" while the
- * other calls it "bash". Same reason `CodemanSessionOrder` is shared.
+ * other calls it "bash". Same reason `ConclaveSessionOrder` is shared.
  *
  * ## Polling only while the home screen is up
  *
@@ -42,11 +42,11 @@
  * result goes through the app's normal idempotent create path
  * (`_onSessionCreated` then `selectSession`), never by inserting a tab here.
  *
- * @mixin Extends CodemanApp.prototype via Object.assign
+ * @mixin Extends ConclaveApp.prototype via Object.assign
  * @dependency app.js (this.sessions, _onSessionCreated, selectSession)
  * @dependency api-client.js (_api)
  * @dependency ralph-panel.js (formatRelativeTime)
- * @dependency i18n.js (codemanT, optional)
+ * @dependency i18n.js (conclaveT, optional)
  * @loadorder 12.565 of 16, after home-sessions.js, before git-status-ui.js
  */
 
@@ -55,13 +55,13 @@ const FOREIGN_POLL_FALLBACK_MS = 8000;
 
 /** i18n.js's translator, or the English source where it has not loaded. */
 function foreignT(source) {
-  return typeof codemanT === 'function' ? codemanT(source) : source;
+  return typeof conclaveT === 'function' ? conclaveT(source) : source;
 }
 
 /** A row's mode, in the registry's own word for it. Falls back to the id, never a list of ids here. */
 function foreignModeLabel(mode) {
   const catalog =
-    typeof window !== 'undefined' && Array.isArray(window.__codemanCliCatalog) ? window.__codemanCliCatalog : [];
+    typeof window !== 'undefined' && Array.isArray(window.__conclaveCliCatalog) ? window.__conclaveCliCatalog : [];
   return catalog.find((entry) => entry.id === mode)?.label || mode;
 }
 
@@ -71,7 +71,7 @@ const FOREIGN_LOCATION_LABEL = {
   remote: 'remote',
 };
 
-Object.assign(CodemanApp.prototype, {
+Object.assign(ConclaveApp.prototype, {
   // ═══════════════════════════════════════════════════════════════
   // Lifecycle
   // ═══════════════════════════════════════════════════════════════
@@ -311,7 +311,7 @@ Object.assign(CodemanApp.prototype, {
         this._appendForeignNotes(container);
         empty.textContent = this._foreignError
           ? foreignT('Could not reach the server.')
-          : foreignT('No sessions found outside Codeman.');
+          : foreignT('No sessions found outside Conclave.');
         container.appendChild(empty);
       }
       return;
@@ -366,7 +366,7 @@ Object.assign(CodemanApp.prototype, {
 
     const title = document.createElement('h3');
     title.className = 'foreign-title';
-    title.textContent = foreignT('Opened outside Codeman');
+    title.textContent = foreignT('Opened outside Conclave');
     header.appendChild(title);
 
     if (count) {

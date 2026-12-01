@@ -40,7 +40,7 @@ function stubEl(): Record<string, unknown> {
   return el;
 }
 
-/** The module is a classic script that mixes into CodemanApp.prototype. */
+/** The module is a classic script that mixes into ConclaveApp.prototype. */
 function loadApp(window: Record<string, unknown> = {}, page: Record<string, unknown> = {}) {
   const host = stubEl();
   const ctx: Record<string, unknown> = {
@@ -54,7 +54,7 @@ function loadApp(window: Record<string, unknown> = {}, page: Record<string, unkn
     String,
     setInterval: () => 1,
     clearInterval() {},
-    codemanT: null,
+    conclaveT: null,
     window,
     document: Object.assign(page, {
       createElement: () => stubEl(),
@@ -63,11 +63,11 @@ function loadApp(window: Record<string, unknown> = {}, page: Record<string, unkn
       removeEventListener() {},
       ...page,
     }),
-    CodemanApp: function () {} as unknown,
+    ConclaveApp: function () {} as unknown,
   };
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx);
-  const Ctor = ctx.CodemanApp as { prototype: object };
+  const Ctor = ctx.ConclaveApp as { prototype: object };
   return Object.create(Ctor.prototype) as Record<string, unknown> & {
     toggleForeignScanRemote(): void;
     rescanForeignWide(): void;
@@ -320,7 +320,7 @@ describe('a non-admin in multi-user mode', () => {
 
 describe('a row names its CLI in the registry\u2019s own word', () => {
   it('has no list of CLI ids to fall behind: omp and copilot read like the rest', () => {
-    const app = loadApp({ __codemanCliCatalog: [{ id: 'copilot', label: 'GitHub Copilot' }] });
+    const app = loadApp({ __conclaveCliCatalog: [{ id: 'copilot', label: 'GitHub Copilot' }] });
     const sub = (mode: string) =>
       app._foreignRow({ sessionName: 'x', mode, location: 'local' }).children[1].children[1].textContent;
     expect(sub('copilot')).toBe('GitHub Copilot \u00b7 this machine');

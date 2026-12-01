@@ -169,9 +169,9 @@ describe('File Viewer on a phone: off until it is switched on (#759)', () => {
 
   /** The real getDefaultSettings() of settings-ui.js on one kind of device. */
   function defaultsOn(handheld: boolean): Record<string, unknown> {
-    const CodemanApp = function CodemanApp(this: unknown) {};
+    const ConclaveApp = function ConclaveApp(this: unknown) {};
     const context = vm.createContext({
-      CodemanApp,
+      ConclaveApp,
       VoiceInput: {},
       localStorage: { getItem: () => null, setItem: () => {} },
       document: { getElementById: () => null },
@@ -184,7 +184,7 @@ describe('File Viewer on a phone: off until it is switched on (#759)', () => {
       window: { matchMedia: () => ({ matches: false }) },
     });
     vm.runInContext(settingsUi, context, { filename: 'settings-ui.js' });
-    const app = Object.create(CodemanApp.prototype) as { getDefaultSettings(): Record<string, unknown> };
+    const app = Object.create(ConclaveApp.prototype) as { getDefaultSettings(): Record<string, unknown> };
     return app.getDefaultSettings();
   }
 
@@ -219,7 +219,9 @@ describe('File Viewer on a phone: off until it is switched on (#759)', () => {
         if (decl.value.trim() === 'none' && decl.important) hidesAtStartup = true;
       });
     });
-    expect(hidesAtStartup, 'mobile.css must keep .btn-file-viewer in its html.mobile-init display:none rule').toBe(true);
+    expect(hidesAtStartup, 'mobile.css must keep .btn-file-viewer in its html.mobile-init display:none rule').toBe(
+      true
+    );
   });
 });
 

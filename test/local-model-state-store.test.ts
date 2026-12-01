@@ -257,7 +257,7 @@ describe('parseLocalModelState: the library', () => {
     const library = [
       {
         ...QWEN,
-        path: '/Users/me/.codeman/local-model/models',
+        path: '/Users/me/.conclave/local-model/models',
         blobs: ['/etc/passwd'],
         bytes: -5,
         cli: { id: 'opencode' },

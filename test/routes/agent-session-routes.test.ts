@@ -89,7 +89,7 @@ it('reports a non-cursor inspection failure as OPERATION_FAILED and logs only th
   const path = join(home, 'sessions', `rollout-${id}.jsonl`);
   await writeFile(
     path,
-    JSON.stringify({ type: 'session_meta', payload: { id, cwd: root, originator: `codeman_${session.id}` } }) + '\n'
+    JSON.stringify({ type: 'session_meta', payload: { id, cwd: root, originator: `conclave_${session.id}` } }) + '\n'
   );
   harness = await createRouteTestHarness(registerAgentSessionRoutes);
   (harness.ctx.sessions as unknown as Map<string, Session>).set(session.id, session);
@@ -138,7 +138,7 @@ describe('agent session routes', () => {
 });
 
 it('checks ownership before inspection, stage and submit', async () => {
-  process.env.CODEMAN_MULTIUSER = '1';
+  process.env.CONCLAVE_MULTIUSER = '1';
   try {
     harness = await createRouteTestHarness(registerAgentSessionRoutes, {
       authUser: { username: 'alice', role: 'user' },
@@ -157,7 +157,7 @@ it('checks ownership before inspection, stage and submit', async () => {
       expect((await harness.app.inject(request)).statusCode).toBe(404);
     expect(session.writeBuffer).toEqual([]);
   } finally {
-    delete process.env.CODEMAN_MULTIUSER;
+    delete process.env.CONCLAVE_MULTIUSER;
   }
 });
 it('validates output budgets and refuses to resume a pane fallback', async () => {
@@ -212,7 +212,7 @@ it('uses real session writes to stage without Enter and refuses intervening API 
         return true;
       },
     },
-    muxSession: { muxName: 'codeman-test', sessionId: 'guarded-session', createdAt: 1, pid: 1 },
+    muxSession: { muxName: 'conclave-test', sessionId: 'guarded-session', createdAt: 1, pid: 1 },
   } as unknown as ConstructorParameters<typeof Session>[0]);
   (harness.ctx.sessions as unknown as Map<string, Session>).set(session.id, session);
   try {
@@ -259,7 +259,7 @@ it('uses real session writes to stage without Enter and refuses intervening API 
       payload: { message: '/stat' },
     });
     expect(slash.statusCode).toBe(409);
-    expect(slash.json().error).toMatch(/starting with "\/".*codeman agent send/);
+    expect(slash.json().error).toMatch(/starting with "\/".*conclave agent send/);
     expect(writes).toEqual([]);
   } finally {
     await session.stop(false);
@@ -281,7 +281,7 @@ it('reads only a strictly attributed Codex rollout and binds HTTP cursors to its
   });
   const id = '11111111-1111-4111-8111-111111111111';
   const row =
-    JSON.stringify({ type: 'session_meta', payload: { id, cwd: root, originator: `codeman_${session.id}` } }) + '\n';
+    JSON.stringify({ type: 'session_meta', payload: { id, cwd: root, originator: `conclave_${session.id}` } }) + '\n';
   await writeFile(join(home, 'sessions', `rollout-${id}.jsonl`), row + '{"text":"hello"}\n');
   harness = await createRouteTestHarness(registerAgentSessionRoutes, {
     authUser: { username: 'alice', role: 'admin' },
@@ -342,7 +342,7 @@ it('refuses a stale launch-resume cursor once a new managed rollout conflicts wi
   try {
     const initial = (await harness.app.inject({ url: `/api/sessions/${session.id}/inspect` })).json().data;
     expect(initial.source).toBe('codex-jsonl');
-    await writeFile(join(home, 'sessions', `rollout-${fresh}.jsonl`), row(fresh, `codeman_${session.id}`));
+    await writeFile(join(home, 'sessions', `rollout-${fresh}.jsonl`), row(fresh, `conclave_${session.id}`));
     const stale = await harness.app.inject({ url: `/api/sessions/${session.id}/inspect?since=${initial.cursor}` });
     expect(stale.statusCode).toBe(409);
     const fallback = (await harness.app.inject({ url: `/api/sessions/${session.id}/inspect` })).json().data;

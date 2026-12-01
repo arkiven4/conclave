@@ -120,7 +120,7 @@ async function bootTabApp(route: (url: string, init?: { method?: string; body?: 
   const win = dom.window as any;
   win.setInterval = () => 0;
   win.requestAnimationFrame = () => 0;
-  win.__codemanCliCatalog = [{ id: 'shell', kind: 'shell', label: 'Shell', enabled: true }];
+  win.__conclaveCliCatalog = [{ id: 'shell', kind: 'shell', label: 'Shell', enabled: true }];
   const publicDir = join(process.cwd(), 'src/web/public');
   win.eval(
     'var MobileDetection = { isTouchDevice: () => false, getDeviceType: () => "desktop" }, KeyboardHandler = {}, ' +
@@ -128,14 +128,14 @@ async function bootTabApp(route: (url: string, init?: { method?: string; body?: 
       ['constants.js', 'app.js', 'mobile-overview.js', 'session-ui.js']
         .map((file) => readFileSync(join(publicDir, file), 'utf8'))
         .join('\n;\n') +
-      '\n;window.__CdgCodemanApp = CodemanApp;'
+      '\n;window.__CdgConclaveApp = ConclaveApp;'
   );
   win.fetch = async (url: string, init?: { method?: string; body?: string }) => {
     const body = await route(url, init);
     return { ok: true, status: 200, json: async () => body };
   };
   win.document.body.innerHTML = '<div id="sessionTabs"></div><select id="quickStartCase"></select>';
-  const app = Object.create(win.__CdgCodemanApp.prototype);
+  const app = Object.create(win.__CdgConclaveApp.prototype);
   Object.assign(app, {
     $: (id: string) => win.document.getElementById(id),
     sessions: new Map(),
@@ -288,12 +288,12 @@ describe('case default group: create routes', () => {
   it('POST /api/quick-start for a Docker case lands in the case default group', async () => {
     await writeFile(
       join(getDataDir(), 'docker-hosts.json'),
-      JSON.stringify([{ id: 'docker1', label: 'Docker', image: 'codeman/agent:base' }])
+      JSON.stringify([{ id: 'docker1', label: 'Docker', image: 'conclave/agent:base' }])
     );
     await writeFile(
       join(getDataDir(), 'docker-cases.json'),
       JSON.stringify([
-        { name: 'cdgdocker', type: 'docker', hostId: 'docker1', hostWorkspacePath: caseDir, container: 'codeman-cdg' },
+        { name: 'cdgdocker', type: 'docker', hostId: 'docker1', hostWorkspacePath: caseDir, container: 'conclave-cdg' },
       ])
     );
     world.defaults[OWNER].cdgdocker = 'g-core';
@@ -407,7 +407,7 @@ describe('case default group: GET/PUT /api/cases/:name/default-group', () => {
 
   afterEach(async () => {
     await harness.app.close();
-    delete process.env.CODEMAN_MULTIUSER;
+    delete process.env.CONCLAVE_MULTIUSER;
     for (const name of DATA_FILES) await rm(join(getDataDir(), name), { force: true });
     safeRmHomeTree(CASES_DIR);
     vi.restoreAllMocks();
@@ -502,12 +502,12 @@ describe('case default group: GET/PUT /api/cases/:name/default-group', () => {
 
 describe('case default group: multi-user scoping', () => {
   afterEach(() => {
-    delete process.env.CODEMAN_MULTIUSER;
+    delete process.env.CONCLAVE_MULTIUSER;
     vi.restoreAllMocks();
   });
 
   it("stores a non-admin's choice under their own owner key and validates against their own groups", async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const harness = await createRouteTestHarness(registerCaseRoutes, { authUser: { username: 'bob', role: 'user' } });
     try {
       harness.ctx.sessions.clear();

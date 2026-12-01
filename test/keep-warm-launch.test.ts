@@ -141,7 +141,7 @@ describe('readKeepWarmSettings', () => {
   });
 
   it('reads the temp HOME the suite set up, never a real data dir', () => {
-    expect(SETTINGS_PATH.startsWith(join(tmpdir(), 'codeman-vitest-'))).toBe(true);
+    expect(SETTINGS_PATH.startsWith(join(tmpdir(), 'conclave-vitest-'))).toBe(true);
   });
 
   it('defaults to off with a 2 h cap', async () => {

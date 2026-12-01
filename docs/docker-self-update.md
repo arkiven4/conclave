@@ -1,6 +1,6 @@
 # Self-update in the Docker Compose deployment
 
-Codeman running as a container updates itself from **App Settings → Updates**, the
+Conclave running as a container updates itself from **App Settings → Updates**, the
 same place and the same button as a bare-host install. This document explains how
 that works, what it deliberately refuses to do, and how to recover when it stops.
 
@@ -13,14 +13,14 @@ this file covers only what the container changes.
 | Change in the release                     | Applied by                                                                      |
 | ----------------------------------------- | ------------------------------------------------------------------------------- |
 | Application code                          | The in-app updater                                                              |
-| `docker/server.Dockerfile`                | `docker/Start-Codeman.sh` on the host                                           |
-| `docker/docker-compose.yaml`              | `docker/Start-Codeman.sh` on the host                                           |
-| New key in `docker/.env.example`          | Add it to `docker/.env`, then `Start-Codeman.sh`                                |
-| A major update, or a Node base-image bump | `docker/Update-Codeman.sh` on the host (no-cache rebuild + fresh build volumes) |
+| `docker/server.Dockerfile`                | `docker/Start-Conclave.sh` on the host                                           |
+| `docker/docker-compose.yaml`              | `docker/Start-Conclave.sh` on the host                                           |
+| New key in `docker/.env.example`          | Add it to `docker/.env`, then `Start-Conclave.sh`                                |
+| A major update, or a Node base-image bump | `docker/Update-Conclave.sh` on the host (no-cache rebuild + fresh build volumes) |
 
 The in-app updater detects the three middle rows itself and refuses with a
 message naming what changed, so you never have to work out which case you are in.
-`Update-Codeman.sh` is the heavier option for when `Start-Codeman.sh` is not
+`Update-Conclave.sh` is the heavier option for when `Start-Conclave.sh` is not
 enough: see "Major updates" in `docker/README.md`.
 
 ## Why the container needs its own path
@@ -31,14 +31,14 @@ false in a container:
 
 1. **There is no init system.** A container's supervisor is the Docker daemon,
    which acts on the container, not on processes inside it.
-2. **The image is immutable.** A `git pull` into the image's baked `/opt/codeman`
+2. **The image is immutable.** A `git pull` into the image's baked `/opt/conclave`
    would land in the container's writable layer, survive `docker restart`, and be
    silently discarded by the next `docker compose up`.
 
 Both are solved by configuration rather than by a second updater:
 
 - **The checkout is a host bind mount.** `docker-compose.yaml` mounts the repo
-  (the same directory used as the build context) over `/opt/codeman`, so the
+  (the same directory used as the build context) over `/opt/conclave`, so the
   updater's `git checkout` writes to the host filesystem and survives the
   container being recreated.
 - **The restart is the server exiting.** `restart: unless-stopped` relaunches the
@@ -55,21 +55,21 @@ unchanged. The container path is a new `SupervisorKind`, not a new updater.
 
 | Piece                                          | Role                                                                |
 | ---------------------------------------------- | ------------------------------------------------------------------- |
-| Repo bind mount at `/opt/codeman`              | Makes the pull persistent. Without it, self-update is unavailable.   |
-| `codeman-node-modules`, `codeman-dist` volumes | Container-owned build artefacts, layered over the bind mount.        |
-| `CODEMAN_IN_CONTAINER=1`                       | Tells `detectSupervisor()` to restart by exiting.                    |
+| Repo bind mount at `/opt/conclave`              | Makes the pull persistent. Without it, self-update is unavailable.   |
+| `conclave-node-modules`, `conclave-dist` volumes | Container-owned build artefacts, layered over the bind mount.        |
+| `CONCLAVE_IN_CONTAINER=1`                       | Tells `detectSupervisor()` to restart by exiting.                    |
 | `restart: unless-stopped`                      | Turns that exit into a restart. Verified before every update.        |
-| `CODEMAN_RESTART_BY_EXIT=1`                    | The Compose file's declaration of that policy, so the updater may exit even with no Docker socket. |
+| `CONCLAVE_RESTART_BY_EXIT=1`                    | The Compose file's declaration of that policy, so the updater may exit even with no Docker socket. |
 | Toolchain + devDependencies in the image       | Lets `npm install` and `npm run build` run inside the container.     |
-| `docker-env-applied.json`                      | Fingerprint baseline, written by `Start-Codeman.sh` on every start.  |
-| `docker-build-source.json`                     | What HEAD/`package-lock.json` the build artefact volumes currently reflect. Written by both `Start-Codeman.sh` and this in-place update, so the two agree on whether those volumes are stale. |
+| `docker-env-applied.json`                      | Fingerprint baseline, written by `Start-Conclave.sh` on every start.  |
+| `docker-build-source.json`                     | What HEAD/`package-lock.json` the build artefact volumes currently reflect. Written by both `Start-Conclave.sh` and this in-place update, so the two agree on whether those volumes are stale. |
 
 ### Why build artefacts are in named volumes
 
 `node_modules` and `dist` are mounted as named volumes **on top of** the repo bind
 mount. Without that, an update's `npm install` would write into the host checkout,
 leaving container-compiled native modules (node-pty builds from source here) in a
-directory that may also be used to run Codeman natively, and leaving `git status`
+directory that may also be used to run Conclave natively, and leaving `git status`
 permanently noisy.
 
 Docker seeds an empty named volume from the image, so the first start inherits the
@@ -78,15 +78,15 @@ image's already-built `node_modules` and `dist` and pays no bootstrap cost.
 
 That seeding-only-while-empty behaviour has a second, less obvious edge: it also
 means a plain `docker compose build` triggered from OUTSIDE the container (for
-example `Start-Codeman.sh`, after a `git pull` done by hand rather than through
+example `Start-Conclave.sh`, after a `git pull` done by hand rather than through
 this in-app updater) produces a fresh image whose freshly-built `dist`/
 `node_modules` then sit unused behind the volumes' OLD content — the container
-comes back up looking unchanged. `Start-Codeman.sh` detects this by comparing the
+comes back up looking unchanged. `Start-Conclave.sh` detects this by comparing the
 checkout's current HEAD and `package-lock.json` hash against `docker-build-source.json`,
 and clears just the affected volume(s) before its own `--build` if they moved.
 This in-place update writes that same file after a successful build precisely so
 that comparison does not fire on stale information: without it, the next plain
-`Start-Codeman.sh` run would see the HEAD this update just checked out, not
+`Start-Conclave.sh` run would see the HEAD this update just checked out, not
 recognise it as already accounted for, and wipe the volumes this update just
 correctly rebuilt right back to the OLDER image.
 
@@ -111,7 +111,7 @@ git with `git show <tag>:<path>` before anything is checked out.
 
 ### 1. `server.Dockerfile` changed, so the image must be rebuilt
 
-Compared by sha256 against the fingerprint `Start-Codeman.sh` recorded when the
+Compared by sha256 against the fingerprint `Start-Conclave.sh` recorded when the
 running container was built.
 
 ### 2. `docker-compose.yaml` changed, so the container must be recreated
@@ -135,11 +135,11 @@ block updates on settings you are meant to leave alone.
 
 Before signalling the server, the updater asks the Docker daemon for its own
 container's restart policy. If it is `no`, the update is refused: applying it
-would take Codeman down and leave no UI to recover from.
+would take Conclave down and leave no UI to recover from.
 
 If the policy cannot be read at all (no Docker socket mounted) the update is
 still allowed, but the final step changes: the server exits only when the
-Compose file declared `CODEMAN_RESTART_BY_EXIT=1` (the shipped one does, because
+Compose file declared `CONCLAVE_RESTART_BY_EXIT=1` (the shipped one does, because
 it is the file that sets `restart: unless-stopped`) or the daemon confirmed an
 auto-restart policy. Otherwise the build completes and the panel asks you to
 restart the container by hand. A container started by plain `docker run` with no
@@ -202,38 +202,38 @@ marker is written first, which is why nothing may be appended after the kill.
 ## Troubleshooting
 
 **"This install can't update itself (unknown)"** — the repo bind mount is missing,
-so the container is running the baked image copy. Check `CODEMAN_REPO_PATH` and
+so the container is running the baked image copy. Check `CONCLAVE_REPO_PATH` and
 confirm the mounted directory really contains `.git`.
 
 **The update fails immediately with a git ownership or permission error** — the
-mounted checkout belongs to a different user than the one Codeman runs as
-(`PUID`), so git refuses it as "dubious ownership". `Start-Codeman.sh` warns
+mounted checkout belongs to a different user than the one Conclave runs as
+(`PUID`), so git refuses it as "dubious ownership". `Start-Conclave.sh` warns
 about this at start; fix it by chowning the checkout to the same account that
-owns `CODEMAN_APPDATA_PATH`.
+owns `CONCLAVE_APPDATA_PATH`.
 
 **A rebuild is reported as required every time** — the fingerprint baseline does
-not match the checkout. `Start-Codeman.sh` writes it on every start, so start
+not match the checkout. `Start-Conclave.sh` writes it on every start, so start
 through that script rather than a bare `docker compose up` after either file
 changes.
 
-**Codeman does not come back after an update** — the build succeeded, since the
+**Conclave does not come back after an update** — the build succeeded, since the
 updater gates the restart on it, so read the container logs with `docker compose
-logs codeman`. To roll back, check out the previous tag in the host checkout and
-run `docker/Start-Codeman.sh`.
+logs conclave`. To roll back, check out the previous tag in the host checkout and
+run `docker/Start-Conclave.sh`.
 
 **The update failed during `npm install`** — most likely a native rebuild with no
 toolchain, meaning the image predates the toolchain being added. Rebuild once from
 the host and the in-app path works from then on.
 
 **Resetting the build artefacts** — `docker compose down -v`, then
-`Start-Codeman.sh`. This discards the named volumes and re-seeds them from a fresh
-image. `docker/Update-Codeman.sh` scripts the same reset by default for the two
-build-artefact volumes (`codeman-node-modules`, `codeman-dist`) only, plus an
-unconditional `--no-cache` rebuild, which a plain `Start-Codeman.sh` run does not
+`Start-Conclave.sh`. This discards the named volumes and re-seeds them from a fresh
+image. `docker/Update-Conclave.sh` scripts the same reset by default for the two
+build-artefact volumes (`conclave-node-modules`, `conclave-dist`) only, plus an
+unconditional `--no-cache` rebuild, which a plain `Start-Conclave.sh` run does not
 force on its own. See "Major updates" in `docker/README.md`.
 
 ## Disabling it
 
-Set `CODEMAN_DISABLE_SELF_UPDATE=1` in `docker/.env` and pass it through in the
+Set `CONCLAVE_DISABLE_SELF_UPDATE=1` in `docker/.env` and pass it through in the
 compose file's `environment:` block. The Updates panel then reports that in-app
 updates are disabled, and the host-side script is the only way to update.

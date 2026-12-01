@@ -16,7 +16,7 @@ describe('StateStore case default groups', () => {
   let dir: string;
   let file: string;
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'codeman-case-default-'));
+    dir = mkdtempSync(join(tmpdir(), 'conclave-case-default-'));
     file = join(dir, 'state.json');
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));

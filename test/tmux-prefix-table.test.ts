@@ -1,12 +1,12 @@
 /**
- * @fileoverview The tmux prefix table on Codeman's socket holds only
+ * @fileoverview The tmux prefix table on Conclave's socket holds only
  * `<prefix> send-prefix`, so keys typed into a browser terminal cannot move its
- * attach client onto another session, without taking `codeman tui`'s way out away.
+ * attach client onto another session, without taking `conclave tui`'s way out away.
  *
  * Two layers here (the createSession wiring is in tmux-manager.test.ts):
  * - the decision (`prefixTableNeedsReset`) on real `list-keys` shapes,
  * - the effect against a REAL tmux server on a private throwaway socket (never
- *   Codeman's own), driven through a real attach client in a pty, the way a
+ *   Conclave's own), driven through a real attach client in a pty, the way a
  *   browser tab drives one.
  *
  * Port: N/A (no server)
@@ -46,7 +46,7 @@ describe('prefixTableNeedsReset', () => {
     expect(prefixTableNeedsReset(RESTRICTED)).toBe(false);
   });
 
-  it("leaves a codeman tui attach's held-Ctrl detach alias alone", () => {
+  it("leaves a conclave tui attach's held-Ctrl detach alias alone", () => {
     expect(prefixTableNeedsReset(`${RESTRICTED}bind-key    -T prefix C-d                    detach-client\n`)).toBe(
       false
     );
@@ -87,7 +87,7 @@ describe('restrictTmuxPrefixTable (recorded commands)', () => {
     const calls: string[] = [];
     const run = (cmd: string): string => {
       calls.push(cmd);
-      const sub = cmd.replace(/^tmux -L 'codeman' /, '');
+      const sub = cmd.replace(/^tmux -L 'conclave' /, '');
       const reply = replies[sub] ?? '';
       if (reply instanceof Error) throw reply;
       return reply;
@@ -103,8 +103,8 @@ describe('restrictTmuxPrefixTable (recorded commands)', () => {
       'list-keys -T prefix': missing,
       'unbind-key -a -T prefix': missing,
     });
-    expect(restrictTmuxPrefixTable(`tmux -L 'codeman'`, tmux.run)).toBe(true);
-    expect(tmux.calls).toContain(`tmux -L 'codeman' bind-key -T prefix 'C-b' send-prefix`);
+    expect(restrictTmuxPrefixTable(`tmux -L 'conclave'`, tmux.run)).toBe(true);
+    expect(tmux.calls).toContain(`tmux -L 'conclave' bind-key -T prefix 'C-b' send-prefix`);
   });
 
   it('does not reset again when the listed prefix is only escaped differently', () => {
@@ -112,7 +112,7 @@ describe('restrictTmuxPrefixTable (recorded commands)', () => {
       'show-options -gv prefix': 'C-\\\n',
       'list-keys -T prefix': 'bind-key    -T prefix C-\\\\                   send-prefix\n',
     });
-    expect(restrictTmuxPrefixTable(`tmux -L 'codeman'`, tmux.run)).toBe(false);
+    expect(restrictTmuxPrefixTable(`tmux -L 'conclave'`, tmux.run)).toBe(false);
     expect(tmux.calls.filter((c) => c.includes('bind-key'))).toEqual([]);
   });
 
@@ -127,8 +127,8 @@ describe('restrictTmuxPrefixTable (recorded commands)', () => {
         'bind-key    -T prefix       C-b                    send-prefix\n' +
         'bind-key    -T root         F1                     detach-client\n',
     });
-    expect(restrictTmuxPrefixTable(`tmux -L 'codeman'`, tmux.run)).toBe(false);
-    expect(tmux.calls).toContain(`tmux -L 'codeman' list-keys`);
+    expect(restrictTmuxPrefixTable(`tmux -L 'conclave'`, tmux.run)).toBe(false);
+    expect(tmux.calls).toContain(`tmux -L 'conclave' list-keys`);
     expect(tmux.calls.filter((c) => c.includes('bind-key') || c.includes('unbind-key'))).toEqual([]);
   });
 
@@ -138,8 +138,8 @@ describe('restrictTmuxPrefixTable (recorded commands)', () => {
       'list-keys -T prefix': '',
       'list-keys': 'bind-key    -T prefix       )                      switch-client -n\n',
     });
-    expect(restrictTmuxPrefixTable(`tmux -L 'codeman'`, tmux.run)).toBe(true);
-    expect(tmux.calls).toContain(`tmux -L 'codeman' unbind-key -a -T prefix`);
+    expect(restrictTmuxPrefixTable(`tmux -L 'conclave'`, tmux.run)).toBe(true);
+    expect(tmux.calls).toContain(`tmux -L 'conclave' unbind-key -a -T prefix`);
   });
 });
 
@@ -170,8 +170,8 @@ function listKeyTable(base: string, table: string): string {
 }
 
 describe.skipIf(!hasTmux)('restrictTmuxPrefixTable against a real tmux (private socket)', () => {
-  // Throwaway server, never Codeman's socket; -f /dev/null keeps the user's config out.
-  const socket = `codeman-prefix-test-${process.pid}`;
+  // Throwaway server, never Conclave's socket; -f /dev/null keeps the user's config out.
+  const socket = `conclave-prefix-test-${process.pid}`;
   const tmux = `tmux -L ${socket} -f /dev/null`;
   const run = (cmd: string): string => execSync(cmd, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const keys = (table: string) => listKeyTable(tmux, table);
@@ -257,7 +257,7 @@ describe.skipIf(!hasTmux)('restrictTmuxPrefixTable against a real tmux (private 
     expect(await waitFor(() => run(`${tmux} capture-pane -p -t alpha`).includes('^B'))).toBe(true);
   });
 
-  it("keeps a codeman tui attach's way out when another session is created mid-attach", () => {
+  it("keeps a conclave tui attach's way out when another session is created mid-attach", () => {
     // What beginAttachHandoff claims: C-d in the prefix table, F1 and M-1 in root.
     run(`${tmux} bind-key -T prefix C-d detach-client`);
     run(`${tmux} bind-key -T root F1 detach-client`);
@@ -271,7 +271,7 @@ describe.skipIf(!hasTmux)('restrictTmuxPrefixTable against a real tmux (private 
   });
 
   it("gives a running attach's held-Ctrl way out back when the reset clears a stock table", () => {
-    // A tmux server whose table is still stock while a codeman tui attach holds C-d:
+    // A tmux server whose table is still stock while a conclave tui attach holds C-d:
     // `unbind-key -a` takes C-d along with the rest.
     try {
       run(`${tmux} bind-key -T prefix d detach-client`);
@@ -331,7 +331,7 @@ describe.skipIf(!hasTmux)('nested Docker/remote tmux prefix table (private socke
   // What buildRemoteLaunchCommand / buildDockerLaunchCommand create: prefix C-q
   // on a dedicated server, then the commands nestedPrefixTableResetCommands
   // emits. The inner client is the docker-exec / ssh process; Ctrl+Q is its prefix.
-  const socket = `codeman-nested-prefix-${process.pid}`;
+  const socket = `conclave-nested-prefix-${process.pid}`;
   const tmux = `tmux -L ${socket} -f /dev/null`;
   const run = (cmd: string): string => execSync(cmd, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   let client: pty.IPty | null = null;
@@ -413,7 +413,7 @@ describe.skipIf(!hasTmux)('nested Docker/remote tmux prefix table (private socke
     // "table prefix doesn't exist", and tmux drops every later command in the
     // \; chain (the bind, and remain-on-exit failed). Binding send-prefix
     // first is what lets both still run. One invocation, as the create chain is.
-    const socket = `codeman-nested-empty-${process.pid}`;
+    const socket = `conclave-nested-empty-${process.pid}`;
     const config = `/tmp/${socket}.conf`;
     writeFileSync(config, 'unbind-key -a -T prefix\n');
     const base = `tmux -L ${socket}`;

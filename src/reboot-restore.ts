@@ -21,9 +21,9 @@
  *
  * ⚠️ Ending the AGENT rather than the session leaves no trace in `status` or
  * `pid`. `/exit` ends the CLI inside the pane, `remain-on-exit` keeps the pane,
- * and the PTY Codeman owns is the `tmux attach-session` process, which stays
+ * and the PTY Conclave owns is the `tmux attach-session` process, which stays
  * alive throughout — so no exit handler runs, no lifecycle `exit` is logged,
- * and the record keeps both its pid and `status: 'idle'`. Ark0N/Codeman#446
+ * and the record keeps both its pid and `status: 'idle'`. arkiven4/conclave#446
  * handles it in two steps. The pane-exit watcher persists `paneExit`, and the
  * clean-exit sweep (`pane-exit-sweep.ts`) closes a session whose agent exited
  * with status 0 through `cleanupSession()`, which leaves the durable record
@@ -78,11 +78,11 @@ export interface RebootEvidence {
  *
  * ⚠️ `os.uptime()` reports the HOST's uptime, which a container shares, and that
  * cuts BOTH ways rather than simply switching the feature off in Docker. After a
- * genuine host reboot a containerized Codeman sees the host's short uptime, so the
+ * genuine host reboot a containerized Conclave sees the host's short uptime, so the
  * banner DOES appear and the feature works. What it cannot see is a container-only
  * restart: the host uptime is long, the boot test fails, and no banner appears
  * although every in-container pane is gone (`docker/server.Dockerfile` installs
- * tmux inside the Codeman container, and the self-updater restarts the Compose
+ * tmux inside the Conclave container, and the self-updater restarts the Compose
  * deployment by exiting the container, so that is the case where this would help
  * most). Failing quiet is the safe direction, and closing the gap needs a boot
  * signal the container owns (PID 1's start time, gated on the existing
@@ -134,7 +134,7 @@ export interface RebootRestoreRejection {
     | 'workspace-forbidden'
     | 'already-live'
     | 'capacity-reached'
-    /** The session ran on the model Codeman runs on this Mac, and that model cannot be started on right now. */
+    /** The session ran on the model Conclave runs on this Mac, and that model cannot be started on right now. */
     | 'local-model-not-ready'
     | 'rebuild-failed';
 }
@@ -211,7 +211,7 @@ export function planRebootRestore(
     }
     if (isCleanPaneExit(state.paneExit)) {
       // The user ended the agent, and the clean-exit sweep would have closed the
-      // session had the power not gone first (Ark0N/Codeman#446). The same
+      // session had the power not gone first (arkiven4/conclave#446). The same
       // explicit-0 rule applies: an absent status is unknown, not clean.
       skipped.push({ sessionId, reason: 'agent-exited' });
       continue;
@@ -228,7 +228,7 @@ export function planRebootRestore(
       continue;
     }
     if (state.adopt) {
-      // ⚠️ Same family as the rule above, different reason. Codeman never started the
+      // ⚠️ Same family as the rule above, different reason. Conclave never started the
       // process this session wrapped: all it ever had was an attach command. Replaying
       // that builds a connection to a foreign session that a reboot has almost certainly
       // taken with it, and, worse, the rebuilt tab would present whatever the attach

@@ -23,14 +23,14 @@ import { STOCK_CLIS } from '../src/config/cli-registry/stock.js';
 
 /**
  * The run modes whose CLI can page its own transcript with PageUp/PageDown, read
- * off the shipped registry exactly as the server builds `__codemanTranscriptPageKeys`,
+ * off the shipped registry exactly as the server builds `__conclaveTranscriptPageKeys`,
  * so these tests break if a stock entry loses (or quietly gains) the capability.
  */
 const PAGE_KEY_MODES = STOCK_CLIS.filter((e) => e.capabilities.transcriptPageKeys === true).map((e) => e.id);
 
 /**
  * The run modes that take the wheel as SGR reports, read off the shipped registry the way
- * the server builds `__codemanWheelForward` (every `wheelForward` other than `never`).
+ * the server builds `__conclaveWheelForward` (every `wheelForward` other than `never`).
  */
 const WHEEL_FORWARD = Object.fromEntries(
   STOCK_CLIS.filter((e) => e.capabilities.wheelForward.mode !== 'never').map((e) => [e.id, e.capabilities.wheelForward])
@@ -38,13 +38,13 @@ const WHEEL_FORWARD = Object.fromEntries(
 
 function loadTerminalUiHarness(
   windowGlobals: Record<string, unknown> = {
-    __codemanTranscriptPageKeys: PAGE_KEY_MODES,
-    __codemanWheelForward: WHEEL_FORWARD,
+    __conclaveTranscriptPageKeys: PAGE_KEY_MODES,
+    __conclaveWheelForward: WHEEL_FORWARD,
   }
 ) {
-  const CodemanApp = function CodemanApp(this: any) {};
+  const ConclaveApp = function ConclaveApp(this: any) {};
   const logs: string[] = [];
-  // terminal-ui.js hangs CodemanTerminalInput off window; tests read it there.
+  // terminal-ui.js hangs ConclaveTerminalInput off window; tests read it there.
   const windowRef: Record<string, any> = { ...windowGlobals };
   // Mutable so a test can move time (gesture gaps); defaults to a frozen clock.
   const timers = new Map<number, { due: number; fn: () => void }>();
@@ -61,7 +61,7 @@ function loadTerminalUiHarness(
   };
   const context = vm.createContext({
     window: windowRef,
-    CodemanApp,
+    ConclaveApp,
     console: { warn: vi.fn(), log: (msg: string) => logs.push(msg) },
     _crashDiag: { log: vi.fn() },
     performance: clock,
@@ -85,7 +85,7 @@ function loadTerminalUiHarness(
 
   const code = readFileSync(resolve(import.meta.dirname, '../src/web/public/terminal-ui.js'), 'utf8');
   vm.runInContext(code, context, { filename: 'terminal-ui.js' });
-  return { app: new (CodemanApp as any)(), logs, windowRef, clock };
+  return { app: new (ConclaveApp as any)(), logs, windowRef, clock };
 }
 
 /** A session whose local buffer holds exactly one screen (baseY 0) — a hollow pane. */
@@ -466,7 +466,7 @@ describe('PageUp/PageDown fallback for a hollow local buffer (issue #205 round 2
     expect(bare._localScrollbackIsHollow()).toBe(false);
 
     // A mode the map names pages even if no stock entry has that id.
-    const custom = loadTerminalUiHarness({ __codemanTranscriptPageKeys: ['my-cli'] }).app;
+    const custom = loadTerminalUiHarness({ __conclaveTranscriptPageKeys: ['my-cli'] }).app;
     custom.activeSessionId = 'sess-1';
     custom.sessions = new Map([['sess-1', { mode: 'my-cli' }]]);
     custom.terminal = { rows: 36, buffer: { active: { type: 'normal', baseY: 0 } } };
@@ -477,7 +477,7 @@ describe('PageUp/PageDown fallback for a hollow local buffer (issue #205 round 2
       source.indexOf('  _localScrollbackIsHollow(target = {}) {'),
       source.indexOf('  _maybePageCliTranscript(ev, lines) {')
     );
-    expect(helper).toContain('window.__codemanTranscriptPageKeys');
+    expect(helper).toContain('window.__conclaveTranscriptPageKeys');
     expect(helper).not.toMatch(/=== '(?:claude|codex)'|!== '(?:claude|codex)'/);
   });
 
@@ -718,7 +718,7 @@ describe('page-key gestures across slow touch drags, slow wheel ticks and jitter
 describe('pageKeysForGesture, the pure gesture rules both panes share', () => {
   const UP = '\x1b[5~';
   const DOWN = '\x1b[6~';
-  const helper = () => loadTerminalUiHarness().windowRef.CodemanTerminalInput.pageKeysForGesture;
+  const helper = () => loadTerminalUiHarness().windowRef.ConclaveTerminalInput.pageKeysForGesture;
   type Step = { state: unknown; keys: string };
   /** Runs [lines, msSinceStart, extra] events through the helper; returns every step. */
   function run(events: Array<[number, number, Record<string, unknown>?]>, rows = 36) {
@@ -802,7 +802,7 @@ describe('pageKeysForGesture, the pure gesture rules both panes share', () => {
   });
 
   it('keeps a notch debt across slow pauses (up to PAGE_KEY_NOTCH_DEBT_MS), then pages the next notch at once', () => {
-    const { PAGE_KEY_NOTCH_DEBT_MS } = loadTerminalUiHarness().windowRef.CodemanTerminalInput;
+    const { PAGE_KEY_NOTCH_DEBT_MS } = loadTerminalUiHarness().windowRef.ConclaveTerminalInput;
     expect(PAGE_KEY_NOTCH_DEBT_MS).toBe(3000);
     // Notches 1.2 s apart (past the old second of debt) still add up to one page, not one each.
     const slow = run(
@@ -835,7 +835,7 @@ describe('pageKeysForGesture, the pure gesture rules both panes share', () => {
   });
 
   it('keeps a same-direction pre-paid debt for PAGE_KEY_DEBT_MS, then drops it with its gesture', () => {
-    const { PAGE_KEY_DEBT_MS } = loadTerminalUiHarness().windowRef.CodemanTerminalInput;
+    const { PAGE_KEY_DEBT_MS } = loadTerminalUiHarness().windowRef.ConclaveTerminalInput;
     expect(PAGE_KEY_DEBT_MS).toBe(1000);
     // A tick 500 ms later, past the 150 ms gap, pays the debt back instead of
     // pre-paying a second page; a flick after a second of quiet pages at once.
@@ -910,7 +910,7 @@ describe('GitHub Copilot wheel forwarding', () => {
 });
 
 describe('pi wheel forwarding (fullscreen by default since 1.0.0)', () => {
-  // pi enables mouse tracking once at start. Codeman's replay (tab switch, reload) drops that
+  // pi enables mouse tracking once at start. Conclave's replay (tab switch, reload) drops that
   // mode in xterm (`mouseTrackingMode` none, baseY 0), so the wheel hit an empty local buffer
   // and went dead until a redraw. Like Copilot, the server strips the DECSETs and publishes
   // `cliMouseTracking`; the gate forwards from that flag, which survives the replay.
@@ -946,8 +946,8 @@ describe('wheel forwarding read from the injected wheelForward map, for any CLI 
     map: Record<string, unknown> | undefined,
     session: { mode: string; cliMouseTracking?: boolean; cliVersion?: string }
   ) {
-    const globals: Record<string, unknown> = { __codemanTranscriptPageKeys: PAGE_KEY_MODES };
-    if (map) globals.__codemanWheelForward = map;
+    const globals: Record<string, unknown> = { __conclaveTranscriptPageKeys: PAGE_KEY_MODES };
+    if (map) globals.__conclaveWheelForward = map;
     const { app } = loadTerminalUiHarness(globals);
     app.activeSessionId = 'sess-1';
     app.sessions = new Map([['sess-1', session]]);
@@ -1031,7 +1031,7 @@ describe('wheel forwarding read from the injected wheelForward map, for any CLI 
 describe('the paging gates asked for another pane (a TerminalTile)', () => {
   it('exports the paging math, and the primary pane runs on it', () => {
     const { app, sent, windowRef } = hollowApp();
-    const { wheelDeltaLines, pageKeysForTravel, pageKeysForGesture } = windowRef.CodemanTerminalInput;
+    const { wheelDeltaLines, pageKeysForTravel, pageKeysForGesture } = windowRef.ConclaveTerminalInput;
 
     expect(wheelDeltaLines({ deltaY: -50, deltaMode: 0 }, 36)).toBe(-2); // pixels, 25 a line
     expect(wheelDeltaLines({ deltaY: 3, deltaMode: 1 }, 36)).toBe(3); // lines (Firefox)
@@ -1063,7 +1063,7 @@ describe('the paging gates asked for another pane (a TerminalTile)', () => {
       const event = { shiftKey: false, ...extra };
       const step = pageKeysForGesture(state, event, lines, 36, 1_000);
       state = step.state;
-      expected = windowRef.CodemanTerminalInput.coalesceScrollBytes(expected, step.keys) || expected;
+      expected = windowRef.ConclaveTerminalInput.coalesceScrollBytes(expected, step.keys) || expected;
       app._maybePageCliTranscript(event, lines);
     }
     app._flushWheelSgrQueue();
@@ -1209,11 +1209,11 @@ describe('touch scrolling when xterm owns native mouse tracking', () => {
 
 describe('consistent scroll gesture adapters', () => {
   it('keeps the shared paging opening threshold exported', () => {
-    expect(loadTerminalUiHarness().windowRef.CodemanTerminalInput.PAGE_KEY_IMMEDIATE_MAX_ROWS).toBe(2);
+    expect(loadTerminalUiHarness().windowRef.ConclaveTerminalInput.PAGE_KEY_IMMEDIATE_MAX_ROWS).toBe(2);
   });
 
   it('preserves rounded travel for isolated coarse clicks without accumulating a capped backlog', () => {
-    const { wheelTicksForGesture } = loadTerminalUiHarness().windowRef.CodemanTerminalInput;
+    const { wheelTicksForGesture } = loadTerminalUiHarness().windowRef.ConclaveTerminalInput;
     for (const direction of [-1, 1]) {
       expect(wheelTicksForGesture(null, direction * 4.8, 0).ticks).toBe(direction * 5); // 120px
       expect(wheelTicksForGesture(null, direction * 1.6, 0).ticks).toBe(direction * 2); // 40px
@@ -1232,7 +1232,7 @@ describe('consistent scroll gesture adapters', () => {
   });
 
   it('pre-pays an isolated deliberate opening tick and repays its signed debt', () => {
-    const { wheelTicksForGesture } = loadTerminalUiHarness().windowRef.CodemanTerminalInput;
+    const { wheelTicksForGesture } = loadTerminalUiHarness().windowRef.ConclaveTerminalInput;
     const opening = wheelTicksForGesture(null, -0.16, 0); // a 4px mouse click
     expect(opening.ticks).toBe(-1);
     expect(opening.state.pending).toBeCloseTo(0.84);
@@ -1243,7 +1243,7 @@ describe('consistent scroll gesture adapters', () => {
   });
 
   it('sends each slow 4px click, in either direction, while ten 2.5px events total one tick', () => {
-    const { wheelTicksForGesture } = loadTerminalUiHarness().windowRef.CodemanTerminalInput;
+    const { wheelTicksForGesture } = loadTerminalUiHarness().windowRef.ConclaveTerminalInput;
     for (const direction of [-1, 1]) {
       let slowState;
       const slowTicks = [];
@@ -1266,7 +1266,7 @@ describe('consistent scroll gesture adapters', () => {
   });
 
   it('makes ten small Claude deltas equal one combined delta', () => {
-    const { wheelTicksForGesture } = loadTerminalUiHarness().windowRef.CodemanTerminalInput;
+    const { wheelTicksForGesture } = loadTerminalUiHarness().windowRef.ConclaveTerminalInput;
     let state;
     let ticks = 0;
     for (let i = 0; i < 10; i++) {
@@ -1287,7 +1287,7 @@ describe('consistent scroll gesture adapters', () => {
   });
 
   it('drops fractional movement on reversal, inactivity and session changes', () => {
-    const { wheelTicksForGesture } = loadTerminalUiHarness().windowRef.CodemanTerminalInput;
+    const { wheelTicksForGesture } = loadTerminalUiHarness().windowRef.ConclaveTerminalInput;
     const state = wheelTicksForGesture(null, 0.9, 0).state;
     expect(wheelTicksForGesture(state, -0.2, 10).ticks).toBe(0);
     expect(wheelTicksForGesture(state, 0.2, 200).ticks).toBe(1);
@@ -1315,7 +1315,7 @@ describe('consistent scroll gesture adapters', () => {
   });
 
   it('preserves sustained report density and cancels obsolete direction before transport', () => {
-    const { coalesceScrollBytes } = loadTerminalUiHarness().windowRef.CodemanTerminalInput;
+    const { coalesceScrollBytes } = loadTerminalUiHarness().windowRef.ConclaveTerminalInput;
     const up = '\x1b[<64;1;1M';
     const down = '\x1b[<65;1;1M';
     let queued = '';
@@ -1407,7 +1407,7 @@ describe('native Codex scrolling instead of an initial page jump', () => {
 
 describe('native wheel travel preserves upstream units', () => {
   it('normalizes coarse Chrome, Firefox and page-unit wheel events without guessing the device', () => {
-    const { wheelDeltaLines } = loadTerminalUiHarness().windowRef.CodemanTerminalInput;
+    const { wheelDeltaLines } = loadTerminalUiHarness().windowRef.ConclaveTerminalInput;
     for (const [deltaY, deltaMode] of [
       [100, 0],
       [120, 0],
@@ -1426,7 +1426,7 @@ describe('native wheel travel preserves upstream units', () => {
 
   it('keeps fractional touchpad distance and primary/tile normalization identical', () => {
     const { app, windowRef } = hollowApp({ mode: 'codex', cliMouseTracking: true });
-    const { wheelDeltaLines, wheelTicksForGesture } = windowRef.CodemanTerminalInput;
+    const { wheelDeltaLines, wheelTicksForGesture } = windowRef.ConclaveTerminalInput;
     let state;
     let ticks = 0;
     for (let i = 0; i < 10; i++) {

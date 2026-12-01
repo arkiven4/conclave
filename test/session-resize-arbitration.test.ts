@@ -23,7 +23,7 @@ function attachFakePty(session: Session, cols = 160, rows = 48) {
 function attachFakeMux(session: Session) {
   const internals = session as unknown as { _useMux: boolean; _muxSession: { muxName: string } };
   internals._useMux = true;
-  internals._muxSession = { muxName: 'codeman-feed1234' };
+  internals._muxSession = { muxName: 'conclave-feed1234' };
 }
 
 describe('Session.ptyGeometry', () => {
@@ -152,7 +152,7 @@ describe('Session resize arbitration', () => {
   });
 
   // A forced resize at an unchanged size is a device asking for the pane back
-  // (Redraw). An unchanged pty gives tmux no SIGWINCH, so a `codeman tui`
+  // (Redraw). An unchanged pty gives tmux no SIGWINCH, so a `conclave tui`
   // attach would keep the window; a one-row nudge first makes this client
   // the one tmux counts as used last.
   it('applies forced resizes even when the dimensions did not change, through a one-row nudge', () => {

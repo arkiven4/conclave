@@ -1,7 +1,7 @@
 /**
  * @fileoverview Validation rules for a `CliEntry`.
  *
- * `~/.codeman/clis.json` is hand-editable and selects the binaries Codeman spawns, so this
+ * `~/.conclave/clis.json` is hand-editable and selects the binaries Conclave spawns, so this
  * schema is a security boundary, not a typo-catcher. Two properties carry that weight:
  *
  *  - **Everything is `.strict()`.** An unknown key is a hard error. On a permissive schema a
@@ -70,9 +70,12 @@ describe('configDir real-home linking (linkFromRealHome / realHomeFallback)', ()
     // and bare `.` IS that home: linking through it would expose the whole tree
     // unshielded instead of just the declared segments.
     for (const bad of ['../x', '.dsh/evil', '/.dsh', '..', '.']) {
-      expectRejectedOnDeepSeek((r) => {
-        r.realHomeFallback = bad;
-      }, `realHomeFallback ${JSON.stringify(bad)}`);
+      expectRejectedOnDeepSeek(
+        (r) => {
+          r.realHomeFallback = bad;
+        },
+        `realHomeFallback ${JSON.stringify(bad)}`
+      );
     }
   });
 

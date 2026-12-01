@@ -6,7 +6,7 @@
  * hooks report, so a session is read from wherever its claude really writes. Before the first
  * hook after a server restart the watcher has none, and `findClaudeTranscript` looks for
  * `<id>.jsonl` under the session's own `CLAUDE_CONFIG_DIR` override, else the server's
- * (`claudeProjectsDir()`, as the relaunch pin does). A config dir set outside Codeman is not
+ * (`claudeProjectsDir()`, as the relaunch pin does). A config dir set outside Conclave is not
  * guessed; it is found with the next hook. Subagents live in
  * `<main path without .jsonl>/subagents/agent-<id>.jsonl`.
  *

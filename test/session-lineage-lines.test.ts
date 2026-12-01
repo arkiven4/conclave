@@ -48,7 +48,7 @@ const appJs = read('app.js');
 function loadLineageHelper(): LineageHelper {
   const context = vm.createContext({ window: {}, globalThis: {} });
   vm.runInContext(read('constants.js'), context, { filename: 'constants.js' });
-  return (context.window as { CodemanLineage: LineageHelper }).CodemanLineage;
+  return (context.window as { ConclaveLineage: LineageHelper }).ConclaveLineage;
 }
 
 const tab = (left: number, top = 4, width = 120, height = 30): Rect => ({ left, top, width, height });
@@ -637,7 +637,7 @@ function loadLineageApp(
   status: Record<string, string> = {},
   layout: { rect?: (i: number) => Rect; style?: Record<string, string> } = {}
 ) {
-  function CodemanApp(this: unknown) {}
+  function ConclaveApp(this: unknown) {}
   const ids = Object.keys(sessions);
   const rect = (i: number) => {
     const r = layout.rect ? layout.rect(i) : { left: i * 140, top: 4, width: 120, height: 30 };
@@ -662,7 +662,7 @@ function loadLineageApp(
   const sandbox: Record<string, unknown> = {
     window: {},
     globalThis: {},
-    CodemanApp,
+    ConclaveApp,
     MobileDetection: { getDeviceType: () => 'desktop' },
     CSS: { escape: (v: string) => v },
     // The strip's computed style, when a test lays one out (the spine channel).
@@ -684,7 +684,7 @@ function loadLineageApp(
   for (const file of ['constants.js', 'session-lineage.js']) {
     vm.runInContext(read(file), context, { filename: file });
   }
-  const app = new (CodemanApp as unknown as new () => LineageApp)();
+  const app = new (ConclaveApp as unknown as new () => LineageApp)();
   app.sessions = new Map(ids.map((id) => [id, { parentSessionId: sessions[id], status: status[id] ?? 'idle' }]));
   app.sessionOrder = ids;
   app.activeSessionId = null;

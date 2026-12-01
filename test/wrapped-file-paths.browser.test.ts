@@ -58,7 +58,7 @@ describe('wrapped configuration file links (Chromium)', () => {
         await page.goto('http://fixture.test/');
         await page.addStyleTag({ path: resolve(publicDir, '../../../node_modules/@xterm/xterm/css/xterm.css') });
         await page.addScriptTag({ path: resolve(publicDir, '../../../node_modules/@xterm/xterm/lib/xterm.js') });
-        await page.addScriptTag({ content: 'window.CodemanApp = class CodemanApp {};' });
+        await page.addScriptTag({ content: 'window.ConclaveApp = class ConclaveApp {};' });
         for (const file of ['constants.js', 'terminal-ui.js', 'panels-ui.js']) {
           await page.addScriptTag({ content: readFileSync(resolve(publicDir, file), 'utf8') });
         }
@@ -70,7 +70,7 @@ describe('wrapped configuration file links (Chromium)', () => {
             const terminal = new w.Terminal({ cols: first.length + (wrap === 'soft' ? 1 : 20), rows: 6 });
             terminal.open(document.getElementById('terminal'));
             w.opened = [];
-            w.app = Object.assign(new w.CodemanApp(), {
+            w.app = Object.assign(new w.ConclaveApp(), {
               terminal,
               activeSessionId: 'fixture',
               sessions: new Map([['fixture', { workingDir }]]),

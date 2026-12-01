@@ -6,10 +6,10 @@ import { rmSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 
 /**
- * Prefix of the throwaway HOME `test/setup.ts` creates (`mkdtempSync(join(tmpdir(), 'codeman-vitest-'))`).
+ * Prefix of the throwaway HOME `test/setup.ts` creates (`mkdtempSync(join(tmpdir(), 'conclave-vitest-'))`).
  * Pinned by test/test-env-isolation.test.ts, so renaming one without the other fails there.
  */
-export const TEST_HOME_PREFIX = 'codeman-vitest-';
+export const TEST_HOME_PREFIX = 'conclave-vitest-';
 
 /**
  * True only when `process.env.HOME` is the throwaway directory `test/setup.ts` made.
@@ -29,12 +29,12 @@ export function isSandboxedHome(): boolean {
 /**
  * Throw unless the suite is running under `test/setup.ts`'s temp HOME. The shared route harness
  * (`createRouteTestHarness`) calls this, so a route test built on it refuses to start against a real
- * `~/.codeman`. A route test that builds its own app from `createMockRouteContext` is not covered.
+ * `~/.conclave`. A route test that builds its own app from `createMockRouteContext` is not covered.
  */
 export function assertSandboxedHome(what = 'this test'): void {
   if (!isSandboxedHome()) {
     throw new Error(
-      `${what} reads and writes Codeman's data files and must run under test/setup.ts's temp HOME ` +
+      `${what} reads and writes Conclave's data files and must run under test/setup.ts's temp HOME ` +
         `(HOME=${process.env.HOME ?? '(unset)'}). Run it with \`npm test\` or ` +
         `\`npx vitest run --config config/vitest.ci.config.ts <file>\`, never with a bare vitest.`
     );
@@ -50,7 +50,7 @@ export function assertSandboxedHome(what = 'this test'): void {
  * (a test that runs outside setup.ts, an env override that anchors a path elsewhere): it
  * refuses to delete anything unless HOME IS the throwaway dir ({@link isSandboxedHome}) and the
  * target is under it, so the failure mode is a leftover temp dir rather than a deleted
- * PRODUCTION `~/codeman-cases`. The first version only checked "under HOME", which a run
+ * PRODUCTION `~/conclave-cases`. The first version only checked "under HOME", which a run
  * without setup.ts satisfied for the user's real home.
  * Lexical `resolve()` is used because the leaf often does not exist and
  * `realpathSync` would throw.

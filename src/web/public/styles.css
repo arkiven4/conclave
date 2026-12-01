@@ -1,4 +1,4 @@
-/* Codeman - Terminal-First UI */
+/* Conclave - Terminal-First UI */
 
 /* Self-hosted UI + mono fonts (Carbon Aurora · Daylight) — served from /fonts,
    no external CDN, CSP-safe (font-src 'self'). Variable woff2 cover all weights. */
@@ -177,7 +177,7 @@ html[data-skin="daylight-green"] {
   --ui-font: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
-/* ===== Skin: OG Codeman (original look — no Daylight polish, system font) ===== */
+/* ===== Skin: OG Conclave (original look — no Daylight polish, system font) ===== */
 html[data-skin="og"] {
   --bg-dark: #09090b; --bg-card: #131316; --bg-input: #1a1a1f; --bg-hover: #1f1f26;
   --border: #232329; --border-light: #2e2e38;
@@ -205,7 +205,7 @@ html[data-skin="og"] {
 /* ===== Light skins =====
    Each palette covers both the application chrome and the xterm palette in
    terminal-ui.js. The names reference their source palettes; Paper Gray is a
-   Codeman-specific neutral theme informed by GitHub Primer Light. */
+   Conclave-specific neutral theme informed by GitHub Primer Light. */
 html[data-skin="paper-gray"] {
   color-scheme: light;
   --bg-dark: #f3f4f6; --bg-card: #ffffff; --bg-input: #eef1f4; --bg-hover: #e4e9ef;
@@ -452,7 +452,7 @@ textarea:focus-visible {
   font-size: 16px !important; /* prevent iOS auto-zoom on focus */
 }
 
-.xterm-helpers .codeman-ime-preview {
+.xterm-helpers .conclave-ime-preview {
   position: absolute;
   left: var(--xterm-helper-left, 0px);
   top: var(--xterm-helper-top, 0px);
@@ -468,12 +468,12 @@ textarea:focus-visible {
   height: 1.2em;
 }
 
-.xterm-helpers .codeman-ime-preview[data-phase='provisional'] {
+.xterm-helpers .conclave-ime-preview[data-phase='provisional'] {
   text-decoration: underline;
   text-decoration-style: dotted;
 }
 
-.touch-device .xterm-helpers.codeman-ime-preview-owned .composition-view.active {
+.touch-device .xterm-helpers.conclave-ime-preview-owned .composition-view.active {
   display: none;
 }
 
@@ -3108,7 +3108,7 @@ html:not(.tabs-show-new) .session-tab .tab-new {
   display: inline-flex;
 }
 
-/* The agent inside the pane has exited (Ark0N/Codeman#446). Unlike the badge
+/* The agent inside the pane has exited (arkiven4/conclave#446). Unlike the badge
    above this one carries text the server computed, so it is added and removed
    by the renderer rather than toggled by a class. */
 .session-tab .tab-exited-badge {
@@ -3335,7 +3335,7 @@ body.solo-mode .btn-lifecycle-log {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Detach Tiles: the title is a handle, dragged onto a Codeman window's tiles
+/* Detach Tiles: the title is a handle, dragged onto a Conclave window's tiles
    to dock the session there (tile-grid.js _installSoloTileHandle). */
 .solo-session-title.solo-session-title--handle {
   cursor: grab;
@@ -6112,7 +6112,7 @@ html[data-skin="og"] .welcome-primary:hover {
    colour dot. The toolbar menu, the phone overview picker, the Custom Endpoint
    rows and the model picker all render `.run-mode-dot <id>`, so they pick this
    up with no markup change. An id with no rule here (a CLI added through
-   ~/.codeman/clis.json, say) keeps the plain 8px dot.
+   ~/.conclave/clis.json, say) keeps the plain 8px dot.
    Logos: @lobehub/icons-static-svg 1.95.1 (MIT, (c) LobeHub); the OMP mark is
    the one omp.sh draws in its own header (oh-my-pi, MIT). The marks are their
    owners' trademarks, shown only to name the CLI a row launches. jcode's own mark
@@ -8162,7 +8162,7 @@ html[data-skin="og"] .welcome-primary:hover {
   border-top: 1px solid var(--border);
 }
 
-/* Close Session: "Kill & remove worktree" (a session in a Codeman-managed git
+/* Close Session: "Kill & remove worktree" (a session in a Conclave-managed git
    worktree only). The wrapper re-asserts [hidden]: it lays out as a column. */
 .close-option-worktree {
   display: flex;
@@ -11352,7 +11352,7 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
    working child's route is dashed.
 
    Colour: every rule reads --lineage-color, which session-lineage.js sets INLINE
-   per path and dot from the CodemanLineage.COLORS palette (per SPAWNING tab,
+   per path and dot from the ConclaveLineage.COLORS palette (per SPAWNING tab,
    first-seen order). The first spawning tab gets no override and falls through to
    --session-blue, which EVERY skin block already defines and tunes for its own
    background. Do not add a per-skin `.lineage-line` override inside the
@@ -16461,7 +16461,7 @@ html:not([data-skin="og"]) {
 }
 
 /* Remote-host unreachable (host asleep, can be woken). Reuses the offline-banner
-   layout and children; amber instead of red because the Codeman session itself is
+   layout and children; amber instead of red because the Conclave session itself is
    perfectly healthy — only the machine is asleep. */
 .host-wake-banner {
   background: linear-gradient(90deg, #b45309, #92400e);
@@ -16974,7 +16974,7 @@ html[data-tab-orientation='vertical'] .home-sessions {
   color: color-mix(in srgb, var(--green) 45%, var(--text-muted));
 }
 
-/* An exited agent (Ark0N/Codeman#446): neutral, like the rich rail's exited pill.
+/* An exited agent (arkiven4/conclave#446): neutral, like the rich rail's exited pill.
    No green at all, since nothing is running behind this row. The dot and the row
    take the `--exited` class too and fall back to their neutral base rules. */
 .home-sessions-pill--exited {
@@ -19135,7 +19135,7 @@ html[data-tab-orientation='vertical'][data-tab-rail-detail='rich']:not(.tab-rail
   color: color-mix(in srgb, var(--green) 45%, var(--text-muted));
 }
 
-/* An exited agent (Ark0N/Codeman#446): neutral, like the muted dot beside it.
+/* An exited agent (arkiven4/conclave#446): neutral, like the muted dot beside it.
    No green at all, since nothing is running behind this row. */
 html[data-sidebar-detail="rich"] .session-sidebar .tab-pill--exited,
 html[data-tab-orientation='vertical'][data-tab-rail-detail='rich']:not(.tab-rail-compact) .tab-rail .tab-pill--exited {
@@ -19307,7 +19307,7 @@ html[data-tab-orientation='vertical'][data-tab-rail-detail='rich']:not(.tab-rail
   border-width: 2px;
 }
 
-/* The exited-agent mute, again, for the rich rail (Ark0N/Codeman#446).
+/* The exited-agent mute, again, for the rich rail (arkiven4/conclave#446).
    The strip's rule is (0,5,0) and the three state rules above are (0,9,1), so
    on this rail an exited session kept a full green dot and the working halo
    beside a badge reading "exited" — measured, the contradiction the mute
@@ -19443,7 +19443,7 @@ html[data-session-list="sidebar"][data-sidebar="collapsed"] .btn-sidebar-toggle 
    two segments only while a foldable is actually bent. Flat, open
    or closed, it is one segment and everything below is inert.
 
-   Codeman's centred overlays are all `position: fixed; inset: 0`
+   Conclave's centred overlays are all `position: fixed; inset: 0`
    flex-centring boxes, so their dialog lands dead on the hinge in
    book pose (a vertical fold) or tabletop pose (a horizontal one).
    The fix shrinks the CONTENT box with padding rather than the box
@@ -20938,7 +20938,7 @@ html[data-tile-anim="soft"] .tile-grid-ghosts.tile-grid-ghosts--release:not(.til
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   Foreign sessions: tmux sessions a human started outside Codeman
+   Foreign sessions: tmux sessions a human started outside Conclave
    (foreign-sessions.js). Rendered on the welcome screen and, with the
    same row builder, inside the phone overview.
 
@@ -23372,7 +23372,7 @@ html .toolbar .btn-git-status[aria-expanded='true'] {
    The brand leaves the flow and sits over the strip's top-left corner, so the
    strip starts at the header's left edge: the first row's heading (the lead)
    is pushed past the brand by --tab-triage-brand, and every later row starts
-   at the edge, under "Codeman", instead of leaving that corner empty. The
+   at the edge, under "Conclave", instead of leaving that corner empty. The
    rows under the first one line up with each other in the label column. */
 .header:has(> .session-tabs-host > .session-tabs.tabs-triage:is(.tabs-auto-wrap, .tabs-two-rows)) > .header-brand {
   position: absolute;
@@ -24062,7 +24062,7 @@ body.keyboard-visible .terminal-container .xterm-screen {
   transform: translateY(calc(-1 * var(--kb-clip, 0px)));
 }
 
-/* AgentMeet Agents panel (agents-ui.js): reuses the cron list styles. */
+/* Conclave Agents panel (agents-ui.js): reuses the cron list styles. */
 #agentsList .cron-job-row { cursor: pointer; }
 #agentsList .cron-job-row.agents-sel { outline: 1px solid var(--accent); }
 .agents-board { display: flex; gap: 8px; overflow-x: auto; }

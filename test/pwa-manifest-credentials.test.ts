@@ -1,8 +1,8 @@
 /**
  * @fileoverview The manifest link must be fetched with credentials. Browsers fetch the web app
  * manifest without cookies unless the link says `crossorigin="use-credentials"`, and every
- * non-exempt path needs the `codeman_session` cookie when a password is set, so without the
- * attribute the manifest answers 401 and the browser refuses to install Codeman as an app.
+ * non-exempt path needs the `conclave_session` cookie when a password is set, so without the
+ * attribute the manifest answers 401 and the browser refuses to install Conclave as an app.
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';

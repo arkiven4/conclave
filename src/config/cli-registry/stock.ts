@@ -1,5 +1,5 @@
 /**
- * @fileoverview The shipped stock catalog — one `CliEntry` per CLI Codeman supports out of
+ * @fileoverview The shipped stock catalog — one `CliEntry` per CLI Conclave supports out of
  * the box, transcribed to be byte-identical (via the argv engine) to the hand-written
  * builders in tmux-manager.ts that they replace.
  *
@@ -85,7 +85,7 @@ function agentDefaults(): Pick<
 }
 
 /**
- * The agent skill in `<workspace>/.agents/skills/codeman`, the one project skills
+ * The agent skill in `<workspace>/.agents/skills/conclave`, the one project skills
  * directory every CLI that spreads this scans. Measured per CLI on
  * 2026-10-11 against the installed builds or their source: codex 0.162 (every dir from
  * the git root down to cwd), gemini (cwd only, behind folder trust, which `--skip-trust`
@@ -246,7 +246,7 @@ const CLAUDE: CliEntry = {
     // Each dark background lands on ESC[40m, the terminal's own black, so the block
     // Claude draws behind the user's own messages renders invisible. PR #3 unset
     // COLORTERM here against xterm.js#484, which xterm.js had already closed in 2019,
-    // and Codeman now ships @xterm/xterm 6 and sets `terminal-overrides *:Tc` itself.
+    // and Conclave now ships @xterm/xterm 6 and sets `terminal-overrides *:Tc` itself.
     // The other truecolor CLIs also unset NO_COLOR. Claude does not, so a user who
     // exports NO_COLOR globally keeps the monochrome panes they asked for.
     // CLAUDECODE stays unset, because Claude reads it as a signal that it is running
@@ -273,7 +273,7 @@ const CLAUDE: CliEntry = {
     // The composer's own hint text (`⏵⏵ … (shift+tab to cycle)`), not `❯`, which the
     // trust dialog's selected row also carries. Measured by the agent skill's spawn_worker.
     composerReadyMark: 'shift+tab',
-    // AgentMeet review: a headless COPY of the conversation; hooks off so the fork's own Stop
+    // Conclave review: a headless COPY of the conversation; hooks off so the fork's own Stop
     // never reaches /api/hook-event as the live pane's; memory/skill tools only.
     review: {
       fork: [
@@ -286,7 +286,7 @@ const CLAUDE: CliEntry = {
         '--mcp-config',
         '{mcpConfig}',
         '--allowedTools',
-        'mcp__agentmeet__memory_view,mcp__agentmeet__memory_add,mcp__agentmeet__memory_replace,mcp__agentmeet__memory_remove,mcp__agentmeet__skill_list,mcp__agentmeet__skill_view,mcp__agentmeet__skill_create,mcp__agentmeet__skill_patch,mcp__agentmeet__skill_write_file,mcp__agentmeet__session_summary_save',
+        'mcp__conclave__memory_view,mcp__conclave__memory_add,mcp__conclave__memory_replace,mcp__conclave__memory_remove,mcp__conclave__skill_list,mcp__conclave__skill_view,mcp__conclave__skill_create,mcp__conclave__skill_patch,mcp__conclave__skill_write_file,mcp__conclave__session_summary_save',
         '--disallowedTools',
         'Bash,Edit,Write,MultiEdit,NotebookEdit',
         // variadic --allowedTools/--disallowedTools would swallow the prompt without this
@@ -314,7 +314,7 @@ const CLAUDE: CliEntry = {
       // Claude prints what it started in the background on the footer row beneath its
       // composer, as `⏵⏵ bypass permissions on · 1 monitor · ← for agents`. The labels are
       // the CLI's own words for each kind of background task, and group 1 is the one
-      // Codeman badges the session with. Verified against a live 2.1.278 pane on
+      // Conclave badges the session with. Verified against a live 2.1.278 pane on
       // 2026-09-21.
       // ⚠️ Two things keep an agent from writing its own label here, and both matter.
       // The footer is the LAST row, so the default one-row window (`WATCHING_TAIL_LINES`)
@@ -345,13 +345,13 @@ const CLAUDE: CliEntry = {
       awaitingLine: String.raw`^✻ Waiting for \d+ (?:background agents?|dynamic workflows?)\b`,
     },
     requiresMux: false,
-    // Claude installs Codeman's own hooks block into every workspace it runs in, so its
+    // Claude installs Conclave's own hooks block into every workspace it runs in, so its
     // stop/idle signals are unconditional — no per-session veto, unlike deepseek's bridge.
     hooks: 'always',
     transcript: 'claude-jsonl',
     altScreen: 'strip-full',
     echo: { policy: 'buffer', anchor: { kind: 'glyph', glyph: '❯', offset: 2 } },
-    // Read by `_shouldForwardWheelToApp` (terminal-ui.js) through `window.__codemanWheelForward`;
+    // Read by `_shouldForwardWheelToApp` (terminal-ui.js) through `window.__conclaveWheelForward`;
     // forwarding also needs the server-published `cliMouseTracking` flag (#498).
     wheelForward: { mode: 'version-gated', minVersion: '2.1.187' },
     // A repaint-mode Claude pane keeps no local history, so when the wheel is not
@@ -582,7 +582,7 @@ const OPENCODE: CliEntry = {
     legacyConfigField: 'openCodeConfig',
   },
   env: {
-    // AgentMeet: an agent session's extra config file (the agentmeet MCP server); opencode merges
+    // Conclave: an agent session's extra config file (the conclave MCP server); opencode merges
     // OPENCODE_CONFIG with its own configs and with OPENCODE_CONFIG_CONTENT (custom models).
     exports: [{ name: 'OPENCODE_CONFIG', value: { engine: 'agentMcpOpencodeConfigFile' } }],
     unset: ['COLORTERM'],
@@ -593,12 +593,12 @@ const OPENCODE: CliEntry = {
     configContentVar: 'OPENCODE_CONFIG_CONTENT',
   },
   capabilities: {
-    // AgentMeet: the footer hint (`ctrl+p commands`) is painted only once the composer takes input;
+    // Conclave: the footer hint (`ctrl+p commands`) is painted only once the composer takes input;
     // a typed first prompt sent during the splash was lost (live, 1.19.5). The text is split by
     // colour codes in the stream, so only `ctrl+p` matches.
     composerReadyMark: 'ctrl+p',
     agentStopHook: 'opencode-plugin',
-    // AgentMeet review: one headless call (a local model through a Custom Model Endpoint, budget mode).
+    // Conclave review: one headless call (a local model through a Custom Model Endpoint, budget mode).
     review: { oneShot: ['run', '{prompt}'], modelArgs: ['-m', '{model}'] },
     ...agentDefaults(),
     ...AGENTS_DIR_SKILL,
@@ -655,7 +655,7 @@ const OPENCODE: CliEntry = {
     },
     // Verified by hand against a real llama.cpp server. Reuses the SAME env var opencode's
     // own `env.configContentVar` already declares — the builder in custom-model-injection.ts
-    // must merge into whatever opencode config Codeman would otherwise send, not clobber it.
+    // must merge into whatever opencode config Conclave would otherwise send, not clobber it.
     customModelInjection: { kind: 'configContentEnv', envVar: 'OPENCODE_CONFIG_CONTENT', template: 'opencode-json' },
     // OPENCODE_CONFIG_CONTENT already matches the OPENCODE_ allowedPrefix above, so it was
     // ALREADY reachable via plain envOverrides before this feature existed — it replaces
@@ -717,9 +717,9 @@ const CODEX: CliEntry = {
           { lit: 'codex' },
           // Codex 0.162 hands every client's tool commands to ONE shared background
           // app-server (`codex app-server --managed-daemon`), started by whichever client
-          // came first. Two things break inside a Codeman pane, both measured 2026-11-01 on
+          // came first. Two things break inside a Conclave pane, both measured 2026-11-01 on
           // 0.162.0: the commands run with the STARTER's environment, so
-          // `$CODEMAN_SESSION_ID`/`$CODEMAN_API_URL` belong to another session (the codeman
+          // `$CONCLAVE_SESSION_ID`/`$CONCLAVE_API_URL` belong to another session (the conclave
           // skill's self-check 404s and its delete guard protects the wrong id), and a daemon
           // of another version (a 0.166 one left by a later install) stops every launch on an
           // "incompatible feature settings" dialog before the composer appears. `--no-daemon`
@@ -729,14 +729,14 @@ const CODEX: CliEntry = {
           { flag: '--no-daemon', when: { capabilityGate: 'noDaemonFlag' } },
           { flag: '--dangerously-bypass-approvals-and-sandbox', when: { param: 'bypassApprovals', is: true } },
           // Lets commands in codex's workspace-write sandbox open network connections,
-          // Codeman's own API on loopback included (the codeman skill's curl calls fail
+          // Conclave's own API on loopback included (the conclave skill's curl calls fail
           // with "couldn't connect" without it). Measured on 0.162.0 (`codex sandbox` and
           // a live pane): loopback stays blocked under workspace-write until this is set.
           // ⚠️ Not a safe middle ground below the bypass above: that API can start a session
           // outside the sandbox with no approval prompt, so codex's sandbox no longer contains
           // a command once this is on. Measured 2026-11-06: a `touch` the sandbox refused
           // landed through POST /api/sessions, and with a password set too from inside a
-          // Codeman pane, which inherits CODEMAN_PASSWORD by design.
+          // Conclave pane, which inherits CONCLAVE_PASSWORD by design.
           // ⚠️ Workspace-write ONLY: a folder codex runs read-only (one it does not trust,
           // such as a fresh non-git case) keeps the network closed and asks per command.
           // Deliberately not paired with `--sandbox workspace-write` (owner decision,
@@ -758,7 +758,7 @@ const CODEX: CliEntry = {
             value: `model_reasoning_effort=${level}`,
             when: { param: 'reasoningEffort', is: level },
           })),
-          // AgentMeet memory/skill tools for an agent session: per-launch overrides, ~/.codex/config.toml untouched.
+          // Conclave memory/skill tools for an agent session: per-launch overrides, ~/.codex/config.toml untouched.
           {
             flag: '--config',
             valueFrom: 'agentMcpCommand',
@@ -771,7 +771,7 @@ const CODEX: CliEntry = {
             quote: 'single',
             when: { param: 'agentMcpArgs', state: 'set' },
           },
-          // codex hands an MCP server none of its own env unless named: forward the pane's Codeman variables by NAME.
+          // codex hands an MCP server none of its own env unless named: forward the pane's Conclave variables by NAME.
           { flag: '--config', valueFrom: 'agentMcpEnv', quote: 'single', when: { param: 'agentMcpEnv', state: 'set' } },
           // Turn-end hook for agent sessions. The bypass is the owner's choice (2026-11-29): codex otherwise
           // skips an unreviewed hook. It also skips review of every other hook codex finds, so agent sessions only.
@@ -794,7 +794,7 @@ const CODEX: CliEntry = {
   env: {
     exports: [
       { name: 'COLORTERM', value: 'truecolor' },
-      { name: 'CODEX_INTERNAL_ORIGINATOR_OVERRIDE', value: { engine: 'codemanPrefixedSessionId' } },
+      { name: 'CODEX_INTERNAL_ORIGINATOR_OVERRIDE', value: { engine: 'conclavePrefixedSessionId' } },
     ],
     unset: ['NO_COLOR'],
     tmuxSetenvKeys: ['OPENAI_API_KEY', 'CODEX_API_KEY', 'CODEX_HOME'],
@@ -804,7 +804,7 @@ const CODEX: CliEntry = {
   },
   capabilities: {
     agentStopHook: 'launch',
-    // AgentMeet review: one headless call; read-only sandbox, the answer is the last message.
+    // Conclave review: one headless call; read-only sandbox, the answer is the last message.
     review: {
       oneShot: ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '{prompt}'],
       modelArgs: ['-m', '{model}'],
@@ -846,7 +846,7 @@ const CODEX: CliEntry = {
     // composer. So a codex session waiting on a sub-agent reads as plainly idle here.
     // Nothing is misfiled by that (codex raises no idle prompts), and there is no row to
     // match until codex pins one.
-    // Codex is the one CLI Codeman launches with its approvals on by default, and it has no
+    // Codex is the one CLI Conclave launches with its approvals on by default, and it has no
     // hook to say it stopped for one, so its dialogs are read off the screen. Measured on a
     // live codex-cli 0.162.0 pane on 2026-10-14 (`-a on-request -s read-only`, widths 200,
     // 80, 60, 44 and 36): every dialog it blocks on REPLACES the composer and its footer
@@ -915,7 +915,7 @@ const CODEX: CliEntry = {
       composerCompletionSigils: '@$',
     },
     // The footer under the composer, measured on a live 0.147.0 pane:
-    // `  gpt-5.6-terra default · ~/codeman-cases/th-scratch` (model, reasoning effort,
+    // `  gpt-5.6-terra default · ~/conclave-cases/th-scratch` (model, reasoning effort,
     // cwd). It sits below the composer, so the transcript never reaches it, and the
     // effort word right after the model is codex's own format: an open slash-command
     // popup or a bare line of prose does not have that shape. A footer without an effort
@@ -943,7 +943,7 @@ const CODEX: CliEntry = {
     // codexConfig wherever the caller left the field unset. Launch-only: nothing writes
     // codex's own config.toml. Read by applyLaunchDefaults() in src/web/launch-defaults.ts.
     // `networkAccess` (App Settings → Codex → Allow network access) rides the same path, so
-    // a codex session started by the codeman skill, `codeman agent spawn` or the MCP server
+    // a codex session started by the conclave skill, `conclave agent spawn` or the MCP server
     // gets it as well as one started from the browser. Off (the default) fills nothing.
     launchDefaults: {
       model: 'codexModel',
@@ -975,7 +975,7 @@ const CODEX: CliEntry = {
     // `dangerouslyBypassApprovals` on the wire), so it is the one that would have caught a
     // regression; `schema.ts` now rejects a name that is not a declared param.
     //
-    // `networkAccess` widens the sandbox too (any host, not just Codeman's loopback API), so
+    // `networkAccess` widens the sandbox too (any host, not just Conclave's loopback API), so
     // a non-granted owner gets it forced off like the bypass. Only-if-sent is enough here as
     // well: an absent value leaves codex's own no-network default, and the launch default
     // above is filled BEFORE the clamp runs, so a filled `true` is still clamped.
@@ -1007,9 +1007,9 @@ const CODEX: CliEntry = {
     // config.toml a non-granted owner fully controls, which can restate sandbox/approval
     // policy INSIDE that file — a path the argv-level `bypassApprovals` clamp above
     // cannot see or stop.
-    // CODEMAN_CUSTOM_MODEL_API_KEY: the credential config.toml's env_key references
+    // CONCLAVE_CUSTOM_MODEL_API_KEY: the credential config.toml's env_key references
     // (see custom-model-injection.ts) — same reasoning as CODEX_HOME above.
-    privilegedEnvKeys: ['CODEX_HOME', 'CODEMAN_CUSTOM_MODEL_API_KEY'],
+    privilegedEnvKeys: ['CODEX_HOME', 'CONCLAVE_CUSTOM_MODEL_API_KEY'],
   },
   overlays: {
     credStore: {
@@ -1330,10 +1330,10 @@ const PI: CliEntry = {
     // or `.pi/skills` makes pi ask "Trust project folder?" at startup
     // (hasTrustRequiringProjectResources, pi 1.1.0), which would stall a spawned worker on
     // a dialog. pi reads the user-level `~/.agents/skills` without that prompt, so a pi
-    // user installs it there (`npx skills add Ark0N/Codeman --skill codeman -g`).
+    // user installs it there (`npx skills add arkiven4/conclave --skill conclave -g`).
     // Fullscreen is pi's default `tuiMode` since 1.0.0 (measured 1.0.0, 1.1.0, 1.4.0, 1.5.0 in
     // tmux: alternate_on=1, history_size=0, mouse on, SGR): a TUI that enables tracking once at
-    // start. Codeman's replay (tab switch, reload) drops that mode in xterm, so the wheel hit an
+    // start. Conclave's replay (tab switch, reload) drops that mode in xterm, so the wheel hit an
     // empty local buffer and went dead until a redraw. Same shape as copilot: strip the DECSETs
     // (a drag selects locally), publish `cliMouseTracking`, and forward the wheel by hand from
     // that flag. pi scrolls on SGR wheel reports, one row each at a low rate, faster on a spin.
@@ -1386,7 +1386,7 @@ const PI: CliEntry = {
     privilegedParams: [{ param: 'approveProjectTrust', clampTo: false, materializeWhenAbsent: true }],
     // CORRECTED after live-testing: `PI_CONFIG_DIR` does NOT exist anywhere in pi's own
     // bundled source (grepped the installed package directly) — it does nothing for pi
-    // itself, despite being a real Codeman env var that OTHER things (omp) read. The
+    // itself, despite being a real Conclave env var that OTHER things (omp) read. The
     // confirmed working redirect is `HOME` itself: pi hardcodes `~/.pi/agent/models.json`
     // with no dedicated override, so redirecting the CHILD PROCESS's HOME is what
     // actually relocates it (verified: a model written under an isolated HOME's
@@ -1524,7 +1524,7 @@ const GROK: CliEntry = {
       // The `[model.<name>]` block the grok-toml template writes; `--model <name>` is what
       // selects it (GROK_CUSTOM_MODEL_NAME in custom-model-injection.ts, pinned equal by
       // test/custom-model-injection.test.ts so the two cannot drift).
-      launchModel: 'codeman-custom',
+      launchModel: 'conclave-custom',
     },
     // GROK_HOME already matches the GROK_ allowedPrefix above, so it was ALREADY
     // reachable via plain envOverrides before this feature existed — same reasoning
@@ -1576,7 +1576,7 @@ const DEEPSEEK: CliEntry = {
     // Checked BEFORE the version probe: dancer's shell answers --version happily, so a
     // version match alone would accept it.
     identity: { arg: '--help', regex: 'DeepSeek\\s+Harness' },
-    // Keeps the `-rc.2` prerelease tail — dsh ships them, and the `codeman doctor` row
+    // Keeps the `-rc.2` prerelease tail — dsh ships them, and the `conclave doctor` row
     // shares this regex so the two cannot disagree about what version a binary reports.
     version: {
       arg: '--version',
@@ -1677,7 +1677,7 @@ const DEEPSEEK: CliEntry = {
     ...agentDefaults(),
     ...AGENTS_DIR_SKILL,
     // Definitive rather than inferred: the harness TUI reports idle/working/blocked to a
-    // supervisor and Codeman is that supervisor. 'supervised' rather than 'always' because
+    // supervisor and Conclave is that supervisor. 'supervised' rather than 'always' because
     // the session can disarm the bridge, and docker/remote cannot reach it at all.
     hooks: 'supervised',
     // dsh's composer glyph, drawn once the harness TUI can take a prompt.
@@ -1728,10 +1728,10 @@ const DEEPSEEK: CliEntry = {
     // SERVER's own key into every dsh pane, so DEEPSEEK_BASE_URL is the exfiltration
     // vector, not the key itself — a non-granted owner supplying THEIR OWN key removes
     // privilege rather than granting it, and clamping it here was a real regression
-    // (test/deepseek-mode.test.ts) fixed before this shipped. CODEMAN_CUSTOM_MODEL_API_KEY
+    // (test/deepseek-mode.test.ts) fixed before this shipped. CONCLAVE_CUSTOM_MODEL_API_KEY
     // joins it (like codex's entry): the dedicated custom-endpoint key rides the same
     // allowlisted-envOverrides path as the redirect itself.
-    privilegedEnvKeys: ['DSH_PERMISSION_MODE', 'DSH_HOME', 'DEEPSEEK_BASE_URL', 'CODEMAN_CUSTOM_MODEL_API_KEY'],
+    privilegedEnvKeys: ['DSH_PERMISSION_MODE', 'DSH_HOME', 'DEEPSEEK_BASE_URL', 'CONCLAVE_CUSTOM_MODEL_API_KEY'],
     // The installed profile supplies the transport; a per-session patch selects its exact model.
     customModelInjection: {
       kind: 'configDir',
@@ -1763,7 +1763,7 @@ const DEEPSEEK: CliEntry = {
 // OMP (`omp`, omp.sh). The plainest entry in the catalog after opencode: no permission
 // flags at all — omp reads its model routing, approval mode and user hooks from
 // `~/.omp/agent`, so the CLI's own config governs and there is deliberately nothing
-// bypass-shaped to clamp. The one thing Codeman adds is a project hook module that
+// bypass-shaped to clamp. The one thing Conclave adds is a project hook module that
 // reports approval dialogs (`approvalHookFile` below). Its only privileged surface is a
 // pair of ENV keys (see privilegedEnvKeys below).
 const OMP: CliEntry = {
@@ -1846,7 +1846,7 @@ const OMP: CliEntry = {
     ...AGENTS_DIR_SKILL,
     // omp emits REAL approval events (`tool_approval_requested` / `tool_approval_resolved`),
     // so an omp pane can report a pending dialog first-hand instead of by inference.
-    // Codeman installs the hook module named by `approvalHookFile` into
+    // Conclave installs the hook module named by `approvalHookFile` into
     // `<workspace>/.claude/hooks/pre/` when a session is created (both create paths); it
     // forwards those two events to /api/hook-event as `permission_prompt` /
     // `elicitation_complete`, so the tab alert, the desktop notification and an ALERT-ONLY
@@ -1856,11 +1856,11 @@ const OMP: CliEntry = {
     // and omp has none of it. `approvalHookFile` is the separate, narrower capability;
     // `approvalHookAvailableForMode()` is its predicate. Idle stays screen-read via
     // `workDetect` below.
-    approvalHookFile: 'codeman-approval.ts',
+    approvalHookFile: 'conclave-approval.ts',
     // Fullscreen alt-screen TUI, same shape as antigravity/grok: only the
     // tmux-attach-time smcup strip, not Ink's full erase-scrollback+DECSET strip.
     altScreen: 'strip-mux-only',
-    // Codeman reads omp's own `~/.omp/agent/sessions/**/*.jsonl` host-side, which is what
+    // Conclave reads omp's own `~/.omp/agent/sessions/**/*.jsonl` host-side, which is what
     // makes an omp conversation survive a full session kill.
     transcript: 'omp-jsonl',
     echo: { policy: 'buffer', anchor: { kind: 'cursor' } },
@@ -1909,9 +1909,9 @@ const OMP: CliEntry = {
     // `~/.omp/agent` also holds agent.db/history.db/models.db (SQLite caches) and
     // terminal-sessions/blobs/cache (large, regenerable), so only the config files are
     // seeded. UNLIKE pi/grok, `sessions/` is SHARED (RW) rather than host-invisible:
-    // Codeman reads it HOST-SIDE for history recovery and `--resume` pinning, the same
+    // Conclave reads it HOST-SIDE for history recovery and `--resume` pinning, the same
     // reason codex's `sessions/` is shared — without it an in-container omp conversation
-    // would be invisible to Codeman's own resume logic.
+    // would be invisible to Conclave's own resume logic.
     credStore: {
       rel: '.omp/agent',
       shareDirs: ['sessions'],
@@ -1966,7 +1966,7 @@ const COPILOT: CliEntry = {
       continueSession: { type: 'bool' },
       // The tab's name, so the CLI's own session list reads the same as the tab.
       sessionName: { type: 'engine', source: 'sessionName' },
-      // AgentMeet: the agent tools (meeting, chat, tasks), and only those pre-approved for this run.
+      // Conclave: the agent tools (meeting, chat, tasks), and only those pre-approved for this run.
       agentMcp: { type: 'engine', source: 'agentMcpCopilotConfigArg' },
     },
     variants: [
@@ -1981,7 +1981,7 @@ const COPILOT: CliEntry = {
             quote: 'single',
             when: { param: 'agentMcp', state: 'set' },
           },
-          { lit: '--allow-tool=agentmeet', when: { param: 'agentMcp', state: 'set' } },
+          { lit: '--allow-tool=conclave', when: { param: 'agentMcp', state: 'set' } },
           // `--name` is refused next to `--resume` and `--continue` (copilot 1.0.95: "cannot be used
           // with"), and a resumed session keeps the name it was created with.
           {
@@ -2043,7 +2043,7 @@ const COPILOT: CliEntry = {
     // wheel-forward flag is stale after a server restart, so the wheel and a swipe never go dead.
     transcriptPageKeys: true,
     echo: { policy: 'buffer', anchor: { kind: 'cursor' } },
-    // What `codeman agent spawn` waits for. The composer's footer hint, NOT the `❯` glyph: the
+    // What `conclave agent spawn` waits for. The composer's footer hint, NOT the `❯` glyph: the
     // folder-trust dialog draws `❯ 1. Yes` for its selected row, so the glyph would call a worker
     // ready while it is still asking for trust (measured on 1.0.95: the dialog's footer reads
     // `↑/↓ to navigate`, the composer's `/ commands · ? help`).
@@ -2083,7 +2083,7 @@ const COPILOT: CliEntry = {
     //   provider configs are loaded from the named paths, and the hook switches widen what hooks run.
     // - credential redirects: the Copilot and GitHub API bases receive the CLI's sign-in token, which
     //   in multi-user mode is the operator's (every user shares the OS account and ~/.copilot), and
-    //   the BYOK provider family aims a Codeman custom endpoint elsewhere.
+    //   the BYOK provider family aims a Conclave custom endpoint elsewhere.
     // The prefix stays because COPILOT_GITHUB_TOKEN and the harmless knobs live in it; a variable a
     // later release adds is NOT covered until it is listed here.
     privilegedEnvKeys: [
@@ -2127,7 +2127,7 @@ const COPILOT: CliEntry = {
     privilegedParams: [{ param: 'allowAll', clampTo: false }],
     // BYOK (`copilot help environment`, 1.0.95): COPILOT_PROVIDER_BASE_URL switches the CLI to a
     // custom provider and drops the GitHub sign-in requirement; COPILOT_PROVIDER_TYPE defaults to
-    // "openai", which is what a Codeman custom endpoint is (llama.cpp, vLLM, Ollama).
+    // "openai", which is what a Conclave custom endpoint is (llama.cpp, vLLM, Ollama).
     // COPILOT_MODEL names the model and COPILOT_PROVIDER_MODEL_ID / _WIRE_MODEL default to it.
     // The OpenAI-style route is `<base>/v1/chat/completions`, so the base gets the `/v1`
     // suffix via appendV1Suffix below. All four already match the COPILOT_ prefix allowlist, so
@@ -2156,8 +2156,8 @@ const COPILOT: CliEntry = {
 //   1. Every jcode TUI is a CLIENT of one shared per-user daemon (`jcode serve`, started by the
 //      first client in its own session, so it outlives the pane that started it). The agent and
 //      its tools run in the DAEMON, with the daemon's environment: a second client's env never
-//      reaches its bash tool (measured, `probe=[]`). A session's `CODEMAN_SESSION_ID` and
-//      `CODEMAN_API_URL` are therefore whatever the session that started the daemon had, or
+//      reaches its bash tool (measured, `probe=[]`). A session's `CONCLAVE_SESSION_ID` and
+//      `CONCLAVE_API_URL` are therefore whatever the session that started the daemon had, or
 //      nothing. That is why the agent skill is not injected (below) and why `JCODE_*` is not an
 //      `envOverrides` prefix: most of that namespace is read by the daemon, so a per-session
 //      value would do nothing, and where it did act (the session that starts the daemon) it
@@ -2272,7 +2272,7 @@ const JCODE: CliEntry = {
       workingLine: String.raw`(?:^|\n) *(?:[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] [^\n]*\d[smh]\b|↻ network disconnected)`,
     },
     // jcode reads `./.agents/skills` (and `./.jcode/skills`, `./.claude/skills`), but its tools
-    // run in the shared daemon, whose CODEMAN_* identity belongs to whichever session started
+    // run in the shared daemon, whose CONCLAVE_* identity belongs to whichever session started
     // it (note 1). An injected skill would act as THAT session, so it is not injected.
     agentSkillInjection: false,
     customModelInjection: { kind: 'unsupported' },

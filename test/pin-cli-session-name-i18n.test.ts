@@ -1,7 +1,7 @@
 /**
  * @fileoverview The "Pin tab names on the CLI" App Settings row (#646) in Chinese (zh-CN):
  * its label and description run through the real translator over the real index.html in
- * JSDOM, read in Chinese with no English left beyond `CLI`, `Claude`, `Codeman` and
+ * JSDOM, read in Chinese with no English left beyond `CLI`, `Claude`, `Conclave` and
  * `/resume`, and each key is in the dictionary once (a repeated key in the object literal
  * silently replaces the first).
  *
@@ -20,7 +20,7 @@ const INDEX = readFileSync(resolve(PUBLIC, 'index.html'), 'utf8');
 type Api = { configure(o: Record<string, string>): void; start(): void };
 
 /** What may stay Latin: the product and CLI names and the slash command. */
-const leftover = (text: string) => text.replace(/\/resume|\b(CLI|Claude|Codeman)\b/g, '').match(/[A-Za-z]+/g) ?? [];
+const leftover = (text: string) => text.replace(/\/resume|\b(CLI|Claude|Conclave)\b/g, '').match(/[A-Za-z]+/g) ?? [];
 
 function rowStrings(doc: Document): { label: string; description: string } {
   const row = doc.getElementById('appSettingsPinCliSessionName')!.closest('.set-row')!;
@@ -35,7 +35,7 @@ const english = rowStrings(source.window.document);
 
 const dom = new JSDOM(INDEX, { runScripts: 'outside-only', url: 'http://localhost/' });
 vm.runInContext(I18N, dom.getInternalVMContext(), { filename: 'i18n.js' });
-const api = (dom.window as unknown as { CodemanI18n: Api }).CodemanI18n;
+const api = (dom.window as unknown as { ConclaveI18n: Api }).ConclaveI18n;
 api.start();
 api.configure({ language: 'zh-CN' });
 const chinese = rowStrings(dom.window.document);

@@ -1,6 +1,6 @@
 /**
  * @fileoverview Web tabs: saved dashboard URLs rendered as tabs beside agent
- * sessions, so Codeman is one mission control instead of Codeman plus a pile of
+ * sessions, so Conclave is one mission control instead of Conclave plus a pile of
  * browser tabs.
  *
  * Each open dashboard is an <iframe> inside #webviewLayer, which covers the
@@ -9,12 +9,12 @@
  * the browser tab it replaced. `maxLiveFrames` (from the server) bounds that with
  * least-recently-viewed eviction.
  *
- * Sandboxing: a proxied dashboard is served from Codeman's own origin, so the
+ * Sandboxing: a proxied dashboard is served from Conclave's own origin, so the
  * iframe deliberately omits `allow-same-origin` unless the dashboard is marked
  * trusted. Without that omission the page could read this document and call the
  * API that spawns agents.
  *
- * @mixin Extends CodemanApp.prototype via Object.assign
+ * @mixin Extends ConclaveApp.prototype via Object.assign
  * @dependency app.js, api-client.js, constants.js (escapeHtml)
  * @loadorder 12.5 of 16, after session-ui.js (needs the tab strip), before api-client.js
  */
@@ -22,7 +22,7 @@
 // ── Loopback links ──────────────────────────────────────────────────────────
 //
 // An agent prints `http://localhost:5173/` and the user taps it on a phone.
-// That link can only ever resolve on the Codeman box itself, so opening it in
+// That link can only ever resolve on the Conclave box itself, so opening it in
 // the browser is a guaranteed connection error from anywhere else — while the
 // proxied web tab fetches from the server, where it works. Only loopback is
 // routed this way: a LAN or tailnet address may well be reachable from the
@@ -43,7 +43,7 @@ function normalizeHostname(hostname) {
  *
  * ⚠️ `*.localhost` is deliberately NOT here. The link source is agent-written
  * terminal output and response-viewer markdown, i.e. prompt-injectable, and
- * this set is the whole confinement on a tap that makes Codeman fetch a URL
+ * this set is the whole confinement on a tap that makes Conclave fetch a URL
  * server-side and persist it. Every other member is an address literal; a
  * `*.localhost` DNS name is not one: on a resolver that does not synthesise it
  * locally and has a search domain configured, `evil.localhost` NXDOMAINs as
@@ -96,10 +96,10 @@ function linkNeedsWebTabProxy(rawUrl, pageHostname) {
 }
 
 if (typeof window !== 'undefined') {
-  window.CodemanWebviewLinks = { isLoopbackHostname, isOnBoxHostname, webTabOriginKey, linkNeedsWebTabProxy };
+  window.ConclaveWebviewLinks = { isLoopbackHostname, isOnBoxHostname, webTabOriginKey, linkNeedsWebTabProxy };
 }
 
-Object.assign(CodemanApp.prototype, {
+Object.assign(ConclaveApp.prototype, {
   // ── Loopback links ────────────────────────────────────────────────────────
 
   /**
@@ -142,7 +142,7 @@ Object.assign(CodemanApp.prototype, {
     let existing = null;
     for (const webview of this.webviews.values()) {
       // ⚠️ `trusted` is excluded alongside `managed` and direct-mode records: a
-      // trusted frame runs with `allow-same-origin`, i.e. on Codeman's origin with
+      // trusted frame runs with `allow-same-origin`, i.e. on Conclave's origin with
       // the user's cookie, and the link being followed came from agent output. An
       // agent that can write into the dev server's tree (it IS the workspace) could
       // otherwise print a path that one tap navigates that privileged frame to.
@@ -200,7 +200,7 @@ Object.assign(CodemanApp.prototype, {
     // open is a workspace-layout choice, not something to sync across machines).
     let saved = [];
     try {
-      saved = JSON.parse(localStorage.getItem('codeman-webview-order') || '[]');
+      saved = JSON.parse(localStorage.getItem('conclave-webview-order') || '[]');
     } catch {
       saved = [];
     }
@@ -238,9 +238,9 @@ Object.assign(CodemanApp.prototype, {
    * The proxy's runtime shim masks `/webview/<cap>/` off the document URL so a
    * single-page app routes on the path it expects. A navigation the page then
    * starts itself — `location.reload()` (a dev server's full-reload HMR), a
-   * root-absolute `location.href = '/login'` — lands on Codeman's root with no
+   * root-absolute `location.href = '/login'` — lands on Conclave's root with no
    * capability, where the server answers a static page that does nothing but
-   * post `{type:'codeman:webview-lost', path}` here. The frame is identified by
+   * post `{type:'conclave:webview-lost', path}` here. The frame is identified by
    * `event.source` against the iframes this tab mounted (never by the payload),
    * and remounted inside the prefix at that path. Bounded per frame so a page
    * that reloads itself on every boot cannot spin.
@@ -249,7 +249,7 @@ Object.assign(CodemanApp.prototype, {
     if (this._webviewLostListener) return;
     this._webviewLostListener = (event) => {
       const data = event.data;
-      if (!data || typeof data !== 'object' || data.type !== 'codeman:webview-lost') return;
+      if (!data || typeof data !== 'object' || data.type !== 'conclave:webview-lost') return;
       if (typeof data.path !== 'string' || !event.source) return;
       const layer = document.getElementById('webviewLayer');
       if (!layer) return;
@@ -286,7 +286,7 @@ Object.assign(CodemanApp.prototype, {
 
   _persistWebviewOrder() {
     try {
-      localStorage.setItem('codeman-webview-order', JSON.stringify(this.webviewOrder || []));
+      localStorage.setItem('conclave-webview-order', JSON.stringify(this.webviewOrder || []));
     } catch {
       /* private mode / quota, order is a convenience, never fatal */
     }
@@ -441,7 +441,7 @@ Object.assign(CodemanApp.prototype, {
       // A deep link into an already-mounted dashboard: navigate the live frame
       // instead of tearing it down, so its login and state survive.
       const frame = wrap.querySelector('iframe');
-      if (frame) frame.src = CodemanBase.url(src);
+      if (frame) frame.src = ConclaveBase.url(src);
     }
     if (!wrap) {
       wrap = document.createElement('div');
@@ -453,14 +453,14 @@ Object.assign(CodemanApp.prototype, {
       frame.setAttribute('title', webview.name);
       // No allow-same-origin unless explicitly trusted: a proxied page is served
       // from THIS origin, so granting it would let the dashboard read this document
-      // and drive the Codeman API.
+      // and drive the Conclave API.
       const sandbox = ['allow-scripts', 'allow-forms', 'allow-popups', 'allow-downloads', 'allow-modals'];
       if (webview.trusted) sandbox.push('allow-same-origin');
       frame.setAttribute('sandbox', sandbox.join(' '));
       frame.setAttribute('referrerpolicy', 'no-referrer-when-downgrade');
       // Proxied dashboards carry a root-absolute `/webview/<cap>/` embedUrl that must
       // ride the mount prefix; external (trusted) URLs are absolute and pass through.
-      frame.src = CodemanBase.url(src);
+      frame.src = ConclaveBase.url(src);
 
       const failure = document.createElement('div');
       failure.className = 'webview-failure';
@@ -491,7 +491,7 @@ Object.assign(CodemanApp.prototype, {
     const jsonId = escapeHtml(JSON.stringify(id));
     return `<div class="webview-failure-inner">
         <h3>This URL did not load</h3>
-        <p>It may be unreachable from the Codeman server, or it may refuse to be embedded.</p>
+        <p>It may be unreachable from the Conclave server, or it may refuse to be embedded.</p>
         <div class="webview-failure-actions">
           <button class="btn-secondary" onclick="app.reloadWebview(${jsonId})">Reload</button>
           <button class="btn-secondary" onclick="app.openWebviewExternal(${jsonId})">Open in new tab</button>
@@ -690,11 +690,11 @@ Object.assign(CodemanApp.prototype, {
     }
     // #238: the probe runs server-to-upstream; say so, or a passing Test reads as
     // "the embedded page will work" when the browser sandbox / a cookie-auth
-    // reverse proxy in front of Codeman can still break it.
+    // reverse proxy in front of Conclave can still break it.
     out.textContent = probe.reachable
-      ? `Reachable (HTTP ${probe.status}) from the Codeman server. ${probe.reason} ` +
+      ? `Reachable (HTTP ${probe.status}) from the Conclave server. ${probe.reason} ` +
         `(Tests server-to-upstream reachability only, not how the page behaves in a sandboxed frame.)`
-      : `Not reachable from the Codeman server. ${probe.reason}`;
+      : `Not reachable from the Conclave server. ${probe.reason}`;
     out.className = 'form-hint webview-probe-result ' + (probe.reachable ? 'ok' : 'bad');
   },
 

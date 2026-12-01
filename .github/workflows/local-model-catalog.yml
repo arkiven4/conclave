@@ -4,7 +4,7 @@ name: Local model catalogue
 # the pinned model runtime (OLLAMA_RUNTIME_PIN in src/local-model/runtime.ts) still match what
 # the registry and Ollama's releases serve: a tag can be pushed again or removed, the build a
 # Mac downloads can change size, and Ollama ships new versions. The catalogue is compiled into
-# Codeman on purpose, so this job only reports; a change ships in a release like any other.
+# Conclave on purpose, so this job only reports; a change ships in a release like any other.
 # What it checks, and what a maintainer does with its issue: docs/local-models.md, "Keeping
 # the catalogue current".
 #

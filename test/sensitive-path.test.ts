@@ -77,36 +77,36 @@ describe('isSensitivePath', () => {
       ['mysql client config', `${HOME}/.my.cnf`],
 
       ['claude oauth token', `${HOME}/.claude/.credentials.json`],
-      ['codeman hook secret', `${HOME}/.codeman/hook-secret`],
-      ['codeman user table', `${HOME}/.codeman/users.json`],
-      ['codeman hook secret on a named instance', `${HOME}/.codeman-beta/hook-secret`],
+      ['conclave hook secret', `${HOME}/.conclave/hook-secret`],
+      ['conclave user table', `${HOME}/.conclave/users.json`],
+      ['conclave hook secret on a named instance', `${HOME}/.conclave-beta/hook-secret`],
       // state.json persists SessionState.envOverrides, and the env allowlist
       // admits key-shaped names (GEMINI_API_KEY, CLAUDE_CODE_*), so it can hold
       // a live credential. Named once .json became previewable from outside the
       // workspace.
-      ['codeman state file', `${HOME}/.codeman/state.json`],
-      ['codeman state file on a named instance', `${HOME}/.codeman-beta/state.json`],
-      ['codeman state sibling (same payload)', `${HOME}/.codeman/state-inner.json`],
+      ['conclave state file', `${HOME}/.conclave/state.json`],
+      ['conclave state file on a named instance', `${HOME}/.conclave-beta/state.json`],
+      ['conclave state sibling (same payload)', `${HOME}/.conclave/state-inner.json`],
       // settings.json holds voiceSettings.apiKey by schema; push-keys.json holds
       // the VAPID PRIVATE key; intents.json is 0600 because captured prompts can
       // contain secrets and is deliberately kept out of /api/search.
-      ['codeman settings (Deepgram key)', `${HOME}/.codeman/settings.json`],
-      ['codeman push keys (VAPID private)', `${HOME}/.codeman/push-keys.json`],
-      ['codeman intent profiles', `${HOME}/.codeman/intents.json`],
-      ['codeman intents on a named instance', `${HOME}/.codeman-beta/intents.json`],
-      ['codeman agent inbox snapshot', `${HOME}/.codeman/agent-inbox.json`],
+      ['conclave settings (Deepgram key)', `${HOME}/.conclave/settings.json`],
+      ['conclave push keys (VAPID private)', `${HOME}/.conclave/push-keys.json`],
+      ['conclave intent profiles', `${HOME}/.conclave/intents.json`],
+      ['conclave intents on a named instance', `${HOME}/.conclave-beta/intents.json`],
+      ['conclave agent inbox snapshot', `${HOME}/.conclave/agent-inbox.json`],
       // The edit history stores hold every diff an agent wrote (keys and .env
       // contents included): 0600 and kept out of /api/search like intents.json.
-      ['codeman edit history store', `${HOME}/.codeman/edit-history/s1.json`],
-      ['codeman edit history on a named instance', `${HOME}/.codeman-beta/edit-history/s1.json`],
+      ['conclave edit history store', `${HOME}/.conclave/edit-history/s1.json`],
+      ['conclave edit history on a named instance', `${HOME}/.conclave-beta/edit-history/s1.json`],
       // Credentials outside settings.json, and the backups that copy all of these.
-      ['codeman Discord bot token', `${HOME}/.codeman/discord.json`],
-      ['codeman Discord token on a named instance', `${HOME}/.codeman-beta/discord.json`],
-      ['codeman webhook URL', `${HOME}/.codeman/webhook.json`],
-      ['codeman custom endpoint API keys', `${HOME}/.codeman/custom-model-hosts.json`],
-      ['a generated custom model config', `${HOME}/.codeman/custom-model-configs/s1/opencode.json`],
-      ['a backed-up user list', `${HOME}/.codeman/backups/config/cfg-20261104-120000/users.json`],
-      ['a backed-up settings file', `${HOME}/.codeman/backups/config/cfg-20261104-120000/settings.json`],
+      ['conclave Discord bot token', `${HOME}/.conclave/discord.json`],
+      ['conclave Discord token on a named instance', `${HOME}/.conclave-beta/discord.json`],
+      ['conclave webhook URL', `${HOME}/.conclave/webhook.json`],
+      ['conclave custom endpoint API keys', `${HOME}/.conclave/custom-model-hosts.json`],
+      ['a generated custom model config', `${HOME}/.conclave/custom-model-configs/s1/opencode.json`],
+      ['a backed-up user list', `${HOME}/.conclave/backups/config/cfg-20261104-120000/users.json`],
+      ['a backed-up settings file', `${HOME}/.conclave/backups/config/cfg-20261104-120000/settings.json`],
     ];
 
     it.each(blocked)('blocks the %s', (_label, path) => {
@@ -139,7 +139,7 @@ describe('isSensitivePath', () => {
       '/home/u/.gnupg/.env.local',
       '/home/u/.config/gh/.env',
       '/home/u/.azure/.env',
-      '/home/u/.codeman/backups/cfg-20260101-000000/.env',
+      '/home/u/.conclave/backups/cfg-20260101-000000/.env',
     ])('still blocks dotenv inside sensitive tree %s', (path) => {
       expect(isSensitivePath(path, { allowDotenv: true })).toBe(true);
     });
@@ -149,17 +149,17 @@ describe('isSensitivePath', () => {
       ['empty options', {}],
       ['allowDotenv:false', { allowDotenv: false }],
       ['allowDotenv:true', { allowDotenv: true }],
-    ])('Codeman login files with %s', (_label, options) => {
+    ])('Conclave login files with %s', (_label, options) => {
       it.each([
-        '/home/u/.codeman/.env',
-        '/home/u/.codeman-dev/.env',
-        '/home/u/.codeman-beta/.env',
-        '/srv/x/.codeman/.env',
+        '/home/u/.conclave/.env',
+        '/home/u/.conclave-dev/.env',
+        '/home/u/.conclave-beta/.env',
+        '/srv/x/.conclave/.env',
         // The editor's name rule lowercases, and on a case-insensitive filesystem (the macOS
         // default) these two ARE the file above.
-        '/home/u/.codeman/.ENV',
-        '/home/u/.CODEMAN/.env',
-        '/home/u/.Codeman-Dev/.Env',
+        '/home/u/.conclave/.ENV',
+        '/home/u/.CONCLAVE/.env',
+        '/home/u/.Conclave-Dev/.Env',
       ])('blocks %s', (path) => {
         expect(isSensitivePath(path, options)).toBe(true);
       });
@@ -174,8 +174,8 @@ describe('isSensitivePath', () => {
       ['a hidden CI directory', '/srv/app/.github/workflows/ci.yml'],
       // The publish skill and the review-card loop attach from these trees, so
       // only their named secret members are blocked, never the whole tree.
-      ['a codeman screenshot', `${HOME}/.codeman/screenshots/shot.png`],
-      ['a codeman lifecycle log', `${HOME}/.codeman/session-lifecycle.jsonl`],
+      ['a conclave screenshot', `${HOME}/.conclave/screenshots/shot.png`],
+      ['a conclave lifecycle log', `${HOME}/.conclave/session-lifecycle.jsonl`],
       ['a claude transcript', `${HOME}/.claude/projects/proj/session.jsonl`],
       ['a claude team inbox', `${HOME}/.claude/teams/alpha/inboxes/bob.json`],
       // isUnderTree-style separator awareness: a sibling name that merely starts

@@ -1,8 +1,8 @@
-# Web Tabs (dashboards as Codeman tabs)
+# Web Tabs (dashboards as Conclave tabs)
 
 Open any dashboard you run, Grafana, Uptime Kuma, Portainer, a status page on port
-4000, as a tab beside your Claude/Codex/Antigravity sessions. Codeman becomes one mission
-control instead of Codeman plus a pile of browser tabs.
+4000, as a tab beside your Claude/Codex/Antigravity sessions. Conclave becomes one mission
+control instead of Conclave plus a pile of browser tabs.
 
 ## Using it
 
@@ -22,46 +22,46 @@ can be changed or removed without opening it first.
 Switching tabs does **not** reload a dashboard. Frames stay alive in the background,
 so a dashboard that took a while to authenticate is still there when you come back.
 Past six live frames the least-recently-viewed one is dropped to bound memory
-(`CODEMAN_MAX_LIVE_WEBVIEW_FRAMES`).
+(`CONCLAVE_MAX_LIVE_WEBVIEW_FRAMES`).
 
 ## Why dashboards are proxied
 
-A plain `<iframe src="http://your-box:4000">` does not work in the setup Codeman
+A plain `<iframe src="http://your-box:4000">` does not work in the setup Conclave
 actually ships in, for three separate reasons:
 
 | Blocker             | What happens                                                                                   |
 | ------------------- | ---------------------------------------------------------------------------------------------- |
 | **Mixed content**   | Production serves HTTPS (behind `tailscale serve`). Browsers hard-block `http://` iframes on an HTTPS page, with no override, and none at all on iOS Safari. |
 | **Framing refusal** | Grafana, Portainer, Home Assistant and many others send `X-Frame-Options: DENY` or `frame-ancestors 'none'`. |
-| **Codeman's CSP**   | `default-src 'self'` means `frame-src` falls back to `'self'`, so a cross-origin iframe is blocked before it starts. |
+| **Conclave's CSP**   | `default-src 'self'` means `frame-src` falls back to `'self'`, so a cross-origin iframe is blocked before it starts. |
 
-Serving the dashboard **through Codeman's own origin** dissolves all three. So by
-default a web tab loads `/webview/<capability>/` on Codeman, and Codeman relays to
+Serving the dashboard **through Conclave's own origin** dissolves all three. So by
+default a web tab loads `/webview/<capability>/` on Conclave, and Conclave relays to
 the dashboard: stripping the framing refusal, rewriting redirects, cookies and
 root-absolute URLs, and relaying WebSockets so live panels actually update.
 
-A useful consequence: the dashboard is fetched **from the Codeman server**, so a
+A useful consequence: the dashboard is fetched **from the Conclave server**, so a
 tailnet-only or `localhost`-only dashboard works from any device that can reach
-Codeman, including a phone that is not on the tailnet.
+Conclave, including a phone that is not on the tailnet.
 
 `direct` mode (a plain cross-origin iframe) still exists and is cheaper, but it only
 works for an HTTPS dashboard that permits framing. The **Test** button probes from
 the server and tells you which mode applies. Note what Test actually verifies:
 **server-to-upstream reachability, nothing else**. It does not exercise the browser
-sandbox, cookies, CORS, CSP, or any reverse proxy sitting in front of Codeman, so a
+sandbox, cookies, CORS, CSP, or any reverse proxy sitting in front of Conclave, so a
 passing Test does not guarantee the embedded page will render (see the
 cookie-authenticated reverse proxy caveat below).
 
 ## Links to `localhost` from another device
 
 An agent prints `http://localhost:5173/` (a dev server, a preview, a report it just
-served) and you tap it on your phone. That address only exists on the Codeman box, so
+served) and you tap it on your phone. That address only exists on the Conclave box, so
 the phone's browser can never load it — but the web-tab proxy fetches from the server,
 where it works.
 
 So a **loopback** link (`localhost`, `127.0.0.0/8`, `0.0.0.0`, `::1`) clicked
 in the terminal or in the Response Viewer opens as a **proxied web tab** whenever the
-Codeman page itself is not on that box. A saved proxied dashboard on the same origin is
+Conclave page itself is not on that box. A saved proxied dashboard on the same origin is
 reused (one tab per dev server, with the link's own path opened inside it, and one tab
 per dev server rather than per host spelling, so `localhost:5173` and `127.0.0.1:5173`
 share it); otherwise one is saved under its `host:port` so it is in the Run dropdown
@@ -73,7 +73,7 @@ loopback. Every other name in that list is an address literal that can only mean
 box; a `*.localhost` DNS name is not one, and on a resolver with a search domain
 configured `evil.localhost` can be retried as `evil.localhost.<search domain>`, which
 someone else can control. Since the links come from agent output, one tap would then
-make Codeman fetch an agent-chosen origin server-side and save it. If you really run
+make Conclave fetch an agent-chosen origin server-side and save it. If you really run
 `api.localhost` dev hosts, add that dashboard by hand: doing so is an explicit action,
 which is the difference that matters here. A **trusted** (non-sandboxed) dashboard is
 likewise never auto-reused by a tapped link, for the same reason.
@@ -85,30 +85,30 @@ On the box itself (a browser on `localhost`) every link opens directly.
 
 ## The sandbox, and when to turn it off
 
-Because a proxied dashboard is served from Codeman's own address, it is
-*same-origin with Codeman* as far as the browser is concerned. Left unchecked, its
-JavaScript could read the Codeman page and call the API that spawns agents.
+Because a proxied dashboard is served from Conclave's own address, it is
+*same-origin with Conclave* as far as the browser is concerned. Left unchecked, its
+JavaScript could read the Conclave page and call the API that spawns agents.
 
 So the iframe is sandboxed **without** `allow-same-origin` by default. The page runs
-in an opaque origin: it cannot touch Codeman, and it gets no cookies or
+in an opaque origin: it cannot touch Conclave, and it gets no cookies or
 `localStorage` of its own.
 
 Unchecking **Open sandboxed** grants `allow-same-origin`. Do that only for a
 dashboard you fully trust, and only if you need it, which in practice means a
 dashboard with its own login that stores a session in a cookie or `localStorage`.
 
-Even in trusted mode, Codeman never forwards its own credentials upstream: the
-`Authorization` header and the `codeman_session` cookie are stripped on the way out,
-so `CODEMAN_PASSWORD` cannot leak into a dashboard.
+Even in trusted mode, Conclave never forwards its own credentials upstream: the
+`Authorization` header and the `conclave_session` cookie are stripped on the way out,
+so `CONCLAVE_PASSWORD` cannot leak into a dashboard.
 
-⚠️ **Sandboxed tabs may not work when Codeman itself is behind a
+⚠️ **Sandboxed tabs may not work when Conclave itself is behind a
 cookie-authenticated reverse proxy** (Cloudflare Access, Authelia, oauth2-proxy and
 similar). The sandboxed frame is opaque-origin, so its stylesheet, script, and API
 requests do not carry the proxy's authentication cookie; the proxy redirects them to
 the login provider, where CORS/CSP kills them, and the embedded app renders
-unstyled or broken while the Codeman page around it works fine. Trusted mode
+unstyled or broken while the Conclave page around it works fine. Trusted mode
 (**Open sandboxed** off) keeps a real origin and the cookie, so it works. The
-**Test** button cannot catch this: it checks that the Codeman *server* can reach the
+**Test** button cannot catch this: it checks that the Conclave *server* can reach the
 upstream, not that a sandboxed *browser* frame can load assets through the public
 authentication layer.
 
@@ -128,15 +128,15 @@ capability (tabs re-mint transparently on next click).
 
 | Variable                             | Default | Meaning                                    |
 | ------------------------------------ | ------- | ------------------------------------------ |
-| `CODEMAN_MAX_WEBVIEWS`               | 50      | Saved dashboards per owner                 |
-| `CODEMAN_MAX_LIVE_WEBVIEW_FRAMES`    | 6       | Iframes kept mounted at once               |
-| `CODEMAN_WEBVIEW_CAPABILITY_TTL_MS`  | 12h     | Rolling capability lifetime                |
-| `CODEMAN_WEBVIEW_TIMEOUT_MS`         | 30000   | Upstream request timeout                   |
-| `CODEMAN_WEBVIEW_PROBE_TIMEOUT_MS`   | 8000    | Timeout for the Test button                |
-| `CODEMAN_MAX_WEBVIEW_HTML_BYTES`     | 8MB     | Largest HTML document rewritten            |
-| `CODEMAN_MAX_WEBVIEW_SOCKETS`        | 8       | Concurrent proxied WebSockets per dashboard |
+| `CONCLAVE_MAX_WEBVIEWS`               | 50      | Saved dashboards per owner                 |
+| `CONCLAVE_MAX_LIVE_WEBVIEW_FRAMES`    | 6       | Iframes kept mounted at once               |
+| `CONCLAVE_WEBVIEW_CAPABILITY_TTL_MS`  | 12h     | Rolling capability lifetime                |
+| `CONCLAVE_WEBVIEW_TIMEOUT_MS`         | 30000   | Upstream request timeout                   |
+| `CONCLAVE_WEBVIEW_PROBE_TIMEOUT_MS`   | 8000    | Timeout for the Test button                |
+| `CONCLAVE_MAX_WEBVIEW_HTML_BYTES`     | 8MB     | Largest HTML document rewritten            |
+| `CONCLAVE_MAX_WEBVIEW_SOCKETS`        | 8       | Concurrent proxied WebSockets per dashboard |
 
-Saved dashboards live in `~/.codeman/webviews.json`. Which tabs you have open is
+Saved dashboards live in `~/.conclave/webviews.json`. Which tabs you have open is
 per-device (`localStorage`), since that is workspace layout rather than config.
 
 ## How a dashboard's own API calls keep working
@@ -149,14 +149,14 @@ layers cooperate so a dashboard talking to its own backend just works:
    against the document's own directory inside the proxy prefix first, so a
    document at `/webview/<cap>/app/page.html` gets `/webview/<cap>/app/` rather
    than the proxy root: the page's URL is masked a few paragraphs below, a base is
-   resolved against that URL, so `./` would otherwise point at Codeman's root and
+   resolved against that URL, so `./` would otherwise point at Conclave's root and
    404 every module script behind an otherwise-painted page.
 2. Attribute rewriting handles root-absolute `src`/`href`/`action` in the page the
    proxy serves — and root-absolute dynamic `import("/...")` specifiers inside
    `<script>` bodies. The import is the one URL no other layer can reach: `<base>`
    does not apply to a `/`-rooted specifier and it is not a `fetch()`. SvelteKit's
    inline bootstrap is exactly this shape; without the rewrite the module loads
-   from Codeman's root, 404s, and the app sits on its own loading spinner forever.
+   from Conclave's root, 404s, and the app sits on its own loading spinner forever.
    Visible text is left alone: a `<pre>import("/x")</pre>` example is not a
    loader and is not rewritten.
 3. A small injected script rebases URLs built at **runtime**, which the first two
@@ -167,9 +167,9 @@ layers cooperate so a dashboard talking to its own backend just works:
    would otherwise show all its data and none of its pictures, because `<base>`
    does not apply to root-absolute URLs and the attribute rewriting only ever saw
    the initial document.
-4. As a last resort, a request that still lands on Codeman's own root is relayed
+4. As a last resort, a request that still lands on Conclave's own root is relayed
    using its `Referer` to identify the dashboard. This only fires for a request
-   that already missed every Codeman route, and never for one that resolves to a
+   that already missed every Conclave route, and never for one that resolves to a
    real route, which is what keeps it from being an authentication bypass.
 5. The same script **masks the proxy prefix off the page's own URL** before any
    of the page's code runs (`history.replaceState` to the path the page would see
@@ -180,20 +180,20 @@ layers cooperate so a dashboard talking to its own backend just works:
    *reads* the masked path; every URL it emits still goes through the layers above.
 6. A navigation the page starts **itself** after that — `location.reload()` (a dev
    server's full-reload HMR), a root-absolute `location.href = '/login'` — now
-   targets Codeman's root with no capability anywhere on it. Codeman recognises
+   targets Conclave's root with no capability anywhere on it. Conclave recognises
    that request by shape (a top-level `<iframe>` navigation asking for HTML, for a
    path it does not serve) and answers a static page that does nothing but tell
    the owning tab which path was lost; the tab remounts the frame inside the
    prefix at that path. It never counts as a failed login, so a dev server that
-   reloads on every save cannot rate-limit its user out of Codeman. The landing
+   reloads on every save cannot rate-limit its user out of Conclave. The landing
    page is the one served path that gets the same answer: it masks to exactly
-   `/`, and a reload there is admitted as long as the request carries no Codeman
+   `/`, and a reload there is admitted as long as the request carries no Conclave
    credentials, which a sandboxed frame never does.
 
 On top of that, the proxy answers those requests with CORS headers. That sounds
 wrong for same-host requests, but a sandboxed iframe has an *opaque* origin, so the
 browser treats every one of its `fetch`/XHR calls as cross-origin even though the
-URL is on Codeman itself. Without those headers, a dashboard renders perfectly and
+URL is on Conclave itself. Without those headers, a dashboard renders perfectly and
 then every API call fails, which looks like the dashboard being broken.
 
 ## Known limits
@@ -208,7 +208,7 @@ then every API call fails, which looks like the dashboard being broken.
   `import x from "/x"` in an inline script, `navigator.serviceWorker.register("/sw.js")`,
   and `url(/img.png)` inside an external stylesheet. They cannot be relayed either —
   the masked frame's `Referer` carries no capability — so the failure is quiet: a
-  blank page, or a spinner that never resolves. Codeman now logs
+  blank page, or a spinner that never resolves. Conclave now logs
   `[Webview] <path> escaped the proxy` (once per path per five minutes) when such a
   request reaches its 404, which is the fastest way to tell this class apart from a
   dashboard that is genuinely broken.
@@ -226,7 +226,7 @@ then every API call fails, which looks like the dashboard being broken.
   is unforgeable, so `location.href = '/login'` or `location.reload()` really does
   leave the prefix; the frame comes back through the recovery hop in layer 6 above,
   which needs a browser that sends `Sec-Fetch-Dest` (every current one; iOS Safari
-  since 16.4). Older browsers show Codeman's 404 in the frame; the tab's **Reload**
+  since 16.4). Older browsers show Conclave's 404 in the frame; the tab's **Reload**
   button puts it back.
 - **Cross-origin redirects are not followed.** If a dashboard bounces to a different
   host (an external SSO provider, say), the proxy hands the redirect back unchanged
@@ -235,17 +235,17 @@ then every API call fails, which looks like the dashboard being broken.
 - **Login-protected dashboards need trusted mode**, since a sandboxed frame has no
   cookie jar. A server-side per-dashboard cookie jar would lift this and is the
   natural next step if it becomes annoying.
-- **Cookie-authenticated reverse proxies in front of Codeman break sandboxed tabs**
+- **Cookie-authenticated reverse proxies in front of Conclave break sandboxed tabs**
   (#238). The sandboxed frame's requests carry no auth cookie, so the proxy bounces
   them to its login provider and the app loads broken while Test reports reachable.
   Use trusted mode behind Cloudflare Access and friends; see the warning above.
 - **Slow endpoints and the upstream timeout** (#237). The proxy waits
-  `CODEMAN_WEBVIEW_TIMEOUT_MS` (default 300s) for the upstream's response *headers*,
+  `CONCLAVE_WEBVIEW_TIMEOUT_MS` (default 300s) for the upstream's response *headers*,
   then streams the body without any time bound; a header timeout is logged
   server-side and answered as a 502 that names the limit. WebSocket handshakes use
-  the separate `CODEMAN_WEBVIEW_WS_HANDSHAKE_TIMEOUT_MS` (default 30s).
+  the separate `CONCLAVE_WEBVIEW_WS_HANDSHAKE_TIMEOUT_MS` (default 30s).
 - **Not a security boundary, with one carve-out.** The proxy reaches whatever the
-  Codeman server can reach (a `localhost` dashboard is the point), so it is not an
+  Conclave server can reach (a `localhost` dashboard is the point), so it is not an
   escalation for someone who already commands `--dangerously-skip-permissions`
   agents, but in multi-user mode it does mean a non-admin user's dashboard is
   fetched from the server's network position. The carve-out: link-local and

@@ -30,13 +30,13 @@ type Proto = {
 const loadRouting = (session: Record<string, unknown>) => {
   const context = vm.createContext({
     console,
-    CodemanApp: class CodemanApp {},
+    ConclaveApp: class ConclaveApp {},
     document: { addEventListener: vi.fn(), getElementById: () => null },
     window: { addEventListener: vi.fn(), removeEventListener: vi.fn() },
     localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
   });
   vm.runInContext(
-    `${read('constants.js')}\n${read('terminal-ui.js')}\n${read('panels-ui.js')}\nglobalThis.__proto = CodemanApp.prototype;`,
+    `${read('constants.js')}\n${read('terminal-ui.js')}\n${read('panels-ui.js')}\nglobalThis.__proto = ConclaveApp.prototype;`,
     context
   );
   const proto = (context as unknown as { __proto: Proto }).__proto;
@@ -85,7 +85,7 @@ describe('terminal links into a worktree outside the session folder', () => {
   type Provider = { provideLinks: (line: number, cb: (links: Link[] | undefined) => void) => void };
 
   const makeApp = (line: string) => {
-    const CodemanApp = function CodemanApp(this: unknown) {};
+    const ConclaveApp = function ConclaveApp(this: unknown) {};
     const context = vm.createContext({
       window: {},
       document: {
@@ -94,7 +94,7 @@ describe('terminal links into a worktree outside the session folder', () => {
         addEventListener: vi.fn(),
         getElementById: () => null,
       },
-      CodemanApp,
+      ConclaveApp,
       console: { warn: vi.fn(), log: vi.fn(), debug: vi.fn() },
       _crashDiag: { log: vi.fn() },
       performance: { now: () => 0 },
@@ -108,7 +108,7 @@ describe('terminal links into a worktree outside the session folder', () => {
     vm.runInContext(read('constants.js'), context, { filename: 'constants.js' });
     vm.runInContext(read('terminal-ui.js'), context, { filename: 'terminal-ui.js' });
     vm.runInContext(read('panels-ui.js'), context, { filename: 'panels-ui.js' });
-    const app = new (CodemanApp as unknown as new () => Record<string, any>)();
+    const app = new (ConclaveApp as unknown as new () => Record<string, any>)();
     app.activeSessionId = 's1';
     app.sessions = new Map([['s1', outsideSession()]]);
     app.openFilePreview = vi.fn();
@@ -156,13 +156,13 @@ describe('markdown in a worktree outside the session folder', () => {
   it('resolves root-relative and relative refs from the worktree, not the session folder', () => {
     const context = vm.createContext({
       console,
-      CodemanApp: class CodemanApp {},
+      ConclaveApp: class ConclaveApp {},
       document,
       window: { addEventListener: vi.fn(), removeEventListener: vi.fn() },
       localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
     });
     vm.runInContext(
-      `${read('constants.js')}\n${read('panels-ui.js')}\nglobalThis.__proto = CodemanApp.prototype;`,
+      `${read('constants.js')}\n${read('panels-ui.js')}\nglobalThis.__proto = ConclaveApp.prototype;`,
       context
     );
     const proto = (context as unknown as { __proto: Record<string, any> }).__proto;
@@ -201,9 +201,9 @@ describe('the Files panel following an agent in a worktree outside the session f
   };
 
   const loadPanel = () => {
-    const CodemanApp = function CodemanApp(this: unknown) {} as unknown as new () => Record<string, any>;
+    const ConclaveApp = function ConclaveApp(this: unknown) {} as unknown as new () => Record<string, any>;
     const context = vm.createContext({
-      CodemanApp,
+      ConclaveApp,
       console,
       localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
       escapeHtml: (x: string) => String(x),
@@ -212,7 +212,7 @@ describe('the Files panel following an agent in a worktree outside the session f
       setTimeout,
       clearTimeout,
       fetch: undefined as unknown,
-      CodemanBase: { url: (path: string) => path },
+      ConclaveBase: { url: (path: string) => path },
     });
     vm.runInContext(read('panels-ui.js'), context, { filename: 'panels-ui.js' });
     const ids = [
@@ -228,7 +228,7 @@ describe('the Files panel following an agent in a worktree outside the session f
     ];
     const elements = Object.fromEntries(ids.map((id) => [id, panelElement()]));
     elements.fileBrowserPanel.classList.toggle('visible', true);
-    const app = new CodemanApp();
+    const app = new ConclaveApp();
     app.$ = (id: string) => elements[id] ?? null;
     app.activeSessionId = 'sess-1';
     app.fileBrowserData = null;

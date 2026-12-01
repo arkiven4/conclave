@@ -1,5 +1,5 @@
 /**
- * @fileoverview No coding agent is STARTED on the model Codeman runs on this Mac while that
+ * @fileoverview No coding agent is STARTED on the model Conclave runs on this Mac while that
  * model cannot be started on: the launch guard below the routes.
  *
  * The two routes that put a session onto a custom model endpoint ask the install service
@@ -41,7 +41,7 @@ import { registerRebootRestoreRoutes } from '../src/web/routes/reboot-restore-ro
 import { WebServer } from '../src/web/server.js';
 import { createMockRouteContext, safeRmHomeTree } from './mocks/index.js';
 
-const WORKSPACE = join(homedir(), 'codeman-cases', 'local-model-launch-guard');
+const WORKSPACE = join(homedir(), 'conclave-cases', 'local-model-launch-guard');
 const STATE = () => dataPath('local-model.json');
 const NOT_RUNNING = 'The model on this Mac is not running. Start it first.';
 const CHANGED = 'The model on this Mac changed since it was installed. Remove it and install it again.';
@@ -52,7 +52,7 @@ const sessions: Session[] = [];
 function paneOf(mode: 'claude' | 'opencode' = 'claude'): MuxSession {
   return {
     sessionId: 'placeholder',
-    muxName: 'codeman-cafe0002',
+    muxName: 'conclave-cafe0002',
     pid: 1,
     createdAt: Date.now(),
     workingDir: WORKSPACE,

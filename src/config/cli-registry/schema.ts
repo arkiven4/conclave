@@ -89,7 +89,7 @@ const paramSpecSchema = z.union([
         'agentMcpTomlEnvVars',
         'agentStopHookToml',
         'agentMcpOpencodeConfigFile',
-        'codemanPrefixedSessionId',
+        'conclavePrefixedSessionId',
         'launcherDefaultTarget',
       ]),
     })
@@ -242,7 +242,7 @@ const envExportSchema = z
             'agentMcpTomlEnvVars',
             'agentStopHookToml',
             'agentMcpOpencodeConfigFile',
-            'codemanPrefixedSessionId',
+            'conclavePrefixedSessionId',
             'launcherDefaultTarget',
           ]),
         })
@@ -343,7 +343,7 @@ const capabilitiesSchema = z
     // A closed list on purpose: it decides where the server WRITES, and this file is
     // user-editable, so it can never be a free path (`..`, absolute).
     agentSkillDir: z.enum(AGENT_SKILL_DIRS).optional(),
-    // The hook module Codeman installs for a CLI whose hooks are files, not a settings
+    // The hook module Conclave installs for a CLI whose hooks are files, not a settings
     // block (omp). Not a closed list like `agentSkillDir`: any bare `.ts` file name is
     // taken, and nothing else. The name is written into the user's workspace, so a path
     // (`../../evil.ts`, an absolute one) must be refused by the schema rather than by
@@ -402,7 +402,7 @@ const capabilitiesSchema = z
       .object({
         promptGlyph: z.string().min(1).max(8),
         // Config-supplied regex, so it goes through the same guard as `version.regex`:
-        // ~/.codeman/clis.json can set this, and the compiled pattern runs on the PTY
+        // ~/.conclave/clis.json can set this, and the compiled pattern runs on the PTY
         // hot path, where a nested quantifier would be a ReDoS against the event loop.
         // A broken pattern must also fail at LOAD time rather than inside a data handler.
         workingLine: z
@@ -413,7 +413,7 @@ const capabilitiesSchema = z
             'workingLine must be a regex compileVersionRegex() accepts: at most 200 characters, no nested quantifiers'
           ),
         // Same guard, same reasons: this one runs over the foot of a pane capture every
-        // time a session settles, and ~/.codeman/clis.json can set it.
+        // time a session settles, and ~/.conclave/clis.json can set it.
         watchingLine: z
           .string()
           .min(1)
@@ -435,7 +435,7 @@ const capabilitiesSchema = z
           )
           .optional(),
         // Same guard again: run over the foot of a pane capture every time a session
-        // settles and on a timer while a dialog is up, and ~/.codeman/clis.json can set it.
+        // settles and on a timer while a dialog is up, and ~/.conclave/clis.json can set it.
         blockedLine: z
           .string()
           .min(1)
@@ -451,7 +451,7 @@ const capabilitiesSchema = z
         // pattern runs over.
         blockedLines: z.number().int().min(1).max(24).optional(),
         // Same guard again: run over the rows under the composer each time guarded
-        // input reads the pane, and ~/.codeman/clis.json can set it.
+        // input reads the pane, and ~/.conclave/clis.json can set it.
         composerFooterLine: z
           .string()
           .min(1)
@@ -497,7 +497,7 @@ const capabilitiesSchema = z
     model: z
       .object({ source: z.enum(['flag', 'claude-settings-file', 'none']), param: z.string().optional() })
       .strict(),
-    // Same guard as the workDetect patterns: ~/.codeman/clis.json can set it, and it runs
+    // Same guard as the workDetect patterns: ~/.conclave/clis.json can set it, and it runs
     // over the foot of a pane capture every time a session settles. Exactly one capture
     // group (the model), checked here so a pattern without one fails at LOAD time instead
     // of silently never naming a model.

@@ -90,7 +90,7 @@ function load(opts: { insertMode?: string; localEcho?: boolean; focused?: string
     app,
     localStorage: {
       getItem: (key: string) =>
-        key === 'codeman-voice-settings' ? JSON.stringify({ insertMode: opts.insertMode || 'direct' }) : null,
+        key === 'conclave-voice-settings' ? JSON.stringify({ insertMode: opts.insertMode || 'direct' }) : null,
       setItem: () => {},
     },
     document: doc,

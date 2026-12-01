@@ -1,7 +1,7 @@
 /**
  * @fileoverview Bounds and endpoint config for Claude voice dictation.
  *
- * Backs the browser → Codeman → Anthropic dictation relay (`src/web/voice-stream.ts`,
+ * Backs the browser → Conclave → Anthropic dictation relay (`src/web/voice-stream.ts`,
  * `src/web/routes/voice-routes.ts`; design in `docs/claude-voice-plan.md`).
  *
  * Why everything here is bounded: an open microphone is an open pipe. Each live
@@ -28,7 +28,7 @@ export const VOICE_STREAM_PATH = '/api/ws/speech_to_text/voice_stream';
  * Anthropic-compatible gateway. Must be a ws:// or wss:// origin.
  */
 export function voiceStreamBase(env: NodeJS.ProcessEnv = process.env): string {
-  const override = typeof env.CODEMAN_VOICE_STREAM_BASE === 'string' ? env.CODEMAN_VOICE_STREAM_BASE.trim() : '';
+  const override = typeof env.CONCLAVE_VOICE_STREAM_BASE === 'string' ? env.CONCLAVE_VOICE_STREAM_BASE.trim() : '';
   if (override && /^wss?:\/\//.test(override)) return override.replace(/\/+$/, '');
   return VOICE_STREAM_HOST;
 }

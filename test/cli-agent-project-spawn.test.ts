@@ -51,7 +51,7 @@ describe('project-preserving agent spawn', () => {
       path: '/api/v1/sessions',
       body: { workingDir: directory, mode: 'codex', name: 'review', parentSessionId: SELF },
     });
-    expect(t.calls[0].headers ?? {}).not.toHaveProperty('X-Codeman-Agent-Origin');
+    expect(t.calls[0].headers ?? {}).not.toHaveProperty('X-Conclave-Agent-Origin');
     expect(t.calls[1]).toMatchObject({ method: 'POST', path: `/api/v1/sessions/${OTHER}/interactive` });
     expect(JSON.parse(t.out[0])).toMatchObject({ sessionId: OTHER, workingDir: directory });
   });
@@ -221,19 +221,19 @@ describe('agent spawn through the real argument parser and transport', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       Object.assign(process.env, {
-        CODEMAN_MUX: '1',
-        CODEMAN_API_URL: `http://127.0.0.1:${port}`,
-        CODEMAN_SESSION_ID: SELF,
+        CONCLAVE_MUX: '1',
+        CONCLAVE_API_URL: `http://127.0.0.1:${port}`,
+        CONCLAVE_SESSION_ID: SELF,
       });
-      delete process.env.CODEMAN_PASSWORD;
+      delete process.env.CONCLAVE_PASSWORD;
       const program = new Command();
       program.exitOverride();
       registerAgentCommands(program);
-      await program.parseAsync(['node', 'codeman', 'agent', 'spawn', ...args, '--no-ready', '--json']);
+      await program.parseAsync(['node', 'conclave', 'agent', 'spawn', ...args, '--no-ready', '--json']);
       return { seen, exitCode: process.exitCode };
     } finally {
       process.exitCode = savedExit;
-      for (const key of ['CODEMAN_MUX', 'CODEMAN_API_URL', 'CODEMAN_SESSION_ID', 'CODEMAN_PASSWORD']) {
+      for (const key of ['CONCLAVE_MUX', 'CONCLAVE_API_URL', 'CONCLAVE_SESSION_ID', 'CONCLAVE_PASSWORD']) {
         if (saved[key] === undefined) delete process.env[key];
         else process.env[key] = saved[key];
       }
@@ -343,7 +343,7 @@ describe('the directory-spawn --json shape is documented the same way everywhere
   // The wiki wraps lines, so whitespace is normalized before comparing.
   const clause =
     '`{ sessionId, workingDir, created: true }`, plus `ready` when a readiness wait ran, `readinessError` when that call failed, and `startupError` when the start failed';
-  for (const file of ['README.md', 'docs/api-reference.md', 'docs/wiki/Driving-Codeman-From-An-Agent.md']) {
+  for (const file of ['README.md', 'docs/api-reference.md', 'docs/wiki/Driving-Conclave-From-An-Agent.md']) {
     it(file, () => {
       expect(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\s+/g, ' ')).toContain(clause);
     });

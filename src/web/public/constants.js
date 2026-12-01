@@ -20,25 +20,25 @@
  *   → api-client.js → subagent-windows.js
  */
 
-// Codeman — Shared constants and utility functions for frontend modules
+// Conclave — Shared constants and utility functions for frontend modules
 
 // ═══════════════════════════════════════════════════════════════
 // Reverse-proxy base path
 // ═══════════════════════════════════════════════════════════════
-// When Codeman is served behind a reverse proxy under a sub-path (e.g. /codeman/),
-// the server injects `window.__CODEMAN_BASE__` (normalized: '' for root, or '/foo').
+// When Conclave is served behind a reverse proxy under a sub-path (e.g. /conclave/),
+// the server injects `window.__CONCLAVE_BASE__` (normalized: '' for root, or '/foo').
 // The `<base href>` tag in index.html already rewrites the RELATIVE asset refs, but
 // every URL the frontend builds at RUNTIME is root-absolute (`/api/...`, `/ws/...`)
 // and root-absolute URLs ignore `<base>` — so those must be prefixed here instead.
 // Rather than touch ~190 call sites, all runtime URL construction routes through this
-// ONE choke point: `CodemanBase.url()` is the route builder, and a thin wrapper over
+// ONE choke point: `ConclaveBase.url()` is the route builder, and a thin wrapper over
 // `fetch` applies it transparently. The handful of EventSource/WebSocket sites call
-// `CodemanBase.url()` / `CodemanBase.base` explicitly. No-op when mounted at root.
-const CodemanBase = (function () {
+// `ConclaveBase.url()` / `ConclaveBase.base` explicitly. No-op when mounted at root.
+const ConclaveBase = (function () {
   // `window` is absent in some unit-test vm contexts that load this module in
   // isolation; guard so the module still evaluates (base degrades to root).
   const _win = typeof window !== 'undefined' ? window : undefined;
-  const base = String((_win && _win.__CODEMAN_BASE__) || '').replace(/\/+$/, '');
+  const base = String((_win && _win.__CONCLAVE_BASE__) || '').replace(/\/+$/, '');
   /**
    * Prefix a root-absolute application path with the mount base. Leaves untouched:
    * relative paths and fragments/queries (resolved against `<base>`), protocol-relative
@@ -54,19 +54,19 @@ const CodemanBase = (function () {
   }
   return { base, url };
 })();
-if (typeof window !== 'undefined') window.CodemanBase = CodemanBase;
+if (typeof window !== 'undefined') window.ConclaveBase = ConclaveBase;
 
 // Transparently prefix root-absolute app paths on every fetch, so the many
 // `/api/...` string literals across the frontend need no per-call edit.
-if (typeof window !== 'undefined' && CodemanBase.base && typeof window.fetch === 'function') {
+if (typeof window !== 'undefined' && ConclaveBase.base && typeof window.fetch === 'function') {
   const _origFetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
-    if (typeof input === 'string') return _origFetch(CodemanBase.url(input), init);
+    if (typeof input === 'string') return _origFetch(ConclaveBase.url(input), init);
     if (typeof Request !== 'undefined' && input instanceof Request) {
       try {
         const u = new URL(input.url);
         if (u.origin === location.origin) {
-          const prefixed = CodemanBase.url(u.pathname);
+          const prefixed = ConclaveBase.url(u.pathname);
           if (prefixed !== u.pathname) {
             return _origFetch(new Request(u.origin + prefixed + u.search + u.hash, input), init);
           }
@@ -316,7 +316,7 @@ function computeTabScrollLeft(input) {
 }
 
 // Session lineage lines: geometry for the lines joining a tab to the tabs it
-// spawned (a worker started through the codeman agent skill, which passes its own
+// spawned (a worker started through the conclave agent skill, which passes its own
 // id as parentSessionId). Pure: the caller measures and appends, this decides.
 //
 // ONE TREE PER SPAWNING TAB. Every family is drawn, the selected tab's emphasized
@@ -649,13 +649,13 @@ function planWsReconnect(code, attempt) {
 
 // Connection-loss UI policy.
 //
-// With the service worker serving the cached app shell, Codeman still *renders*
+// With the service worker serving the cached app shell, Conclave still *renders*
 // when the server is unreachable (phone off the tailnet, VPN down, server
 // stopped): a dashboard with no sessions and an 8px red dot in the header
 // corner. That reads as "there are no sessions", not "you are not connected".
 // This decides what the app surfaces instead:
 //
-//   'overlay': full-screen "can't reach Codeman". Used while the page has
+//   'overlay': full-screen "can't reach Conclave". Used while the page has
 //               never loaded server state, where the UI behind it is empty
 //               anyway, so blocking it costs nothing and explains everything.
 //   'banner':  non-blocking bar under the header. Used once state HAS loaded,
@@ -707,17 +707,17 @@ function computeConnectionLossUi(input) {
       mode,
       kind: 'offline',
       title: 'No network connection',
-      detail: 'This device is offline. Codeman is showing the last cached view.',
+      detail: 'This device is offline. Conclave is showing the last cached view.',
       retryInSec,
     };
   }
   return {
     mode,
     kind: 'unreachable',
-    title: "Can't reach the Codeman server",
+    title: "Can't reach the Conclave server",
     detail:
-      'This device has a network, but the Codeman server is not answering. ' +
-      'If you reach Codeman over Tailscale or a VPN, check that it is connected.',
+      'This device has a network, but the Conclave server is not answering. ' +
+      'If you reach Conclave over Tailscale or a VPN, check that it is connected.',
     retryInSec,
   };
 }
@@ -733,7 +733,7 @@ const PROMPT_CACHE_NOT_COLLECTED = {
   'collection-off':
     'Not collected: Plan Usage was off when this session started. Turn it on in App Settings → Header & Panels, then start a new session; this one cannot pick it up.',
   'workspace-statusline':
-    "Not collected: this workspace's .claude/settings.local.json sets its own statusLine, which Codeman never replaces.",
+    "Not collected: this workspace's .claude/settings.local.json sets its own statusLine, which Conclave never replaces.",
   remote: 'Not collected for remote and Docker sessions.',
 };
 function formatPromptCacheStatus(cache, now, statusLine) {
@@ -894,7 +894,7 @@ const SESSION_ACTIVITY_OLDEST_FIRST = ['needs', 'error', 'waiting', 'working'];
  * A WORKING pane is the opposite: it repaints about once a second, so its
  * last-activity stamp is always "now" and would rank every running turn as
  * freshly started. Its real start is the pane's last Enter (`lastSubmitAt`),
- * persisted server-side and therefore stable across a Codeman restart. A
+ * persisted server-side and therefore stable across a Conclave restart. A
  * working pane that has never submitted (spawned with its prompt on the command
  * line, or an external CLI) falls back to last activity, which puts it at the
  * short end of the running group rather than falsely at the head of it.
@@ -1467,7 +1467,7 @@ function cleanCopiedSelection(text, options) {
 
 /**
  * GitHub's heading slug: lower-cased, anything that is not a letter, mark, number, `_`, `-` or space
- * dropped, each space a hyphen (`Why `codeman`? → `why-codeman`, `Über uns` → `über-uns`).
+ * dropped, each space a hyphen (`Why `conclave`? → `why-conclave`, `Über uns` → `über-uns`).
  */
 function markdownHeadingSlug(text) {
   return String(text ?? '')
@@ -1518,13 +1518,13 @@ if (typeof window !== 'undefined') {
   window.WEBGL_FALLBACK = WEBGL_FALLBACK;
   window.evaluateWebGLLongTaskTrip = evaluateWebGLLongTaskTrip;
   window.shouldSkipWebGL = shouldSkipWebGL;
-  window.CodemanTabOverflow = {
+  window.ConclaveTabOverflow = {
     shouldAutoWrapTabs,
     resolveTabOrientation,
     computeTabScrollLeft,
     TAB_SCROLL_REVEAL_PX,
   };
-  window.CodemanTabRail = {
+  window.ConclaveTabRail = {
     DEFAULT_WIDTH: TAB_RAIL_DEFAULT_WIDTH,
     RICH_DEFAULT_WIDTH: TAB_RAIL_RICH_DEFAULT_WIDTH,
     MIN_WIDTH: TAB_RAIL_MIN_WIDTH,
@@ -1532,10 +1532,10 @@ if (typeof window !== 'undefined') {
     resolveWidth: resolveTabRailWidth,
     resolveKeyboardWidth: resolveTabRailKeyboardWidth,
   };
-  window.CodemanWsReconnect = {
+  window.ConclaveWsReconnect = {
     plan: planWsReconnect,
   };
-  window.CodemanLineage = {
+  window.ConclaveLineage = {
     computeTree: computeLineageTree,
     computeRows: computeLineageRows,
     CORNER_RADIUS_PX: LINEAGE_CORNER_RADIUS_PX,
@@ -1545,60 +1545,60 @@ if (typeof window !== 'undefined') {
     VERTICAL_TRACK_INSET_PX: LINEAGE_VERTICAL_TRACK_INSET_PX,
     COLORS: LINEAGE_COLORS,
   };
-  window.CodemanConnectionLoss = {
+  window.ConclaveConnectionLoss = {
     compute: computeConnectionLossUi,
     GRACE_MS: CONNECTION_LOSS_GRACE_MS,
   };
-  window.CodemanSseStale = {
+  window.ConclaveSseStale = {
     compute: computeSseStale,
     TIMEOUT_MS: SSE_STALE_TIMEOUT_MS,
     CONNECT_TIMEOUT_MS: SSE_CONNECT_TIMEOUT_MS,
   };
-  window.CodemanPromptCache = {
+  window.ConclavePromptCache = {
     format: formatPromptCacheStatus,
     formatKeepWarm: formatKeepWarmStatus,
     keepWarmUnavailable: (statusLine) => !!PROMPT_CACHE_NOT_COLLECTED[statusLine],
   };
-  window.CodemanSessionOrder = {
+  window.ConclaveSessionOrder = {
     RANK: SESSION_ACTIVITY_RANK,
     anchor: sessionActivityAnchor,
     compare: compareSessionActivity,
     sort: sortSessionsByActivity,
   };
-  window.CodemanTabClusters = {
+  window.ConclaveTabClusters = {
     COLORS: TAB_CLUSTER_COLORS,
     colorFor: tabClusterColorFor,
     compute: computeTabClusters,
     nameSplit: tabClusterNameSplit,
   };
-  window.CodemanTabTriage = {
+  window.ConclaveTabTriage = {
     GROUPS: TAB_TRIAGE_GROUPS,
     STRIDE: TAB_TRIAGE_STRIDE,
     groupFor: tabTriageGroupFor,
     layout: computeTabTriageLayout,
   };
-  window.CodemanTabSearch = {
+  window.ConclaveTabSearch = {
     needle: tabSearchNeedle,
     filter: filterTabSearchRows,
   };
-  window.CodemanInputLimit = {
+  window.ConclaveInputLimit = {
     FRAME_MAX_CHARS: INPUT_FRAME_MAX_CHARS,
     PASTE_MAX_CHARS: INPUT_PASTE_MAX_CHARS,
     split: splitInputFrames,
   };
-  window.CodemanAutoCopy = {
+  window.ConclaveAutoCopy = {
     decide: decideAutoCopy,
     MAX_CHARS: AUTO_COPY_MAX_CHARS,
   };
-  window.CodemanCopySelection = {
+  window.ConclaveCopySelection = {
     clean: cleanCopiedSelection,
   };
-  window.CodemanMarkdownAnchors = {
+  window.ConclaveMarkdownAnchors = {
     slug: markdownHeadingSlug,
     assign: assignMarkdownHeadingAnchors,
     find: findMarkdownAnchorTarget,
   };
-  window.CodemanTerminalFont = {
+  window.ConclaveTerminalFont = {
     DEFAULT_STACK: TERMINAL_FONT_DEFAULT_STACK,
     resolve: resolveTerminalFontFamily,
     WEIGHT_DEFAULTS: TERMINAL_FONT_WEIGHT_DEFAULTS,
@@ -1942,7 +1942,7 @@ const SSE_EVENTS = {
   // Web tabs (dashboard URLs)
   WEBVIEW_CHANGED: 'webview:changed',
   TAB_LAYOUT_CHANGED: 'tab:layoutChanged',
-  // AgentMeet
+  // Conclave
   AGENT_SKILL_LEARNED: 'agent:skillLearned',
   AGENT_TASK: 'agent:task',
   AGENT_USAGE: 'agent:usage',
@@ -1969,7 +1969,7 @@ function getEventCoords(e) {
   return { clientX: e.clientX, clientY: e.clientY };
 }
 
-// HTML escape utility (shared by NotificationManager and the CodemanApp mixins)
+// HTML escape utility (shared by NotificationManager and the ConclaveApp mixins)
 const _htmlEscapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const _htmlEscapePattern = /[&<>"']/g;
 function escapeHtml(text) {
@@ -3260,7 +3260,7 @@ function tileGridCapacity({ width, height }) {
 }
 
 /**
- * The stored grid (`codeman:tile-grid`: session ids and the layout, never
+ * The stored grid (`conclave:tile-grid`: session ids and the layout, never
  * content) made safe to apply: unknown, deleted, detached and duplicate ids
  * are dropped, the list is capped at TILE_GRID_MAX, `focused` / `zoomed` must
  * name a kept id, and track fractions must be 1 to 3 finite positive numbers.
@@ -3778,7 +3778,7 @@ function cycleTile(ids, focusedId, delta) {
 // the terminal is simply frozen. Closing and reopening fixes it because that
 // constructs a new Terminal, and therefore a new debouncer.
 //
-// Codeman is MORE exposed than a per-session-terminal app: there is exactly one
+// Conclave is MORE exposed than a per-session-terminal app: there is exactly one
 // xterm instance for the whole page load, so a single backgrounding can wedge
 // it until a full reload.
 //
@@ -4076,7 +4076,7 @@ const CLI_ID_PATTERN = /^[a-z][a-z0-9-]{0,23}$/;
  * endpoint's, whatever the CLI calls it.
  *
  * @param {object} session - a session from app.sessions
- * @param {Array<{id: string, label?: string}>} [catalog] - window.__codemanCliCatalog
+ * @param {Array<{id: string, label?: string}>} [catalog] - window.__conclaveCliCatalog
  * @returns {{id: string, label: string, model: string, title: string}}
  */
 function describeSessionHarness(session, catalog) {
@@ -4106,9 +4106,9 @@ function describeSessionHarness(session, catalog) {
 }
 
 if (typeof window !== 'undefined') {
-  window.CodemanSessionHarness = { describeSessionHarness, SESSION_MODEL_MAX_CHARS };
-  window.CodemanHistoryFormat = { formatHistoryBytes, computeHistoryTruncationNotice, computeRewriteScrollLine };
-  window.CodemanFilePaths = {
+  window.ConclaveSessionHarness = { describeSessionHarness, SESSION_MODEL_MAX_CHARS };
+  window.ConclaveHistoryFormat = { formatHistoryBytes, computeHistoryTruncationNotice, computeRewriteScrollLine };
+  window.ConclaveFilePaths = {
     absoluteFilePathPattern,
     findFilePathLinks,
     resolveLinkedFilePath,
@@ -4118,7 +4118,7 @@ if (typeof window !== 'undefined') {
     rendersAsPage,
     HTML_PAGE_EXTENSIONS,
   };
-  window.CodemanTerminalLines = {
+  window.ConclaveTerminalLines = {
     terminalLogicalLine,
     terminalPathLine,
     terminalLinkLine,
@@ -4126,13 +4126,13 @@ if (typeof window !== 'undefined') {
     findTerminalUrls,
     terminalCellWrappedPaths,
   };
-  window.CodemanUrlSession = { sessionIdFromFragment };
-  window.CodemanSplitPane = {
+  window.ConclaveUrlSession = { sessionIdFromFragment };
+  window.ConclaveSplitPane = {
     clampDividerPercent,
     buildSplitPickerSessions,
     SPLIT_PANE_MIN_WIDTH,
   };
-  window.CodemanTileGrid = {
+  window.ConclaveTileGrid = {
     computeTileLayout,
     tileGridCapacity,
     sanitizeTileGridState,
@@ -4160,20 +4160,20 @@ if (typeof window !== 'undefined') {
     TILE_FONT_SIZE_DEFAULT,
     TILE_GRID_SSE_FILTER,
   };
-  window.CodemanRenderLiveness = { shouldKickRenderer, RENDER_STALL_MS, RENDER_LIVENESS_POLL_MS };
-  window.CodemanFetchDeadline = {
+  window.ConclaveRenderLiveness = { shouldKickRenderer, RENDER_STALL_MS, RENDER_LIVENESS_POLL_MS };
+  window.ConclaveFetchDeadline = {
     terminalFetchDeadlineMs,
     FETCH_DEADLINE_TAIL_MS,
     FETCH_DEADLINE_FULL_MS,
     FETCH_DEADLINE_MAX_MS,
   };
-  window.CodemanDiag = { sanitizeDiagEntry, DIAG_ENTRY_MAX_CHARS };
-  window.CodemanDroppedOutput = {
+  window.ConclaveDiag = { sanitizeDiagEntry, DIAG_ENTRY_MAX_CHARS };
+  window.ConclaveDroppedOutput = {
     shouldRetryDroppedOutputRecovery,
     DROP_RECOVERY_DELAY_MS,
     DROP_RECOVERY_MAX_ATTEMPTS,
   };
-  window.CodemanTerminalGeometry = {
+  window.ConclaveTerminalGeometry = {
     clampTerminalDimensions,
     reconcilePtyGeometry,
     keyboardClipPx,
@@ -4186,7 +4186,7 @@ if (typeof window !== 'undefined') {
 // ═══════════════════════════════════════════════════════════════
 // Security notices
 // ═══════════════════════════════════════════════════════════════
-// A security notice is a sticky warning toast about something outside Codeman that
+// A security notice is a sticky warning toast about something outside Conclave that
 // its users should act on (the first: OpenCode's Console breach, October 2026). The
 // notices are DATA in the hand-maintained src/web/public/security-notices.json, never
 // in whats-new.json (`npm run version-packages` rewrites that one every release), and
@@ -4229,7 +4229,7 @@ function securityNoticeText(value) {
  *   id. A repeated id shows its first entry only.
  * - Shown from the start of the `published` day to the END of the `expires` day.
  *   The expiry is what keeps an old notice from alarming a browser that first opens
- *   Codeman months later.
+ *   Conclave months later.
  * - An id in `seen` is skipped (the user closed it, or followed its link).
  * - A notice naming a `cli` is shown ONLY when `available[cli] === true`. Absent,
  *   unknown and false all mean "not installed" here, unlike isCliAvailable() in
@@ -4242,7 +4242,7 @@ function securityNoticeText(value) {
  *
  * @param {Array<object>} notices - `notices` from security-notices.json
  * @param {{available?: Record<string, boolean>, seen?: Iterable<string>, now?: number, lang?: string}} [opts]
- *   `available` is window.__codemanCliAvailable, `now` epoch milliseconds (default Date.now()).
+ *   `available` is window.__conclaveCliAvailable, `now` epoch milliseconds (default Date.now()).
  * @returns {Array<{id: string, title: string, message: string, label: string, url: string}>}
  */
 function selectSecurityNotices(notices, opts = {}) {
@@ -4329,7 +4329,7 @@ function planStartupNotices(state = {}) {
 }
 
 if (typeof window !== 'undefined') {
-  window.CodemanSecurityNotices = {
+  window.ConclaveSecurityNotices = {
     select: selectSecurityNotices,
     plan: planStartupNotices,
     // The same https-only rule select() applies, for the card's link button to check again.

@@ -92,7 +92,7 @@ describe('Webhook settings in a real browser', () => {
     await page.waitForFunction(() => /Test sent/.test(document.getElementById('webhookResult')?.textContent ?? ''));
     expect(got).toHaveLength(1);
     expect(got[0].url).toBe(`/${SECRET}`);
-    expect(got[0].title).toMatch(/Codeman test notification/);
+    expect(got[0].title).toMatch(/Conclave test notification/);
     expect(got[0].body).toMatch(/webhook notifications are working/);
   });
 

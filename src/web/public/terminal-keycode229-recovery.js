@@ -379,7 +379,7 @@
     // target. xterm's `_inputEvent` calls `this.cancel(ev)` (preventDefault +
     // stopPropagation) exactly in the branch where it HANDLED the input, so on
     // bubble we would never see handled events — and whether we saw them at
-    // all would hang off xterm's `options.cancelEvents`, which Codeman does not
+    // all would hang off xterm's `options.cancelEvents`, which Conclave does not
     // set. Measured (jsdom and headless chromium agree):
     //
     //   capture-then-BUBBLE,  no stop:          xterm -> ours
@@ -401,5 +401,5 @@
     return Object.freeze({ handleKeyEvent, notifyCanonicalData, destroy });
   }
 
-  global.CodemanKeyCode229Recovery = Object.freeze({ create, editBetween });
+  global.ConclaveKeyCode229Recovery = Object.freeze({ create, editBetween });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -19,7 +19,7 @@
  *
  * The REAL index.html is served with its scripts taken out and the two shipping stylesheets
  * inlined (mobile.css under the media query its `<link>` carries); the real module runs on a
- * bare `CodemanApp` whose `_api` answers a fixture payload. The states themselves are pinned in
+ * bare `ConclaveApp` whose `_api` answers a fixture payload. The states themselves are pinned in
  * JSDOM by test/local-model-ui.test.ts.
  *
  * Port: none (page.route on a fake origin, no server).
@@ -127,7 +127,7 @@ const STATUS = {
     running: false,
     developerTools: 'present',
     runtime: { version: '0.40.15', installed: false, downloadBytes: RUNTIME, downloadGb: '0.2', unpackedGb: '0.6' },
-    folder: '/Users/sam/.codeman/local-model',
+    folder: '/Users/sam/.conclave/local-model',
     library: [],
     actions: ['install'],
   },
@@ -146,7 +146,7 @@ const libraryRow = (id: string, label: string, sizeGb: string, over: object = {}
   ...over,
 });
 
-/** An installed model with two more models beside it: one checked, one the runtime lists and Codeman never checked. */
+/** An installed model with two more models beside it: one checked, one the runtime lists and Conclave never checked. */
 const INSTALLED = {
   ...STATUS,
   install: {
@@ -184,7 +184,7 @@ interface PageApp {
   loadLocalModel(): Promise<void>;
   openLocalModelWindow(): void;
 }
-type PageWindow = { CodemanApp: new () => PageApp; app: PageApp };
+type PageWindow = { ConclaveApp: new () => PageApp; app: PageApp };
 
 describe('the local model window (real Chromium)', () => {
   let browser: Browser;
@@ -218,12 +218,12 @@ describe('the local model window (real Chromium)', () => {
         : route.fulfill({ status: 404, body: '' })
     );
     await p.goto(ORIGIN);
-    await p.addScriptTag({ content: `function CodemanApp() {}\n${read('local-model-ui.js')}` });
+    await p.addScriptTag({ content: `function ConclaveApp() {}\n${read('local-model-ui.js')}` });
     await p.evaluate(async (status) => {
       const w = window as unknown as PageWindow;
       document.body.classList.add('app-loaded');
       document.getElementById('welcomeOverlay')!.classList.add('visible');
-      w.app = new w.CodemanApp();
+      w.app = new w.ConclaveApp();
       w.app._api = async () => ({ ok: true, status: 200, json: async () => ({ success: true, data: status }) });
       await w.app.loadLocalModel();
     }, answer);

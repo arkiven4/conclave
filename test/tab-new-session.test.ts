@@ -3,7 +3,7 @@
  * default) and the row menu's "New session here…": the picker of CLIs the
  * tab's case can start, and the one-off launch beside that tab.
  *
- * Driven through the shipping CodemanApp inside JSDOM (app.js, tab-rail-resize.js,
+ * Driven through the shipping ConclaveApp inside JSDOM (app.js, tab-rail-resize.js,
  * mobile-overview.js and session-ui.js loaded as the page loads them). Pins:
  *  - each entry is a Run menu entry (the CLI's logo, then its name), agents in
  *    catalog order and the shell last, the Run button's mode preselected;
@@ -122,7 +122,7 @@ const LAYOUT = {
   ungrouped: ['a', 'c', 'd', 'e', 'f', 'g', 'r', 'n'].map((id) => ({ kind: 'session', id })),
 };
 
-let CodemanApp: { prototype: Record<string, any> };
+let ConclaveApp: { prototype: Record<string, any> };
 /** The test's app, so afterEach can close its menus: their document listeners would outlive the DOM. */
 let current: Record<string, any> | null = null;
 let win: any;
@@ -156,13 +156,13 @@ beforeAll(async () => {
       ]
         .map(read)
         .join('\n;\n') +
-      '\n;window.__TabNewCodemanApp = CodemanApp;'
+      '\n;window.__TabNewConclaveApp = ConclaveApp;'
   );
-  CodemanApp = win.__TabNewCodemanApp;
+  ConclaveApp = win.__TabNewConclaveApp;
 });
 
 function makeApp({ orientation = 'horizontal' } = {}) {
-  const app = Object.create(CodemanApp.prototype) as Record<string, any>;
+  const app = Object.create(ConclaveApp.prototype) as Record<string, any>;
   document.documentElement.setAttribute('data-tab-orientation', orientation);
   document.documentElement.dataset.tabRailSort = 'manual';
   document.body.innerHTML =
@@ -248,8 +248,8 @@ beforeEach(() => {
   win.localStorage.clear();
   document.body.innerHTML = '';
   document.documentElement.className = '';
-  win.__codemanCliCatalog = CATALOG;
-  win.__codemanUser = { username: 'admin', role: 'admin', multiUser: false };
+  win.__conclaveCliCatalog = CATALOG;
+  win.__conclaveUser = { username: 'admin', role: 'admin', multiUser: false };
 });
 
 afterEach(() => {
@@ -641,7 +641,7 @@ describe('a pick from the "+"', () => {
     finish();
     await flush();
     expect(app._runMode).toBe('claude');
-    expect(win.localStorage.getItem('codeman_runMode')).toBe('claude');
+    expect(win.localStorage.getItem('conclave_runMode')).toBe('claude');
     expect(app._apiPut).toHaveBeenCalledWith('/api/settings', { runMode: 'claude' });
   });
 

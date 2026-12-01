@@ -27,7 +27,7 @@ beforeEach(() => {
   settings();
 });
 afterEach(() => {
-  delete process.env.CODEMAN_MULTIUSER;
+  delete process.env.CONCLAVE_MULTIUSER;
   rmSync(custom, { recursive: true, force: true });
   rmSync(SETTINGS_PATH, { force: true });
   rmSync(defaultConfigBackupDir(getDataDir()), { recursive: true, force: true });
@@ -169,7 +169,7 @@ describe('/api/config-backups', () => {
   });
 
   it('is admin only in multi-user mode: a non-admin is refused on every verb', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app } = await createRouteTestHarness(registerConfigBackupRoutes, {
       authUser: { username: 'bob', role: 'user' },
     });
@@ -184,7 +184,7 @@ describe('/api/config-backups', () => {
   });
 
   it('multi-user: a restore is written to the admin audit log', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app } = await createRouteTestHarness(registerConfigBackupRoutes, {
       authUser: { username: 'root', role: 'admin' },
     });
@@ -200,7 +200,7 @@ describe('/api/config-backups', () => {
   });
 
   it('multi-user: an admin is allowed', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app } = await createRouteTestHarness(registerConfigBackupRoutes, {
       authUser: { username: 'root', role: 'admin' },
     });

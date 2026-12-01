@@ -8,7 +8,7 @@
  *
  * Two independent producers of one command line is exactly the shape that drifts, and the
  * failure would be quiet and confusing: an image built by hand and an image built by the app
- * would hold different CLIs under the SAME `codeman/agent:base` tag, so which CLIs a container
+ * would hold different CLIs under the SAME `conclave/agent:base` tag, so which CLIs a container
  * has would depend on who built it.
  *
  * Port: none (pure).
@@ -57,12 +57,12 @@ describe('agent-image build args: the .mjs and the TS mirror agree', () => {
       '-f',
       '/repo/docker/agent.Dockerfile',
       '-t',
-      'codeman/agent:base',
+      'conclave/agent:base',
       '--no-cache',
       ...pairs.flatMap(([name, value]) => ['--build-arg', `${name}=${value}`]),
       '/repo',
     ];
-    expect(agentImageBuildArgs('/repo/docker/agent.Dockerfile', 'codeman/agent:base', '/repo', true, pairs)).toEqual(
+    expect(agentImageBuildArgs('/repo/docker/agent.Dockerfile', 'conclave/agent:base', '/repo', true, pairs)).toEqual(
       expected
     );
   });
@@ -106,12 +106,12 @@ describe('agent-image build args: the .mjs and the TS mirror agree', () => {
 });
 
 describe('optional gh / az in the agent image: both producers pass the same switches', () => {
-  const ENV_GH = 'CODEMAN_AGENT_IMAGE_INSTALL_GH';
-  const ENV_AZ = 'CODEMAN_AGENT_IMAGE_INSTALL_AZ';
+  const ENV_GH = 'CONCLAVE_AGENT_IMAGE_INSTALL_GH';
+  const ENV_AZ = 'CONCLAVE_AGENT_IMAGE_INSTALL_AZ';
 
   it('map the same environment variables to the same Dockerfile ARGs', () => {
     expect(tsGitHostArgs).toEqual(mjsGitHostArgs);
-    expect(tsGitHostArgs.map(([, arg]) => arg)).toEqual(['CODEMAN_INSTALL_GH', 'CODEMAN_INSTALL_AZ']);
+    expect(tsGitHostArgs.map(([, arg]) => arg)).toEqual(['CONCLAVE_INSTALL_GH', 'CONCLAVE_INSTALL_AZ']);
   });
 
   it('agree for every combination, and an unset or empty variable adds nothing', () => {
@@ -121,8 +121,8 @@ describe('optional gh / az in the agent image: both producers pass the same swit
         if (gh !== undefined) env[ENV_GH] = gh;
         if (az !== undefined) env[ENV_AZ] = az;
         const expected: Array<[string, string]> = [];
-        if (gh) expected.push(['CODEMAN_INSTALL_GH', gh]);
-        if (az) expected.push(['CODEMAN_INSTALL_AZ', az]);
+        if (gh) expected.push(['CONCLAVE_INSTALL_GH', gh]);
+        if (az) expected.push(['CONCLAVE_INSTALL_AZ', az]);
         expect(tsGitHostPairs(env)).toEqual(expected);
         expect(mjsGitHostPairs(env)).toEqual(expected);
         expect(tsPairs(env)).toEqual(mjsPairs(CATALOG, env));
@@ -144,8 +144,8 @@ describe('optional gh / az in the agent image: both producers pass the same swit
   it('both Dockerfiles declare the switches, defaulting to OFF (opt-in)', () => {
     for (const file of ['../docker/agent.Dockerfile', '../docker/server.Dockerfile']) {
       const dockerfile = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf-8');
-      expect(dockerfile, file).toMatch(/^ARG CODEMAN_INSTALL_GH=0$/m);
-      expect(dockerfile, file).toMatch(/^ARG CODEMAN_INSTALL_AZ=0$/m);
+      expect(dockerfile, file).toMatch(/^ARG CONCLAVE_INSTALL_GH=0$/m);
+      expect(dockerfile, file).toMatch(/^ARG CONCLAVE_INSTALL_AZ=0$/m);
     }
   });
 });
@@ -154,15 +154,15 @@ describe('Git identity in the agent image: both producers pass the same settings
   it('maps the Git environment variables to matching Dockerfile ARGs', () => {
     expect(tsGitIdentityArgs).toEqual(mjsGitIdentityArgs);
     expect(tsGitIdentityArgs).toEqual([
-      ['CODEMAN_AGENT_IMAGE_GIT_USER_NAME', 'GIT_USER_NAME'],
-      ['CODEMAN_AGENT_IMAGE_GIT_USER_EMAIL', 'GIT_USER_EMAIL'],
+      ['CONCLAVE_AGENT_IMAGE_GIT_USER_NAME', 'GIT_USER_NAME'],
+      ['CONCLAVE_AGENT_IMAGE_GIT_USER_EMAIL', 'GIT_USER_EMAIL'],
     ]);
   });
 
   it('passes a complete identity and omits an absent identity', () => {
     const identity = {
-      CODEMAN_AGENT_IMAGE_GIT_USER_NAME: 'Ada Lovelace',
-      CODEMAN_AGENT_IMAGE_GIT_USER_EMAIL: 'ada@example.com',
+      CONCLAVE_AGENT_IMAGE_GIT_USER_NAME: 'Ada Lovelace',
+      CONCLAVE_AGENT_IMAGE_GIT_USER_EMAIL: 'ada@example.com',
     };
     const expected: Array<[string, string]> = [
       ['GIT_USER_NAME', 'Ada Lovelace'],
@@ -179,10 +179,10 @@ describe('Git identity in the agent image: both producers pass the same settings
 
   it('refuses a partial identity in both build paths', () => {
     for (const identity of [
-      { CODEMAN_AGENT_IMAGE_GIT_USER_NAME: 'Ada Lovelace' },
-      { CODEMAN_AGENT_IMAGE_GIT_USER_EMAIL: 'ada@example.com' },
+      { CONCLAVE_AGENT_IMAGE_GIT_USER_NAME: 'Ada Lovelace' },
+      { CONCLAVE_AGENT_IMAGE_GIT_USER_EMAIL: 'ada@example.com' },
     ]) {
-      const named = /CODEMAN_AGENT_IMAGE_GIT_USER_NAME and CODEMAN_AGENT_IMAGE_GIT_USER_EMAIL must both be set/;
+      const named = /CONCLAVE_AGENT_IMAGE_GIT_USER_NAME and CONCLAVE_AGENT_IMAGE_GIT_USER_EMAIL must both be set/;
       expect(() => tsGitIdentityPairs(identity)).toThrow(named);
       expect(() => mjsGitIdentityPairs(identity)).toThrow(named);
     }

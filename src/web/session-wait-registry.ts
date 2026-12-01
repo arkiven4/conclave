@@ -1,7 +1,7 @@
 /**
  * @fileoverview Blocking-wait registry backing the agent wait primitives.
  *
- * Codeman's only "tell me when" channel today is SSE, which an agent driving the
+ * Conclave's only "tell me when" channel today is SSE, which an agent driving the
  * API from a shell tool cannot practically consume (it would have to hold a
  * streaming connection and parse events inline). This registry is the piece that
  * lets a request *block* until something happens instead, so an orchestrating
@@ -203,7 +203,7 @@ export interface HookCapabilityOptions {
   deepSeekBridgeUnreachable?: boolean;
   /**
    * True when the session is a WRAPPER around a tmux session a human started
-   * outside Codeman.
+   * outside Conclave.
    *
    * This one overrides the mode entirely, and it has to: an adopted session can
    * be `mode: 'claude'` and still have no hooks, because hooks are installed into
@@ -213,12 +213,12 @@ export interface HookCapabilityOptions {
    * infinite-wait-dressed-as-a-timeout this predicate exists to prevent.
    */
   adopted?: boolean;
-  /** AgentMeet: an agent session whose CLI reports turn ends through `capabilities.agentStopHook`. */
+  /** Conclave: an agent session whose CLI reports turn ends through `capabilities.agentStopHook`. */
   agentStopHook?: boolean;
 }
 
 /**
- * Whether this session ever POSTs Codeman hook events, and therefore whether
+ * Whether this session ever POSTs Conclave hook events, and therefore whether
  * `stop` / `blocked` can ever fire for it.
  *
  * `claude` always (Claude Code fires the hooks itself), `deepseek` when its
@@ -250,17 +250,17 @@ export interface HookCapabilityOptions {
  */
 export function hooksAvailableForMode(mode: SessionMode, options: HookCapabilityOptions = {}): boolean {
   // Checked BEFORE the mode: adoption is about who launched the process, and no
-  // mode can vouch for a workspace Codeman never touched. See `adopted` above.
+  // mode can vouch for a workspace Conclave never touched. See `adopted` above.
   if (options.adopted) return false;
   // A TRI-state capability, not a boolean, because the three answers are genuinely
   // different questions — see CliCapabilities.hooks.
   switch (getCli(mode)?.capabilities.hooks) {
     case 'always':
-      // The CLI installs Codeman's own hooks block into its workspace (claude), so the
+      // The CLI installs Conclave's own hooks block into its workspace (claude), so the
       // signals are unconditional.
       return true;
     case 'supervised':
-      // The CLI REPORTS its own state to a supervisor and Codeman is that supervisor
+      // The CLI REPORTS its own state to a supervisor and Conclave is that supervisor
       // (deepseek, via deepseek-status-shim.ts) — definitive signals rather than inferred
       // ones, which is what earns it a yes. But the user can disarm the bridge, and a
       // docker/remote session cannot reach it at all; in either case nothing on the box
@@ -309,7 +309,7 @@ export function sessionHookOptions(session: {
 /**
  * Whether `blocked` can ever fire for this session: its CLI reports it through hooks
  * (`hooksAvailableForMode()`), through an approval-only hook module
- * (`approvalHookAvailableForMode()`, omp), or Codeman reads the dialogs it blocks on off
+ * (`approvalHookAvailableForMode()`, omp), or Conclave reads the dialogs it blocks on off
  * its screen (`capabilities.workDetect.blockedLine`, codex). The screen half needs no
  * per-session facts: a remote or Docker pane is still a local tmux pane showing the CLI's
  * screen (their nested tmux runs with `status off`, so nothing is drawn below the CLI).
@@ -326,7 +326,7 @@ export function blockedSignalAvailable(mode: SessionMode, options: HookCapabilit
 
 /**
  * Whether this session reports its approval dialogs, and ONLY those, through a hook
- * module Codeman installed into its workspace (`capabilities.approvalHookFile`, omp).
+ * module Conclave installed into its workspace (`capabilities.approvalHookFile`, omp).
  *
  * Deliberately separate from `hooksAvailableForMode()`: its consumers read a yes as
  * "this CLI has Claude's full hook set", so `stop` would be accepted and never fire, and
@@ -334,7 +334,7 @@ export function blockedSignalAvailable(mode: SessionMode, options: HookCapabilit
  * `blocked` can fire and a dialog opens an alert-only inbox item, nothing more.
  *
  * Per-session like the supervised bridge: the module is installed only into a LOCAL
- * workspace Codeman created the session in, so an adopted pane, a remote attach and a
+ * workspace Conclave created the session in, so an adopted pane, a remote attach and a
  * Docker case (`deepSeekBridgeUnreachable`, set for both) never have one.
  */
 export function approvalHookAvailableForMode(mode: SessionMode, options: HookCapabilityOptions = {}): boolean {
@@ -396,7 +396,7 @@ export function resolveWaitSignals(
       // is not, so saying "never fire for deepseek sessions" would send the
       // caller looking for a bug that is really a setting they chose.
       error: options.adopted
-        ? `Signal(s) ${rejected.join(', ')} never fire for an adopted session: Codeman did not start it, so it ` +
+        ? `Signal(s) ${rejected.join(', ')} never fire for an adopted session: Conclave did not start it, so it ` +
           `installed no hooks there. Use ${unsupported.has('blocked') ? 'idle or exit' : 'idle, blocked or exit'}.`
         : options.mode === 'deepseek'
           ? options.deepSeekBridgeUnreachable

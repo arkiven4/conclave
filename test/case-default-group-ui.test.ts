@@ -33,9 +33,9 @@ function harness(server: { groups: Array<{ id: string; name: string }>; groupId:
     caseDefaultGroupMobile: fakeSelect(),
   };
   const requests: Array<{ url: string; method: string; body?: any }> = [];
-  const CodemanApp = function CodemanApp(this: any) {};
+  const ConclaveApp = function ConclaveApp(this: any) {};
   const context = vm.createContext({
-    CodemanApp,
+    ConclaveApp,
     localStorage: { getItem: () => null, setItem: () => {} },
     document: {
       getElementById: (id: string) => elements[id] ?? null,
@@ -60,7 +60,7 @@ function harness(server: { groups: Array<{ id: string; name: string }>; groupId:
   for (const file of ['api-client.js', 'session-ui.js']) {
     vm.runInContext(readFileSync(resolve(PUBLIC, file), 'utf8'), context, { filename: file });
   }
-  const app = new (CodemanApp as any)();
+  const app = new (ConclaveApp as any)();
   app.showToast = vi.fn();
   return { app, elements, requests, server };
 }

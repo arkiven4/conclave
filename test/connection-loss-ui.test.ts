@@ -1,8 +1,8 @@
 /**
  * Connection-loss UI policy.
  *
- * `CodemanConnectionLoss.compute(input)` is the pure decision behind the
- * offline banner and the full-screen "can't reach Codeman" overlay in app.js:
+ * `ConclaveConnectionLoss.compute(input)` is the pure decision behind the
+ * offline banner and the full-screen "can't reach Conclave" overlay in app.js:
  * given the browser's online flag, the SSE transport status, whether server
  * state has ever loaded this page load, and how long the transport has been
  * down, it returns which surface to show and what it should say.
@@ -44,9 +44,9 @@ function loadPolicy() {
   vm.runInContext(source, context, { filename: 'constants.js' });
   return (
     context.window as {
-      CodemanConnectionLoss: { compute: (input: LossInput) => LossState; GRACE_MS: number };
+      ConclaveConnectionLoss: { compute: (input: LossInput) => LossState; GRACE_MS: number };
     }
-  ).CodemanConnectionLoss;
+  ).ConclaveConnectionLoss;
 }
 
 const T0 = 1_000_000;
@@ -94,7 +94,7 @@ describe('connection-loss UI policy', () => {
       now: T0 + GRACE_MS + 5000,
     });
     expect(state.mode).toBe('overlay');
-    expect(state.title).toMatch(/reach the Codeman server/i);
+    expect(state.title).toMatch(/reach the Conclave server/i);
     // The VPN/Tailscale hint is the whole point on a phone off the tailnet.
     expect(state.detail).toMatch(/Tailscale|VPN/i);
   });

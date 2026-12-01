@@ -1,5 +1,5 @@
 /**
- * @fileoverview AgentMeet organization chart (BRAINSTORM.md P3 §1): who reports to whom, and who may hand
+ * @fileoverview Conclave organization chart (BRAINSTORM.md P3 §1): who reports to whom, and who may hand
  * work to whom. Stored in `agents/_org.json`, written through the store's one serialized writer; a file that
  * does not parse is refused, never read as empty. Only the human edits it (routes refuse agent callers).
  *

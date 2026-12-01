@@ -17,7 +17,7 @@ const imageInputSource = readFileSync(resolve('src/web/public/image-input.js'), 
 // The real filter-and-toast helper both dialogs call (image-input.js), so these
 // tests pin the shipped wording rather than a copy of it.
 const { _admitPromptAttachments } = new Function(
-  `class CodemanApp {}\n${imageInputSource}\nreturn CodemanApp.prototype;`
+  `class ConclaveApp {}\n${imageInputSource}\nreturn ConclaveApp.prototype;`
 )() as { _admitPromptAttachments: (files: unknown[], options?: { textPasted?: boolean }) => unknown[] };
 
 type Timer = { callback: () => void; delay: number };
@@ -537,11 +537,11 @@ describe('mobile prompt composer', () => {
     (document.querySelector('.paste-cancel') as HTMLButtonElement).click(); // parks the draft
     runTimers();
     // The toolbar Attach put a path on the now-empty prompt with no leading gap.
-    localEcho.pendingText = '/case/.codeman-uploads/paste-1-a.png ';
+    localEcho.pendingText = '/case/.conclave-uploads/paste-1-a.png ';
 
     bar.composePrompt();
 
-    expect(textarea(document).value).toBe('describe this /case/.codeman-uploads/paste-1-a.png ');
+    expect(textarea(document).value).toBe('describe this /case/.conclave-uploads/paste-1-a.png ');
   });
 
   it('finishes an upload into a reopened composer without restoring a deleted session draft', async () => {
@@ -655,7 +655,7 @@ describe('mobile prompt composer', () => {
 
   it('puts an uploaded document path into the draft like a photo', async () => {
     const { app, bar, document } = loadComposer();
-    app._uploadAndInsertImages.mockResolvedValueOnce(['/case/.codeman-uploads/paste-1-ab-notes.pdf']);
+    app._uploadAndInsertImages.mockResolvedValueOnce(['/case/.conclave-uploads/paste-1-ab-notes.pdf']);
     bar.composePrompt();
     const input = textarea(document);
     input.value = 'summarize';
@@ -665,7 +665,7 @@ describe('mobile prompt composer', () => {
     const pdf = new document.defaultView!.File(['%PDF'], 'notes.pdf', { type: '' }); // no MIME: the name decides
     Object.defineProperty(fileInput, 'files', { configurable: true, value: [pdf] });
     fileInput.dispatchEvent(new document.defaultView!.Event('change', { bubbles: true }));
-    await vi.waitFor(() => expect(input.value).toBe('summarize /case/.codeman-uploads/paste-1-ab-notes.pdf'));
+    await vi.waitFor(() => expect(input.value).toBe('summarize /case/.conclave-uploads/paste-1-ab-notes.pdf'));
     expect(app.terminal.paste).not.toHaveBeenCalled();
   });
 

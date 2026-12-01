@@ -239,9 +239,9 @@ describe('App Settings modal structure', () => {
 
   it('never sells Allow network access as leaving the sandbox in charge', () => {
     // Measured 2026-11-06 on codex 0.162.0: with the network open, a command the sandbox
-    // refused (`touch` outside the workspace) landed by asking Codeman's API for a shell
-    // session, and from inside a Codeman pane it did so with a password set, because a pane
-    // inherits CODEMAN_PASSWORD. So "the sandbox and approvals stay on" is false comfort.
+    // refused (`touch` outside the workspace) landed by asking Conclave's API for a shell
+    // session, and from inside a Conclave pane it did so with a password set, because a pane
+    // inherits CONCLAVE_PASSWORD. So "the sandbox and approvals stay on" is false comfort.
     const modal = settingsModal();
     const start = modal.indexOf('data-search="codex network access');
     expect(start).toBeGreaterThan(-1);
@@ -252,11 +252,11 @@ describe('App Settings modal structure', () => {
       .find((line) => line.startsWith('| Allow network access'));
     expect(referenceRow).toBeDefined();
     const safetyClaim = /sandbox and approvals? (prompts )?stay on|keeps? (Codex's |the )?sandbox and approval/i;
-    for (const text of [row, referenceRow!, read('docs/wiki/Codeman-Skill.md'), read('skills/codeman/SKILL.md')]) {
+    for (const text of [row, referenceRow!, read('docs/wiki/Conclave-Skill.md'), read('skills/conclave/SKILL.md')]) {
       expect(text).not.toMatch(safetyClaim);
     }
     for (const text of [row, referenceRow!, read('docs/wiki/Security.md')]) {
-      expect(text).toContain("Codeman's API");
+      expect(text).toContain("Conclave's API");
     }
   });
 

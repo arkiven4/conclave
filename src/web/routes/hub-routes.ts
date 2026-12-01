@@ -1,7 +1,7 @@
 /**
- * @fileoverview AgentMeet hub + members routes (BRAINSTORM.md P3 §6).
+ * @fileoverview Conclave hub + members routes (BRAINSTORM.md P3 §6).
  *
- * Hub, for the human (refused with the X-Codeman-Parent-Session header):
+ * Hub, for the human (refused with the X-Conclave-Parent-Session header):
  * - GET    /api/hub/members            members with presence (never the token hash)
  * - POST   /api/hub/members { name }   new member; the token is in this answer ONLY
  * - DELETE /api/hub/members/:id        revoke (its token stops working at once)
@@ -64,7 +64,7 @@ function memberAuth(req: FastifyRequest, reply: FastifyReply): MemberRecord | un
 }
 
 function humanOnly(req: FastifyRequest): void {
-  if (req.headers['x-codeman-parent-session']) throw new AgentStoreError('Only the user manages members', 'forbidden');
+  if (req.headers['x-conclave-parent-session']) throw new AgentStoreError('Only the user manages members', 'forbidden');
 }
 
 const HelloSchema = z
@@ -87,7 +87,7 @@ export function registerHubRoutes(app: FastifyInstance, member?: MemberClient): 
   // ── member side: a member session's agent call goes to the hub (registered first: it short-circuits) ──
   app.addHook('preHandler', async (req, reply) => {
     if (!isForwardedAgentPath(req.url)) return;
-    const sid = req.headers['x-codeman-parent-session'];
+    const sid = req.headers['x-conclave-parent-session'];
     if (typeof sid !== 'string' || !member || !(await memberSessionFor(sid.trim()))) return;
     const r = await member.forward(sid.trim(), req.method, req.url, req.body);
     if (r) return reply.code(r.status).send(r.json);
@@ -225,7 +225,7 @@ export function registerHubRoutes(app: FastifyInstance, member?: MemberClient): 
       url,
       headers: {
         'content-type': 'application/json',
-        'x-codeman-parent-session': sid as string,
+        'x-conclave-parent-session': sid as string,
         ...internalAuthHeaders(),
       },
       payload: req.method === 'GET' || req.method === 'DELETE' ? undefined : ((req.body ?? {}) as object),
@@ -259,7 +259,8 @@ export function registerHubRoutes(app: FastifyInstance, member?: MemberClient): 
   app.post('/api/member/offline-session', async (req, reply) => {
     if (!agentGate(req, reply)) return;
     try {
-      if (req.headers['x-codeman-parent-session']) throw new AgentStoreError('Only the user starts these', 'forbidden');
+      if (req.headers['x-conclave-parent-session'])
+        throw new AgentStoreError('Only the user starts these', 'forbidden');
       if (!member) throw new AgentStoreError('Member mode is not running', 'refused');
       const b = z
         .object({ agentId: z.string().max(40), mode: z.string().max(24), caseName: z.string().max(100) })
@@ -274,7 +275,8 @@ export function registerHubRoutes(app: FastifyInstance, member?: MemberClient): 
   app.put('/api/member', async (req, reply) => {
     if (!agentGate(req, reply)) return;
     try {
-      if (req.headers['x-codeman-parent-session']) throw new AgentStoreError('Only the user sets the hub', 'forbidden');
+      if (req.headers['x-conclave-parent-session'])
+        throw new AgentStoreError('Only the user sets the hub', 'forbidden');
       const cfg = await writeMemberConfig(req.body);
       void member?.round().catch(() => {});
       return {

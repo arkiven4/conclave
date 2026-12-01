@@ -42,16 +42,16 @@ function argvOf(cmd: string): string[] {
 
 describe('buildPasteTextCommands', () => {
   it('fills a buffer, pastes it bracketed into the target and deletes it', () => {
-    const { set, paste, discard } = buildPasteTextCommands('tmux -L codeman', 'codeman-abc12345', 'hello');
+    const { set, paste, discard } = buildPasteTextCommands('tmux -L conclave', 'conclave-abc12345', 'hello');
     const buffer = /set-buffer -b (\S+) -- /.exec(set)?.[1];
-    expect(buffer).toMatch(/^codeman-submit-\d+-\d+$/);
-    expect(set).toBe(`tmux -L codeman set-buffer -b ${buffer} -- 'hello'`);
-    expect(paste).toBe(`tmux -L codeman paste-buffer -p -d -b ${buffer} -t 'codeman-abc12345'`);
-    expect(discard).toBe(`tmux -L codeman delete-buffer -b ${buffer}`);
+    expect(buffer).toMatch(/^conclave-submit-\d+-\d+$/);
+    expect(set).toBe(`tmux -L conclave set-buffer -b ${buffer} -- 'hello'`);
+    expect(paste).toBe(`tmux -L conclave paste-buffer -p -d -b ${buffer} -t 'conclave-abc12345'`);
+    expect(discard).toBe(`tmux -L conclave delete-buffer -b ${buffer}`);
   });
 
   it('never types the text with send-keys (the unmarked burst Codex misreads)', () => {
-    for (const cmd of Object.values(buildPasteTextCommands('tmux', 'codeman-abc12345', 'read your inbox'))) {
+    for (const cmd of Object.values(buildPasteTextCommands('tmux', 'conclave-abc12345', 'read your inbox'))) {
       expect(cmd).not.toContain('send-keys');
     }
   });
@@ -214,7 +214,7 @@ describe('sendInput line breaks', () => {
     const manager = new RecordingManager();
     manager.registerSession({
       sessionId: 's1',
-      muxName: 'codeman-abc12345',
+      muxName: 'conclave-abc12345',
       pid: 100,
       createdAt: 0,
       workingDir: '/tmp',
@@ -251,8 +251,8 @@ describe('sendInput line breaks', () => {
     expect(manager.ran).toHaveLength(3);
     const [set, paste, enter] = manager.ran;
     expect(bufferText(set)).toBe('line one\nline two\n\nparagraph three');
-    expect(paste).toMatch(/ paste-buffer -p -d -b \S+ -t 'codeman-abc12345'$/);
-    expect(enter).toMatch(/ send-keys -t "codeman-abc12345" Enter$/);
+    expect(paste).toMatch(/ paste-buffer -p -d -b \S+ -t 'conclave-abc12345'$/);
+    expect(enter).toMatch(/ send-keys -t "conclave-abc12345" Enter$/);
   });
 
   it('turns CRLF line endings into plain line breaks', async () => {
@@ -294,19 +294,19 @@ describe('sendInput line breaks', () => {
     // Without an Enter, what is left is one line, so it is typed like any other.
     const typed = managerWithSession();
     await typed.sendInput('s1', '\n\njust type');
-    expect(typed.ran).toEqual([expect.stringMatching(/ send-keys -t "codeman-abc12345" -l -- 'just type'$/)]);
+    expect(typed.ran).toEqual([expect.stringMatching(/ send-keys -t "conclave-abc12345" -l -- 'just type'$/)]);
   });
 
   it('leaves single-line input as it was: pasted with Enter, typed without', async () => {
     const submitted = managerWithSession();
     await submitted.sendInput('s1', 'read your inbox\r');
     expect(bufferText(submitted.ran[0])).toBe('read your inbox');
-    expect(submitted.ran.at(-1)).toMatch(/ send-keys -t "codeman-abc12345" Enter$/);
+    expect(submitted.ran.at(-1)).toMatch(/ send-keys -t "conclave-abc12345" Enter$/);
 
     const typed = managerWithSession();
     await typed.sendInput('s1', 'just type');
     expect(typed.ran).toHaveLength(1);
-    expect(typed.ran[0]).toMatch(/ send-keys -t "codeman-abc12345" -l -- 'just type'$/);
+    expect(typed.ran[0]).toMatch(/ send-keys -t "conclave-abc12345" -l -- 'just type'$/);
   });
 
   // The argv a shell hands tmux must put `--` right before the text, or tmux reads
@@ -323,7 +323,7 @@ describe('sendInput line breaks', () => {
     await answer.sendInput('s1', '-\r');
     expect(answer.ran).toHaveLength(2);
     expect(keysArgv(answer.ran[0]).slice(-3)).toEqual(['-l', '--', '-']);
-    expect(answer.ran[1]).toMatch(/ send-keys -t "codeman-abc12345" Enter$/);
+    expect(answer.ran[1]).toMatch(/ send-keys -t "conclave-abc12345" Enter$/);
   });
 });
 

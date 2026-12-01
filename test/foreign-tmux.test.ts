@@ -16,7 +16,7 @@ import {
   buildForeignProbeScript,
   parseForeignProbeOutput,
   classifyForeignPaneMode,
-  isCodemanOwnedPane,
+  isConclaveOwnedPane,
   foreignSessionId,
   foreignViewSessionName,
   isAdoptableSessionName,
@@ -145,7 +145,7 @@ describe('parseForeignProbeOutput', () => {
 
   it('lists every socket it swept, however many there are', () => {
     // There used to be a cap here that only trimmed this list while the loop went on
-    // to every socket anyway. A real cap in glob order would be worse: `codeman*`
+    // to every socket anyway. A real cap in glob order would be worse: `conclave*`
     // sorts before `default`, so a box with many instances would never reach it.
     const lines = Array.from({ length: 40 }, (_, i) => `CMFS /tmp/tmux-0/s${i}`);
     expect(parseForeignProbeOutput(lines.join('\n')).sockets).toHaveLength(40);
@@ -189,29 +189,29 @@ describe('classifyForeignPaneMode', () => {
   });
 });
 
-describe('isCodemanOwnedPane', () => {
+describe('isConclaveOwnedPane', () => {
   const pane = (socketPath: string, sessionName: string) => ({ socketPath, sessionName });
 
   it("excludes this instance's own socket", () => {
-    expect(isCodemanOwnedPane(pane('/tmp/tmux-0/codeman-beta', 'x'), 'codeman-beta')).toBe(true);
+    expect(isConclaveOwnedPane(pane('/tmp/tmux-0/conclave-beta', 'x'), 'conclave-beta')).toBe(true);
   });
 
-  it('excludes ANOTHER Codeman instance too', () => {
+  it('excludes ANOTHER Conclave instance too', () => {
     // Otherwise a beta would offer to adopt prod's sessions, attaching a second
     // PTY to a live pane prod is already driving.
-    expect(isCodemanOwnedPane(pane('/tmp/tmux-0/codeman', 'x'), 'codeman-beta')).toBe(true);
-    expect(isCodemanOwnedPane(pane('/tmp/tmux-0/codeman-remote', 'x'), 'codeman-beta')).toBe(true);
+    expect(isConclaveOwnedPane(pane('/tmp/tmux-0/conclave', 'x'), 'conclave-beta')).toBe(true);
+    expect(isConclaveOwnedPane(pane('/tmp/tmux-0/conclave-remote', 'x'), 'conclave-beta')).toBe(true);
   });
 
-  it('excludes Codeman-minted session names on a foreign socket', () => {
+  it('excludes Conclave-minted session names on a foreign socket', () => {
     // Our own grouped view sessions live on the foreign server; without this a
     // second scan would offer to adopt our own view.
-    expect(isCodemanOwnedPane(pane('/tmp/tmux-0/default', 'codeman-view-abc12345'), 'codeman')).toBe(true);
-    expect(isCodemanOwnedPane(pane('/tmp/tmux-0/default', 'claudeman-abc'), 'codeman')).toBe(true);
+    expect(isConclaveOwnedPane(pane('/tmp/tmux-0/default', 'conclave-view-abc12345'), 'conclave')).toBe(true);
+    expect(isConclaveOwnedPane(pane('/tmp/tmux-0/default', 'claudeman-abc'), 'conclave')).toBe(true);
   });
 
   it('admits an ordinary hand-made session', () => {
-    expect(isCodemanOwnedPane(pane('/tmp/tmux-0/default', 'work'), 'codeman')).toBe(false);
+    expect(isConclaveOwnedPane(pane('/tmp/tmux-0/default', 'work'), 'conclave')).toBe(false);
   });
 });
 
@@ -275,13 +275,13 @@ describe('identity', () => {
     expect(foreignSessionId('remote', 'h1', '/tmp/tmux-0/default', 'work')).not.toBe(a);
   });
 
-  it('names the view session after the Codeman session', () => {
-    expect(foreignViewSessionName('a10674f9-abce-4551')).toBe('codeman-view-a10674f9');
+  it('names the view session after the Conclave session', () => {
+    expect(foreignViewSessionName('a10674f9-abce-4551')).toBe('conclave-view-a10674f9');
   });
 });
 
 describe('attach command builders', () => {
-  const target = { socketPath: '/tmp/tmux-0/default', targetSession: 'work', viewSession: 'codeman-view-abc12345' };
+  const target = { socketPath: '/tmp/tmux-0/default', targetSession: 'work', viewSession: 'conclave-view-abc12345' };
 
   it('creates the view session ATTACHED, never with -d', () => {
     // tmux's `server_check_unattached()` runs every server loop, so a DETACHED
@@ -297,7 +297,7 @@ describe('attach command builders', () => {
     // view into `work-prod`'s group, someone else's session. On a socket with no
     // server it starts one. The wrapper pane re-runs this on every respawn, and boot
     // recovery respawns every dead pane, so without this guard the owner exiting
-    // their session leaves Codeman creating shells on their machine.
+    // their session leaves Conclave creating shells on their machine.
     const cmd = buildForeignTmuxInvocation(target);
     const guard = cmd.indexOf('has-session');
     const create = cmd.indexOf('new-session');
@@ -317,7 +317,7 @@ describe('attach command builders', () => {
     expect(cmd).not.toContain("new-session -t '=work'");
     // The two commands that LOOK a session up both take `=`.
     expect(cmd).toContain("has-session -t '=work'");
-    expect(cmd).toContain("kill-session -t '=codeman-view-abc12345'");
+    expect(cmd).toContain("kill-session -t '=conclave-view-abc12345'");
   });
 
   it('keeps the guard on all three locations, not just the local one', () => {
@@ -382,12 +382,12 @@ describe('attach command builders', () => {
   });
 
   it('clears OUR OWN stale view before creating it, and only ours', () => {
-    // The view name is derived from Codeman's own session id, so a session with
+    // The view name is derived from Conclave's own session id, so a session with
     // that name can only ever be ours. `=` keeps the match exact, and killing a
     // session in a group removes only that session (measured: the owner's `work`
     // survived its grouped view being killed).
     const cmd = buildForeignTmuxInvocation(target);
-    expect(cmd).toContain("kill-session -t '=codeman-view-abc12345'");
+    expect(cmd).toContain("kill-session -t '=conclave-view-abc12345'");
     expect(cmd).not.toContain("kill-session -t '=work'");
     const kill = cmd.indexOf('kill-session');
     expect(kill).toBeGreaterThan(cmd.indexOf('has-session'));
@@ -410,7 +410,7 @@ describe('attach command builders', () => {
     const nasty = buildForeignAttachCommand({
       socketPath: '/tmp/a b',
       targetSession: 'ev;il`x`',
-      viewSession: 'codeman-view-1',
+      viewSession: 'conclave-view-1',
     });
     expect(nasty).toContain("'/tmp/a b'");
     // The metacharacters survive only INSIDE quotes, never as shell syntax. Checked
@@ -518,7 +518,7 @@ describe('the docker and ssh transports', () => {
     const cmd = buildForeignRemoteAttachCommand({
       socketPath: '/tmp/tmux-1000/default',
       targetSession: 'work',
-      viewSession: 'codeman-view-abc12345',
+      viewSession: 'conclave-view-abc12345',
       sshArgs: ['ssh', '-o BatchMode=yes'],
       sshTarget: 'me@host',
     });
@@ -533,9 +533,9 @@ describe('the docker and ssh transports', () => {
         dockerBase: 'docker',
         containerName: 'box',
         socketPath: '/tmp/tmux-0/default',
-        viewSession: 'codeman-view-abc12345',
+        viewSession: 'conclave-view-abc12345',
       })
-    ).toContain("kill-session -t '=codeman-view-abc12345'");
+    ).toContain("kill-session -t '=conclave-view-abc12345'");
   });
 
   describe('buildAdoptSessionCommand', () => {
@@ -549,7 +549,7 @@ describe('the docker and ssh transports', () => {
     it('attaches in place for a local target, and names the view after our session', () => {
       const cmd = buildAdoptSessionCommand(adopt, 'abc12345-rest');
       expect(cmd).toContain("has-session -t '=work'");
-      expect(cmd).toContain("-s 'codeman-view-abc12345'");
+      expect(cmd).toContain("-s 'conclave-view-abc12345'");
       expect(cmd).not.toMatch(/\b(ssh|docker)\b/);
     });
 
@@ -608,7 +608,7 @@ describe('the docker and ssh transports', () => {
       const launch = buildForeignRemoteAttachCommand({
         socketPath: '/tmp/tmux-1000/my sock',
         targetSession: 'my work',
-        viewSession: 'codeman-view-abc12345',
+        viewSession: 'conclave-view-abc12345',
         sshArgs: ['ssh', '-o BatchMode=yes'],
         sshTarget: 'me@host',
       });
@@ -617,7 +617,7 @@ describe('the docker and ssh transports', () => {
         env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` },
       });
       expect(out).toContain('<-S></tmp/tmux-1000/my sock><has-session><-t><=my work>');
-      expect(out).toContain('<new-session><-t><my work><-s><codeman-view-abc12345><;><set-option>');
+      expect(out).toContain('<new-session><-t><my work><-s><conclave-view-abc12345><;><set-option>');
     });
 
     it('leaves the PATH line for the far end to expand', () => {
@@ -628,7 +628,7 @@ describe('the docker and ssh transports', () => {
       const launch = buildForeignRemoteAttachCommand({
         socketPath: '/tmp/tmux-1000/default',
         targetSession: 'work',
-        viewSession: 'codeman-view-abc12345',
+        viewSession: 'conclave-view-abc12345',
         sshArgs: ['ssh', '-o BatchMode=yes'],
         sshTarget: 'me@host',
       });
@@ -744,13 +744,13 @@ describe('a tmux server that stops answering', () => {
       'CMFS /tmp/tmux-0/default',
       'CMFP\\t/tmp/tmux-0/default\\t900\\t0\\t1\\t1788092500\\t0\\t%1\\tbash\\tscratch\\t/home/me',
       'CMFH /tmp/tmux-0/stopped',
-      'CMFH /tmp/tmux-0/codeman-other',
+      'CMFH /tmp/tmux-0/conclave-other',
       'CMFQ',
     ].join('\n');
     const notes: string[] = [];
     const rows = candidatesFrom(stdout, 'local', 'local', {}, 'local', notes);
     expect(rows.map((r) => r.sessionName)).toEqual(['scratch']);
-    // Another Codeman's socket is not a session this list would ever show.
+    // Another Conclave's socket is not a session this list would ever show.
     expect(notes).toEqual(['local: 1 tmux server(s) did not answer, sessions on them are not listed']);
     // The adopt route reads a note with `skipped` in it as a refusal rather than as a
     // location it could not reach, and this one is the second kind.
@@ -907,7 +907,7 @@ describe('classifyForeignPaneMode truncation reporting', () => {
 
 describe('hooksAvailableForMode for an adopted session', () => {
   it('refuses claude when the process was adopted', () => {
-    // Adoption asks who STARTED the process. Codeman never installed its hooks
+    // Adoption asks who STARTED the process. Conclave never installed its hooks
     // block in that workspace, so answering by mode would dress an infinite wait
     // up as a timeout.
     expect(hooksAvailableForMode('claude')).toBe(true);

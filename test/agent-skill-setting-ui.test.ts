@@ -1,5 +1,5 @@
 /**
- * @fileoverview The Codeman Agent Skill switch (`agentSkillEnabled`) in App Settings,
+ * @fileoverview The Conclave Agent Skill switch (`agentSkillEnabled`) in App Settings,
  * on by default since 1.50.0.
  *
  * What is pinned, and why it matters:
@@ -35,7 +35,7 @@ const read = (name: string) => readFileSync(join(PUBLIC, name), 'utf8');
 const INDEX = read('index.html');
 const SCRIPTS = ['constants.js', 'app.js', 'settings-ui.js'].map(read);
 
-const DESKTOP_KEY = 'codeman-app-settings';
+const DESKTOP_KEY = 'conclave-app-settings';
 
 type Settings = Record<string, unknown>;
 interface SettingsApp {
@@ -100,7 +100,7 @@ async function boot(stored?: Settings) {
        var FocusTrap = function () { this.activate = () => {}; this.deactivate = () => {}; };
        var DEFAULT_VOICE_KEYTERMS = '';`,
       ...SCRIPTS,
-      'window.__App = CodemanApp;',
+      'window.__App = ConclaveApp;',
     ].join('\n')
   );
   const target = Object.create(win.__App.prototype);
@@ -238,6 +238,6 @@ describe('the App Settings row', () => {
   it('says it is on by default, that git does not list the copy, and how to remove copies', () => {
     expect(desc).toContain('On by default');
     expect(desc).toContain('ignores itself in git');
-    expect(desc).toContain('codeman skill uninstall --case <name>');
+    expect(desc).toContain('conclave skill uninstall --case <name>');
   });
 });

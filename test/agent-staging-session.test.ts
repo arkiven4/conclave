@@ -27,7 +27,7 @@ it('fences writes and reused-pid pane lifecycles without persisting prompt conte
     workingDir: '/tmp',
     mode: 'codex',
     mux,
-    muxSession: { muxName: 'codeman-test', sessionId: 'test', createdAt: 1, pid: 12345 },
+    muxSession: { muxName: 'conclave-test', sessionId: 'test', createdAt: 1, pid: 12345 },
   } as unknown as ConstructorParameters<typeof Session>[0]);
   const before = session.guardedInputSnapshot();
   expect(before?.composerSha).toBe(promptSha256(''));
@@ -82,7 +82,7 @@ it('checks conditional Enter at the dispatch boundary and holds concurrent input
     workingDir: '/tmp',
     mode: 'codex',
     mux,
-    muxSession: { muxName: 'codeman-test', sessionId: 'test', createdAt: 1, pid: 1 },
+    muxSession: { muxName: 'conclave-test', sessionId: 'test', createdAt: 1, pid: 1 },
   } as unknown as ConstructorParameters<typeof Session>[0]);
   try {
     const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -155,7 +155,7 @@ it('cancels an older automatic submit verifier before staging an identical promp
     workingDir: '/tmp',
     mode: 'codex',
     mux,
-    muxSession: { muxName: 'codeman-test', sessionId: 'test', createdAt: 1, pid: 1 },
+    muxSession: { muxName: 'conclave-test', sessionId: 'test', createdAt: 1, pid: 1 },
   } as unknown as ConstructorParameters<typeof Session>[0]);
   try {
     session.verifySubmitted('hello');
@@ -203,7 +203,7 @@ it('routes automatic verifier Enter through the shared guarded input boundary', 
     workingDir: '/tmp',
     mode: 'codex',
     mux,
-    muxSession: { muxName: 'codeman-test', sessionId: 'test', createdAt: 1, pid: 1 },
+    muxSession: { muxName: 'conclave-test', sessionId: 'test', createdAt: 1, pid: 1 },
   } as unknown as ConstructorParameters<typeof Session>[0]);
   try {
     session.verifySubmitted('hello');
@@ -250,7 +250,7 @@ it('refuses legacy one-shot prompt entrypoints during a guarded submission befor
     workingDir: '/tmp',
     mode: 'codex',
     mux,
-    muxSession: { muxName: 'codeman-test', sessionId: 'test', createdAt: 1, pid: 1 },
+    muxSession: { muxName: 'conclave-test', sessionId: 'test', createdAt: 1, pid: 1 },
   } as unknown as ConstructorParameters<typeof Session>[0]);
   const access = session as unknown as { ptyProcess: { write(data: string): void } | null };
   try {
@@ -287,7 +287,7 @@ it('counts an ordinary transport pending window before any awaited acknowledgeme
         return true;
       },
     },
-    muxSession: { muxName: 'codeman-12345678', sessionId: 'test', createdAt: 1, pid: 1 },
+    muxSession: { muxName: 'conclave-12345678', sessionId: 'test', createdAt: 1, pid: 1 },
   } as unknown as ConstructorParameters<typeof Session>[0]);
   try {
     const writing = session.writeViaMux('hello');
@@ -326,7 +326,7 @@ it('uses fresh normalized pane rows for working/dialog denial before exact compo
         throw Error('must use same frame');
       },
     },
-    muxSession: { muxName: 'codeman-12345678', sessionId: 'test', createdAt: 1, pid: 1 },
+    muxSession: { muxName: 'conclave-12345678', sessionId: 'test', createdAt: 1, pid: 1 },
   } as unknown as ConstructorParameters<typeof Session>[0]);
   try {
     const blocked = vi.spyOn(session as unknown as { _paneShowsBlocked(text: string): boolean }, '_paneShowsBlocked');
@@ -363,7 +363,7 @@ it('keeps raw user input synchronous and preserves receipts for focus/mouse/noop
         });
       },
     },
-    muxSession: { muxName: 'codeman-12345678', sessionId: 'test', createdAt: 1, pid: 1 },
+    muxSession: { muxName: 'conclave-12345678', sessionId: 'test', createdAt: 1, pid: 1 },
   } as unknown as ConstructorParameters<typeof Session>[0]);
   const access = session as unknown as {
     ptyProcess: { write(data: string): void; resize(cols: number, rows: number): void } | null;
@@ -421,7 +421,7 @@ it('refuses a message that would wrap using the actual captured indent and width
         return true;
       },
     },
-    muxSession: { muxName: 'codeman-12345678', sessionId: 'test', createdAt: 1, pid: 1 },
+    muxSession: { muxName: 'conclave-12345678', sessionId: 'test', createdAt: 1, pid: 1 },
   } as unknown as ConstructorParameters<typeof Session>[0]);
   const { GuardedStageStore, guardedComposerChrome } = await import('../src/agent-staging.js');
   const { getCli } = await import('../src/config/cli-registry/registry.js');
@@ -464,7 +464,7 @@ it('records a verifier re-press as the latest submit time', async () => {
     workingDir: '/tmp',
     mode: 'codex',
     mux: { isAvailable: () => true, capturePaneText: () => '› hello\n', sendInput: async () => true },
-    muxSession: { muxName: 'codeman-12345678', sessionId: 'test', createdAt: 1, pid: 1 },
+    muxSession: { muxName: 'conclave-12345678', sessionId: 'test', createdAt: 1, pid: 1 },
   } as unknown as ConstructorParameters<typeof Session>[0]);
   try {
     await session.writeViaMux('hello\r');
@@ -514,7 +514,7 @@ it('stages through a real session whose first post-write capture is the torn fra
         return true;
       },
     },
-    muxSession: { muxName: 'codeman-12345678', sessionId: 'test', createdAt: 1, pid: 1 },
+    muxSession: { muxName: 'conclave-12345678', sessionId: 'test', createdAt: 1, pid: 1 },
   } as unknown as ConstructorParameters<typeof Session>[0]);
   const { GuardedStageStore, guardedComposerChrome } = await import('../src/agent-staging.js');
   const { getCli } = await import('../src/config/cli-registry/registry.js');
@@ -565,7 +565,7 @@ it('offers no guarded input on an adopted pane, however much it looks like a com
       mode: 'codex',
       mux,
       adopt,
-      muxSession: { muxName: 'codeman-test', sessionId: 'test', createdAt: 1, pid: 12345 },
+      muxSession: { muxName: 'conclave-test', sessionId: 'test', createdAt: 1, pid: 12345 },
     } as unknown as ConstructorParameters<typeof Session>[0]);
   expect(build().guardedInputSnapshot()).not.toBeNull();
   expect(
@@ -573,7 +573,7 @@ it('offers no guarded input on an adopted pane, however much it looks like a com
       location: 'local',
       socketPath: '/tmp/tmux-1000/default',
       targetSession: 'work',
-      viewSession: 'codeman-view-00000000',
+      viewSession: 'conclave-view-00000000',
     }).guardedInputSnapshot()
   ).toBeNull();
 });

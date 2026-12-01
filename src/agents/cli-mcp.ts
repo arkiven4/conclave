@@ -1,9 +1,9 @@
 /**
- * @fileoverview AgentMeet MCP registration for CLIs that read MCP servers only from their user-level
+ * @fileoverview Conclave MCP registration for CLIs that read MCP servers only from their user-level
  * config (`capabilities.agentMcpRegister`, agy today). Opt-in by the user (owner decision 2026-11-29):
- * the CLI's own `mcp add` writes ONE `agentmeet` entry; the config file is copied to
- * `<file>.agentmeet-bak` first, and `off` runs the CLI's `mcp remove`. Outside a Codeman pane the server
- * finds no CODEMAN_API_URL and only reports that it is not configured.
+ * the CLI's own `mcp add` writes ONE `conclave` entry; the config file is copied to
+ * `<file>.conclave-bak` first, and `off` runs the CLI's `mcp remove`. Outside a Conclave pane the server
+ * finds no CONCLAVE_API_URL and only reports that it is not configured.
  */
 import fs from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -15,7 +15,7 @@ import { agentMcpServer } from './snapshot.js';
 import { AGENT_TOOL_NAMES } from '../mcp-server.js';
 import { writeFileAtomic } from './agent-store.js';
 
-export const AGENT_MCP_NAME = 'agentmeet';
+export const AGENT_MCP_NAME = 'conclave';
 
 function expand(argv: string[]): string[] {
   const s = agentMcpServer();
@@ -33,7 +33,7 @@ function setup(mode: string) {
   return { reg, bin, file: caps.mcpConfig ? join(homedir(), caps.mcpConfig.path) : undefined };
 }
 
-/** Whether the CLI's config already lists the agentmeet server (unreadable = false). */
+/** Whether the CLI's config already lists the conclave server (unreadable = false). */
 export async function cliMcpRegistered(mode: string): Promise<boolean> {
   const file = getCli(mode)?.capabilities.mcpConfig?.path;
   if (!file) return false;
@@ -45,7 +45,7 @@ export async function cliMcpRegistered(mode: string): Promise<boolean> {
   }
 }
 
-/** `settings` with the agentmeet tools added to (on) or removed from (off) `permissions.allow`; other entries kept. */
+/** `settings` with the conclave tools added to (on) or removed from (off) `permissions.allow`; other entries kept. */
 export function withAgentAllow(settings: Record<string, unknown>, entry: string, on: boolean): Record<string, unknown> {
   const ours = AGENT_TOOL_NAMES.map((t) => entry.replaceAll('{server}', AGENT_MCP_NAME).replaceAll('{tool}', t));
   const perms = (
@@ -74,7 +74,7 @@ async function applyAllow(mode: string, on: boolean): Promise<void> {
       // Never overwrite a file we could not read: the user's own settings would be lost.
       throw new AgentStoreError(`${allow.path} is not valid JSON; tool approvals not changed`, 'refused');
     }
-    await fs.copyFile(file, `${file}.agentmeet-bak`);
+    await fs.copyFile(file, `${file}.conclave-bak`);
   }
   await fs.mkdir(join(file, '..'), { recursive: true });
   await writeFileAtomic(file, JSON.stringify(withAgentAllow(settings, allow.entry, on), null, 2));
@@ -111,7 +111,7 @@ export async function setCliMcp(mode: string, on: boolean): Promise<{ registered
   const { reg, bin, file } = setup(mode);
   let backup: string | undefined;
   if (on && file) {
-    backup = `${file}.agentmeet-bak`;
+    backup = `${file}.conclave-bak`;
     await fs.copyFile(file, backup).catch((e: NodeJS.ErrnoException) => {
       if (e.code !== 'ENOENT') throw e; // no config yet: nothing to keep
       backup = undefined;

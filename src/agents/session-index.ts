@@ -8,7 +8,7 @@
  *               `RETENTION_DAYS` unless pinned
  * Everything is redacted before it is stored. Indexing is lazy (on search) and incremental by mtime.
  *
- * shortcut: transcripts are found for claude only (`<projects>/<dir>/<sessionId>.jsonl`, the id Codeman
+ * shortcut: transcripts are found for claude only (`<projects>/<dir>/<sessionId>.jsonl`, the id Conclave
  * launches with); other CLIs are searchable through their review summaries. Add their transcript
  * readers here when a review alone is not enough.
  */

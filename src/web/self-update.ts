@@ -1,7 +1,7 @@
 /**
  * @fileoverview Server-side logic for the in-app self-updater.
  *
- * Powers App Settings → Updates. Codeman is installed as a git clone and run
+ * Powers App Settings → Updates. Conclave is installed as a git clone and run
  * under systemd (Linux) or launchd (macOS); updating means `git checkout <release
  * tag> && npm install && npm run build && restart-the-service`. The hard part is
  * that the update restarts the very process performing it, so the actual work
@@ -9,7 +9,7 @@
  * progress to `dataPath('update-status.json')` which the browser polls across the
  * connection drop.
  *
- * Channel: latest tagged RELEASE (tags look like `codeman@0.9.3`). Dirty trees
+ * Channel: latest tagged RELEASE (tags look like `conclave@0.9.3`). Dirty trees
  * are auto-stashed (stash left for the user). Detection is manual (a button).
  *
  * Split into PURE helpers (semver/tag parsing, reconcile decision) that are unit
@@ -57,7 +57,7 @@ const require = createRequire(import.meta.url);
 const { version: APP_VERSION } = require('../../package.json') as { version: string };
 
 // Unit name / job label live in config/service-names.ts so install.sh, this
-// detector and `codeman service install` cannot drift apart. Unchanged for the
+// detector and `conclave service install` cannot drift apart. Unchanged for the
 // default instance.
 /** Path to the persisted update status file. */
 const STATUS_FILE = dataPath('update-status.json');
@@ -95,7 +95,7 @@ export interface ParsedVersion {
 }
 
 /**
- * Parse a semver out of a release tag. Accepts `codeman@0.9.3`, `aicodeman@0.9.3`,
+ * Parse a semver out of a release tag. Accepts `conclave@0.9.3`, `conclave@0.9.3`,
  * `v0.9.3`, and bare `0.9.3` (with optional `-prerelease`). Returns null if no
  * `X.Y.Z` is present.
  */
@@ -138,13 +138,13 @@ export function isNewerStableVersion(current: string, latest: string): boolean {
 export function pickLatestStableTag(tagRefs: string[]): { tag: string; version: string } | null {
   let best: { tag: string; parsed: ParsedVersion } | null = null;
   for (const raw of tagRefs) {
-    // Accept `refs/tags/codeman@0.9.3`, dereferenced `...^{}`, or bare tag names.
+    // Accept `refs/tags/conclave@0.9.3`, dereferenced `...^{}`, or bare tag names.
     const tag = raw
       .replace(/^.*refs\/tags\//, '')
       .replace(/\^\{\}$/, '')
       .trim();
     if (!tag) continue;
-    if (!/^(codeman|aicodeman)@\d+\.\d+\.\d+$/.test(tag) && !/^v?\d+\.\d+\.\d+$/.test(tag)) continue;
+    if (!/^(conclave|conclave)@\d+\.\d+\.\d+$/.test(tag) && !/^v?\d+\.\d+\.\d+$/.test(tag)) continue;
     const parsed = parseVersionFromTag(tag);
     if (!parsed || parsed.prerelease) continue;
     if (!best || compareVersions(parsed, best.parsed) > 0) {
@@ -157,7 +157,7 @@ export function pickLatestStableTag(tagRefs: string[]): { tag: string; version: 
 
 /** Tags must match this before they're ever passed to the shell. */
 export function isValidReleaseTag(tag: string): boolean {
-  return /^(codeman|aicodeman)@\d+\.\d+\.\d+$/.test(tag);
+  return /^(conclave|conclave)@\d+\.\d+\.\d+$/.test(tag);
 }
 
 /** Derive `{owner, repo}` from a GitHub SSH or HTTPS remote URL. */
@@ -191,7 +191,7 @@ export function reconcileStatusDecision(
 
   // A staged update that asked for a manual restart: if we're now running the
   // target version, the user (or supervisor) did restart — mark it completed so
-  // the UI stops showing the stale "restart Codeman to apply" instruction.
+  // the UI stops showing the stale "restart Conclave to apply" instruction.
   if (status.phase === 'completed-needs-manual-restart') {
     if (status.toVersion && runningVersion === status.toVersion) {
       return { ...status, phase: 'completed', message: `Updated to v${runningVersion}`, updatedAt: now };
@@ -255,7 +255,7 @@ export function expireStalledStatus(status: UpdateStatus | null, now: number): U
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Host command that resolves every environment blocker. */
-export const DOCKER_HOST_UPDATE_COMMAND = 'docker/Start-Codeman.sh';
+export const DOCKER_HOST_UPDATE_COMMAND = 'docker/Start-Conclave.sh';
 
 /**
  * Parse the SET keys out of a dotenv file. Commented-out lines are deliberately
@@ -288,7 +288,7 @@ export function diffRequiredEnvKeys(targetExample: string, userEnv: string): str
 
 /**
  * True when the container's restart policy relaunches it after the server exits.
- * `no` and an empty policy mean an in-place update would take Codeman DOWN
+ * `no` and an empty policy mean an in-place update would take Conclave DOWN
  * rather than restart it, so the update is refused instead.
  */
 export function isAutoRestartPolicy(name: string | null | undefined): boolean {
@@ -297,7 +297,7 @@ export function isAutoRestartPolicy(name: string | null | undefined): boolean {
 
 /**
  * PURE: may the container updater restart the server by exiting? Yes when the
- * Compose file declared it (`CODEMAN_RESTART_BY_EXIT=1`, set only there, since
+ * Compose file declared it (`CONCLAVE_RESTART_BY_EXIT=1`, set only there, since
  * that file is what sets `restart: unless-stopped`) or when the daemon reports an
  * auto-restart policy. Otherwise the answer is NO, and the updater stages the
  * build and asks for a manual restart instead of exiting: an unknown policy is
@@ -311,7 +311,7 @@ export function shouldRestartByExit(declared: boolean, restartPolicy: string | n
 
 /** The Compose file's declaration that exiting relaunches this container. */
 export function restartByExitDeclared(): boolean {
-  return process.env.CODEMAN_RESTART_BY_EXIT === '1';
+  return process.env.CONCLAVE_RESTART_BY_EXIT === '1';
 }
 
 export interface EnvironmentGateInput {
@@ -339,7 +339,7 @@ export interface EnvironmentGateInput {
  * ⚠️ An unknown hash (null) is NOT treated as "changed": a first update from a
  * container created before the fingerprint file existed has no baseline, and
  * failing closed there would block every such install from ever updating. The
- * baseline is written by `Start-Codeman.sh`, so it exists from the first
+ * baseline is written by `Start-Conclave.sh`, so it exists from the first
  * host-side start onward. An unknown restart policy is likewise not a blocker —
  * the shipped Compose file sets `unless-stopped`, and the probe needs the Docker
  * socket, which a user may not have mounted.
@@ -462,7 +462,7 @@ export function resolveInstallDir(): string {
  * also holds under runtimes that omit that file.
  */
 export function isRunningInContainer(): boolean {
-  return process.env.CODEMAN_IN_CONTAINER === '1' || existsSync('/.dockerenv');
+  return process.env.CONCLAVE_IN_CONTAINER === '1' || existsSync('/.dockerenv');
 }
 
 /**
@@ -475,7 +475,7 @@ export const ARCHIVE_INSTALL_MARKER = '.install-source';
 /** How an `archive` install updates: the installer replaces it with a fresh build. */
 export const ARCHIVE_UPDATE_HINT =
   'This install has no git checkout, so it cannot update in place. Re-run the installer to update: ' +
-  'curl -fsSL https://getcodeman.com/install | bash';
+  'curl -fsSL https://raw.githubusercontent.com/arkiven4/conclave/main/install.sh | bash';
 
 export function detectInstallKind(dir: string): InstallKind {
   // A container whose code is a bind-mounted checkout updates in place (the pull
@@ -495,7 +495,7 @@ export function canSelfUpdateInPlace(kind: InstallKind): boolean {
   return kind === 'git' || kind === 'docker-compose';
 }
 
-/** Path of the fingerprint baseline written by `docker/Start-Codeman.sh`. */
+/** Path of the fingerprint baseline written by `docker/Start-Conclave.sh`. */
 const DOCKER_ENV_APPLIED_FILE = dataPath('docker-env-applied.json');
 
 /** Files whose content defines the container ENVIRONMENT (vs. the app's code). */
@@ -523,7 +523,7 @@ function readFileOrNull(path: string): string | null {
 
 /**
  * The fingerprints the RUNNING container was created from, recorded on the host
- * by `Start-Codeman.sh` at each build/recreate. Returns nulls when absent (a
+ * by `Start-Conclave.sh` at each build/recreate. Returns nulls when absent (a
  * container started before this file existed) — `computeEnvironmentBlockers()`
  * deliberately treats an unknown baseline as "not a blocker".
  */
@@ -615,7 +615,7 @@ export function detectSupervisor(): SupervisorKind {
   if (isRunningInContainer()) return 'docker-compose';
   if (process.platform === 'darwin') {
     if (existsSync(join(homedir(), 'Library', 'LaunchAgents', `${LAUNCHD_LABEL}.plist`))) return 'launchd';
-    // Headless Macs (no GUI login → no gui domain) run Codeman as a system-level
+    // Headless Macs (no GUI login → no gui domain) run Conclave as a system-level
     // LaunchDaemon instead. Restarting one needs no root IF it has KeepAlive: the
     // updater just kills the server and launchd respawns it on the new build. Only
     // claim this supervisor when the daemon is actually bootstrapped and KeepAlive.
@@ -638,7 +638,7 @@ export function detectSupervisor(): SupervisorKind {
 }
 
 function isSelfUpdateEnabled(): boolean {
-  return process.env.CODEMAN_DISABLE_SELF_UPDATE !== '1';
+  return process.env.CONCLAVE_DISABLE_SELF_UPDATE !== '1';
 }
 
 /** Inspect the running install: kind, dir, branch, dirtiness, supervisor, version. */
@@ -675,7 +675,7 @@ async function fetchLatestReleaseFromGitHub(
   const timer = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS);
   try {
     const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/latest`, {
-      headers: { 'User-Agent': 'codeman-self-update', Accept: 'application/vnd.github+json' },
+      headers: { 'User-Agent': 'conclave-self-update', Accept: 'application/vnd.github+json' },
       signal: controller.signal,
     });
     if (!res.ok) return null;
@@ -783,7 +783,7 @@ export type StartUpdateResult =
  * Copy the updater script OUT of the repo before running it. The script lives in
  * the very repo it's about to `git checkout`, and bash reads scripts lazily — so
  * running the in-repo copy risks executing torn/old-tag bytes after checkout.
- * Run a snapshot under ~/.codeman instead (git never touches it).
+ * Run a snapshot under ~/.conclave instead (git never touches it).
  */
 function stageRunner(installDir: string): string | null {
   const src = join(installDir, 'scripts', 'self-update.sh');
@@ -797,7 +797,7 @@ function stageRunner(installDir: string): string | null {
 /**
  * Launch the updater so it OUTLIVES the service restart it triggers.
  * - Linux + systemd: a transient `--scope` cgroup, independent of the
- *   codeman-web service lifecycle (survives `systemctl restart` regardless of
+ *   conclave-web service lifecycle (survives `systemctl restart` regardless of
  *   the unit's KillMode). Inherits our env so node/npm/git stay on PATH.
  * - Everything else: `setsid` into a new session (escapes launchd's process-group
  *   kill); plain detached spawn as the last resort.
@@ -840,17 +840,17 @@ function launchDetached(runner: string, args: string[]): void {
 export async function startUpdate(): Promise<StartUpdateResult> {
   const info = getInstallInfo();
   if (!info.selfUpdateEnabled) {
-    return { ok: false, code: 'disabled', message: 'Self-update is disabled (CODEMAN_DISABLE_SELF_UPDATE=1).' };
+    return { ok: false, code: 'disabled', message: 'Self-update is disabled (CONCLAVE_DISABLE_SELF_UPDATE=1).' };
   }
   if (!canSelfUpdateInPlace(info.installKind)) {
     return {
       ok: false,
       code: 'not-git',
       message: isRunningInContainer()
-        ? 'This container has no repository mounted. Update from the host with docker/Start-Codeman.sh.'
+        ? 'This container has no repository mounted. Update from the host with docker/Start-Conclave.sh.'
         : info.installKind === 'archive'
           ? ARCHIVE_UPDATE_HINT
-          : 'This is not a git install. Update with: npm i -g aicodeman@latest',
+          : 'This is not a git install. Update with: npm i -g conclave@latest',
     };
   }
   const existing = readCurrentUpdateStatus();
@@ -903,7 +903,7 @@ export async function startUpdate(): Promise<StartUpdateResult> {
   };
   writeUpdateStatusAtomic(status);
 
-  const logFile = join(tmpdir(), `codeman-update-${updateId}.log`);
+  const logFile = join(tmpdir(), `conclave-update-${updateId}.log`);
   const args = [
     '--repo',
     info.installDir,

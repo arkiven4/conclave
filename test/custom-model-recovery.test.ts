@@ -62,7 +62,7 @@ describe('_restoreCustomModel: bookkeeping rebuilt from the current recipe', () 
     // keys, no configDir. The rebuilt record must carry the per-session config dir the
     // CURRENT recipe wrote (so clearing deletes it) while KEEPING the saved keys, which
     // the tmux session may still carry `setenv`s for (the union is what a clear unsets).
-    const dshHome = join(homedir(), 'codeman-recovery-dsh-home');
+    const dshHome = join(homedir(), 'conclave-recovery-dsh-home');
     mkdirSync(join(dshHome, 'profiles'), { recursive: true });
     vi.stubEnv('DSH_HOME', dshHome);
     await writeCustomModelHosts(getDataDir(), [endpoint()]);
@@ -80,7 +80,7 @@ describe('_restoreCustomModel: bookkeeping rebuilt from the current recipe', () 
     expect(persisted?.configDir).toBe(customModelConfigDir(session.id));
     expect(persisted?.launchModel).toBeUndefined();
     expect(new Set(persisted?.envKeys)).toEqual(
-      new Set(['DEEPSEEK_BASE_URL', 'DEEPSEEK_API_KEY', 'DSH_HOME', 'CODEMAN_CUSTOM_MODEL_API_KEY'])
+      new Set(['DEEPSEEK_BASE_URL', 'DEEPSEEK_API_KEY', 'DSH_HOME', 'CONCLAVE_CUSTOM_MODEL_API_KEY'])
     );
     rmSync(dshHome, { recursive: true, force: true });
   });
@@ -102,11 +102,11 @@ describe('_restoreCustomModel: bookkeeping rebuilt from the current recipe', () 
 
   describe("a session's own value across a restart", () => {
     const OWN_HOME = '/home/u/my-dsh';
-    const ORIGINAL_MULTIUSER = process.env.CODEMAN_MULTIUSER;
+    const ORIGINAL_MULTIUSER = process.env.CONCLAVE_MULTIUSER;
 
     afterEach(() => {
-      if (ORIGINAL_MULTIUSER === undefined) delete process.env.CODEMAN_MULTIUSER;
-      else process.env.CODEMAN_MULTIUSER = ORIGINAL_MULTIUSER;
+      if (ORIGINAL_MULTIUSER === undefined) delete process.env.CONCLAVE_MULTIUSER;
+      else process.env.CONCLAVE_MULTIUSER = ORIGINAL_MULTIUSER;
     });
 
     /** What a previous run left in state.json for a deepseek session on its own home. */
@@ -117,11 +117,11 @@ describe('_restoreCustomModel: bookkeeping rebuilt from the current recipe', () 
         {
           endpointId: 'ep',
           modelId: 'qwen3',
-          envKeys: ['DSH_HOME', 'CODEMAN_CUSTOM_MODEL_API_KEY'],
+          envKeys: ['DSH_HOME', 'CONCLAVE_CUSTOM_MODEL_API_KEY'],
           configDir: customModelConfigDir(previous.id),
           homeEnvVar: 'DSH_HOME',
         },
-        { DSH_HOME: customModelConfigDir(previous.id), CODEMAN_CUSTOM_MODEL_API_KEY: 'k' }
+        { DSH_HOME: customModelConfigDir(previous.id), CONCLAVE_CUSTOM_MODEL_API_KEY: 'k' }
       );
       return JSON.parse(JSON.stringify(previous.getCustomModelForPersist())) as CustomModelBookkeeping;
     }
@@ -141,8 +141,8 @@ describe('_restoreCustomModel: bookkeeping rebuilt from the current recipe', () 
     it('never fills an entry the own home lacks from the server home', async () => {
       // The first apply skipped `settings.yaml`, since the own home has none. Recovery finds
       // that gap and, with no lookup, used to fill it with the server's settings.
-      const serverHome = join(homedir(), 'codeman-recovery-server-dsh');
-      const ownHome = join(homedir(), 'codeman-recovery-own-dsh');
+      const serverHome = join(homedir(), 'conclave-recovery-server-dsh');
+      const ownHome = join(homedir(), 'conclave-recovery-own-dsh');
       mkdirSync(join(ownHome, 'profiles'), { recursive: true });
       mkdirSync(serverHome, { recursive: true });
       writeFileSync(join(serverHome, 'settings.yaml'), 'server: true\n');
@@ -154,7 +154,7 @@ describe('_restoreCustomModel: bookkeeping rebuilt from the current recipe', () 
       await restoreCustomModel(session, {
         endpointId: 'ep',
         modelId: 'qwen3',
-        envKeys: ['DSH_HOME', 'CODEMAN_CUSTOM_MODEL_API_KEY'],
+        envKeys: ['DSH_HOME', 'CONCLAVE_CUSTOM_MODEL_API_KEY'],
         homeEnvVar: 'DSH_HOME',
         ownEnv: { DSH_HOME: ownHome },
       });
@@ -204,7 +204,7 @@ describe('_restoreCustomModel: bookkeeping rebuilt from the current recipe', () 
       // this record must not be a way around it.
       await writeCustomModelHosts(getDataDir(), [endpoint()]);
       const saved = savedByPreviousRun();
-      process.env.CODEMAN_MULTIUSER = '1';
+      process.env.CONCLAVE_MULTIUSER = '1';
       const session = new Session({ workingDir: '/tmp', mode: 'deepseek', owner: 'nobody' });
       configs.push(session.id);
 

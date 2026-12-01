@@ -2,7 +2,7 @@
 //!
 //! Nothing here touches the UI, the network or the disk, so the whole module is
 //! unit-tested on its own. That matters more than usual here: the frames inside
-//! the window can show content Codeman did not write (a rendered HTML file, a
+//! the window can show content Conclave did not write (a rendered HTML file, a
 //! proxied dashboard), and these functions are what keeps that content from
 //! steering the app.
 
@@ -14,9 +14,9 @@ use serde::Deserialize;
 use url::{Host, Position, Url};
 
 /// The custom scheme the bundled connect page is served from.
-pub const APP_SCHEME: &str = "codemanapp";
+pub const APP_SCHEME: &str = "conclaveapp";
 /// The connect page itself (wry serves custom schemes as `<scheme>://localhost/`).
-pub const CONNECT_PAGE: &str = "codemanapp://localhost/index.html";
+pub const CONNECT_PAGE: &str = "conclaveapp://localhost/index.html";
 
 /// Caps on what a page may hand the native side.
 pub const MAX_URL_LEN: usize = 4096;
@@ -76,14 +76,14 @@ pub fn loaded_on_commit(phase: &Phase, committed: &str) -> Option<Phase> {
 /// query and fragment dropped, and the path ending in `/` so `api/status`
 /// joins below a base path. The scheme is `https` for a tailnet `.ts.net`
 /// name on its own, which is `tailscale serve`, and `http` otherwise. A
-/// `.ts.net` name with a port is Codeman's own listener, which speaks plain
+/// `.ts.net` name with a port is Conclave's own listener, which speaks plain
 /// http: guessing https there ended in a TLS error with no way forward, while
 /// the other mistake (http to an https port) gets a button for the https
 /// address (ProbeOutcome::MaybeHttps).
 pub fn normalize_server_url(input: &str) -> Result<Url, String> {
     let s = input.trim();
     if s.is_empty() {
-        return Err("Enter the address of your Codeman server.".into());
+        return Err("Enter the address of your Conclave server.".into());
     }
     if s.len() > MAX_URL_LEN {
         return Err("That address is too long.".into());
@@ -126,9 +126,9 @@ pub fn same_origin(a: &Url, b: &Url) -> bool {
 
 /// Whether `url` lies below the server's base path on the server's origin. The
 /// Basic `Authorization` header goes only to such URLs, so another app sharing
-/// the origin (`/grafana/` next to `/codeman/`) never receives the password.
-/// `server.path()` always ends in `/` (normalize_server_url), so `/codemanx/`
-/// is not below `/codeman/`. The part below the base is decoded once, as
+/// the origin (`/grafana/` next to `/conclave/`) never receives the password.
+/// `server.path()` always ends in `/` (normalize_server_url), so `/conclavex/`
+/// is not below `/conclave/`. The part below the base is decoded once, as
 /// is_popout_target does, and may hold no `.` or `..` segment: the url crate
 /// resolves a literal `..`, but `..%2Fgrafana/` reaches a proxy that decodes
 /// before it routes as a way out of the base. A path that does not decode is
@@ -149,12 +149,12 @@ pub fn is_loopback(url: &Url) -> bool {
     }
 }
 
-/// Whether the app may offer to start Codeman for this address: plain HTTP to
-/// `localhost` or `127.0.0.1`. `codeman web -d` binds 127.0.0.1 (start_args
-/// passes no `--host`, because Codeman's hooks call the server at 127.0.0.1),
+/// Whether the app may offer to start Conclave for this address: plain HTTP to
+/// `localhost` or `127.0.0.1`. `conclave web -d` binds 127.0.0.1 (start_args
+/// passes no `--host`, because Conclave's hooks call the server at 127.0.0.1),
 /// so for another loopback address (`::1`, `127.0.0.2`) the start would
 /// succeed and the window still could not reach it. An `https://` loopback
-/// server would carry Codeman's self-signed certificate, which the web view
+/// server would carry Conclave's self-signed certificate, which the web view
 /// refuses, so starting one would only lead to a second failure.
 pub fn can_start_locally(url: &Url) -> bool {
     url.scheme() == "http"
@@ -166,7 +166,7 @@ pub fn can_start_locally(url: &Url) -> bool {
         }
 }
 
-/// The `codeman web` arguments that start a server answering at `url`.
+/// The `conclave web` arguments that start a server answering at `url`.
 pub fn start_args(url: &Url) -> Vec<String> {
     let port = url.port_or_known_default().unwrap_or(80);
     let mut args = vec![
@@ -183,10 +183,10 @@ pub fn start_args(url: &Url) -> Vec<String> {
     args
 }
 
-/// Whether a frame runs Codeman's own app shell, the only page allowed to use
-/// `window.CodemanHost`: the dashboard (the base path itself or `index.html`)
+/// Whether a frame runs Conclave's own app shell, the only page allowed to use
+/// `window.ConclaveHost`: the dashboard (the base path itself or `index.html`)
 /// and a session pop-out (`session/<id>`). An allowlist, so rendered HTML
-/// files (`html-view/`), proxied dashboards (`webview/`) and any route Codeman
+/// files (`html-view/`), proxied dashboards (`webview/`) and any route Conclave
 /// adds later stay out. The raw path must hold no `%` at all: the server routes
 /// the DECODED path while this compares the raw one, so `/%68tml-view/`
 /// reaches the html-view route while reading as some other path here.
@@ -203,7 +203,7 @@ pub fn trusted_frame(frame: &Url, server: &Url) -> bool {
     }
 }
 
-/// Whether a same-origin URL is one of the pages Codeman's frontend opens in a
+/// Whether a same-origin URL is one of the pages Conclave's frontend opens in a
 /// window of its own, and so may become an app window: a session pop-out
 /// (`session/<id>`), a rendered HTML file (`html-view/...`, served with a
 /// sandbox CSP), a detached file preview or attachment (`api/sessions/<id>/`
@@ -215,7 +215,7 @@ pub fn trusted_frame(frame: &Url, server: &Url) -> bool {
 /// Everything else on the origin is refused, a proxied dashboard under
 /// `webview/` above all. A browser keeps the opener frame's sandbox on a popup;
 /// a fresh web view does not, so a dashboard opened here would run top-level as
-/// Codeman's origin, cookie and all. The server's router matches the decoded
+/// Conclave's origin, cookie and all. The server's router matches the decoded
 /// path, so the part below the base is decoded once, and anything a second
 /// decoding or a path normalizer could still turn into another route (a `%`
 /// left over, `.` or `..` segments, a backslash, NUL, userinfo) fails closed.
@@ -228,7 +228,7 @@ pub fn is_popout_target(url: &Url, server: &Url) -> bool {
 /// is_popout_target's own classification, so it is Some exactly when that
 /// accepts the URL as a session page. The id is decoded once, the form the
 /// server's router hands the session route: `session/a%62c` and
-/// `%73ession/abc` both give `abc`. Codeman opens pop-outs as
+/// `%73ession/abc` both give `abc`. Conclave opens pop-outs as
 /// `session/<encodeURIComponent(id)>`, so this is the id its dashboard knows.
 pub fn session_id_of(url: &Url, server: &Url) -> Option<String> {
     match popout_kind(url, server)? {
@@ -287,13 +287,13 @@ fn popout_kind(url: &Url, server: &Url) -> Option<Popout> {
 /// The part of `url`'s path below the server's base path, percent-decoded once
 /// (the way the server's router sees it). None when the raw path is not below
 /// the base, or does not decode. The base is matched on the RAW path, as the
-/// server's own base-path strip does, so `/%63odeman/` is not below `/codeman/`.
+/// server's own base-path strip does, so `/%63odeman/` is not below `/conclave/`.
 fn below_base_decoded(url: &Url, server: &Url) -> Option<String> {
     percent_decode_once(url.path().strip_prefix(server.path())?)
 }
 
 /// Whether a Basic challenge whose 401 came from `failed` (the failure
-/// response's URL) is Codeman's own login, the only one the app answers with
+/// response's URL) is Conclave's own login, the only one the app answers with
 /// the saved password and the only one whose refusal sends the user back to
 /// the connect screen. It has to lie below the base path on the server's
 /// origin (within_base), which keeps another app on the same origin from ever
@@ -302,8 +302,8 @@ fn below_base_decoded(url: &Url, server: &Url) -> Option<String> {
 ///
 /// - `webview/` relays a proxied dashboard's status and headers,
 ///   `WWW-Authenticate` included, so a Basic-protected dashboard would
-///   otherwise be answered with Codeman's login and, when it refuses that,
-///   read as Codeman refusing it.
+///   otherwise be answered with Conclave's login and, when it refuses that,
+///   read as Conclave refusing it.
 /// - `html-view/` serves an agent-written page that runs in an opaque origin
 ///   with its capability as its only credential, so a 401 there is a dead
 ///   capability, never a reason to send the password.
@@ -312,7 +312,7 @@ fn below_base_decoded(url: &Url, server: &Url) -> Option<String> {
 /// uses, as the server's router sees it, so `%77ebview/` counts as `webview/`;
 /// a path that does not decode is not ours (fail closed: WebKit's default
 /// handling, never the password). What this cannot see: a dashboard asset
-/// requested by a ROOT-ABSOLUTE URL (`fetch('/api/data')`), which Codeman
+/// requested by a ROOT-ABSOLUTE URL (`fetch('/api/data')`), which Conclave
 /// relays to the dashboard by its `Referer`, carries no `webview/` in its path,
 /// so its 401 reads as in scope here.
 pub fn challenge_in_scope(failed: &Url, server: &Url) -> bool {
@@ -324,7 +324,7 @@ pub fn challenge_in_scope(failed: &Url, server: &Url) -> bool {
 }
 
 /// Decode `%XX` escapes once. None for a `%` that starts no escape, or for
-/// bytes that are not UTF-8 (fail closed: no Codeman route needs either).
+/// bytes that are not UTF-8 (fail closed: no Conclave route needs either).
 fn percent_decode_once(s: &str) -> Option<String> {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -510,7 +510,7 @@ pub fn navigation(target: &str, phase: &Phase) -> Navigation {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum NewWindow {
-    /// One of Codeman's own pop-out pages that this path may open (see
+    /// One of Conclave's own pop-out pages that this path may open (see
     /// new_window): a full app window with every handler attached.
     AppWindow(Url),
     /// Another site: the default browser.
@@ -528,8 +528,8 @@ pub enum Via {
     /// new-window handler from ANY frame without saying which: a rendered HTML
     /// file or a proxied dashboard can ask this way as easily as the dashboard.
     Script,
-    /// `CodemanHost.openWindow`, which parse_ipc accepts only from a frame
-    /// running Codeman's own app shell (trusted_frame).
+    /// `ConclaveHost.openWindow`, which parse_ipc accepts only from a frame
+    /// running Conclave's own app shell (trusted_frame).
     Host,
 }
 
@@ -539,9 +539,9 @@ pub enum Via {
 /// become app windows, and which ones depends on who asked:
 ///
 /// - Via::Host: every pop-out target (is_popout_target).
-/// - Via::Script: only the file and download routes, the pages Codeman itself
-///   opens with `window.open`. Codeman opens session pop-outs and rendered
-///   HTML files through `CodemanHost.openWindow` when it runs in the app, so a
+/// - Via::Script: only the file and download routes, the pages Conclave itself
+///   opens with `window.open`. Conclave opens session pop-outs and rendered
+///   HTML files through `ConclaveHost.openWindow` when it runs in the app, so a
 ///   script asking for `session/<id>` or `html-view/` is some other frame, and
 ///   gets nothing: a rendered HTML file could otherwise open copies of itself
 ///   as top-level windows, each passing for one of the app's own.
@@ -574,7 +574,7 @@ pub fn basic_auth_header(username: &str, password: &str) -> String {
     format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(raw))
 }
 
-/// Calls the server's own page makes through `window.CodemanHost`.
+/// Calls the server's own page makes through `window.ConclaveHost`.
 #[derive(Debug, PartialEq, Eq)]
 pub enum HostCmd {
     OpenWindow(String),
@@ -607,7 +607,7 @@ pub enum ConnectCmd {
     SetAutoConnect(bool),
     SetStartFullscreen(bool),
     OpenExternal(String),
-    /// Look at the Codeman on this Mac (setup::inspect): `quick` skips the
+    /// Look at the Conclave on this Mac (setup::inspect): `quick` skips the
     /// login shell, `deep` also asks its interactive profile.
     LocalStatus {
         quick: bool,
@@ -630,7 +630,7 @@ pub enum ConnectCmd {
     InstallAttach,
     /// Stop whichever graphical run is going.
     InstallCancel,
-    /// Fetch the installer to add a coding agent to a Mac that has Codeman.
+    /// Fetch the installer to add a coding agent to a Mac that has Conclave.
     AgentPrepare,
     /// Add this agent: an id in the shape of the installer's catalogue.
     AgentStart {
@@ -759,7 +759,7 @@ fn is_connect_page(frame: &Url) -> bool {
 ///   is still the live document (Connect, or Loading before the server page
 ///   commits).
 /// - A server page is listened to only once it committed, and only from a
-///   frame running Codeman's own app shell (trusted_frame).
+///   frame running Conclave's own app shell (trusted_frame).
 pub fn parse_ipc(frame_url: &str, body: &str, phase: &Phase, is_main_window: bool) -> Option<Ipc> {
     if body.len() > MAX_MESSAGE_LEN {
         return None;
@@ -827,9 +827,9 @@ pub fn parse_ipc(frame_url: &str, body: &str, phase: &Phase, is_main_window: boo
 }
 
 /// The tab strip across the top of the window (assets/tabs.html).
-pub const STRIP_PAGE: &str = "codemanapp://localhost/tabs.html";
+pub const STRIP_PAGE: &str = "conclaveapp://localhost/tabs.html";
 /// The overview of every server (assets/overview.html).
-pub const OVERVIEW_PAGE: &str = "codemanapp://localhost/overview.html";
+pub const OVERVIEW_PAGE: &str = "conclaveapp://localhost/overview.html";
 
 /// What the tab strip asks for. Tab ids are the app's own numbers; a stale or
 /// made-up one matches no tab and does nothing.
@@ -865,7 +865,7 @@ pub enum StripCmd {
 pub enum OverviewCmd {
     Ready,
     Open(u64),
-    /// Show that tab and select the session in Codeman's page
+    /// Show that tab and select the session in Conclave's page
     /// (`tabs::is_session_id` is checked before it goes anywhere).
     OpenSession {
         tab: u64,
@@ -992,10 +992,10 @@ mod tests {
             "https://box.tailf80371.ts.net/"
         );
         assert_eq!(
-            normalize_server_url("Box.Tailf80371.TS.NET/codeman").unwrap().as_str(),
-            "https://box.tailf80371.ts.net/codeman/"
+            normalize_server_url("Box.Tailf80371.TS.NET/conclave").unwrap().as_str(),
+            "https://box.tailf80371.ts.net/conclave/"
         );
-        // With a port it is Codeman's own listener, not tailscale serve.
+        // With a port it is Conclave's own listener, not tailscale serve.
         assert_eq!(
             normalize_server_url("box.tailf80371.ts.net:3000").unwrap().as_str(),
             "http://box.tailf80371.ts.net:3000/"
@@ -1012,8 +1012,8 @@ mod tests {
             "https://box.tailf80371.ts.net:8443/"
         );
         assert_eq!(
-            normalize_server_url("https://host/codeman").unwrap().as_str(),
-            "https://host/codeman/"
+            normalize_server_url("https://host/conclave").unwrap().as_str(),
+            "https://host/conclave/"
         );
         assert_eq!(
             normalize_server_url("http://host:3000/?x=1#y").unwrap().as_str(),
@@ -1057,8 +1057,8 @@ mod tests {
     fn start_locally_only_where_the_daemon_binds() {
         assert!(can_start_locally(&u("http://127.0.0.1:3000/")));
         assert!(can_start_locally(&u("http://localhost:3000/")));
-        assert!(can_start_locally(&u("http://LOCALHOST:3000/codeman/")));
-        // Loopback, but `codeman web -d` binds 127.0.0.1 only.
+        assert!(can_start_locally(&u("http://LOCALHOST:3000/conclave/")));
+        // Loopback, but `conclave web -d` binds 127.0.0.1 only.
         assert!(!can_start_locally(&u("http://127.0.0.2:3000/")));
         assert!(!can_start_locally(&u("http://[::1]:3000/")));
         assert!(!can_start_locally(&u("https://127.0.0.1:3000/")));
@@ -1075,8 +1075,8 @@ mod tests {
         );
         assert_eq!(start_args(&u("http://localhost/")), vec!["web", "-d", "--port", "80"]);
         assert_eq!(
-            start_args(&u("http://127.0.0.1:4100/codeman/")),
-            vec!["web", "-d", "--port", "4100", "--base-url", "/codeman"]
+            start_args(&u("http://127.0.0.1:4100/conclave/")),
+            vec!["web", "-d", "--port", "4100", "--base-url", "/conclave"]
         );
     }
 
@@ -1096,26 +1096,26 @@ mod tests {
 
     #[test]
     fn a_commit_from_the_loading_server_is_the_loaded_page() {
-        let server = Url::parse("https://box.ts.net/codeman/").unwrap();
+        let server = Url::parse("https://box.ts.net/conclave/").unwrap();
         let loading = Phase::Loading(server.clone());
         assert_eq!(
-            loaded_on_commit(&loading, "https://box.ts.net/codeman/"),
+            loaded_on_commit(&loading, "https://box.ts.net/conclave/"),
             Some(Phase::Loaded(server.clone()))
         );
         // Any page of that origin counts: the server may redirect within it.
         assert_eq!(
-            loaded_on_commit(&loading, "https://box.ts.net/codeman/session/abc"),
+            loaded_on_commit(&loading, "https://box.ts.net/conclave/session/abc"),
             Some(Phase::Loaded(server.clone()))
         );
         // Another origin, the connect page, or junk: still loading.
-        assert_eq!(loaded_on_commit(&loading, "https://other.ts.net/codeman/"), None);
-        assert_eq!(loaded_on_commit(&loading, "http://box.ts.net/codeman/"), None);
+        assert_eq!(loaded_on_commit(&loading, "https://other.ts.net/conclave/"), None);
+        assert_eq!(loaded_on_commit(&loading, "http://box.ts.net/conclave/"), None);
         assert_eq!(loaded_on_commit(&loading, CONNECT_PAGE), None);
         assert_eq!(loaded_on_commit(&loading, "not a url"), None);
         // Only a load under way can finish.
-        assert_eq!(loaded_on_commit(&Phase::Connect, "https://box.ts.net/codeman/"), None);
+        assert_eq!(loaded_on_commit(&Phase::Connect, "https://box.ts.net/conclave/"), None);
         assert_eq!(
-            loaded_on_commit(&Phase::Loaded(server), "https://box.ts.net/codeman/"),
+            loaded_on_commit(&Phase::Loaded(server), "https://box.ts.net/conclave/"),
             None
         );
     }
@@ -1144,10 +1144,10 @@ mod tests {
 
     #[test]
     fn navigation_while_loading() {
-        let loading = Phase::Loading(u("http://127.0.0.1:3000/codeman/"));
+        let loading = Phase::Loading(u("http://127.0.0.1:3000/conclave/"));
         // The load itself, and the connect page the app may go back to.
         assert_eq!(
-            navigation("http://127.0.0.1:3000/codeman/", &loading),
+            navigation("http://127.0.0.1:3000/conclave/", &loading),
             Navigation::Allow
         );
         assert_eq!(navigation(CONNECT_PAGE, &loading), Navigation::Allow);
@@ -1211,7 +1211,7 @@ mod tests {
         let loaded = Phase::Loaded(u("http://127.0.0.1:3000/"));
         let script = |s: &str| new_window(s, &loaded, Via::Script);
         let host = |s: &str| new_window(s, &loaded, Via::Host);
-        // What Codeman itself opens with window.open: either way.
+        // What Conclave itself opens with window.open: either way.
         for s in [
             "http://127.0.0.1:3000/api/sessions/s1/file-raw?path=src%2Fa.png",
             "http://127.0.0.1:3000/api/sessions/s1/file-raw?path=a.txt&download=true",
@@ -1227,7 +1227,7 @@ mod tests {
             assert_eq!(script(s), NewWindow::AppWindow(u(s)), "{s}");
             assert_eq!(host(s), NewWindow::AppWindow(u(s)), "{s}");
         }
-        // What Codeman opens only through CodemanHost: refused to a script,
+        // What Conclave opens only through ConclaveHost: refused to a script,
         // in any spelling the pop-out check accepts.
         for s in [
             "http://127.0.0.1:3000/session/abc",
@@ -1250,26 +1250,26 @@ mod tests {
             assert_eq!(host(s), NewWindow::Deny, "{s}");
         }
 
-        let based = Phase::Loaded(u("https://host/codeman/"));
+        let based = Phase::Loaded(u("https://host/conclave/"));
         assert_eq!(
             new_window(
-                "https://host/codeman/api/sessions/s1/file-raw?path=a",
+                "https://host/conclave/api/sessions/s1/file-raw?path=a",
                 &based,
                 Via::Script
             ),
-            NewWindow::AppWindow(u("https://host/codeman/api/sessions/s1/file-raw?path=a"))
+            NewWindow::AppWindow(u("https://host/conclave/api/sessions/s1/file-raw?path=a"))
         );
         assert_eq!(
             new_window("https://host/api/download?path=a", &based, Via::Script),
             NewWindow::Deny
         );
         assert_eq!(
-            new_window("https://host/codeman/session/abc", &based, Via::Script),
+            new_window("https://host/conclave/session/abc", &based, Via::Script),
             NewWindow::Deny
         );
         assert_eq!(
-            new_window("https://host/codeman/session/abc", &based, Via::Host),
-            NewWindow::AppWindow(u("https://host/codeman/session/abc"))
+            new_window("https://host/conclave/session/abc", &based, Via::Host),
+            NewWindow::AppWindow(u("https://host/conclave/session/abc"))
         );
     }
 
@@ -1277,7 +1277,7 @@ mod tests {
     fn challenges_in_scope() {
         let srv = u("http://127.0.0.1:3000/");
         let ours = |s: &str| challenge_in_scope(&u(s), &srv);
-        // Codeman's own pages, API and assets.
+        // Conclave's own pages, API and assets.
         assert!(ours("http://127.0.0.1:3000/"));
         assert!(ours("http://127.0.0.1:3000/index.html"));
         assert!(ours("http://127.0.0.1:3000/app.js?v=1"));
@@ -1309,23 +1309,23 @@ mod tests {
         assert!(!ours("http://localhost:3000/"));
         assert!(!ours("https://evil.example/"));
 
-        let based = u("https://host/codeman/");
+        let based = u("https://host/conclave/");
         let ours_based = |s: &str| challenge_in_scope(&u(s), &based);
-        assert!(ours_based("https://host/codeman/"));
-        assert!(ours_based("https://host/codeman/api/status"));
-        assert!(ours_based("https://host:443/codeman/session/abc"));
-        assert!(!ours_based("https://host/codeman/webview/cap/x"));
-        assert!(!ours_based("https://host/codeman/%77ebview/cap/x"));
-        assert!(!ours_based("https://host/codeman/html-view/c/x"));
-        // Siblings outside the base, and Codeman answering unprefixed.
+        assert!(ours_based("https://host/conclave/"));
+        assert!(ours_based("https://host/conclave/api/status"));
+        assert!(ours_based("https://host:443/conclave/session/abc"));
+        assert!(!ours_based("https://host/conclave/webview/cap/x"));
+        assert!(!ours_based("https://host/conclave/%77ebview/cap/x"));
+        assert!(!ours_based("https://host/conclave/html-view/c/x"));
+        // Siblings outside the base, and Conclave answering unprefixed.
         assert!(!ours_based("https://host/grafana/"));
         assert!(!ours_based("https://host/grafana/api/x"));
-        assert!(!ours_based("https://host/codemanx/"));
-        assert!(!ours_based("https://host/codeman"));
+        assert!(!ours_based("https://host/conclavex/"));
+        assert!(!ours_based("https://host/conclave"));
         assert!(!ours_based("https://host/"));
         assert!(!ours_based("https://host/webview/cap/x"));
         assert!(!ours_based("https://host/%63odeman/api/status"));
-        assert!(!ours_based("http://host/codeman/"));
+        assert!(!ours_based("http://host/conclave/"));
     }
 
     #[test]
@@ -1360,12 +1360,12 @@ mod tests {
         assert_eq!(id("http://127.0.0.1:3001/session/abc"), None);
         assert_eq!(id("http://admin:pw@127.0.0.1:3000/session/abc"), None);
 
-        let based = u("https://host/codeman/");
+        let based = u("https://host/conclave/");
         let idb = |s: &str| session_id_of(&u(s), &based);
-        assert_eq!(idb("https://host/codeman/session/abc").as_deref(), Some("abc"));
+        assert_eq!(idb("https://host/conclave/session/abc").as_deref(), Some("abc"));
         assert_eq!(idb("https://host/session/abc"), None);
         assert_eq!(idb("https://host/grafana/session/abc"), None);
-        assert_eq!(idb("https://host/codeman/x/session/abc"), None);
+        assert_eq!(idb("https://host/conclave/x/session/abc"), None);
         // Agrees with is_popout_target on every session-shaped URL above.
         for s in [
             "http://127.0.0.1:3000/session/abc",
@@ -1379,7 +1379,7 @@ mod tests {
     }
 
     #[test]
-    fn popout_targets_are_codemans_own_pages() {
+    fn popout_targets_are_conclaves_own_pages() {
         let srv = u("http://127.0.0.1:3000/");
         let ok = |s: &str| is_popout_target(&u(s), &srv);
         assert!(ok("http://127.0.0.1:3000/session/0b7f6c2e-1"));
@@ -1455,21 +1455,21 @@ mod tests {
 
     #[test]
     fn popout_targets_below_a_base_path() {
-        let srv = u("https://host/codeman/");
+        let srv = u("https://host/conclave/");
         let ok = |s: &str| is_popout_target(&u(s), &srv);
-        assert!(ok("https://host/codeman/session/abc"));
-        assert!(ok("https://host/codeman/html-view/c/x.html"));
-        assert!(ok("https://host/codeman/api/sessions/s1/attachments/a1/raw"));
-        // Outside the base: another app on the same origin, or Codeman's
+        assert!(ok("https://host/conclave/session/abc"));
+        assert!(ok("https://host/conclave/html-view/c/x.html"));
+        assert!(ok("https://host/conclave/api/sessions/s1/attachments/a1/raw"));
+        // Outside the base: another app on the same origin, or Conclave's
         // routes answering unprefixed.
         assert!(!ok("https://host/session/abc"));
         assert!(!ok("https://host/grafana/session/abc"));
-        assert!(!ok("https://host/codemanx/session/abc"));
-        assert!(!ok("https://host/codeman/../webview/c/"));
-        assert!(!ok("https://host/codeman/%2e%2e/webview/c/"));
+        assert!(!ok("https://host/conclavex/session/abc"));
+        assert!(!ok("https://host/conclave/../webview/c/"));
+        assert!(!ok("https://host/conclave/%2e%2e/webview/c/"));
         assert!(!ok("https://host/%63odeman/session/abc"));
-        assert!(!ok("https://host/codeman/webview/c/x"));
-        assert!(!ok("https://host/codeman/%77ebview/c/x"));
+        assert!(!ok("https://host/conclave/webview/c/x"));
+        assert!(!ok("https://host/conclave/%77ebview/c/x"));
     }
 
     #[test]
@@ -1494,53 +1494,53 @@ mod tests {
         assert!(!t("http://127.0.0.1:3000/api/status"));
         assert!(!t("http://127.0.0.1:3001/"));
         assert!(!t("https://127.0.0.1:3000/"));
-        assert!(!t("codemanapp://localhost/index.html"));
+        assert!(!t("conclaveapp://localhost/index.html"));
 
-        let based = u("http://127.0.0.1:3000/codeman/");
+        let based = u("http://127.0.0.1:3000/conclave/");
         let tb = |s: &str| trusted_frame(&u(s), &based);
-        assert!(tb("http://127.0.0.1:3000/codeman/"));
-        assert!(tb("http://127.0.0.1:3000/codeman/index.html"));
-        assert!(tb("http://127.0.0.1:3000/codeman/session/x"));
-        assert!(!tb("http://127.0.0.1:3000/codeman/html-view/c/"));
+        assert!(tb("http://127.0.0.1:3000/conclave/"));
+        assert!(tb("http://127.0.0.1:3000/conclave/index.html"));
+        assert!(tb("http://127.0.0.1:3000/conclave/session/x"));
+        assert!(!tb("http://127.0.0.1:3000/conclave/html-view/c/"));
         // Outside the base path is untrusted (fail closed).
         assert!(!tb("http://127.0.0.1:3000/"));
         assert!(!tb("http://127.0.0.1:3000/session/x"));
-        assert!(!tb("http://127.0.0.1:3000/codeman"));
-        assert!(!tb("http://127.0.0.1:3000/codemanx/"));
+        assert!(!tb("http://127.0.0.1:3000/conclave"));
+        assert!(!tb("http://127.0.0.1:3000/conclavex/"));
     }
 
     #[test]
     fn authorization_stays_within_the_base_path() {
-        let srv = u("https://host/codeman/");
-        assert!(within_base(&u("https://host/codeman/"), &srv));
-        assert!(within_base(&u("https://host/codeman/session/x?y=1"), &srv));
-        assert!(!within_base(&u("https://host/codemanx/"), &srv));
+        let srv = u("https://host/conclave/");
+        assert!(within_base(&u("https://host/conclave/"), &srv));
+        assert!(within_base(&u("https://host/conclave/session/x?y=1"), &srv));
+        assert!(!within_base(&u("https://host/conclavex/"), &srv));
         assert!(!within_base(&u("https://host/grafana/"), &srv));
         assert!(!within_base(&u("https://host/"), &srv));
-        assert!(!within_base(&u("https://host/codeman/../grafana/"), &srv));
+        assert!(!within_base(&u("https://host/conclave/../grafana/"), &srv));
         // The same way out, spelled so that only a decoder sees it.
         for escape in [
-            "https://host/codeman/..%2Fgrafana/",
-            "https://host/codeman/..%2fgrafana/x",
-            "https://host/codeman/%2e%2e%2Fgrafana/",
-            "https://host/codeman/..%5Cgrafana/",
-            "https://host/codeman/a/%2E%2E%2F%2E%2E%2Fgrafana/",
-            "https://host/codeman/session/a%zz",
+            "https://host/conclave/..%2Fgrafana/",
+            "https://host/conclave/..%2fgrafana/x",
+            "https://host/conclave/%2e%2e%2Fgrafana/",
+            "https://host/conclave/..%5Cgrafana/",
+            "https://host/conclave/a/%2E%2E%2F%2E%2E%2Fgrafana/",
+            "https://host/conclave/session/a%zz",
         ] {
             assert!(!within_base(&u(escape), &srv), "{escape}");
             assert!(!challenge_in_scope(&u(escape), &srv), "{escape}");
         }
         // Encoded characters that are part of a name stay inside.
         for inside in [
-            "https://host/codeman/api/sessions/s1/folders/f1/files/50%25.txt/raw",
-            "https://host/codeman/api/sessions/s1/file-raw?path=..%2Fx",
-            "https://host/codeman/session/a%20b",
-            "https://host/codeman/a..b/c",
+            "https://host/conclave/api/sessions/s1/folders/f1/files/50%25.txt/raw",
+            "https://host/conclave/api/sessions/s1/file-raw?path=..%2Fx",
+            "https://host/conclave/session/a%20b",
+            "https://host/conclave/a..b/c",
         ] {
             assert!(within_base(&u(inside), &srv), "{inside}");
         }
-        assert!(!within_base(&u("http://host/codeman/"), &srv));
-        assert!(!within_base(&u("https://other/codeman/"), &srv));
+        assert!(!within_base(&u("http://host/conclave/"), &srv));
+        assert!(!within_base(&u("https://other/conclave/"), &srv));
         let root = u("http://127.0.0.1:3000/");
         assert!(within_base(&u("http://127.0.0.1:3000/anything"), &root));
         assert!(!within_base(&u("http://127.0.0.1:3001/"), &root));
@@ -1568,9 +1568,9 @@ mod tests {
         // Ordinary URLs pass through unchanged.
         for s in [
             CONNECT_PAGE,
-            "codemanapp://localhost/index.html?manual=1",
+            "conclaveapp://localhost/index.html?manual=1",
             "http://127.0.0.1:3000/",
-            "https://box.tailnet.ts.net/codeman/session/abc",
+            "https://box.tailnet.ts.net/conclave/session/abc",
             "http://h/api/sessions/s/file-raw?path=src%2Fa%20b.png&download=true",
         ] {
             assert_eq!(webkit_safe_url(&u(s)), s);
@@ -1705,9 +1705,9 @@ mod tests {
 
     #[test]
     fn ipc_from_a_based_server_page() {
-        let loaded = Phase::Loaded(u("https://host/codeman/"));
+        let loaded = Phase::Loaded(u("https://host/conclave/"));
         assert_eq!(
-            parse_ipc("https://host/codeman/", r#"{"cmd":"focusWindow"}"#, &loaded, true),
+            parse_ipc("https://host/conclave/", r#"{"cmd":"focusWindow"}"#, &loaded, true),
             Some(Ipc::Host(HostCmd::FocusWindow))
         );
         assert_eq!(
@@ -1723,7 +1723,7 @@ mod tests {
     #[test]
     fn ipc_while_loading() {
         let loading = Phase::Loading(u("http://127.0.0.1:3000/"));
-        let page = "codemanapp://localhost/index.html";
+        let page = "conclaveapp://localhost/index.html";
         // The connect page is still the document: it stays usable.
         assert_eq!(
             parse_ipc(page, r#"{"cmd":"cancel"}"#, &loading, true),
@@ -1760,7 +1760,7 @@ mod tests {
 
     #[test]
     fn ipc_install_commands() {
-        let page = "codemanapp://localhost/index.html";
+        let page = "conclaveapp://localhost/index.html";
         let c = |body: &str| parse_ipc(page, body, &Phase::Connect, true);
         assert_eq!(
             c(r#"{"cmd":"localStatus","quick":true}"#),
@@ -1829,7 +1829,7 @@ mod tests {
 
     #[test]
     fn ipc_graphical_install_commands() {
-        let page = "codemanapp://localhost/index.html";
+        let page = "conclaveapp://localhost/index.html";
         let c = |body: &str| parse_ipc(page, body, &Phase::Connect, true);
         assert_eq!(
             c(r#"{"cmd":"installPrepare"}"#),
@@ -1896,7 +1896,7 @@ mod tests {
 
     #[test]
     fn ipc_adding_a_coding_agent() {
-        let page = "codemanapp://localhost/index.html";
+        let page = "conclaveapp://localhost/index.html";
         let c = |body: &str| parse_ipc(page, body, &Phase::Connect, true);
         assert_eq!(
             c(r#"{"cmd":"agentPrepare"}"#),
@@ -1934,14 +1934,14 @@ mod tests {
 
     #[test]
     fn ipc_from_connect_page() {
-        let page = "codemanapp://localhost/index.html";
+        let page = "conclaveapp://localhost/index.html";
         assert_eq!(
             parse_ipc(page, r#"{"cmd":"ready"}"#, &Phase::Connect, true),
             Some(Ipc::Connect(ConnectCmd::Ready))
         );
         assert_eq!(
             parse_ipc(
-                "codemanapp://localhost/index.html?manual=1",
+                "conclaveapp://localhost/index.html?manual=1",
                 r#"{"cmd":"ready"}"#,
                 &Phase::Connect,
                 true
@@ -1986,7 +1986,7 @@ mod tests {
         );
         assert_eq!(
             parse_ipc(
-                "codemanapp://localhost/icon.png",
+                "conclaveapp://localhost/icon.png",
                 r#"{"cmd":"ready"}"#,
                 &Phase::Connect,
                 true
@@ -1995,7 +1995,7 @@ mod tests {
         );
         assert_eq!(
             parse_ipc(
-                "codemanapp://elsewhere/index.html",
+                "conclaveapp://elsewhere/index.html",
                 r#"{"cmd":"ready"}"#,
                 &Phase::Connect,
                 true
@@ -2016,9 +2016,9 @@ mod tests {
 
     #[test]
     fn external_urls_are_http_only() {
-        assert!(external_url("https://github.com/Ark0N/Codeman").is_some());
+        assert!(external_url("https://github.com/arkiven4/conclave").is_some());
         assert!(external_url("file:///Applications/Calculator.app").is_none());
-        assert!(external_url("codemanapp://localhost/").is_none());
+        assert!(external_url("conclaveapp://localhost/").is_none());
         assert!(external_url("vscode://file/x").is_none());
     }
 
@@ -2058,14 +2058,14 @@ mod tests {
             Some(StripCmd::Overview)
         );
         assert_eq!(
-            parse_strip_ipc("codemanapp://localhost/tabs.html?x=1", r#"{"cmd":"new"}"#),
+            parse_strip_ipc("conclaveapp://localhost/tabs.html?x=1", r#"{"cmd":"new"}"#),
             Some(StripCmd::New)
         );
         // Other frames, other pages, other shapes.
         assert_eq!(parse_strip_ipc(CONNECT_PAGE, r#"{"cmd":"new"}"#), None);
         assert_eq!(parse_strip_ipc(OVERVIEW_PAGE, r#"{"cmd":"new"}"#), None);
         assert_eq!(parse_strip_ipc("http://localhost/tabs.html", r#"{"cmd":"new"}"#), None);
-        assert_eq!(parse_strip_ipc("codemanapp://evil/tabs.html", r#"{"cmd":"new"}"#), None);
+        assert_eq!(parse_strip_ipc("conclaveapp://evil/tabs.html", r#"{"cmd":"new"}"#), None);
         assert_eq!(parse_strip_ipc(strip, r#"{"cmd":"select","id":-1}"#), None);
         assert_eq!(parse_strip_ipc(strip, r#"{"cmd":"select","id":"3"}"#), None);
         assert_eq!(parse_strip_ipc(strip, r#"{"cmd":"connect","url":"http://x/"}"#), None);

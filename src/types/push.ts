@@ -10,9 +10,9 @@
  *   (ntfy, Slack, Discord, generic JSON) that carries the same events as Web Push
  *
  * Persistence:
- * - VAPID keys: `~/.codeman/push-keys.json` (auto-generated on first use)
- * - Subscriptions: `~/.codeman/push-subscriptions.json` (expired auto-cleaned on 410/404)
- * - Webhook: `~/.codeman/webhook.json` (mode 0600; the URL is a bearer secret)
+ * - VAPID keys: `~/.conclave/push-keys.json` (auto-generated on first use)
+ * - Subscriptions: `~/.conclave/push-subscriptions.json` (expired auto-cleaned on 410/404)
+ * - Webhook: `~/.conclave/webhook.json` (mode 0600; the URL is a bearer secret)
  *
  * Push is managed by PushStore (`src/push-store.ts`), served at `GET /api/push/vapid-key`,
  * `POST /api/push/subscribe`. The webhook is managed by `src/webhook-notify.ts`, served at
@@ -47,7 +47,7 @@ export type WebhookScope = (typeof WEBHOOK_SCOPES)[number];
 
 export type WebhookUrgency = 'critical' | 'warning' | 'info';
 
-/** The stored webhook config (`~/.codeman/webhook.json`). `url` is a secret and is never returned. */
+/** The stored webhook config (`~/.conclave/webhook.json`). `url` is a secret and is never returned. */
 export interface WebhookConfig {
   enabled: boolean;
   kind: WebhookKind;

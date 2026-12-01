@@ -77,7 +77,7 @@ function load({
     },
   };
   const context = vm.createContext({
-    window: translate ? { CodemanI18n: { t: translate } } : {},
+    window: translate ? { ConclaveI18n: { t: translate } } : {},
     document: {
       getElementById: (id: string) => (id === 'cjkInput' ? textarea : null),
       activeElement: null,

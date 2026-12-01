@@ -27,8 +27,8 @@ function basicAuthHeader(user: string, pass: string): string {
 }
 
 async function startAuthServer(): Promise<{ server: WebServer; baseUrl: string }> {
-  process.env.CODEMAN_PASSWORD = TEST_PASS;
-  process.env.CODEMAN_USERNAME = TEST_USER;
+  process.env.CONCLAVE_PASSWORD = TEST_PASS;
+  process.env.CONCLAVE_USERNAME = TEST_USER;
   const server = new WebServer(0, false, true);
   await server.start();
   return { server, baseUrl: `http://localhost:${server.boundPort}` };
@@ -60,8 +60,8 @@ describe('Auth Security', () => {
   let baseUrl: string;
 
   beforeAll(async () => {
-    process.env.CODEMAN_PASSWORD = TEST_PASS;
-    process.env.CODEMAN_USERNAME = TEST_USER;
+    process.env.CONCLAVE_PASSWORD = TEST_PASS;
+    process.env.CONCLAVE_USERNAME = TEST_USER;
     server = new WebServer(0, false, true);
     await server.start();
     baseUrl = `http://localhost:${server.boundPort}`;
@@ -69,8 +69,8 @@ describe('Auth Security', () => {
 
   afterAll(async () => {
     await server.stop();
-    delete process.env.CODEMAN_PASSWORD;
-    delete process.env.CODEMAN_USERNAME;
+    delete process.env.CONCLAVE_PASSWORD;
+    delete process.env.CONCLAVE_USERNAME;
   });
 
   describe('Basic Auth', () => {
@@ -252,7 +252,7 @@ describe('Auth Security', () => {
           headers: { Cookie: 'conclave_session=stale-from-before-restart' },
         });
         expect(res.status).toBe(401);
-        expect(res.headers.get('www-authenticate')).toBe('Basic realm="Codeman"');
+        expect(res.headers.get('www-authenticate')).toBe('Basic realm="Conclave"');
       }
 
       // None of them were guesses: the wrong-password bucket is still empty.
@@ -265,7 +265,7 @@ describe('Auth Security', () => {
       // A 429 never makes a browser show its login dialog; a 401 challenge does.
       const res = await fetch(`${rateBaseUrl}/api/status`);
       expect(res.status).toBe(401);
-      expect(res.headers.get('www-authenticate')).toBe('Basic realm="Codeman"');
+      expect(res.headers.get('www-authenticate')).toBe('Basic realm="Conclave"');
 
       const wrong = await fetch(`${rateBaseUrl}/api/status`, {
         headers: { Authorization: basicAuthHeader(TEST_USER, 'still-wrong') },
@@ -383,17 +383,17 @@ describe('No-Auth Server Startup Policy', () => {
   let server: WebServer;
 
   beforeAll(async () => {
-    delete process.env.CODEMAN_PASSWORD;
-    delete process.env.CODEMAN_USERNAME;
-    delete process.env.CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK;
+    delete process.env.CONCLAVE_PASSWORD;
+    delete process.env.CONCLAVE_USERNAME;
+    delete process.env.CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK;
     server = new WebServer(0, false, true, '127.0.0.1');
     await server.start();
   });
 
   afterAll(async () => {
-    delete process.env.CODEMAN_PASSWORD;
-    delete process.env.CODEMAN_USERNAME;
-    delete process.env.CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK;
+    delete process.env.CONCLAVE_PASSWORD;
+    delete process.env.CONCLAVE_USERNAME;
+    delete process.env.CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK;
     await server.stop();
   });
 
@@ -415,20 +415,20 @@ describe('No-Auth Server Startup Policy', () => {
 
     const warned = warnSpy.mock.calls.flat().join('\n');
     expect(warned).toMatch(/non-loopback host|NO password/i);
-    expect(warned).toMatch(/CODEMAN_PASSWORD/);
+    expect(warned).toMatch(/CONCLAVE_PASSWORD/);
 
     warnSpy.mockRestore();
     await networkServer.stop();
   });
 
-  it('allows non-loopback startup when CODEMAN_PASSWORD is configured', async () => {
-    process.env.CODEMAN_PASSWORD = TEST_PASS;
+  it('allows non-loopback startup when CONCLAVE_PASSWORD is configured', async () => {
+    process.env.CONCLAVE_PASSWORD = TEST_PASS;
     const networkServer = new WebServer(0, false, true, '0.0.0.0');
 
     await networkServer.start();
     await networkServer.stop();
 
-    delete process.env.CODEMAN_PASSWORD;
+    delete process.env.CONCLAVE_PASSWORD;
   });
 
   it('allows non-loopback startup with the explicit unauthenticated-network override', async () => {
@@ -441,12 +441,12 @@ describe('No-Auth Server Startup Policy', () => {
   });
 
   it('allows non-loopback startup with the explicit unauthenticated-network env override', async () => {
-    process.env.CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK = 'true';
+    process.env.CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK = 'true';
     const networkServer = new WebServer(0, false, true, '0.0.0.0');
 
     await networkServer.start();
     await networkServer.stop();
 
-    delete process.env.CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK;
+    delete process.env.CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK;
   });
 });

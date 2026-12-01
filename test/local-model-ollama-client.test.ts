@@ -1,5 +1,5 @@
 /**
- * @fileoverview Tests for src/local-model/ollama-client.ts: what Codeman asks its own model
+ * @fileoverview Tests for src/local-model/ollama-client.ts: what Conclave asks its own model
  * runtime, and the pure functions that read the answers.
  *
  * Laid out like the module:

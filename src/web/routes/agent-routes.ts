@@ -1,5 +1,5 @@
 /**
- * @fileoverview AgentMeet persistent agent routes (docs/agentmeet/BRAINSTORM.md, P2).
+ * @fileoverview Conclave persistent agent routes (docs/conclave/BRAINSTORM.md, P2).
  *
  * - GET    /api/agents                  list profiles
  * - POST   /api/agents                  create (id derived from name when absent)
@@ -14,7 +14,7 @@
  *                                       the goal watcher stops the loop at the deadline.
  * - GET    /api/agents/:id/insights      sessions, tokens, cost, reviews, skill use
  * - GET    /api/agents/:id/graph         skill + memory nodes, related/keyword edges
- * - GET/POST /api/agents/cli-mcp { cli, on }  register the agentmeet MCP server in a CLI's user config
+ * - GET/POST /api/agents/cli-mcp { cli, on }  register the conclave MCP server in a CLI's user config
  *                                       (capabilities.agentMcpRegister; human only, config backed up first)
  * - GET    /api/agents/backup            whole agents store as a JSON bundle (human only)
  * - POST   /api/agents/backup            restore a bundle: adds missing files, never overwrites (human only)
@@ -159,7 +159,7 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & Res
     if (!agentGate(req, reply)) return;
     try {
       // From inside a pane this would let an agent lift a stop put on it.
-      if (req.headers['x-codeman-parent-session'])
+      if (req.headers['x-conclave-parent-session'])
         throw new AgentStoreError('Only the user toggles the emergency stop', 'forbidden');
       const b = z
         .object({ on: z.boolean(), reason: z.string().max(500).optional() })
@@ -231,7 +231,7 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & Res
     if (!agentGate(req, reply)) return;
     try {
       // It writes a CLI's real user config: the user's call, never an agent's.
-      if (req.headers['x-codeman-parent-session'])
+      if (req.headers['x-conclave-parent-session'])
         throw new AgentStoreError("Only the user changes a CLI's MCP config", 'forbidden');
       const b = z
         .object({ cli: z.string().min(1).max(40), on: z.boolean() })
@@ -247,7 +247,7 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & Res
   app.get('/api/agents/backup', async (req, reply) => {
     if (!agentGate(req, reply)) return;
     try {
-      if (req.headers['x-codeman-parent-session'])
+      if (req.headers['x-conclave-parent-session'])
         throw new AgentStoreError('Only the user exports the agents store', 'forbidden');
       return { success: true, data: await exportAgents() };
     } catch (err) {
@@ -258,7 +258,7 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & Res
   app.post('/api/agents/backup', { bodyLimit: 60 * 1024 * 1024 }, async (req, reply) => {
     if (!agentGate(req, reply)) return;
     try {
-      if (req.headers['x-codeman-parent-session'])
+      if (req.headers['x-conclave-parent-session'])
         throw new AgentStoreError('Only the user restores the agents store', 'forbidden');
       const b = z
         .object({
@@ -277,7 +277,7 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & Res
   app.post<{ Params: { id: string } }>('/api/agents/:id/seed', async (req, reply) => {
     if (!agentGate(req, reply)) return;
     try {
-      if (req.headers['x-codeman-parent-session'])
+      if (req.headers['x-conclave-parent-session'])
         throw new AgentStoreError('Only the user seeds an agent', 'forbidden');
       const agent = await getAgent(req.params.id);
       if (!agent) throw new AgentStoreError(`Agent "${req.params.id}" not found`, 'not_found');
@@ -385,7 +385,7 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & Res
         reply.code(res.statusCode);
         return res.json();
       }
-      // A goal is Codeman's Ralph Loop, which runs the CLIs that declare `capabilities.ralph`.
+      // A goal is Conclave's Ralph Loop, which runs the CLIs that declare `capabilities.ralph`.
       if (!getCli(mode)?.capabilities.ralph)
         throw new AgentStoreError(`Goals need a CLI with Ralph Loop support; "${mode}" has none`, 'invalid');
       const finishLine = body.finishLine ?? 'GOAL_COMPLETE';

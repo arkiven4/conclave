@@ -1,6 +1,6 @@
 //! The app's own settings: recent servers, two preferences and the window
 //! frame. Stored as JSON next to other per-app data
-//! (`~/Library/Application Support/Codeman/desktop.json` on macOS). Passwords
+//! (`~/Library/Application Support/Conclave/desktop.json` on macOS). Passwords
 //! never go here; they live in the Keychain (see `credentials`).
 
 use crate::keep_awake;
@@ -69,7 +69,7 @@ pub struct Config {
     #[serde(deserialize_with = "lenient_index")]
     pub active_tab: usize,
     /// The one server whose pages keep WebKit's default data store, so the
-    /// local storage it had before tabs existed (Codeman's per-device settings)
+    /// local storage it had before tabs existed (Conclave's per-device settings)
     /// stays with it; every other server gets a store of its own
     /// (`tabs::store_id`). None: not decided yet, which the first launch with
     /// tabs does (the most recent server, or `Some("")` for none).
@@ -324,7 +324,7 @@ fn free_aside_name(path: &Path) -> Option<PathBuf> {
 impl Config {
     /// Where the config lives, or None if the OS has no config directory.
     pub fn default_path() -> Option<PathBuf> {
-        dirs::config_dir().map(|d| d.join("Codeman").join("desktop.json"))
+        dirs::config_dir().map(|d| d.join("Conclave").join("desktop.json"))
     }
 
     /// Read the config, and say whether saving back to `path` is safe this
@@ -348,7 +348,7 @@ impl Config {
         }
         let Some(aside) = free_aside_name(path) else {
             eprintln!(
-                "codeman-desktop: {} could not be read, and {} to .{} are all taken; settings will not be saved this run",
+                "conclave-desktop: {} could not be read, and {} to .{} are all taken; settings will not be saved this run",
                 path.display(),
                 path.with_extension("json.corrupt").display(),
                 ASIDE_SLOTS - 1
@@ -358,7 +358,7 @@ impl Config {
         match fs::rename(path, &aside) {
             Ok(()) => {
                 eprintln!(
-                    "codeman-desktop: {} could not be read; moved it to {} and started with defaults",
+                    "conclave-desktop: {} could not be read; moved it to {} and started with defaults",
                     path.display(),
                     aside.display()
                 );
@@ -366,7 +366,7 @@ impl Config {
             }
             Err(e) => {
                 eprintln!(
-                    "codeman-desktop: {} could not be read or moved aside ({e}); settings will not be saved this run",
+                    "conclave-desktop: {} could not be read or moved aside ({e}); settings will not be saved this run",
                     path.display()
                 );
                 (Config::default(), false)
@@ -459,7 +459,7 @@ mod tests {
     use super::*;
 
     fn tmp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("codeman-desktop-test-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("conclave-desktop-test-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir
     }

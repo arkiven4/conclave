@@ -1,15 +1,15 @@
 /**
  * @fileoverview The HTTP surface of foreign-tmux adoption, and the gates that
- * keep Codeman from driving a session it did not start.
+ * keep Conclave from driving a session it did not start.
  *
  * An adopted session wraps a process SOMEONE ELSE launched. Its `mode` is
  * whatever the probe saw (very often `claude`), so every refusal here has to
  * be its own `isAdopted` check and not a side effect of the external-CLI rule.
  * The two questions are different ("is this CLI one we drive?" vs "did we start
  * this process?"), and folding them into one means the day the first loosens,
- * Codeman silently starts sending `/clear` into someone's live conversation.
+ * Conclave silently starts sending `/clear` into someone's live conversation.
  *
- * Every refusal is paired with a session Codeman DID start, or a broken
+ * Every refusal is paired with a session Conclave DID start, or a broken
  * endpoint would satisfy the refusal assertion just as well.
  *
  * Port: none (app.inject()).
@@ -70,7 +70,7 @@ describe('adopted sessions refuse every auto-op that drives the pane', () => {
       await h.app.close();
     });
 
-    it(`still allows ${route} on a session Codeman started`, async () => {
+    it(`still allows ${route} on a session Conclave started`, async () => {
       const h = await createRouteTestHarness(registerSessionRoutes, { sessionId: SID });
       const res = await h.app.inject({
         method: 'POST',
@@ -96,7 +96,7 @@ describe('adopted sessions refuse every auto-op that drives the pane', () => {
     await h.app.close();
   });
 
-  it('still runs a one-shot prompt on a session Codeman started', async () => {
+  it('still runs a one-shot prompt on a session Conclave started', async () => {
     const h = await createRouteTestHarness(registerSessionRoutes, { sessionId: SID });
     await h.app.inject({ method: 'POST', url: `/api/sessions/${SID}/run`, payload: { prompt: 'hello' } });
     expect(h.ctx._session.runPrompt).toHaveBeenCalledWith('hello');
@@ -157,7 +157,7 @@ describe('adopted sessions refuse every auto-op that drives the pane', () => {
       expect(readdirSync(dir)).toEqual(before);
     });
 
-    it('still answers for a session Codeman started', async () => {
+    it('still answers for a session Conclave started', async () => {
       expect((await post(false)).success).toBe(true);
     });
   });
@@ -166,15 +166,15 @@ describe('adopted sessions refuse every auto-op that drives the pane', () => {
 describe('GET /api/mux/foreign', () => {
   let prev: string | undefined;
   beforeEach(() => {
-    prev = process.env.CODEMAN_MULTIUSER;
+    prev = process.env.CONCLAVE_MULTIUSER;
   });
   afterEach(() => {
-    if (prev === undefined) delete process.env.CODEMAN_MULTIUSER;
-    else process.env.CODEMAN_MULTIUSER = prev;
+    if (prev === undefined) delete process.env.CONCLAVE_MULTIUSER;
+    else process.env.CONCLAVE_MULTIUSER = prev;
   });
 
   it('is admin-only in multi-user mode: it exposes every user’s processes and cwds', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app } = await createRouteTestHarness(registerMuxRoutes, {
       authUser: { username: 'bob', role: 'user' },
     });
@@ -184,7 +184,7 @@ describe('GET /api/mux/foreign', () => {
   });
 
   it('answers an admin', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app } = await createRouteTestHarness(registerMuxRoutes, {
       authUser: { username: 'root', role: 'admin' },
     });
@@ -193,7 +193,7 @@ describe('GET /api/mux/foreign', () => {
   });
 
   it('answers in single-user mode, where the admin gate is a no-op', async () => {
-    delete process.env.CODEMAN_MULTIUSER;
+    delete process.env.CONCLAVE_MULTIUSER;
     const { app } = await createRouteTestHarness(registerMuxRoutes);
     const res = await app.inject({ method: 'GET', url: '/api/mux/foreign' });
     expect(res.statusCode).toBe(200);
@@ -209,15 +209,15 @@ describe('GET /api/mux/foreign', () => {
 describe('POST /api/sessions/adopt', () => {
   let prev: string | undefined;
   beforeEach(() => {
-    prev = process.env.CODEMAN_MULTIUSER;
+    prev = process.env.CONCLAVE_MULTIUSER;
   });
   afterEach(() => {
-    if (prev === undefined) delete process.env.CODEMAN_MULTIUSER;
-    else process.env.CODEMAN_MULTIUSER = prev;
+    if (prev === undefined) delete process.env.CONCLAVE_MULTIUSER;
+    else process.env.CONCLAVE_MULTIUSER = prev;
   });
 
   it('is admin-only in multi-user mode: adopting a shell is arbitrary host execution', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app } = await createRouteTestHarness(registerSessionRoutes, {
       authUser: { username: 'bob', role: 'user' },
     });
@@ -254,7 +254,7 @@ describe('POST /api/sessions/adopt', () => {
 
 /** The adoption record of a local wrapper, as the route writes it. */
 function localAdopt(socketPath: string, targetSession: string): SessionAdopt {
-  return { location: 'local', socketPath, targetSession, viewSession: 'codeman-view-00000000' };
+  return { location: 'local', socketPath, targetSession, viewSession: 'conclave-view-00000000' };
 }
 
 describe('a successful adoption', () => {
@@ -366,8 +366,8 @@ describe('a successful adoption', () => {
     expect(created.isAdopted).toBe(true);
     expect(created.adopt?.socketPath).toBe(CANDIDATE.socketPath);
     expect(created.adopt?.targetSession).toBe(CANDIDATE.sessionName);
-    // Derived from the Codeman session id, so it is provably ours to kill.
-    expect(created.adopt?.viewSession).toMatch(/^codeman-view-/);
+    // Derived from the Conclave session id, so it is provably ours to kill.
+    expect(created.adopt?.viewSession).toMatch(/^conclave-view-/);
     await app.close();
   });
 });
@@ -456,7 +456,7 @@ describe('an adopted session has no workspace of ours', () => {
     const res = await app.inject({
       method: 'POST',
       url: `/api/sessions/${ctx._sessionId}/paste-image`,
-      headers: { 'x-codeman-csrf': '1' },
+      headers: { 'x-conclave-csrf': '1' },
     });
     expect(res.statusCode).toBe(400);
     expect(res.json().error).toMatch(/adopted/);

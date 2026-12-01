@@ -325,7 +325,7 @@ describe('Edit history panel in a real browser', () => {
     expect(syncReads(sessionA)).toBe(before + 1);
     // The end of a turn re-reads too (a parallel tool call reports one tool end only, a background
     // subagent writes later): `session:idle`, since claude's transcript has no `result` line.
-    // Not another session's, and not the end of Codeman's own keep-alive turn (it edits nothing).
+    // Not another session's, and not the end of Conclave's own keep-alive turn (it edits nothing).
     (server as any).broadcast('session:idle', { id: 'someone-else' });
     (server as any).broadcast('session:idle', { id: sessionA, keepAlive: true });
     await page.waitForTimeout(1200);

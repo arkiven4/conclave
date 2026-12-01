@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * Build the Codeman agent base image locally (decision: "build locally on first
+ * Build the Conclave agent base image locally (decision: "build locally on first
  * use", see docs/docker-cases-plan.md). No registry account required.
  *
  * Usage:
  *   node scripts/build-agent-image.mjs [--engine docker|podman] [--image <ref>] [--no-cache]
  *
  * Defaults: engine=docker (falls back to podman if docker is absent),
- *           image=codeman/agent:base
+ *           image=conclave/agent:base
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +17,7 @@ import { agentImageBuildArgPairs, readCatalog } from './lib/cli-catalog.mjs';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, '..');
 const DOCKERFILE = join(REPO_ROOT, 'docker', 'agent.Dockerfile');
-const DEFAULT_IMAGE = 'codeman/agent:base';
+const DEFAULT_IMAGE = 'conclave/agent:base';
 
 function parseArgs(argv) {
   const args = { image: DEFAULT_IMAGE, engine: undefined, noCache: false };

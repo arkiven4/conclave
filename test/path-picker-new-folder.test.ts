@@ -130,7 +130,7 @@ describe('PathPicker New folder', () => {
   });
 
   it('forwards showHidden while the picker is showing hidden entries', async () => {
-    jsdomWindow.localStorage.setItem('codeman:pathPickerShowHidden', '1');
+    jsdomWindow.localStorage.setItem('conclave:pathPickerShowHidden', '1');
     await open({ allowNewFolder: true });
     submit('fresh');
     await vi.waitFor(() => expect(calls.some((c) => c.url === '/api/filesystem/mkdir')).toBe(true));

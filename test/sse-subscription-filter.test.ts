@@ -8,7 +8,7 @@ import { join } from 'node:path';
 // A folder of this file's own for the sessions below, never the machine's real `/tmp`:
 // a create writes the workspace hooks and the agent skill (on by default) into its
 // working dir, and those would outlive the run there.
-const WORK_DIR = mkdtempSync(join(tmpdir(), 'codeman-sse-filter-'));
+const WORK_DIR = mkdtempSync(join(tmpdir(), 'conclave-sse-filter-'));
 afterAll(() => rmSync(WORK_DIR, { recursive: true, force: true }));
 
 // Helper to parse SSE events from raw text
@@ -446,6 +446,6 @@ describe('SSE Subscription Filtering', () => {
     expect((caseCreated?.data as any).name).toBe(caseName);
 
     // Cleanup (containment-gated)
-    safeRmHomeTree(join(homedir(), 'codeman-cases', caseName));
+    safeRmHomeTree(join(homedir(), 'conclave-cases', caseName));
   });
 });

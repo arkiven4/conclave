@@ -14,7 +14,7 @@
  */
 import { SECTION_LABELS, cleanLead, versionSection } from './whats-new.mjs';
 
-const REPO_URL = 'https://github.com/Ark0N/Codeman';
+const REPO_URL = 'https://github.com/arkiven4/conclave';
 
 const TYPE_HEADING = /^### (?:Major|Minor|Patch) Changes\s*$/;
 const ITEM_START = /^- (?:[0-9a-f]{7,40}: )?(.*)$/;
@@ -138,7 +138,7 @@ export function buildReleaseNotes(changelog, version) {
   const blocks = page.map((block) => (block.startsWith('#') ? block : block.replace(BEHAVIOUR_CHANGE, '**$1:**')));
   const previous = previousVersion(changelog, version);
   if (previous) {
-    blocks.push('---', `**Full Changelog**: ${REPO_URL}/compare/codeman@${previous}...codeman@${version}`);
+    blocks.push('---', `**Full Changelog**: ${REPO_URL}/compare/conclave@${previous}...conclave@${version}`);
   }
   return `${blocks.join('\n\n')}\n`;
 }

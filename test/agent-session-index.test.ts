@@ -41,7 +41,7 @@ describe('session index', () => {
   it('indexes claude transcripts lazily, finds summaries, scopes by agent, prunes old summaries', async () => {
     await createAgent({ id: 'idx', name: 'Idx' });
     await createAgent({ id: 'other', name: 'Other' });
-    const workingDir = '/tmp/agentmeet-idx-case';
+    const workingDir = '/tmp/conclave-idx-case';
     const dir = join(claudeProjectsDir(), claudeProjectDirName(workingDir));
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(

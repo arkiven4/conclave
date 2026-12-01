@@ -211,7 +211,7 @@ async function scanCandidates(
   // `onBoundary`: every ancestor so far equals the remembered path, so pruning applies.
   const directories = [{ path: sessions, depth: 0, onBoundary: notOlderThan !== undefined }];
   const candidates: Array<{ id: string; path: string; meta: Metadata }> = [];
-  const originator = `codeman_${options.sessionId}`;
+  const originator = `conclave_${options.sessionId}`;
   const originatorJson = JSON.stringify(originator);
   const explicit = options.resumeSessionId;
   let entries = 0;

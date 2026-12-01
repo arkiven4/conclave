@@ -1,6 +1,6 @@
-# Browser Testing Guide for Codeman
+# Browser Testing Guide for Conclave
 
-This guide documents the browser testing infrastructure, framework comparison results, and best practices for testing the Codeman web UI.
+This guide documents the browser testing infrastructure, framework comparison results, and best practices for testing the Conclave web UI.
 
 ## Quick Start
 
@@ -14,7 +14,7 @@ npm run test:browser
 
 ## Framework Comparison Results
 
-We tested three browser automation frameworks against the Codeman web UI:
+We tested three browser automation frameworks against the Conclave web UI:
 
 | Framework | Avg Duration | Best For |
 |-----------|--------------|----------|
@@ -118,7 +118,7 @@ await page.waitForSelector('.session-tab', { state: 'visible' });
 
 // Assertions with expect
 await expect(page.locator('.header')).toBeVisible();
-await expect(page).toHaveTitle('Codeman');
+await expect(page).toHaveTitle('Conclave');
 
 await browser.close();
 ```

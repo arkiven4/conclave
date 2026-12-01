@@ -1,9 +1,9 @@
 /**
- * @fileoverview Alt+1..9 on a `codeman tui` attach must not move any other tmux
+ * @fileoverview Alt+1..9 on a `conclave tui` attach must not move any other tmux
  * client. Key tables are server-wide, so the binding exists for every client;
  * the command runs only for the TUI's own tty and pid.
  *
- * Against a real tmux on a private socket (never Codeman's). One client is
+ * Against a real tmux on a private socket (never Conclave's). One client is
  * attached on a pty whose tty is known BEFORE `tmux attach` runs, which is how
  * the TUI arms the hook. A second client is what a browser tab is.
  *
@@ -74,9 +74,9 @@ os.close(master)
 const CLIENT_TTY = /^\/dev\/(?:pts\/[0-9]+|ttys[0-9]+)$/;
 
 describe.skipIf(!hasTmux)('TUI M-1..M-9 switch only the attaching client', () => {
-  const socket = `codeman-tui-switch-${process.pid}`;
-  const alpha = 'codeman-aaaa1111';
-  const beta = 'codeman-bbbb2222';
+  const socket = `conclave-tui-switch-${process.pid}`;
+  const alpha = 'conclave-aaaa1111';
+  const beta = 'conclave-bbbb2222';
   const run = (args: readonly string[]): string =>
     execFileSync('tmux', ['-L', socket, '-f', '/dev/null', ...args], {
       encoding: 'utf8',
@@ -174,11 +174,11 @@ describe.skipIf(!hasTmux)('TUI M-1..M-9 switch only the attaching client', () =>
 
     const pid = sessions().get(tty)?.pid ?? '';
     expect(pid).toMatch(/^[0-9]+$/);
-    expect(await waitFor(() => run(['show-options', '-gv', '@codeman-tui-pid']).trim() === pid)).toBe(true);
+    expect(await waitFor(() => run(['show-options', '-gv', '@conclave-tui-pid']).trim() === pid)).toBe(true);
     // One-shot: a later client on a reused pty is not recorded.
     expect(run(['show-hooks', '-g'])).not.toContain('client-attached[90]');
 
-    expect(await client.bindSwitchKey('M-2', 'not-a-codeman-session', tty)).toBe(false);
+    expect(await client.bindSwitchKey('M-2', 'not-a-conclave-session', tty)).toBe(false);
     expect(await client.bindSwitchKey('M-2', beta, '/tmp/not-a-tty')).toBe(false);
     expect(await client.bindSwitchKey('M-2', beta, tty)).toBe(true);
     const listed = run(['list-keys', '-T', 'root']);
@@ -226,7 +226,7 @@ describe.skipIf(!hasTmux)('TUI M-1..M-9 switch only the attaching client', () =>
     helper = null;
     expect(await waitFor(() => !sessions().has(tty))).toBe(true);
     expect(run(['list-keys', '-T', 'root'])).toContain(`#{client_tty},${tty}`);
-    expect(run(['show-options', '-gv', '@codeman-tui-pid']).trim()).toBe(pid);
+    expect(run(['show-options', '-gv', '@conclave-tui-pid']).trim()).toBe(pid);
 
     other.write('\x1b2');
     expect(await waitFor(() => escTwosInAlpha() === 2)).toBe(true);
@@ -238,7 +238,7 @@ describe.skipIf(!hasTmux)('TUI M-1..M-9 switch only the attaching client', () =>
     expect(run(['list-keys', '-T', 'root'])).not.toContain(`switch-client -t ${beta}`);
     // The listing, not `show-options -gv`: an unset user option is an error on
     // tmux 3.5 but empty output and exit 0 on 3.2a.
-    expect(run(['show-options', '-g'])).not.toContain('@codeman-tui-pid');
+    expect(run(['show-options', '-g'])).not.toContain('@conclave-tui-pid');
 
     // A hook armed for a tty this one is a prefix of (pts/4 vs pts/41) is
     // another TUI's, and this tty's disarm must leave it.

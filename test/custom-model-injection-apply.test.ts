@@ -11,7 +11,7 @@
  *    stored claude.ai OAuth session; `projects` is symlinked back into the real
  *    config dir so the response viewer/subagent windows/Read My Mind keep working.
  *
- * Port: N/A (no server; filesystem-only, under a temp CODEMAN data dir from test/setup.ts).
+ * Port: N/A (no server; filesystem-only, under a temp CONCLAVE data dir from test/setup.ts).
  */
 import {
   existsSync,
@@ -67,7 +67,7 @@ describe('applyCustomModelInjection: context length', () => {
     const sessionId = 'sess-deepseek-context';
     sessionsToClean.push(sessionId);
     const applied = applyCustomModelInjection(entryOrThrow('deepseek'), endpoint, 'qwen3', sessionId, 32768);
-    expect(Object.keys(applied?.envOverrides ?? {}).sort()).toEqual(['CODEMAN_CUSTOM_MODEL_API_KEY', 'DSH_HOME']);
+    expect(Object.keys(applied?.envOverrides ?? {}).sort()).toEqual(['CONCLAVE_CUSTOM_MODEL_API_KEY', 'DSH_HOME']);
     expect(readFileSync(join(applied!.configDir!, 'cordis.patch.yml'), 'utf8')).toContain('"contextWindow": 32768');
   });
 });

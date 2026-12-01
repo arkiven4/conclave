@@ -1,16 +1,16 @@
 /**
  * @fileoverview Discovery contract for FOREIGN tmux sessions, the ones a human
  * started by hand (`tmux new -s work`, then `claude` or `codex` inside it), which
- * Codeman did not create and does not own.
+ * Conclave did not create and does not own.
  *
- * Codeman's own sessions live on a dedicated, instance-scoped socket
- * (`tmux -L codeman`) and are gated by `SAFE_MUX_NAME_PATTERN`. Everything here
+ * Conclave's own sessions live on a dedicated, instance-scoped socket
+ * (`tmux -L conclave`) and are gated by `SAFE_MUX_NAME_PATTERN`. Everything here
  * is about the OTHER servers: the default socket, a colleague's `-L` socket, the
  * tmux inside a container, the tmux on an ssh host.
  *
  * Key exports:
  * - ForeignTmuxLocation, WHERE a foreign tmux server lives, the same three
- *   locations Codeman already runs sessions in (local / docker / remote).
+ *   locations Conclave already runs sessions in (local / docker / remote).
  * - ForeignPaneProbe, one parsed row of the probe script's output.
  * - ForeignTmuxSession, one adoptable candidate as the UI sees it.
  * - ForeignDiscoveryResult, one scan of one or more locations.
@@ -26,7 +26,7 @@
 
 import type { SessionMode } from './session.js';
 
-/** Where a foreign tmux server lives. Mirrors Codeman's own three locations. */
+/** Where a foreign tmux server lives. Mirrors Conclave's own three locations. */
 export type ForeignTmuxLocationKind = 'local' | 'docker' | 'remote';
 
 /** One pane row from the probe script, after parsing. */
@@ -58,7 +58,7 @@ export interface ForeignTmuxSession {
   hostId?: string;
   hostLabel?: string;
   containerName?: string;
-  /** Absolute socket path AS SEEN FROM THE LOCATION (not from Codeman's host). */
+  /** Absolute socket path AS SEEN FROM THE LOCATION (not from Conclave's host). */
   socketPath: string;
   sessionName: string;
   windows: number;
@@ -75,7 +75,7 @@ export interface ForeignTmuxSession {
   command: string;
   /** That same pane's cwd. Informational: an adopted pane is never `cd`'d. */
   workingDir: string;
-  /** Codeman session id already wrapping this target, when one exists. */
+  /** Conclave session id already wrapping this target, when one exists. */
   adoptedBy?: string;
 }
 

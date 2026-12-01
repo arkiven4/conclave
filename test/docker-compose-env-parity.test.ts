@@ -44,7 +44,7 @@ function documentedKeys(text: string): Set<string> {
  * setting the parity check stops guarding.
  */
 const PROVIDED_ELSEWHERE = new Set([
-  // Derived by docker/Start-Codeman.sh from the appdata dir and socket owner.
+  // Derived by docker/Start-Conclave.sh from the appdata dir and socket owner.
   'PUID',
   'PGID',
   'DOCKER_SOCKET_GID',
@@ -56,12 +56,12 @@ const PROVIDED_ELSEWHERE = new Set([
  * read. They are settings for a file that is not this one, not dead entries.
  */
 const EXAMPLE_ONLY_KEYS = new Set([
-  'CODEMAN_MACVLAN_NETWORK',
-  'CODEMAN_IPV4_ADDRESS',
-  'CODEMAN_MAC_ADDRESS',
-  'CODEMAN_MACVLAN_PARENT',
-  'CODEMAN_MACVLAN_SUBNET',
-  'CODEMAN_MACVLAN_GATEWAY',
+  'CONCLAVE_MACVLAN_NETWORK',
+  'CONCLAVE_IPV4_ADDRESS',
+  'CONCLAVE_MAC_ADDRESS',
+  'CONCLAVE_MACVLAN_PARENT',
+  'CONCLAVE_MACVLAN_SUBNET',
+  'CONCLAVE_MACVLAN_GATEWAY',
 ]);
 
 describe('docker compose ↔ .env.example parity', () => {

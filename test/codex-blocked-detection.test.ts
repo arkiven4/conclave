@@ -1,7 +1,7 @@
 /**
  * A Codex session waiting on one of its own dialogs is BLOCKED, read off the screen.
  *
- * Codex is the one CLI Codeman launches with its approvals on by default, and it has no
+ * Codex is the one CLI Conclave launches with its approvals on by default, and it has no
  * hook to say it stopped for one (`hooks: 'none'`), so a session parked on "Would you like
  * to run the following command?" used to read as plainly idle, and one parked on a
  * question (whose key hints carry `esc to interrupt`, codex's working line) as WORKING.
@@ -61,7 +61,7 @@ const DIALOGS = [
   'trust-dialog-w40.txt',
   // The same prompt, reached through the update prompt (`2. Skip`) on 0.162.0 with 0.163.0
   // out: `2. Back to Agent Command Center` over `enter continue · esc back`. Captured
-  // 2026-10-16 from Codeman's own launch flags in a fresh git repo, at 120 columns.
+  // 2026-10-16 from Conclave's own launch flags in a fresh git repo, at 120 columns.
   'trust-dialog-back.txt',
 ];
 
@@ -220,7 +220,7 @@ function withFakePane(screen: FakeScreen, mode: SessionMode = 'codex'): Session 
     workingDir: '/tmp',
     mode,
     mux,
-    muxSession: { muxName: 'codeman-test', sessionId: 'test', createdAt: Date.now() },
+    muxSession: { muxName: 'conclave-test', sessionId: 'test', createdAt: Date.now() },
   } as ConstructorParameters<typeof Session>[0]);
 }
 

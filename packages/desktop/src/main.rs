@@ -1,12 +1,12 @@
-//! Codeman Desktop: a native window around Codeman servers, one tab each.
+//! Conclave Desktop: a native window around Conclave servers, one tab each.
 //!
-//! Codeman is a web app, so the app is a thin shell: the OS web view (WKWebView
+//! Conclave is a web app, so the app is a thin shell: the OS web view (WKWebView
 //! on macOS) shows the server's own page, and the native side adds what a
 //! browser tab cannot: a connect screen that remembers servers (`config`,
-//! `login`), runs or installs Codeman on this machine (`setup`,
+//! `login`), runs or installs Conclave on this machine (`setup`,
 //! `local_server`, `gui_install`) and installs it on another one over SSH
 //! (`terminal_install`), real full screen, native menus (`menu`), pop-outs as
-//! app windows (Codeman's `window.CodemanHost` bridge), downloads to
+//! app windows (Conclave's `window.ConclaveHost` bridge), downloads to
 //! ~/Downloads, passwords in the Keychain (`credentials`), on macOS the
 //! JavaScript dialogs and HTTP Basic challenges wry leaves out (`macos`), and
 //! on a MacBook Pro with a lit Apple logo a blink that says what the agents
@@ -87,7 +87,7 @@ use policy::{
 };
 use probe::ProbeOutcome;
 
-const APP_NAME: &str = "Codeman";
+const APP_NAME: &str = "Conclave";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const DEFAULT_SIZE: (f64, f64) = (1280.0, 820.0);
 const POPOUT_SIZE: (f64, f64) = (960.0, 680.0);
@@ -125,26 +125,26 @@ const OFFLINE_AFTER: u32 = 2;
 const RATE_LIMITED_BACKOFF: Duration = Duration::from_secs(60);
 
 const SETTINGS_UNREADABLE: &str = "Settings could not be read, so changes will not be saved this time.";
-const LOAD_TIMED_OUT: &str = "Codeman did not open. Check that the server is still running, then connect again.";
+const LOAD_TIMED_OUT: &str = "Conclave did not open. Check that the server is still running, then connect again.";
 const LOAD_CANCELLED: &str = "Opening was cancelled.";
 const AUTH_REJECTED: &str = "The server did not accept the saved login. Enter the password again.";
 /// A recheck that got 429. The recheck always sends the login, and a
-/// single-user Codeman accepts a matching login before its rate limit, so this
-/// almost always means the login is wrong; a multi-user Codeman can also refuse
+/// single-user Conclave accepts a matching login before its rate limit, so this
+/// almost always means the login is wrong; a multi-user Conclave can also refuse
 /// a correct one from a busy address, so the text does not say which.
 const AUTH_RATE_LIMITED: &str = "Too many failed logins from this address. The saved password may be wrong: \
-enter it again (a single-user Codeman accepts the right password at once), or wait up to 15 minutes.";
+enter it again (a single-user Conclave accepts the right password at once), or wait up to 15 minutes.";
 const KEYCHAIN_UNREADABLE: &str = "The saved password could not be read from the Keychain. Enter it again.";
-const PAGE_KEEPS_STOPPING: &str = "Codeman's page stopped twice in a row, so it was closed. Connect again.";
+const PAGE_KEEPS_STOPPING: &str = "Conclave's page stopped twice in a row, so it was closed. Connect again.";
 const LOGO_SWITCHED_OFF: &str = "The Apple logo is switched off on this Mac, so it cannot blink.";
-const LOGO_DRIVEN_ELSEWHERE: &str = "An older LogoLight is driving the Apple logo, so Codeman leaves it alone. Update LogoLight to 1.3 or later (or quit it) to see your agents on it.";
+const LOGO_DRIVEN_ELSEWHERE: &str = "An older LogoLight is driving the Apple logo, so Conclave leaves it alone. Update LogoLight to 1.3 or later (or quit it) to see your agents on it.";
 /// What a download's toast calls a file whose name is not known.
 const UNNAMED_FILE: &str = "the file";
-const START_REFUSED: &str = "Codeman can only be started here for an http://127.0.0.1 or http://localhost address.";
+const START_REFUSED: &str = "Conclave can only be started here for an http://127.0.0.1 or http://localhost address.";
 const ALREADY_OPEN: &str = "That server is already open in another tab.";
-/// Before macOS 14 every page shares one data store, and Codeman's login
+/// Before macOS 14 every page shares one data store, and Conclave's login
 /// cookie has the same name on every port of a host.
-const SAME_HOST_NEEDS_MACOS_14: &str = "Another tab is open on a Codeman of the same machine. On this version of macOS \
+const SAME_HOST_NEEDS_MACOS_14: &str = "Another tab is open on a Conclave of the same machine. On this version of macOS \
 the two would share one login cookie and log each other out, so close that tab first (macOS 14 and later keep them apart).";
 const TOO_MANY_TABS: &str = "The window holds 24 tabs at most. Close one to open another.";
 /// The name of a tab that has no server yet.
@@ -168,7 +168,7 @@ enum UserEvent {
         result: Result<String, String>,
     },
     /// A `window.open` or `target=_blank` asked for one of the file or
-    /// download pages Codeman opens that way (policy::new_window, Via::Script).
+    /// download pages Conclave opens that way (policy::new_window, Via::Script).
     /// Any frame can ask like this, so the window opens without taking the
     /// keyboard, only while the script window budget allows, and nothing is
     /// reported back when it does not open.
@@ -269,7 +269,7 @@ struct ProbeDone {
     /// The username the probe sent, when it sent a password.
     username: Option<String>,
     /// The password the probe sent: typed, from the Keychain, or the local
-    /// Codeman's own login.
+    /// Conclave's own login.
     password: Option<String>,
     /// Whether the Keychain holds `password` for `username` now, after the
     /// worker's own save or delete (update_keychain).
@@ -356,7 +356,7 @@ struct Tab {
     /// The name the user gave the tab, else a default (tabs::default_name).
     name: Option<String>,
     color: String,
-    /// The server's Codeman version, from the probe.
+    /// The server's Conclave version, from the probe.
     version: Option<String>,
     /// The page's own title, for the window title.
     page_title: Option<String>,
@@ -377,7 +377,7 @@ struct Tab {
     login_recheck: Option<u64>,
     probe_generation: u64,
     start_generation: u64,
-    /// The generation of the Start Codeman run still going, if any.
+    /// The generation of the Start Conclave run still going, if any.
     starting_server: Option<u64>,
     /// Shown by the next connect page that asks for its init.
     notice: Option<String>,
@@ -391,7 +391,7 @@ struct Tab {
     /// The thread that reads the server's status (watch_status).
     watch: Option<StatusWatch>,
     /// Whether the login of this connect can read the server's status. Not
-    /// for a one-time password that Codeman's own page has the user change
+    /// for a one-time password that Conclave's own page has the user change
     /// first: the server answers every other request 403 until then, and the
     /// new password is never seen by the app.
     status_login: bool,
@@ -746,7 +746,7 @@ fn main() {
 }
 
 fn fatal(message: &str) -> ! {
-    eprintln!("codeman-desktop: {message}");
+    eprintln!("conclave-desktop: {message}");
     std::process::exit(1);
 }
 
@@ -976,7 +976,7 @@ fn build_webview(window: &Window, spec: ViewSpec<'_>, proxy: &EventLoopProxy<Use
         .with_visible(visible)
         .with_accept_first_mouse(true)
         .with_back_forward_navigation_gestures(false)
-        // false = let WebKit take the drop, so Codeman's own HTML5 drop
+        // false = let WebKit take the drop, so Conclave's own HTML5 drop
         // (prompt uploads) and <input type=file> drops keep working.
         .with_drag_drop_handler(|_| false)
         // Ask the user per page instead of wry's default of granting the
@@ -1026,8 +1026,8 @@ fn build_webview(window: &Window, spec: ViewSpec<'_>, proxy: &EventLoopProxy<Use
     // none of the app's handlers. What the page asked for is done through the
     // event loop. A refusal is not reported back: this path takes requests
     // from any frame (wry does not say which), and a report would run in the
-    // dashboard. Codeman's own pop-outs, the ones it wants to hear about, come
-    // through CodemanHost.openWindow (on_host_cmd).
+    // dashboard. Conclave's own pop-outs, the ones it wants to hear about, come
+    // through ConclaveHost.openWindow (on_host_cmd).
     let nw_phase = phase.clone();
     let nw_proxy = proxy.clone();
     builder = builder.with_new_window_req_handler(move |target, _features| {
@@ -1271,14 +1271,14 @@ impl App {
             let _ = self
                 .strip
                 .webview
-                .evaluate_script(&assets::native_message_script("__codemanTabs", &msg));
+                .evaluate_script(&assets::native_message_script("__conclaveTabs", &msg));
         }
         if std::mem::take(&mut self.overview_dirty) {
             if let Some(overview) = &self.overview {
                 let msg = tabs::overview_state(&self.tab_views());
                 let _ = overview
                     .webview
-                    .evaluate_script(&assets::native_message_script("__codemanOverview", &msg));
+                    .evaluate_script(&assets::native_message_script("__conclaveOverview", &msg));
             }
         }
         if std::mem::take(&mut self.menu_dirty) {
@@ -1364,7 +1364,7 @@ impl App {
         let local = self.local_server();
         if keep_awake::available() && keep_awake::close_hides_app(mode, local.as_ref(), keep_awake::local_addresses) {
             // Keep This Mac Awake ends with the app, so closing the window
-            // while it watches a Codeman on this Mac hides Codeman instead, as
+            // while it watches a Conclave on this Mac hides Conclave instead, as
             // Cmd+H does (full screen and pop-outs included): the Mac stays
             // awake, a click on the Dock icon brings it back, and Cmd+Q still
             // quits.
@@ -1432,7 +1432,7 @@ impl App {
                     // keyboard stays with the window the user is typing in.
                     self.build_popout(target, tab, &url, false);
                 } else {
-                    eprintln!("codeman-desktop: too many windows opened by a page at once; dropped one");
+                    eprintln!("conclave-desktop: too many windows opened by a page at once; dropped one");
                 }
             }
             UserEvent::OpenExternal(url) => {
@@ -1595,7 +1595,7 @@ impl App {
         match build_webview(&self.main_window, spec, &self.proxy) {
             Ok(webview) => Some(ChildView::new(id, webview)),
             Err(e) => {
-                eprintln!("codeman-desktop: could not create a web view: {e}");
+                eprintln!("conclave-desktop: could not create a web view: {e}");
                 None
             }
         }
@@ -1969,7 +1969,7 @@ impl App {
                 let _ = self
                     .strip
                     .webview
-                    .evaluate_script(&assets::native_message_script("__codemanTabs", &msg));
+                    .evaluate_script(&assets::native_message_script("__conclaveTabs", &msg));
             }
             TabAction::Color(i) => {
                 if let (Some(t), Some(color)) = (self.tab_mut(id), tabs::PALETTE.get(i)) {
@@ -2136,7 +2136,7 @@ impl App {
             .or_else(|| path.as_deref().and_then(file_name_of))
             .unwrap_or_else(|| UNNAMED_FILE.into());
         // The toast goes where the download was started when that view still
-        // shows Codeman's own app (a session pop-out has it too), else to the
+        // shows Conclave's own app (a session pop-out has it too), else to the
         // tab's server page. Chosen before a hidden pop-out is dropped.
         let owner = self.owner(view);
         let tab = match owner {
@@ -2198,7 +2198,7 @@ impl App {
                         let _ = webview.load_url(&connect_page_url(true));
                     }
                 } else {
-                    eprintln!("codeman-desktop: tab {tab}'s connect page stopped again and was left as it is");
+                    eprintln!("conclave-desktop: tab {tab}'s connect page stopped again and was left as it is");
                 }
             }
             Some(Owner::Server(tab)) => {
@@ -2216,7 +2216,7 @@ impl App {
                         self.show_connect_page(tab, gave_up.then(|| PAGE_KEEPS_STOPPING.to_string()), false);
                     }
                     Recovery::Close => {}
-                    Recovery::Nothing => eprintln!("codeman-desktop: a page stopped again and was left as it is"),
+                    Recovery::Nothing => eprintln!("conclave-desktop: a page stopped again and was left as it is"),
                 }
             }
             Some(Owner::Popout(window, tab)) => {
@@ -2239,7 +2239,7 @@ impl App {
                     }
                     Recovery::Close => self.remove_popout(window),
                     Recovery::ConnectPage { .. } | Recovery::Nothing => {
-                        eprintln!("codeman-desktop: a page stopped again and was left as it is")
+                        eprintln!("conclave-desktop: a page stopped again and was left as it is")
                     }
                 }
             }
@@ -2248,8 +2248,8 @@ impl App {
     }
 
     /// The challenge handler reported that a tab's server refused its login.
-    /// That is not taken on trust: a 401 the handler reads as Codeman's can
-    /// still come from something Codeman relays (a dashboard asset a web tab
+    /// That is not taken on trust: a 401 the handler reads as Conclave's can
+    /// still come from something Conclave relays (a dashboard asset a web tab
     /// fetches by a root-absolute URL). So the login is checked once against
     /// the server's own status API, off the event loop, and on_login_checked
     /// decides.
@@ -2404,7 +2404,7 @@ impl App {
         }
     }
 
-    /// The Codeman on this Mac among the open tabs, if any: the tab in front
+    /// The Conclave on this Mac among the open tabs, if any: the tab in front
     /// when it is one, else the first. Keep This Mac Awake watches it.
     fn local_server(&self) -> Option<Url> {
         let servers = self.loaded_servers();
@@ -2419,7 +2419,7 @@ impl App {
             .find(|url| keep_awake::is_this_mac(url, &addresses))
     }
 
-    /// Keep-awake watches the Codeman on this Mac among the tabs while a mode
+    /// Keep-awake watches the Conclave on this Mac among the tabs while a mode
     /// is chosen. With none, it says so.
     fn sync_keep_awake(&mut self) {
         let mut settings = self.config.keep_awake;
@@ -2482,7 +2482,7 @@ impl App {
         self.sync_keep_awake();
     }
 
-    /// Codeman 1.50.1 kept the lid awake through a root helper. Nothing uses it any
+    /// Conclave 1.50.1 kept the lid awake through a root helper. Nothing uses it any
     /// more, and taking it away is the one thing left that asks for the
     /// administrator password. The prompt runs off the event loop.
     fn remove_old_helper(&mut self) {
@@ -2512,7 +2512,7 @@ impl App {
         };
         if let Some(detail) = failure {
             let title = "The old lid helper could not be removed.";
-            eprintln!("codeman-desktop: {title} {detail}");
+            eprintln!("conclave-desktop: {title} {detail}");
             #[cfg(target_os = "macos")]
             macos::show_message(title, &detail);
         }
@@ -2608,7 +2608,7 @@ impl App {
                 // The page's openWindow already answered true, so every way
                 // this can fail (refused, the pop-out limit, a window that
                 // did not build, the browser budget) is reported back to it.
-                // This request comes only from Codeman's own app shell
+                // This request comes only from Conclave's own app shell
                 // (parse_ipc), so a session it asked for gets its tab back.
                 let Some(phase) = self.tab(tab).map(|t| t.phase.clone()) else {
                     return;
@@ -2754,7 +2754,7 @@ impl App {
                         match gui_install::start(&plan) {
                             Ok(()) => {
                                 send(json!({ "type": "installRunning", "port": plan.port }));
-                                gui_install::follow(gui_install::Run::Codeman, stale, send);
+                                gui_install::follow(gui_install::Run::Conclave, stale, send);
                             }
                             Err(message) => send(json!({ "type": "installStartFailed", "message": message })),
                         }
@@ -2763,7 +2763,7 @@ impl App {
             }
             ConnectCmd::InstallAttach => {
                 if choosing {
-                    self.attach_to_run(tab, gui_install::Run::Codeman);
+                    self.attach_to_run(tab, gui_install::Run::Conclave);
                 }
             }
             ConnectCmd::InstallCancel => {
@@ -2903,7 +2903,7 @@ impl App {
             .is_some_and(|t| matches!(*t.phase.borrow(), Phase::Connect) && t.connect.is_some())
     }
 
-    /// Whether a Start Codeman run is going whose result the tab's page will get.
+    /// Whether a Start Conclave run is going whose result the tab's page will get.
     fn start_running(&self, tab: TabId) -> bool {
         self.tab(tab)
             .is_some_and(|t| t.starting_server.is_some() && t.starting_server == Some(t.start_generation))
@@ -3003,7 +3003,7 @@ impl App {
             };
             let (user, password, source) =
                 choose_login(user, typed_password, saved, expect_saved, || setup::local_login(&url));
-            // Codeman's default username when only a password was given.
+            // Conclave's default username when only a password was given.
             let username = password
                 .as_ref()
                 .map(|_| user.clone().unwrap_or_else(|| setup::DEFAULT_USERNAME.into()));
@@ -3110,7 +3110,7 @@ impl App {
     /// hidden behind the connect page, the server's cookies are cleared from
     /// that store first (an earlier login's session cookie, another user, a
     /// Forget, a password changed since, would win over this login's
-    /// Authorization header, since Codeman checks the cookie first), and the
+    /// Authorization header, since Conclave checks the cookie first), and the
     /// load starts once the clear is done (UserEvent::CookiesCleared). The
     /// connect page stays in front until the server page commits;
     /// on_events_cleared gives up after LOAD_TIMEOUT, which counts from here,
@@ -3272,7 +3272,7 @@ impl App {
 
     /// The URL a server view or pop-out reloads, handed to wry as is, and
     /// whether the login goes with it. A tab's server view: its committed page
-    /// if that is Codeman's own app shell, else the server root (a raw file
+    /// if that is Conclave's own app shell, else the server root (a raw file
     /// that replaced the page, for example). A pop-out: its committed page, or
     /// the URL it was opened with when nothing committed yet. The login goes
     /// only below the server's base path.
@@ -3316,7 +3316,7 @@ impl App {
             None => webview.load_url(url),
         };
         if let Err(e) = result {
-            eprintln!("codeman-desktop: could not load a page: {e}");
+            eprintln!("conclave-desktop: could not load a page: {e}");
         }
     }
 
@@ -3398,7 +3398,7 @@ impl App {
         self.load_in(view, &url, true);
     }
 
-    /// Open one of Codeman's pop-out pages of a tab's server in an app window.
+    /// Open one of Conclave's pop-out pages of a tab's server in an app window.
     /// False when it did not open: the pop-out limit, no server loaded, a URL
     /// that is not a pop-out page, or a window or web view that failed to
     /// build. `focused`: the window takes the keyboard; otherwise it comes to
@@ -3452,7 +3452,7 @@ impl App {
         let window = match builder.build(target) {
             Ok(window) => window,
             Err(e) => {
-                eprintln!("codeman-desktop: could not open a window: {e}");
+                eprintln!("conclave-desktop: could not open a window: {e}");
                 return false;
             }
         };
@@ -3481,7 +3481,7 @@ impl App {
                 webview
             }
             Err(e) => {
-                eprintln!("codeman-desktop: could not create a web view: {e}");
+                eprintln!("conclave-desktop: could not create a web view: {e}");
                 return false;
             }
         };
@@ -3503,10 +3503,10 @@ impl App {
     }
 
     /// Tell the page in `view` that the window it asked for through
-    /// CodemanHost.openWindow was not opened (assets::refused_script), with
+    /// ConclaveHost.openWindow was not opened (assets::refused_script), with
     /// the session id when that was a session pop-out, so the dashboard takes
     /// the session's tab back. Only for that request, which parse_ipc takes
-    /// from Codeman's own app shell alone.
+    /// from Conclave's own app shell alone.
     fn tell_refused(&self, view: ViewId, session_id: Option<&str>) {
         if let Some(webview) = self.webview(view) {
             let _ = webview.evaluate_script(&assets::refused_script(session_id));
@@ -3519,7 +3519,7 @@ impl App {
     fn open_external_budgeted(&mut self, url: &Url) -> bool {
         if !self.open_budget.allow(Instant::now()) {
             eprintln!(
-                "codeman-desktop: too many outside links at once; dropped one to {}",
+                "conclave-desktop: too many outside links at once; dropped one to {}",
                 url.host_str().unwrap_or("?")
             );
             return false;
@@ -3562,7 +3562,7 @@ impl App {
         if let Some(connect) = &t.connect {
             let _ = connect
                 .webview
-                .evaluate_script(&assets::native_message_script("__codemanDesktop", &msg));
+                .evaluate_script(&assets::native_message_script("__conclaveDesktop", &msg));
         }
     }
 
@@ -3617,7 +3617,7 @@ impl App {
         self.config_dirty = false;
         if let Some(path) = &self.config_path {
             if let Err(e) = self.config.save_to(path) {
-                eprintln!("codeman-desktop: could not save {}: {e}", path.display());
+                eprintln!("conclave-desktop: could not save {}: {e}", path.display());
             }
         }
     }

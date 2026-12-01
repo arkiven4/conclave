@@ -60,11 +60,11 @@ function fixture(): TuiModelStore {
     },
     {
       sessionId: 'ccc3',
-      name: 'w1-codeman',
+      name: 'w1-conclave',
       mode: 'claude',
       status: 'busy',
       isWorking: true,
-      workingDir: '/home/dev/codeman',
+      workingDir: '/home/dev/conclave',
       createdAt: NOW - 10_000_000,
       lastActivityAt: NOW,
       lastSubmitAt: NOW - 1_020_000,
@@ -131,12 +131,12 @@ function frameLines(frame: string): string[] {
 describe('renderFrame structure', () => {
   it('paints the wide layout at 100x30', () => {
     expect(frameLines(render(fixture(), 100, 30))).toEqual([
-      ' codeman  ▲ 2  tnode · v1.19.0 · 4 sessions · 5h 32% wk 61%                          ? help  q quit',
+      ' conclave  ▲ 2  tnode · v1.19.0 · 4 sessions · 5h 32% wk 61%                         ? help  q quit',
       ' NEEDS YOU ─────────────────────────│ w4-api-refactor · claude · /home/dev/api · blocked',
       '  1 w6-docs                    ! 11m│ ▲ requests: Bash(git push origin main)',
       '▶ 2 w4-api-refactor       ▲ 2m 12.3k│   1. Yes',
       " WORKING ───────────────────────────│   2. Yes, don't ask again",
-      '  3 w1-codeman           ▖ 17m 45.2k│   3. No, tell Claude what to do',
+      '  3 w1-conclave          ▖ 17m 45.2k│   3. No, tell Claude what to do',
       ' IDLE ──────────────────────────────│ y approve · n deny · digit chooses',
       '  4 w2-gallery codex            ○ 2h│',
       ' RECENT ────────────────────────────│ Actualizing... (2m 14s)',
@@ -166,15 +166,15 @@ describe('renderFrame structure', () => {
 
   it('paints the narrow two-line layout at 44x20', () => {
     expect(frameLines(render(fixture(), 44, 20))).toEqual([
-      ' codeman  ▲ 2  tnode · v1.19.0 · 4 sessions',
+      ' conclave  ▲ 2  tnode · v1.19.0 · 4 sessions',
       ' NEEDS YOU ─────────────────────────────────',
       '  1 w6-docs                            ! 11m',
       '    /home/dev/docs',
       '▶ 2 w4-api-refactor                     ▲ 2m',
       '    /home/dev/api · 12.3k',
       ' WORKING ───────────────────────────────────',
-      '  3 w1-codeman                         ▖ 17m',
-      '    /home/dev/codeman · 45.2k',
+      '  3 w1-conclave                        ▖ 17m',
+      '    /home/dev/conclave · 45.2k',
       ' IDLE ──────────────────────────────────────',
       '  4 w2-gallery codex                    ○ 2h',
       '    /home/dev/gallery · codex',
@@ -228,7 +228,7 @@ describe('color', () => {
     expect(frame).toContain('\x1b[32m▖');
     expect(frame).toContain('\x1b[31m▲');
     expect(frame).toContain('\x1b[33m!');
-    expect(frame).toContain('\x1b[1mcodeman');
+    expect(frame).toContain('\x1b[1mconclave');
   });
 
   it('paints the selected row as one inverse block with no styling inside it', () => {
@@ -290,7 +290,7 @@ describe('glyph tiers', () => {
     expect(detectGlyphTier({ TERM: 'xterm-256color', LANG: 'C' })).toBe('ascii');
     expect(detectGlyphTier({ TERM: 'dumb' })).toBe('ascii');
     expect(detectGlyphTier({})).toBe('ascii');
-    expect(detectGlyphTier({ TERM: 'xterm-kitty', LANG: 'en_US.UTF-8', CODEMAN_TUI_GLYPHS: 'ascii' })).toBe('ascii');
+    expect(detectGlyphTier({ TERM: 'xterm-kitty', LANG: 'en_US.UTF-8', CONCLAVE_TUI_GLYPHS: 'ascii' })).toBe('ascii');
   });
 });
 
@@ -425,8 +425,8 @@ describe('formatting helpers', () => {
       rowLabel({
         sessionId: 'abcdef12',
         firstPrompt: 'Login interrupted',
-        workingDir: '/home/u/codeman-cases/mirofish',
-        muxName: 'codeman-abcdef12',
+        workingDir: '/home/u/conclave-cases/mirofish',
+        muxName: 'conclave-abcdef12',
         sources: [],
       })
     ).toBe('mirofish');
@@ -437,7 +437,7 @@ describe('formatting helpers', () => {
       rowLabel({
         sessionId: 'abcdef12',
         firstPrompt: 'do the thing',
-        workingDir: '/home/u/codeman-cases/mirofish',
+        workingDir: '/home/u/conclave-cases/mirofish',
         sources: [],
       })
     ).toBe('do the thing');
@@ -446,7 +446,7 @@ describe('formatting helpers', () => {
   it('prefers a real name over both, on a live row and a history row alike', () => {
     const base = { sessionId: 'abcdef12', firstPrompt: 'Login interrupted', workingDir: '/a/b/case', sources: [] };
     expect(rowLabel({ ...base, name: 'w2-case' })).toBe('w2-case');
-    expect(rowLabel({ ...base, name: 'w2-case', muxName: 'codeman-abcdef12' })).toBe('w2-case');
+    expect(rowLabel({ ...base, name: 'w2-case', muxName: 'conclave-abcdef12' })).toBe('w2-case');
   });
 });
 
@@ -497,7 +497,7 @@ describe('the preview title', () => {
     model.setApprovals([]);
     model.select('ccc3');
     const title = frameLines(render(model, 80, 30))[1];
-    expect(title).toContain('w1-codeman');
+    expect(title).toContain('w1-conclave');
     expect(title).toContain('working');
   });
 

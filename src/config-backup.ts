@@ -586,7 +586,7 @@ export class ConfigBackupPartialRestoreError extends Error {
  * Restore refuses what this module never writes. Snapshots are 0700/0600 real files, and a restore
  * writes the file as 0600: a symlink, or a file with a group/world bit, was planted or loosened
  * after the snapshot, and rewriting it as 0600 would turn it into trusted config (`clis.json`
- * selects the binaries Codeman spawns; `isUnsafePermissions` refuses the same bits there).
+ * selects the binaries Conclave spawns; `isUnsafePermissions` refuses the same bits there).
  * POSIX only, like `isUnsafePermissions`. The mode test is skipped (the symlink test is not) on a
  * filesystem that does not keep modes, see {@link folderKeepsModes}.
  */

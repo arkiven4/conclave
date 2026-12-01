@@ -1,6 +1,6 @@
 # Terminal Anti-Flicker System
 
-Claude Code uses [Ink](https://github.com/vadimdemedes/ink) (React for terminals), which redraws the entire screen on every state change. Without special handling, users see constant flickering. Codeman implements a 6-layer anti-flicker pipeline.
+Claude Code uses [Ink](https://github.com/vadimdemedes/ink) (React for terminals), which redraws the entire screen on every state change. Without special handling, users see constant flickering. Conclave implements a 6-layer anti-flicker pipeline.
 
 ## Pipeline Overview
 
@@ -108,7 +108,7 @@ When detected, buffers 50ms of subsequent output before flushing atomically.
 
 ## DEC Mode 2026 Compatibility
 
-Terminals that natively support DEC 2026 buffer and render atomically. Codeman uses xterm.js 6, so the client passes the markers through instead of parsing or discarding partial blocks.
+Terminals that natively support DEC 2026 buffer and render atomically. Conclave uses xterm.js 6, so the client passes the markers through instead of parsing or discarding partial blocks.
 
 **Supporting terminals:** WezTerm, Kitty, Ghostty, iTerm2 3.5+, Windows Terminal, VSCode terminal
 

@@ -35,7 +35,7 @@ const ROWS = [
 
 /** What may stay Latin: the product names, and Git / git fetch as technical names. */
 const leftover = (text: string) =>
-  text.replace(/\b(Claude Code|Claude|Codeman|Ralph|Git|git|fetch)\b/g, '').match(/[A-Za-z]+/g) ?? [];
+  text.replace(/\b(Claude Code|Claude|Conclave|Ralph|Git|git|fetch)\b/g, '').match(/[A-Za-z]+/g) ?? [];
 
 function rowStrings(doc: Document, id: string): { label: string; description: string } {
   const row = doc.getElementById(id)!.closest('.set-row')!;
@@ -57,7 +57,7 @@ function blurb(doc: Document): string {
 const source = new JSDOM(INDEX);
 const dom = new JSDOM(INDEX, { runScripts: 'outside-only', url: 'http://localhost/' });
 vm.runInContext(I18N, dom.getInternalVMContext(), { filename: 'i18n.js' });
-const api = (dom.window as unknown as { CodemanI18n: Api }).CodemanI18n;
+const api = (dom.window as unknown as { ConclaveI18n: Api }).ConclaveI18n;
 api.start();
 api.configure({ language: 'zh-CN' });
 

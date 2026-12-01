@@ -19,7 +19,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createRouteTestHarness, type RouteTestHarness } from './_route-test-utils.js';
 import { registerFileRoutes } from '../../src/web/routes/file-routes.js';
 
-const root = mkdtempSync(join(tmpdir(), 'codeman-file-search-'));
+const root = mkdtempSync(join(tmpdir(), 'conclave-file-search-'));
 mkdirSync(join(root, 'src', 'deep', 'nested'), { recursive: true });
 mkdirSync(join(root, 'node_modules', 'pkg'), { recursive: true });
 writeFileSync(join(root, 'README.md'), '#\n');
@@ -150,7 +150,7 @@ describe('files endpoint search mode', () => {
     // 3,000 folders use 3,000 of the 5,000 in the first round. The 2,000 left then buy one file
     // each, so the round ends with 1,000 folders never read: the last of those is the one a budget
     // check after the shift would drop from the queue, and with it the flag.
-    const wide = mkdtempSync(join(tmpdir(), 'codeman-file-wide-'));
+    const wide = mkdtempSync(join(tmpdir(), 'conclave-file-wide-'));
     for (let index = 0; index < 3000; index++) {
       const dir = join(wide, `dir-${String(index).padStart(4, '0')}`);
       mkdirSync(dir);
@@ -174,7 +174,7 @@ describe('files endpoint search mode', () => {
 
   it('copes with the root itself being unfinished, and its subfolders still get read', async () => {
     // The root has no node to flag. Its files stop the walk, but only after the folder it found.
-    const wide = mkdtempSync(join(tmpdir(), 'codeman-file-root-'));
+    const wide = mkdtempSync(join(tmpdir(), 'conclave-file-root-'));
     mkdirSync(join(wide, 'first'));
     writeFileSync(join(wide, 'first', 'inside.txt'), '');
     for (let index = 0; index < 5100; index++) {
@@ -199,7 +199,7 @@ describe('files endpoint search mode', () => {
 
   it('does not let a large folder alone in its round starve the subfolders it holds', async () => {
     // One level below the walk root, with a second level of subfolder to reach.
-    const wide = mkdtempSync(join(tmpdir(), 'codeman-file-sole-'));
+    const wide = mkdtempSync(join(tmpdir(), 'conclave-file-sole-'));
     mkdirSync(join(wide, 'repo', 'src', 'lib'), { recursive: true });
     writeFileSync(join(wide, 'repo', 'src', 'lib', 'needle.ts'), '');
     for (let index = 0; index < 5100; index++) {
@@ -221,7 +221,7 @@ describe('files endpoint search mode', () => {
   it('does not let large sibling folders starve the subfolders they hold', async () => {
     // Two in a round, so "alone in its round" is not what makes this go wrong: each folder's
     // equal share used to be spent on its own files, leaving nothing for what it had just found.
-    const wide = mkdtempSync(join(tmpdir(), 'codeman-file-pair-'));
+    const wide = mkdtempSync(join(tmpdir(), 'conclave-file-pair-'));
     for (const name of ['a-big', 'b-big']) {
       mkdirSync(join(wide, name, 'src'), { recursive: true });
       writeFileSync(join(wide, name, 'src', 'needle.ts'), '');
@@ -243,7 +243,7 @@ describe('files endpoint search mode', () => {
   });
 
   it('calls a workspace of exactly 5,000 nodes finished', async () => {
-    const exact = mkdtempSync(join(tmpdir(), 'codeman-file-exact-'));
+    const exact = mkdtempSync(join(tmpdir(), 'conclave-file-exact-'));
     mkdirSync(join(exact, 'empty'));
     for (let index = 0; index < 4999; index++) {
       writeFileSync(join(exact, `item-${index}.txt`), '');
@@ -263,7 +263,7 @@ describe('files endpoint search mode', () => {
   it('does not flag a folder whose only unread entries are ones the listing leaves out', async () => {
     // 3,000 folders leave 2,000 of the budget, which buys each of the first 2,000 its `src`. All
     // that is left unread in them is `vendor` and `.hidden`, which would never be listed anyway.
-    const wide = mkdtempSync(join(tmpdir(), 'codeman-file-excluded-'));
+    const wide = mkdtempSync(join(tmpdir(), 'conclave-file-excluded-'));
     for (let index = 0; index < 3000; index++) {
       const dir = join(wide, `dir-${String(index).padStart(4, '0')}`);
       mkdirSync(join(dir, 'src'), { recursive: true });
@@ -303,7 +303,7 @@ describe('files endpoint search mode', () => {
   });
 
   it('stops at the match limit and says so', async () => {
-    const many = mkdtempSync(join(tmpdir(), 'codeman-file-many-'));
+    const many = mkdtempSync(join(tmpdir(), 'conclave-file-many-'));
     for (let index = 0; index < 1100; index++) {
       writeFileSync(join(many, `hit-${index}.txt`), '');
     }

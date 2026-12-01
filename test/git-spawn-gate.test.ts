@@ -4,7 +4,7 @@
  * On a Mac without the developer tools, `/usr/bin/git` is Apple's placeholder: running it, even as
  * `git --version`, opens the system's "install the command line developer tools" window. The server did
  * exactly that on the first page load after a no-admin install (found 2026-11-06 on a new MacBook: the
- * system log named the Codeman server as the parent of that `git`).
+ * system log named the Conclave server as the parent of that `git`).
  *
  * Two halves: the pure decision, and a scan of `src/` that fails when a file starts git without going
  * through the gate, so the next git caller cannot bring the window back.

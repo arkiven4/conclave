@@ -1,5 +1,5 @@
 /**
- * @fileoverview Tests for the supervisor of src/local-model/runtime.ts: how Codeman starts,
+ * @fileoverview Tests for the supervisor of src/local-model/runtime.ts: how Conclave starts,
  * watches, restarts and stops its model runtime.
  *
  * Nothing real runs here. The child process is the fake of test/fixtures/fake-ollama.ts
@@ -186,8 +186,8 @@ describe('start', () => {
         PATH: '/usr/bin:/bin',
         HOME: '/Users/arkon',
         LANG: 'en_US.UTF-8',
-        CODEMAN_PASSWORD: 'hunter2',
-        CODEMAN_API_URL: 'http://127.0.0.1:3000',
+        CONCLAVE_PASSWORD: 'hunter2',
+        CONCLAVE_API_URL: 'http://127.0.0.1:3000',
         OLLAMA_ORIGINS: '*',
         OLLAMA_HOST: '0.0.0.0:11434',
         OLLAMA_KEEP_ALIVE: '-1',
@@ -430,7 +430,7 @@ describe('the port', () => {
     expect(result).toEqual({
       ok: false,
       code: 'port-in-use',
-      detail: `A model runtime that Codeman did not start answers on port ${port} (version 0.40.15)`,
+      detail: `A model runtime that Conclave did not start answers on port ${port} (version 0.40.15)`,
     });
     expect(children(fake)).toHaveLength(0);
     expect(kills).toEqual([]);

@@ -18,7 +18,7 @@ describe('AgentInboxPersistence', () => {
   let persistence: AgentInboxPersistence;
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'codeman-inbox-'));
+    dir = mkdtempSync(join(tmpdir(), 'conclave-inbox-'));
     file = join(dir, 'agent-inbox.json');
     inbox = new AgentInbox();
     // Debounce 0 so a test can wait one macrotask instead of sleeping.

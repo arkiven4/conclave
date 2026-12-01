@@ -22,9 +22,9 @@ function makeApp(settings: Record<string, unknown>, onFetch: Handler = () => ({ 
   const select = { value: 'alpha' };
   const hidden = new Set<string>();
   const popover = (id: string) => ({ classList: { add: (c: string) => c === 'hidden' && void hidden.add(id) } });
-  function CodemanApp(this: unknown) {}
+  function ConclaveApp(this: unknown) {}
   const ctx = vm.createContext({
-    CodemanApp,
+    ConclaveApp,
     window: {},
     document: {
       getElementById: (id: string) => (id.startsWith('caseSettingsPopover') ? popover(id) : select),
@@ -46,7 +46,7 @@ function makeApp(settings: Record<string, unknown>, onFetch: Handler = () => ({ 
   });
   vm.runInContext(SRC, ctx);
   vm.runInContext(SETTINGS_SRC, ctx);
-  const app = Object.create((CodemanApp as unknown as { prototype: object }).prototype) as Record<string, any>;
+  const app = Object.create((ConclaveApp as unknown as { prototype: object }).prototype) as Record<string, any>;
   app.loadAppSettingsFromStorage = () => settings;
   app.saveAppSettingsToStorage = (s: Record<string, unknown>) => Object.assign(settings, s);
   app.showToast = (m: string) => void toasts.push(m);

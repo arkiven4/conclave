@@ -7,7 +7,7 @@
  * schedule (once/interval/daily/weekly), enable/disable, next-run calculation,
  * and a history of `CronJobRun` records. The two do not interact.
  *
- * Persisted to `~/.codeman/state.json` via StateStore (see AppState).
+ * Persisted to `~/.conclave/state.json` via StateStore (see AppState).
  */
 
 import type { SessionMode } from './session.js';
@@ -38,7 +38,7 @@ export interface CronJob {
   name: string;
   /** Owning username in multi-user mode; the job launches as this user. Undefined in single-user. */
   owner?: string;
-  /** Reuses Codeman's existing session modes; 'shell' covers Terminal/custom. */
+  /** Reuses Conclave's existing session modes; 'shell' covers Terminal/custom. */
   agentType: SessionMode;
   workingDir: string;
   /** Optional custom launch command (only meaningful for 'shell' mode). */

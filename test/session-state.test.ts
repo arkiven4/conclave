@@ -167,10 +167,7 @@ describe('Session State Management', () => {
       prompt?: string;
     }
 
-    const shouldTriggerCompact = (
-      totalTokens: number,
-      config: AutoCompactConfig
-    ): boolean => {
+    const shouldTriggerCompact = (totalTokens: number, config: AutoCompactConfig): boolean => {
       return config.enabled && totalTokens >= config.threshold;
     };
 
@@ -196,7 +193,7 @@ describe('Session State Management', () => {
 
     it('should handle various thresholds', () => {
       const thresholds = [50000, 100000, 110000, 140000];
-      thresholds.forEach(threshold => {
+      thresholds.forEach((threshold) => {
         const config: AutoCompactConfig = { enabled: true, threshold };
         expect(shouldTriggerCompact(threshold + 1, config)).toBe(true);
         expect(shouldTriggerCompact(threshold - 1, config)).toBe(false);
@@ -210,10 +207,7 @@ describe('Session State Management', () => {
       threshold: number;
     }
 
-    const shouldTriggerClear = (
-      totalTokens: number,
-      config: AutoClearConfig
-    ): boolean => {
+    const shouldTriggerClear = (totalTokens: number, config: AutoClearConfig): boolean => {
       return config.enabled && totalTokens >= config.threshold;
     };
 
@@ -250,7 +244,7 @@ describe('Session State Management', () => {
     };
 
     const isTimedOut = (lastActivity: number, now: number, timeout: number): boolean => {
-      return (now - lastActivity) >= timeout;
+      return now - lastActivity >= timeout;
     };
 
     it('should detect idle timeout', () => {
@@ -280,52 +274,48 @@ describe('Session State Management', () => {
 
   describe('Mux Session Environment', () => {
     interface MuxEnv {
-      CODEMAN_MUX: string;
-      CODEMAN_SESSION_ID: string;
-      CODEMAN_MUX_NAME: string;
+      CONCLAVE_MUX: string;
+      CONCLAVE_SESSION_ID: string;
+      CONCLAVE_MUX_NAME: string;
     }
 
     const createMuxEnv = (sessionId: string, muxName: string): MuxEnv => ({
-      CODEMAN_MUX: '1',
-      CODEMAN_SESSION_ID: sessionId,
-      CODEMAN_MUX_NAME: muxName,
+      CONCLAVE_MUX: '1',
+      CONCLAVE_SESSION_ID: sessionId,
+      CONCLAVE_MUX_NAME: muxName,
     });
 
-    const isCodemanSession = (env: Record<string, string | undefined>): boolean => {
-      return env.CODEMAN_MUX === '1';
+    const isConclaveSession = (env: Record<string, string | undefined>): boolean => {
+      return env.CONCLAVE_MUX === '1';
     };
 
     it('should create valid mux environment', () => {
-      const env = createMuxEnv('session-123', 'codeman-test');
-      expect(env.CODEMAN_MUX).toBe('1');
-      expect(env.CODEMAN_SESSION_ID).toBe('session-123');
-      expect(env.CODEMAN_MUX_NAME).toBe('codeman-test');
+      const env = createMuxEnv('session-123', 'conclave-test');
+      expect(env.CONCLAVE_MUX).toBe('1');
+      expect(env.CONCLAVE_SESSION_ID).toBe('session-123');
+      expect(env.CONCLAVE_MUX_NAME).toBe('conclave-test');
     });
 
-    it('should detect codeman session', () => {
-      const env = createMuxEnv('session-123', 'codeman-test');
-      expect(isCodemanSession(env)).toBe(true);
+    it('should detect conclave session', () => {
+      const env = createMuxEnv('session-123', 'conclave-test');
+      expect(isConclaveSession(env)).toBe(true);
     });
 
-    it('should detect non-codeman session', () => {
-      const env = { CODEMAN_MUX: '0' };
-      expect(isCodemanSession(env)).toBe(false);
+    it('should detect non-conclave session', () => {
+      const env = { CONCLAVE_MUX: '0' };
+      expect(isConclaveSession(env)).toBe(false);
     });
 
     it('should handle missing environment variable', () => {
       const env = {};
-      expect(isCodemanSession(env)).toBe(false);
+      expect(isConclaveSession(env)).toBe(false);
     });
   });
 
   describe('PTY Spawn Arguments', () => {
     type OutputFormat = 'stream-json' | 'text';
 
-    const buildClaudeArgs = (
-      interactive: boolean,
-      outputFormat?: OutputFormat,
-      prompt?: string
-    ): string[] => {
+    const buildClaudeArgs = (interactive: boolean, outputFormat?: OutputFormat, prompt?: string): string[] => {
       const args: string[] = [];
 
       if (!interactive) {
@@ -396,7 +386,7 @@ describe('Session State Management', () => {
     });
 
     const isFullyCleaned = (state: CleanupState): boolean => {
-      return Object.values(state).every(v => v === true);
+      return Object.values(state).every((v) => v === true);
     };
 
     it('should start with nothing cleaned', () => {
@@ -493,9 +483,7 @@ describe('Session State Management', () => {
       averageLifetimeMs: number;
     }
 
-    const calculateStats = (
-      lifetimes: number[]
-    ): Pick<SessionStats, 'averageLifetimeMs'> => {
+    const calculateStats = (lifetimes: number[]): Pick<SessionStats, 'averageLifetimeMs'> => {
       if (lifetimes.length === 0) {
         return { averageLifetimeMs: 0 };
       }
@@ -540,14 +528,14 @@ describe('Session Event Handling', () => {
       'session:deleted',
     ] as const;
 
-    type SessionEvent = typeof sessionEvents[number];
+    type SessionEvent = (typeof sessionEvents)[number];
 
     const isValidSessionEvent = (event: string): event is SessionEvent => {
       return sessionEvents.includes(event as SessionEvent);
     };
 
     it('should validate session events', () => {
-      sessionEvents.forEach(event => {
+      sessionEvents.forEach((event) => {
         expect(isValidSessionEvent(event)).toBe(true);
       });
     });
@@ -566,10 +554,7 @@ describe('Session Event Handling', () => {
       timestamp: number;
     }
 
-    const createTerminalEvent = (
-      sessionId: string,
-      data: string
-    ): TerminalEvent => ({
+    const createTerminalEvent = (sessionId: string, data: string): TerminalEvent => ({
       sessionId,
       data,
       timestamp: Date.now(),
@@ -662,8 +647,7 @@ describe('Session Event Handling', () => {
           }
           batch.push(item);
 
-          if (batch.length >= config.maxSize ||
-              now - startTime >= config.maxDelayMs) {
+          if (batch.length >= config.maxSize || now - startTime >= config.maxDelayMs) {
             const result = batch;
             batch = [];
             return result;

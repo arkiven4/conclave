@@ -24,7 +24,7 @@ describe('PUT /api/sessions/:id/name', () => {
   let harness: RouteTestHarness;
   let session: Session;
   const updateSessionName = vi.fn(() => true);
-  const transcriptDir = mkdtempSync(join(tmpdir(), 'codeman-rename-title-'));
+  const transcriptDir = mkdtempSync(join(tmpdir(), 'conclave-rename-title-'));
   const transcriptPath = join(transcriptDir, '6f1c1a2e-0000-4000-8000-000000000001.jsonl');
   const transcriptRows = () =>
     readFileSync(transcriptPath, 'utf8')

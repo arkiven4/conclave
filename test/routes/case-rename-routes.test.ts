@@ -29,8 +29,8 @@ import { mutateLinkedCases } from '../../src/web/linked-cases-writer.js';
 import { mutateSettingsFile } from '../../src/web/settings-writer.js';
 
 const LINKED = () => dataPath('linked-cases.json');
-const CASES_DIR = () => join(homedir(), 'codeman-cases');
-const sandboxed = () => basename(homedir()).startsWith('codeman-vitest-');
+const CASES_DIR = () => join(homedir(), 'conclave-cases');
+const sandboxed = () => basename(homedir()).startsWith('conclave-vitest-');
 let work = '';
 let claudeCfg = '';
 const made: string[] = [];
@@ -79,12 +79,12 @@ beforeEach(() => {
   work = realpathSync(mkdtempSync(join(homedir(), 'case-rename-')));
   claudeCfg = join(work, 'claude-config');
   process.env.CLAUDE_CONFIG_DIR = claudeCfg;
-  mkdirSync(join(homedir(), '.codeman'), { recursive: true });
+  mkdirSync(join(homedir(), '.conclave'), { recursive: true });
   writeFileSync(SETTINGS_PATH, JSON.stringify({ caseOrder: ['keep', 'alpha', 'tail'], lastUsedCase: 'alpha' }));
 });
 afterEach(() => {
   delete process.env.CLAUDE_CONFIG_DIR;
-  delete process.env.CODEMAN_MULTIUSER;
+  delete process.env.CONCLAVE_MULTIUSER;
   for (const dir of made.splice(0)) safeRmHomeTree(dir);
   if (work) safeRmHomeTree(work);
   work = '';
@@ -530,7 +530,7 @@ describe('POST /api/cases/:name/rename (a linked case)', () => {
   });
 
   it('answers 404 for a linked case a non-admin cannot see in multi-user mode', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app } = await createRouteTestHarness(registerCaseRoutes, { authUser: { username: 'bob', role: 'user' } });
     const real = join(work, 'p');
     mkdirSync(real);
@@ -541,7 +541,7 @@ describe('POST /api/cases/:name/rename (a linked case)', () => {
   });
 
   it('leaves the server-wide settings.json alone when a non-admin renames their own case', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app } = await createRouteTestHarness(registerCaseRoutes, { authUser: { username: 'bob', role: 'user' } });
     const bobsDir = join(resolveCasesDir({ username: 'bob', role: 'user' } as never), 'alpha');
     mkdirSync(bobsDir, { recursive: true });

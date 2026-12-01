@@ -1,5 +1,5 @@
 /**
- * @fileoverview Connecting the installed local model to Codeman and undoing it
+ * @fileoverview Connecting the installed local model to Conclave and undoing it
  * (src/local-model/connect.ts): the two writes outside the local model folder.
  *
  * What is pinned:
@@ -376,7 +376,7 @@ describe('sessionNamesUsingEndpoint', () => {
     expect(sessionNamesUsingEndpoint(new Map().values())).toEqual([]);
   });
 
-  // Seen on a Mac: a worker the codeman skill started has no name, and the refusal read
+  // Seen on a Mac: a worker the conclave skill started has no name, and the refusal read
   // "Sessions are still using this model: . Close them first."
   it('names a session without a name the way its tab does: the folder, else the short id', () => {
     const ours = { endpointId: 'local-ollama' };
@@ -385,13 +385,13 @@ describe('sessionNamesUsingEndpoint', () => {
         {
           id: '7dbd7b0d-0000-4000-8000-000000000001',
           name: '',
-          workingDir: '/Users/x/codeman-cases/summaries',
+          workingDir: '/Users/x/conclave-cases/summaries',
           customModel: ours,
         },
         {
           id: 'a030dddb-0000-4000-8000-000000000002',
           name: '   ',
-          workingDir: '/Users/x/codeman-cases/review/',
+          workingDir: '/Users/x/conclave-cases/review/',
           customModel: ours,
         },
         { id: 'c1d2e3f4-0000-4000-8000-000000000003', name: '', workingDir: '', customModel: ours },
@@ -502,7 +502,7 @@ describe('the runtime keeps a private key that is never served', () => {
     const home = join(getDataDir(), 'local-model', 'home');
     expect(isSensitivePath(join(home, '.ollama', 'id_ed25519'))).toBe(true);
     expect(isSensitivePath(join(home, '.ollama', 'id_ed25519.pub'))).toBe(true);
-    expect(isSensitivePath('/Users/me/.codeman-beta/local-model/home/.ollama/server.json')).toBe(true);
+    expect(isSensitivePath('/Users/me/.conclave-beta/local-model/home/.ollama/server.json')).toBe(true);
     expect(isSensitivePath('/Users/me/.ollama/id_ed25519')).toBe(true);
   });
 

@@ -1,4 +1,4 @@
-//! Saved passwords, in the macOS Keychain (service "Codeman Desktop", one item
+//! Saved passwords, in the macOS Keychain (service "Conclave Desktop", one item
 //! per username + server). Nothing secret is ever written to the config file.
 //! Windows and Linux get their stores when those builds land.
 //!
@@ -13,7 +13,7 @@
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 
-pub const SERVICE: &str = "Codeman Desktop";
+pub const SERVICE: &str = "Conclave Desktop";
 
 /// What a job reports when the worker thread is gone.
 const WORKER_GONE: &str = "The Keychain could not be reached.";

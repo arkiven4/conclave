@@ -600,7 +600,7 @@ export class Session extends EventEmitter {
   private _wireActivitySettleUntil: number;
   private _claudeSessionId: string | null = null;
   // Set only when the id came from the CLI's own UserPromptSubmit/Stop hook
-  // payload, keyed on this pane's $CODEMAN_SESSION_ID. That binding is a fact,
+  // payload, keyed on this pane's $CONCLAVE_SESSION_ID. That binding is a fact,
   // not a correlation: it never consults cwd, so a sibling pane on the same
   // folder cannot steal it. Runtime-only — a restart must re-earn it from the
   // next hook rather than trust a persisted claim.
@@ -676,7 +676,7 @@ export class Session extends EventEmitter {
   private _gitFetchIntervalSeconds: number | undefined;
   /** Last status the fetch scheduler published for this session; ephemeral. */
   private _gitFetch: GitFetchStatus | null = null;
-  /** Until when the current turn counts as Codeman's own keep-alive (hooks open pre-acknowledged). */
+  /** Until when the current turn counts as Conclave's own keep-alive (hooks open pre-acknowledged). */
   private _keepAliveTurnUntil = 0;
   /** Last keystroke a person sent through a `fromUser` write. */
   private _lastHumanInputAt = 0;
@@ -772,7 +772,7 @@ export class Session extends EventEmitter {
   private _muxSession: MuxSession | null = null;
   private _useMux: boolean = false;
   /**
-   * The agent in this session's local tmux pane has exited (Ark0N/Codeman#446).
+   * The agent in this session's local tmux pane has exited (arkiven4/conclave#446).
    * `null` is the UNKNOWN arm of the tri-state and is what {@link setPaneExit}
    * stores for every session shape the field does not apply to. See
    * {@link PaneExit} for the shapes and for why an unknown answer must never be
@@ -800,7 +800,7 @@ export class Session extends EventEmitter {
    * How many starts, attaches or relaunches are running for this session's
    * pane. While one is, a dead-pane reading may describe a pane that is being
    * revived on purpose, so the exited-agent sweep leaves the session alone
-   * (Ark0N/Codeman#446). A counter rather than a flag, so two overlapping
+   * (arkiven4/conclave#446). A counter rather than a flag, so two overlapping
    * operations cannot clear each other's mark.
    */
   private _paneLifecycleOps = 0;
@@ -812,7 +812,7 @@ export class Session extends EventEmitter {
    */
   private _closing = false;
   /**
-   * This session was rebuilt from the tmux socket rather than from Codeman's
+   * This session was rebuilt from the tmux socket rather than from Conclave's
    * own records, so its `remote`/`docker` metadata is missing rather than known
    * to be absent. See {@link MuxSession.discovered}.
    */
@@ -905,8 +905,8 @@ export class Session extends EventEmitter {
   private readonly _docker?: SessionDocker;
 
   // Adoption metadata, present when this session is a WRAPPER around a tmux
-  // session a human started outside Codeman. Its presence is the single switch
-  // that disables everything Codeman can only do to a process it launched.
+  // session a human started outside Conclave. Its presence is the single switch
+  // that disables everything Conclave can only do to a process it launched.
   private readonly _adopt?: SessionAdopt;
 
   // Owning username in multi-user mode (undefined in single-user). Stamped at create
@@ -960,7 +960,7 @@ export class Session extends EventEmitter {
       name?: string;
       /**
        * Who owns the name (see `SessionNameSource`). Omitted, it is inferred
-       * from the name: Codeman's own `w<n>-<case>` placeholders (or no name)
+       * from the name: Conclave's own `w<n>-<case>` placeholders (or no name)
        * stay eligible for auto-naming, anything else counts as the user's.
        */
       nameSource?: SessionNameSource;
@@ -1088,7 +1088,7 @@ export class Session extends EventEmitter {
     // For omp and codex, `claudeSessionId` doubles as the generic "external
     // transcript id" alias key mergeUnifiedSessions() folds a history row into
     // its owning session by: each mints its OWN thread id, unrelated to this
-    // Codeman id, so without this the conversation's Past-Sessions row (keyed by
+    // Conclave id, so without this the conversation's Past-Sessions row (keyed by
     // that thread id) would never merge with its own live/persisted row (keyed
     // by this id) — it would just show up a second time. For codex a duplicate
     // is worse than cosmetic: the stale row still resumes, so clicking it starts
@@ -1384,7 +1384,7 @@ export class Session extends EventEmitter {
   }
 
   /**
-   * Is this a wrapper around a tmux session Codeman did not start?
+   * Is this a wrapper around a tmux session Conclave did not start?
    *
    * ⚠️ Deliberately NOT folded into `isExternalCliMode()`. That predicate answers
    * "does this CLI render its own TUI", which is about the PROTOCOL. This one
@@ -1469,7 +1469,7 @@ export class Session extends EventEmitter {
   // that conveys a post-/clear conversation switch.
   //
   // `firstHand` marks an id that came from the CLI process itself — a hook
-  // payload whose delivery was keyed on this pane's $CODEMAN_SESSION_ID. Only
+  // payload whose delivery was keyed on this pane's $CONCLAVE_SESSION_ID. Only
   // those extend the chain: a history-correlated guess must never be able to
   // write a foreign conversation into this pane's permanent record.
   adoptClaudeSessionId(newId: string, options: { firstHand?: boolean } = {}): void {
@@ -1522,13 +1522,13 @@ export class Session extends EventEmitter {
    * ⚠️ An ADOPTED session is the same shape for a different reason: its pane runs
    * `tmux attach` to a session a human started, never the agent. That attach exiting
    * with 0 says the connection ended or its owner closed the foreign session; neither
-   * means this session finished, and neither is Codeman's to clear the tab for. Without
+   * means this session finished, and neither is Conclave's to clear the tab for. Without
    * this, the clean-exit sweep (`pane-exit-sweep.ts`) would close someone else's live
    * session's tab the moment they detached from it themselves.
    *
    * The fifth is a session rebuilt from the socket. Absent `remote`/`docker`/`adopt`
    * normally means "this is local", but on a discovered record it only means
-   * "Codeman never found the metadata": the synthetic `restored-<fragment>` id
+   * "Conclave never found the metadata": the synthetic `restored-<fragment>` id
    * matches no `state.json` entry, so a remote session rediscovered after
    * `mux-sessions.json` was lost arrives looking local, and its next transport
    * drop would be published as an agent exit. Unproven locality fails closed.
@@ -1538,7 +1538,7 @@ export class Session extends EventEmitter {
     return this._useMux && this._muxSession !== null && !this._remote && !this._docker && !this._adopt;
   }
 
-  /** What Codeman last observed of this pane's agent, or undefined for UNKNOWN. */
+  /** What Conclave last observed of this pane's agent, or undefined for UNKNOWN. */
   get paneExit(): PaneExit | undefined {
     return this._paneExit ?? undefined;
   }
@@ -1569,7 +1569,7 @@ export class Session extends EventEmitter {
    * Mark this session as being closed, or clear the mark after a close that
    * failed. While it is set, {@link startInteractive} and {@link startShell}
    * refuse to run. A start that raced a close would otherwise launch a CLI in a
-   * tmux session whose record is about to be deleted (Ark0N/Codeman#446).
+   * tmux session whose record is about to be deleted (arkiven4/conclave#446).
    */
   markClosing(closing: boolean): void {
     if (this._closing !== closing) this._guardedPaneRevision++;
@@ -1602,7 +1602,7 @@ export class Session extends EventEmitter {
    * reports no change and therefore writes nothing, so a caller that only
    * broadcasts leaves `state.json` saying the agent exited for as long as the
    * session stays quiet. `/interactive` and `/shell` did exactly that until
-   * Ark0N/Codeman#446 review; both now persist on their success path.
+   * arkiven4/conclave#446 review; both now persist on their success path.
    */
   private clearPaneExitForNewPane(): void {
     this._guardedPaneRevision++;
@@ -1622,7 +1622,7 @@ export class Session extends EventEmitter {
    * Scoped by {@link paneExitApplies}, the same rule as the exit reading: a
    * remote session's local pane runs the ssh client and a docker case's runs a
    * `docker exec`, so their pane directory is a host directory the agent was
-   * never in, and a direct-PTY or rediscovered session has no pane Codeman can
+   * never in, and a direct-PTY or rediscovered session has no pane Conclave can
    * vouch for. A relative value is refused rather than stored.
    *
    * tmux reads the pane's directory from the process cwd, which is always the
@@ -1793,7 +1793,7 @@ export class Session extends EventEmitter {
    * Prompt-cache state of the main conversation as Claude Code last reported it on the
    * statusline (v2.1.251+), fed by `POST /api/status-telemetry`. Null until the first
    * report. It rides `toState()` for the Session Options readout and is restored on a
-   * Codeman restart (constructor `promptCache`) so the row is not blank until the pane's
+   * Conclave restart (constructor `promptCache`) so the row is not blank until the pane's
    * next render; the readout is time-aware, so a value whose `expiresAt` has passed renders
    * as cold rather than as a stale warm, and a future one lets the keep-warm re-arm without a turn.
    */
@@ -1898,7 +1898,7 @@ export class Session extends EventEmitter {
   }
 
   /**
-   * True while the running turn is Codeman's own keep-alive nudge: its stop hook and idle
+   * True while the running turn is Conclave's own keep-alive nudge: its stop hook and idle
    * prompt open pre-acknowledged, and its submit moves `lastSubmitAt` (it IS a submit, and the
    * response viewer's conversation correlation needs it) but not `lastRealPromptAt`. The turn's
    * own idle prompt ends it (`endKeepAliveTurn()`), and so does any other submit: a `fromUser`
@@ -1924,7 +1924,7 @@ export class Session extends EventEmitter {
 
   /**
    * Last submit that was not the keep-alive's own, from any writer or the UserPromptSubmit hook
-   * (a person typing in an attached tmux client reaches Codeman only through the hook); epoch
+   * (a person typing in an attached tmux client reaches Conclave only through the hook); epoch
    * ms, 0 if none. The keep-warm cap counts from it; persisted so a restart keeps it.
    */
   get lastRealPromptAt(): number {
@@ -2062,7 +2062,7 @@ export class Session extends EventEmitter {
 
   /**
    * Sets what is asked before a new agent process is started for this session (see
-   * `_launchGuard`). The first user is the model Codeman runs on this Mac: an agent is not
+   * `_launchGuard`). The first user is the model Conclave runs on this Mac: an agent is not
    * started on it while its runtime is down or its model changed. `null` removes it.
    */
   setLaunchGuard(guard: (() => Promise<string | undefined>) | null): void {
@@ -2088,7 +2088,7 @@ export class Session extends EventEmitter {
    * The full selection incl. bookkeeping, for state.json ONLY (`__customModel`, the
    * same disk-only convention as `getEnvOverridesForPersist()`). Carries no injected env
    * values, so nothing secret lands on disk; recovery re-derives them from the endpoint store.
-   * Without this a Codeman restart left the pane on the custom endpoint (tmux keeps
+   * Without this a Conclave restart left the pane on the custom endpoint (tmux keeps
    * its `setenv`s) while `customModel` came back undefined, so the state was wrong and
    * clearing had nothing to unset. Must NOT be included in any API-bound serializer.
    *
@@ -2280,7 +2280,7 @@ export class Session extends EventEmitter {
    *
    * With the opt-in `pinCliSessionName` setting every non-blank tab name is pinned, so the
    * CLI's labels read the same as the tabs, at the cost of those generated titles. A rename
-   * in Codeman then holds only until the next turn: a process started with `--name`
+   * in Conclave then holds only until the next turn: a process started with `--name`
    * re-appends its in-memory title (see claude-session-title.ts). The setting is re-read
    * at each spawn and respawn by {@link _refreshCliNamePin}.
    */
@@ -2344,7 +2344,7 @@ export class Session extends EventEmitter {
     }
   }
 
-  /** Restore auto-resume state (and a pending schedule) after Codeman restart. */
+  /** Restore auto-resume state (and a pending schedule) after Conclave restart. */
   restoreAutoResume(enabled: boolean, resumeAt?: number): void {
     this._autoOps.restoreAutoResume(enabled, resumeAt);
   }
@@ -2510,10 +2510,10 @@ export class Session extends EventEmitter {
       displayModel: this.displayModel,
       // COD-118: runtime-only — surfaced so the frontend can require explicit user
       // intent before restarting a crash-looped session. Deliberately NOT restored
-      // by the constructor: a Codeman restart starts with a fresh breaker so boot
+      // by the constructor: a Conclave restart starts with a fresh breaker so boot
       // recovery can re-attach.
       respawnBlocked: this._respawnBlocked || undefined,
-      // Ark0N/Codeman#446 — the agent in this pane has exited, published here so
+      // arkiven4/conclave#446 — the agent in this pane has exited, published here so
       // it rides the existing `session:updated` broadcast and lands in state.json
       // through the same persist. `status` and `pid` above stay untouched by it.
       paneExit: this._paneExit ?? undefined,
@@ -2539,7 +2539,7 @@ export class Session extends EventEmitter {
    * a secret — and losing it across a restart would silently move a session back
    * to the default Claude account, #255) are included. `OPENCODE_*` keys are
    * filtered out because the schema permits them and they can carry secrets
-   * (e.g., OPENCODE_API_KEY); secrets must not land in `~/.codeman/state.json`.
+   * (e.g., OPENCODE_API_KEY); secrets must not land in `~/.conclave/state.json`.
    * Must NOT be included in any API-bound serializer — see toState() comment.
    */
   getEnvOverridesForPersist(): Record<string, string> | undefined {
@@ -2684,7 +2684,7 @@ export class Session extends EventEmitter {
     // history: the branch above either respawned the pane or found it alive, and
     // the branch below creates a new one. The paths that reach here are boot
     // recovery and an explicit start, NOT a click on an exited tab — the browser
-    // re-attaches only on a null pid, and the premise of Ark0N/Codeman#446 is
+    // re-attaches only on a null pid, and the premise of arkiven4/conclave#446 is
     // that an exited pane keeps its pid. `restartCli()` clears separately.
     this.clearPaneExitForNewPane();
 
@@ -2727,7 +2727,7 @@ export class Session extends EventEmitter {
     // the host's tmux server or agent CLI. Production still uses the real mux.
     if (!IS_TEST_MODE) {
       // Prevent tmux from letting the newest browser attach dictate global window
-      // size; accepted Codeman resize events update it explicitly below.
+      // size; accepted Conclave resize events update it explicitly below.
       mux.setManualWindowSize?.(this._muxSession!.muxName);
     }
     // Query existing tmux window size so re-attach matches (avoids flicker from 120x40 default).
@@ -2887,7 +2887,7 @@ export class Session extends EventEmitter {
       // `_ompConfig`/`_claudeSessionId` even for a pane that was simply being
       // reattached to, not respawned; with two omp tabs in the same case dir
       // that mis-pinned the ALIVE session onto whichever file happened to be
-      // newest on disk (reported live in the Ark0N/Codeman#353 review). The
+      // newest on disk (reported live in the arkiven4/conclave#353 review). The
       // real pin now happens in `_pinOmpRespawnId()`, called by callers ONLY
       // once they've confirmed an actual respawn is about to happen.
       ompConfig: this._ompConfig,
@@ -2988,7 +2988,7 @@ export class Session extends EventEmitter {
     const chainTail = this._claudeSessionChain[this._claudeSessionChain.length - 1];
     const candidates = [chainTail, options.resumeSessionId, this.id].filter((v): v is string => !!v);
     for (const candidate of candidates) {
-      // A session Codeman DISCOVERED on the socket rather than created carries a
+      // A session Conclave DISCOVERED on the socket rather than created carries a
       // synthetic `restored-<fragment>` id, which fails claude's `uuid` token
       // pattern. The renderer would silently drop the resume flag and emit the
       // unpinned command, so say so here rather than letting the caller believe
@@ -3079,7 +3079,7 @@ export class Session extends EventEmitter {
     const resolvedId = resolveAndClaimOmpSessionId(this.workingDir);
     if (resolvedId) {
       this._ompConfig = { ...this._ompConfig, resumeSessionId: resolvedId };
-      // Alias omp's own session uuid to this Codeman id — see the
+      // Alias omp's own session uuid to this Conclave id — see the
       // constructor's claudeSessionId comment for why this field is the
       // (generically-named) mechanism that folds a Past-Sessions row back
       // into its live/persisted session instead of duplicating it.
@@ -3149,7 +3149,7 @@ export class Session extends EventEmitter {
     //     modes (X10, button-event, any-event, UTF-8, SGR, alt-scroll). Once on,
     //     xterm.js forwards wheel events to the CLI instead of scrolling the
     //     viewport, so the conversation is in scrollback but unreachable.
-    //     (Focus events at ?1004 are left alone — codeman uses them for
+    //     (Focus events at ?1004 are left alone — conclave uses them for
     //     active-tab detection.)
     // Strip them at the source so neither the persisted buffer nor the live
     // SSE/WS stream carries them, keeping everything in the main buffer with
@@ -3205,7 +3205,7 @@ export class Session extends EventEmitter {
       }
     }
 
-    // Scan terminal output for attachment requests. `codeman://attach?...` is an
+    // Scan terminal output for attachment requests. `conclave://attach?...` is an
     // explicit magic link (all modes); Codex generated images report
     // `Saved to: file://...` — that scanner (and its relaxed trust policy) is
     // only enabled for codex-mode sessions. The web server applies the trust
@@ -3421,13 +3421,13 @@ export class Session extends EventEmitter {
         // `_setupOrAttachMuxSession()`'s dead-pane branch) may have JUST aliased
         // this to omp's own session uuid — that already-resolved id must win
         // over the generic `this.id` fallback, or this line clobbers it back
-        // to the Codeman id
+        // to the Conclave id
         // on every single respawn. codex needs the same fallback for the same
         // reason: its thread id lives in `_codexConfig`, so without it every
         // respawn drops a resumed codex session's alias and its Past-Sessions
         // row springs back as a duplicate that still resumes.
         // ⚠️ A RESTORED mux session is the one case where the launch id is a
-        // lie: the CLI never stopped, so a `/clear` before the Codeman restart
+        // lie: the CLI never stopped, so a `/clear` before the Conclave restart
         // already moved it to a conversation `this.id` knows nothing about. The
         // persisted chain's tail is that conversation, reported first-hand by
         // the CLI's own hook, so it outranks every fallback here. A NEW pane has
@@ -3522,7 +3522,7 @@ export class Session extends EventEmitter {
       // A new agent process on this path too: asked first (see `_launchGuard`).
       await this._assertLaunchAllowed();
       try {
-        // Pass --session-id to use the SAME ID as the Codeman session
+        // Pass --session-id to use the SAME ID as the Conclave session
         // This ensures subagents can be directly matched to the correct tab.
         // No plan-usage statusLine exporter on this path: the ephemeral
         // `--settings` injection (resolveStatusLineCliCommand, hooks-config.ts)
@@ -3700,7 +3700,7 @@ export class Session extends EventEmitter {
 
   /**
    * Answer Claude's workspace-trust dialog, which blocks a fresh case until
-   * someone presses Enter. Codeman sessions run permission-skipping or
+   * someone presses Enter. Conclave sessions run permission-skipping or
    * classifier-guarded modes, so the answer is always "yes, I trust this folder".
    *
    * Reads the RENDERED SCREEN rather than the chunk that just arrived. tmux
@@ -3830,7 +3830,7 @@ export class Session extends EventEmitter {
     // new status line does not rescue it either (tmux repaints partially, so the
     // complete line reaches the PTY only every few tens of seconds). An unbroken run
     // of repaints is the signal that survives. See session-activity.ts for the
-    // measurement. This needs a pane Codeman can read: without a glyph to arm the idle
+    // measurement. This needs a pane Conclave can read: without a glyph to arm the idle
     // confirmation, a session latches busy forever. A CLI that declares work detection
     // supplies its own glyph, and the non-external modes keep the run they always had.
     if (workDetect || !isExternalCliMode(this.mode)) {
@@ -4296,7 +4296,7 @@ export class Session extends EventEmitter {
    * Arm the launch settle (`_settlePaneStartup`) for a pane `startInteractive()` just
    * started or re-attached, when one applies:
    * - a NEW pane of an external CLI, whose TUI has no ❯ for the Claude wait to find;
-   * - a RESTORED pane (Codeman restart, auto-reattach, tile Attach) of a CLI that
+   * - a RESTORED pane (Conclave restart, auto-reattach, tile Attach) of a CLI that
    *   declares no `capabilities.workDetect`. It is `busy` from `_resetBuffers()` like a
    *   new pane, and with no composer glyph to arm `_confirmIdle()` nothing else would
    *   ever settle it. A restored claude or codex pane is left to its glyph, which
@@ -4344,7 +4344,7 @@ export class Session extends EventEmitter {
    * A brand-new omp session (never yet respawned, so
    * {@link _pinOmpRespawnId} has never run) has no captured
    * omp-native session id: `_claudeSessionId` still defaults to this
-   * session's OWN Codeman id from the constructor. Until something aliases
+   * session's OWN Conclave id from the constructor. Until something aliases
    * it, the omp history scan's row for this exact conversation (keyed by
    * omp's own uuid) merges with nothing and shows up a second time. The
    * first turn going idle is the first moment omp has definitely written
@@ -4998,7 +4998,7 @@ export class Session extends EventEmitter {
   }
 
   // Parse Claude Code CLI info from terminal startup output
-  // Extracts version, model, and account type for display in Codeman UI
+  // Extracts version, model, and account type for display in Conclave UI
   // Note: Expects cleanData with ANSI codes already stripped by caller
   private parseClaudeCodeInfo(cleanData: string): void {
     // Only parse once per session (during startup)
@@ -5384,12 +5384,12 @@ export class Session extends EventEmitter {
 
   /**
    * A prompt was submitted, reported by the CLI's own UserPromptSubmit hook.
-   * `_trackSubmit` only sees input that flows through Codeman's write path, so
+   * `_trackSubmit` only sees input that flows through Conclave's write path, so
    * a pane the user drives by attaching to tmux directly never stamped this and
    * `lastSubmitAt` stayed 0 for its whole life.
    *
    * `prompt` is the hook's own prompt text: anything but the keep-alive's ends the keep-alive
-   * window, because a person typing in an attached tmux client reaches Codeman only here, and
+   * window, because a person typing in an attached tmux client reaches Conclave only here, and
    * their prompt must count as real and alert normally.
    */
   markPromptSubmitted(prompt?: string): void {
@@ -5716,7 +5716,7 @@ export class Session extends EventEmitter {
       // ⚠️ A forced resize at an unchanged size is a device asking for the pane
       // back (the Redraw button, a closing pop-out window, the split pane). An
       // unchanged pty sends tmux no SIGWINCH, so tmux never counts this client
-      // as the one used last, and while a `codeman tui` attach keeps the window
+      // as the one used last, and while a `conclave tui` attach keeps the window
       // on `latest`, its follow hook (TUI_FOLLOW_HOOKS) hands the window back
       // to that terminal at its next key. A one-row nudge first makes this
       // client the latest one, as a real resize does. Under `manual` with no

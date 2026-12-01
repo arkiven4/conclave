@@ -3,7 +3,7 @@
  *
  * Covers the status endpoint's gating and the full relay round trip against a
  * mock upstream (a local `ws` server speaking the Anthropic voice-stream
- * protocol, selected via CODEMAN_VOICE_STREAM_BASE). WebSocket routes need a
+ * protocol, selected via CONCLAVE_VOICE_STREAM_BASE). WebSocket routes need a
  * real listening server — app.inject() cannot do upgrades.
  *
  * What these pin, beyond "it works":
@@ -53,7 +53,7 @@ let PORT = 0;
 let UPSTREAM_PORT = 0;
 const TOKEN = 'sk-ant-oat01-voice-route-test';
 
-/** State captured by the mock upstream, so tests can assert what Codeman sent. */
+/** State captured by the mock upstream, so tests can assert what Conclave sent. */
 interface UpstreamCapture {
   headers: Record<string, string | string[] | undefined>;
   url: string;
@@ -132,7 +132,7 @@ describe('voice-routes', () => {
     });
     await new Promise<void>((resolve) => upstream.once('listening', resolve));
     UPSTREAM_PORT = (upstream.address() as AddressInfo).port;
-    process.env.CODEMAN_VOICE_STREAM_BASE = `ws://127.0.0.1:${UPSTREAM_PORT}`;
+    process.env.CONCLAVE_VOICE_STREAM_BASE = `ws://127.0.0.1:${UPSTREAM_PORT}`;
 
     writeCredentials(Date.now() + 3_600_000);
 
@@ -146,7 +146,7 @@ describe('voice-routes', () => {
   });
 
   afterEach(async () => {
-    delete process.env.CODEMAN_VOICE_STREAM_BASE;
+    delete process.env.CONCLAVE_VOICE_STREAM_BASE;
     removeCredentials();
     await app.close();
     await new Promise<void>((resolve) => upstream.close(() => resolve()));

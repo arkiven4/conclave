@@ -1,14 +1,14 @@
 /**
- * @fileoverview AgentMeet persistent agents: the on-disk store (docs/agentmeet/BRAINSTORM.md, P2).
+ * @fileoverview Conclave persistent agents: the on-disk store (docs/conclave/BRAINSTORM.md, P2).
  *
  * Layout under `dataPath('agents')`:
  *   <id>/profile.json      the agent's profile (this module)
  *   <id>/SOUL.md, MEMORY.md, skills/   (memory-store.ts, skill-store.ts)
- *   _sessions.json         Codeman session id → agent id (which agent a session runs as)
+ *   _sessions.json         Conclave session id → agent id (which agent a session runs as)
  *   _trash/<id>-<ts>/      deleted agents (delete is a move, never rm -r)
  *
  * Every write goes through ONE promise chain (`serialized()`) and lands via temp file + rename,
- * like Codeman's other stores (linked-cases-writer.ts). A file that does not parse is refused, never
+ * like Conclave's other stores (linked-cases-writer.ts). A file that does not parse is refused, never
  * read as empty and overwritten. Names starting with `_` are reserved for the store itself.
  */
 
@@ -37,7 +37,7 @@ const RESERVED_IDS = new Set([
 export const ReviewSettingsSchema = z
   .object({
     timing: z.enum(['perTurn', 'sessionEnd', 'off']).default('perTurn'),
-    /** perTurn: review after every N user prompts (Hermes nudge_interval). */
+    /** perTurn: review after every N user prompts (the reference agent nudge_interval). */
     every: z.number().int().min(1).max(200).default(10),
     /** auto = best the CLI supports: fork, then typed nudge. */
     method: z.enum(['auto', 'fork', 'stopHook', 'typed']).default('auto'),

@@ -22,7 +22,7 @@
  * @loadorder 2 of 15 — loaded after constants.js, before voice-input.js
  */
 
-// Codeman — Mobile detection, keyboard handling, and swipe navigation
+// Conclave — Mobile detection, keyboard handling, and swipe navigation
 // Loaded after constants.js, before app.js
 
 // ═══════════════════════════════════════════════════════════════

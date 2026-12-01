@@ -41,7 +41,7 @@ type Geometry = {
 function loadGeometry(): Geometry {
   const window: Record<string, unknown> = {};
   vm.runInContext(read('constants.js'), vm.createContext({ console, window, URLSearchParams }));
-  return window.CodemanTerminalGeometry as Geometry;
+  return window.ConclaveTerminalGeometry as Geometry;
 }
 
 describe('keyboardClipPx', () => {
@@ -114,10 +114,10 @@ function loadTerminalProto(keyboard: Record<string, unknown> = { keyboardVisible
     KeyboardHandler: keyboard,
   });
   vm.runInContext(
-    `${read('constants.js')}\n${read('app.js')}\n${read('terminal-ui.js')}\nglobalThis.__CodemanApp = CodemanApp;`,
+    `${read('constants.js')}\n${read('app.js')}\n${read('terminal-ui.js')}\nglobalThis.__ConclaveApp = ConclaveApp;`,
     context
   );
-  const proto = (context as unknown as { __CodemanApp: { prototype: Proto } }).__CodemanApp.prototype;
+  const proto = (context as unknown as { __ConclaveApp: { prototype: Proto } }).__ConclaveApp.prototype;
   return { proto, keyboard, windowStub };
 }
 
@@ -166,7 +166,7 @@ describe('getTerminalDimensions holds the rows while the keyboard is up', () => 
 
 describe('only inline renderers hold, and a hold is released when the session stops qualifying', () => {
   const { proto, windowStub } = loadTerminalProto();
-  windowStub.__codemanKeyboardHoldModes = ['claude'];
+  windowStub.__conclaveKeyboardHoldModes = ['claude'];
   const appWith = (session: Record<string, unknown> | null, settings: Record<string, unknown> = {}) => ({
     activeSessionId: session ? 's1' : null,
     sessions: new Map(session ? [['s1', session]] : []),
@@ -193,12 +193,12 @@ describe('only inline renderers hold, and a hold is released when the session st
   });
 
   it('holds nothing when the server sent no list', () => {
-    const saved = windowStub.__codemanKeyboardHoldModes;
-    delete windowStub.__codemanKeyboardHoldModes;
+    const saved = windowStub.__conclaveKeyboardHoldModes;
+    delete windowStub.__conclaveKeyboardHoldModes;
     try {
       expect(eligible({ mode: 'claude' })).toBe(false);
     } finally {
-      windowStub.__codemanKeyboardHoldModes = saved;
+      windowStub.__conclaveKeyboardHoldModes = saved;
     }
   });
 
@@ -537,7 +537,7 @@ describe('a rotation with the keyboard up', () => {
     const timers = manualTimers();
     const { handler, resizeTo } = loadKeyboardHandler(eligible, { app, timers });
     const { proto, windowStub } = loadTerminalProto(handler as unknown as Record<string, unknown>);
-    windowStub.__codemanKeyboardHoldModes = ['claude'];
+    windowStub.__conclaveKeyboardHoldModes = ['claude'];
     // Every method not stubbed above is the shipped one.
     Object.setPrototypeOf(app, proto);
     const buffer = term.buffer.active;

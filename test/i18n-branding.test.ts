@@ -16,9 +16,9 @@ const i18nSource = readFileSync(new URL('../src/web/public/i18n.js', import.meta
 const indexSource = readFileSync(new URL('../src/web/public/index.html', import.meta.url), 'utf8');
 const settingsSource = readFileSync(new URL('../src/web/public/settings-ui.js', import.meta.url), 'utf8');
 
-function makeDom(body = '<span class="logo">Codeman</span><button title="App Settings">App Settings</button>') {
+function makeDom(body = '<span class="logo">Conclave</span><button title="App Settings">App Settings</button>') {
   const dom = new JSDOM(
-    `<!doctype html><html><head><title>codeman:test-host</title></head><body>${body}</body></html>`,
+    `<!doctype html><html><head><title>conclave:test-host</title></head><body>${body}</body></html>`,
     {
       runScripts: 'outside-only',
       url: 'http://localhost/',
@@ -29,11 +29,11 @@ function makeDom(body = '<span class="logo">Codeman</span><button title="App Set
 }
 
 describe('custom display name and browser localization', () => {
-  const previousDataDir = process.env.CODEMAN_DATA_DIR;
+  const previousDataDir = process.env.CONCLAVE_DATA_DIR;
 
   afterEach(() => {
-    if (previousDataDir === undefined) delete process.env.CODEMAN_DATA_DIR;
-    else process.env.CODEMAN_DATA_DIR = previousDataDir;
+    if (previousDataDir === undefined) delete process.env.CONCLAVE_DATA_DIR;
+    else process.env.CONCLAVE_DATA_DIR = previousDataDir;
   });
 
   it('accepts bounded Chinese display names and rejects invalid values', () => {
@@ -48,7 +48,7 @@ describe('custom display name and browser localization', () => {
 
   it('translates static and dynamic UI, restores English, and leaves terminal/user content untouched', async () => {
     const dom = makeDom(`
-      <span class="logo">Codeman</span>
+      <span class="logo">Conclave</span>
       <button id="settings" title="App Settings">App Settings</button>
       <div id="user" class="session-tab-name">Home</div>
       <div class="xterm">Run</div>
@@ -61,7 +61,7 @@ describe('custom display name and browser localization', () => {
       <div id="dynamic"></div>
     `);
     const { window } = dom;
-    const api = window.CodemanI18n;
+    const api = window.ConclaveI18n;
     api.start();
     api.configure({ language: 'zh-CN', displayName: '小码助手' });
 
@@ -77,7 +77,7 @@ describe('custom display name and browser localization', () => {
 
     const dynamicButton = window.document.createElement('button');
     dynamicButton.textContent = 'Settings saved';
-    dynamicButton.title = 'Open Codeman across all displays';
+    dynamicButton.title = 'Open Conclave across all displays';
     window.document.getElementById('dynamic')?.appendChild(dynamicButton);
     await new Promise((resolve) => window.setTimeout(resolve, 0));
     expect(dynamicButton.textContent).toBe('设置已保存');
@@ -94,7 +94,7 @@ describe('custom display name and browser localization', () => {
   it('does not walk what a terminal renders: one check per mutation inside a skipped surface', async () => {
     const dom = makeDom('<div class="xterm"><div class="xterm-rows" id="rows"></div></div><div id="app"></div>');
     const { window } = dom;
-    const api = window.CodemanI18n;
+    const api = window.ConclaveI18n;
     api.start();
     api.configure({ language: 'zh-CN' });
     // i18n.js also starts itself on DOMContentLoaded (one walk of the body).
@@ -140,7 +140,7 @@ describe('custom display name and browser localization', () => {
         '<div class="xterm-rows" id="stray"></div>'
     );
     const { window } = dom;
-    const api = window.CodemanI18n;
+    const api = window.ConclaveI18n;
     api.start();
     api.configure({ language: 'zh-CN' });
     await new Promise((resolve) => window.setTimeout(resolve, 0));
@@ -187,7 +187,7 @@ describe('custom display name and browser localization', () => {
 
   it('keeps a quoted group name apart from the fixed "Move to" entries in zh-CN', () => {
     const dom = makeDom('');
-    const api = dom.window.CodemanI18n;
+    const api = dom.window.ConclaveI18n;
     api.configure({ language: 'zh-CN' });
     const labels = ['Move to "New group"', 'Move to new group', 'Move to "ungrouped"', 'Move to Ungrouped'].map(
       (label) => api.t(label)
@@ -205,7 +205,7 @@ describe('custom display name and browser localization', () => {
       `<div id="sessionTabs">${tab('New session')}${tab('Follows up on bug')}</div><div id="menu"></div>`
     );
     const { window } = dom;
-    const api = window.CodemanI18n;
+    const api = window.ConclaveI18n;
     api.start();
     api.configure({ language: 'zh-CN' });
     const names = () => [...window.document.querySelectorAll('.tab-name')].map((el) => el.textContent);
@@ -223,8 +223,8 @@ describe('custom display name and browser localization', () => {
   });
 
   it('renders hostile-looking names as text rather than HTML', () => {
-    const dom = makeDom('<span class="logo">Codeman</span>');
-    const api = dom.window.CodemanI18n;
+    const dom = makeDom('<span class="logo">Conclave</span>');
+    const api = dom.window.ConclaveI18n;
     api.start();
     api.configure({ displayName: '<img src=x onerror=alert(1)>', language: 'en' });
     const logo = dom.window.document.querySelector('.logo');
@@ -243,8 +243,8 @@ describe('custom display name and browser localization', () => {
   });
 
   it('uses the escaped custom name in the server-rendered window title', async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), 'codeman-brand-title-'));
-    process.env.CODEMAN_DATA_DIR = dataDir;
+    const dataDir = mkdtempSync(join(tmpdir(), 'conclave-brand-title-'));
+    process.env.CONCLAVE_DATA_DIR = dataDir;
     writeFileSync(join(dataDir, 'settings.json'), JSON.stringify({ displayName: '小码<&助手' }));
     const server = new WebServer(0, false, true, '127.0.0.1', 'laptop');
     const html = await (server as unknown as { renderIndexHtml: () => Promise<string> }).renderIndexHtml();

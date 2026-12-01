@@ -14,7 +14,7 @@ describe('Interactive Session Lifecycle', () => {
     // (workingDir validation requires it to exist), never a fixed path in the machine's
     // real `/tmp`: a create writes the workspace hooks and the agent skill (on by
     // default) into its working dir, and those would outlive the run there.
-    customDir = mkdtempSync(join(tmpdir(), 'codeman-session-test-'));
+    customDir = mkdtempSync(join(tmpdir(), 'conclave-session-test-'));
     server = new WebServer(0, false, true);
     await server.start();
     baseUrl = `http://localhost:${server.boundPort}`;

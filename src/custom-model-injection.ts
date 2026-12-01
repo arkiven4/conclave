@@ -245,11 +245,11 @@ function renderConfigContent(
  *  search on) would otherwise send the custom endpoint's key to api.deepseek.com. Both
  *  entries list it in `privilegedEnvKeys` (stock.ts) like each other's redirect vars.
  */
-const CUSTOM_MODEL_API_KEY_ENV_VAR = 'CODEMAN_CUSTOM_MODEL_API_KEY';
+const CUSTOM_MODEL_API_KEY_ENV_VAR = 'CONCLAVE_CUSTOM_MODEL_API_KEY';
 
 /** The `[model.<name>]` block name grok's config.toml uses for the injected model — also
  *  what `-m <name>` in the standalone script's ONE_SHOT argv must reference to select it. */
-export const GROK_CUSTOM_MODEL_NAME = 'codeman-custom';
+export const GROK_CUSTOM_MODEL_NAME = 'conclave-custom';
 
 function renderConfigFile(
   template: 'codex-toml' | 'pi-models-json' | 'omp-models-yml' | 'grok-toml' | 'deepseek-patch-json',
@@ -261,7 +261,7 @@ function renderConfigFile(
   const baseUrl = withV1Suffix(endpoint.baseUrl);
   switch (template) {
     case 'deepseek-patch-json': {
-      const route = { provider: 'codeman-custom', model: modelId };
+      const route = { provider: 'conclave-custom', model: modelId };
       return {
         content: JSON.stringify(
           [
@@ -270,7 +270,7 @@ function renderConfigFile(
               name: '@deepseek-ai/dsh-llm-pi-ai',
               config: {
                 providers: {
-                  'codeman-custom': {
+                  'conclave-custom': {
                     // By NAME only (never the literal key, see CUSTOM_MODEL_API_KEY_ENV_VAR).
                     apiKeyEnv: CUSTOM_MODEL_API_KEY_ENV_VAR,
                     api: 'openai-completions',

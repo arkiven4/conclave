@@ -1,26 +1,26 @@
-# Codeman Desktop
+# Conclave Desktop
 
-A small native app that opens Codeman in its own window. Double-click it, and
-it runs Codeman on this Mac (installing it first if it is not there) or
-connects to Codeman on another machine (installing it there over SSH if
-needed), and Codeman fills the window. Several servers open side by side as
+A small native app that opens Conclave in its own window. Double-click it, and
+it runs Conclave on this Mac (installing it first if it is not there) or
+connects to Conclave on another machine (installing it there over SSH if
+needed), and Conclave fills the window. Several servers open side by side as
 tabs in the title bar, one click apart. `⌃⌘F` puts it in full screen.
 
-macOS first: the app runs on 11.3 or later, and Codeman's own page needs the
+macOS first: the app runs on 11.3 or later, and Conclave's own page needs the
 WebKit of Safari 16.4 (see Known limits). The same code is meant to build for
 Windows and Linux later.
 
-- **Size:** 5.3 MB for the universal `Codeman.app` (Apple Silicon + Intel), 3.5 MB as a `.dmg` (measured 2026-11-09).
+- **Size:** 5.3 MB for the universal `Conclave.app` (Apple Silicon + Intel), 3.5 MB as a `.dmg` (measured 2026-11-09).
 - **Stack:** Rust with [tao](https://crates.io/crates/tao) (window and event loop),
   [wry](https://crates.io/crates/wry) (the system web view: WKWebView on macOS) and
   [muda](https://crates.io/crates/muda) (native menus), plus [objc2](https://crates.io/crates/objc2)
   for what wry leaves out on macOS (JavaScript dialogs, HTTP Basic login) and for
   the lid logo. No bundled browser and no Node in the app.
-- **Server:** unchanged. The app is a client of Codeman's web UI, like a browser tab.
+- **Server:** unchanged. The app is a client of Conclave's web UI, like a browser tab.
 
 ## Why it is cheap
 
-Codeman is already a web app, so the desktop app is a native window around the
+Conclave is already a web app, so the desktop app is a native window around the
 operating system's own web view. An Electron build of the same thing would ship
 a whole Chromium (around 150 MB). The native side only adds what a browser tab
 cannot do.
@@ -29,21 +29,21 @@ cannot do.
 
 | | |
 | --- | --- |
-| **Server tabs** | One tab per Codeman server, in a strip that takes the place of the title bar (the traffic lights sit at its left end, so the strip costs about 10 points over a plain title bar and stays in full screen). A click switches tabs, and every tab stays loaded, so a switch is instant: no reload, no new login. Each tab shows what its server's agents do: a red count for sessions that need a permission or an answer, an amber dot when one finished and waits for you, a blue ring while agents work, a dashed circle when the server does not answer. The app reads that itself from each server every two seconds (`api/sessions` and `api/approvals`, the reader the Apple logo uses), because WebKit stalls a hidden page. Each tab has a colour of its own, as a stripe on the tab in front, so you do not type into the wrong machine. `+` (or `⌘T`) opens the connect screen in a new tab; a server that is already open in a tab is not opened twice, its tab comes to the front instead. A double-click on a name, or **Rename Tab…** in the right-click menu, renames it; the right-click menu also picks the colour, reloads, connects the tab to another server and closes tabs. Drag a tab to reorder. Closing a tab only closes the window onto that server: its sessions keep running there, and `⇧⌘T` opens it again. The tabs of a server come back at the next launch, and connect by themselves when *Connect automatically when the app opens* is on. **All Servers** (`⌘0`, or the grid button left of the tabs) shows every server at once, the ones that need you first, with their sessions most urgent first; a click on a session opens its tab and selects it. |
-| **This Mac** | The connect screen's first tab looks for Codeman on this Mac and offers what fits: *Open Codeman* when it runs, *Start Codeman* when it is installed but stopped, *Install Codeman on this Mac* when it is not there. The address comes from Codeman's LaunchAgent (port, sub-path, HTTPS). The tab also finds every Codeman server of yours that already runs on this Mac (with `ps` and `lsof`: a `codeman web --port 4000` in a terminal, a beta instance beside the installed one) and recommends connecting to it. Each one's address is worked out from its listening socket and its command line (`127.0.0.1` for a bind to loopback or to every interface, its own address for a bind to one, `https` with `--https`, the path of `--base-url`), and each is asked once whether Codeman answers there. When nothing answers at the usual address (the LaunchAgent's, or `http://127.0.0.1:3000` without one), *Open Codeman* is for the first found server that does; when none of them can be opened, the tab says *Codeman is already running on this Mac* and lists them. Next to a Codeman that answers, the others are listed under *Also running on this Mac*. A row shows the address, the version, and a *Connect* button, or the reason the app cannot open that one (HTTPS with Codeman's own certificate, no answer). *Connect* is the connect of the Another machine tab with that address filled in: the same check, the login saved for it, the same entry under recent servers. Finding a server connects to nothing by itself. The tab never offers to start a second server, which would take over the first one's sessions, and Start refuses while one runs. A server that runs but listens nowhere yet (the first seconds after login, a restart) shows as *starting*: the tab looks again every second and, when a connect to this Mac had just been refused, opens Codeman once it is up. Start asks launchd to run the LaunchAgent (`kickstart`, or `bootstrap` when it is not loaded), so the server keeps its own settings and supervision; without a LaunchAgent it runs `codeman web -d`. The login comes from where Codeman keeps it: the LaunchAgent's `CODEMAN_USERNAME`/`CODEMAN_PASSWORD`, else `~/.codeman/.env` (what Codeman's command-line clients read), `admin` by default. It goes only to `127.0.0.1` on that Codeman's port, only while one of your own Codeman processes holds that port, is never saved to the Keychain, and never reaches the page. Whether Codeman is installed is looked up in its files and processes, then the login shell; the interactive profile (nvm in `.zshrc`, say) only on *Check again*. Install sets Codeman up from the app itself, with no Terminal and no password (see Decisions). It fetches the installer, asks it what is on this Mac, then asks two things: which coding agent to install, only when this Mac has none (the list comes from the installer, and *Skip for now* is there), and who can reach Codeman (this Mac only, or the local network with a password). A checklist follows the install, the installer's output is one click away, and Cancel stops it; installing again picks up where it stopped. Codeman runs as a LaunchAgent, so it keeps running when the app quits and starts at login. Port 3000 is used unless something else answers there, then the next free one. Closing the app does not stop an install: it runs on its own, and the app picks it up when it opens again. When it is done the app looks every 3 seconds and opens Codeman as soon as it answers; it stops looking after the first answer, after 30 minutes, or 90 seconds after a finished install whose server never answered (then it offers Start). *Install in Terminal instead* runs the installer in a Terminal window, for what the app cannot do (see Known limits): it may ask for the Mac password (Homebrew) and asks its own questions there. The app offers it by itself on a Mac where the graphical install cannot finish. An install still running in Terminal is recognized by its process, so the tab waits for it instead of offering Install twice. *Add a coding agent*, on this tab and in the app menu whenever Codeman is on this Mac, is the same chooser after the install: pick one agent, watch it install, open Codeman. It needs no password, leaves a running Codeman alone, and can be cancelled or left running like an install. After *Skip for now* the app says Codeman has no agent yet and offers this before it opens Codeman. |
-| **Another machine** | The second tab connects to a server by address (below). *Codeman is not installed there yet?* opens Terminal, connects with `ssh -t` and runs Codeman's installer on that machine, which asks its questions there; the app then suggests `http://<host>:3000` and the installer prints the real address at the end. The SSH login is checked to the characters of a user and host name (no option can be slipped in) and may carry a `:port`. The remote command runs under `bash -o pipefail`, so a failed download fails the install instead of reporting success. The same tab shows the one-line install command, with a Copy button, to run on a machine by hand. |
-| **Connect screen** | Server address, recent servers, a login for password-protected servers (password kept in the macOS Keychain), auto-connect at launch. An address typed without `http://` or `https://` gets `http://`, except a tailnet name with no port (`machine.tailnet.ts.net`, which is `tailscale serve`), which gets `https://`. It explains each failure: nothing listening; wrong password; too many failed logins (the password field stays open, since a single-user Codeman accepts the right password even then); unknown host name; an address this Mac cannot reach (with a pointer to the Local Network setting); an `http://` address on a port that only speaks HTTPS; an untrusted certificate; a redirect, with a button for the suggested `https://` address; not a Codeman server. A multi-user account that must change its password connects, and Codeman's own dialog asks for the new one. If the server page has not started showing within 15 seconds, or you press Cancel while it opens, the connect screen comes back with a notice. A login that would cross the network over plain `http://` to another machine says so. Return opens or starts the Codeman on this Mac (or connects to the one found here, when that is the tab's main button) and Esc cancels a connect, as in a Mac dialog (Install always takes a click). On a Mac whose WebKit is too old for Codeman it says so and Connect stays off (see Known limits). |
-| **Start Codeman** | On the This Mac tab, and when `http://127.0.0.1:<port>` or `http://localhost:<port>` answers nothing, one click runs `codeman web -d` (or `~/.codeman/app`) with your login shell's environment, so the server gets your real PATH (Homebrew, nvm) for the agents it spawns. zsh, bash and other POSIX shells run the start themselves; fish, nu, xonsh, tcsh and other shells only report their environment, and the start runs under `/bin/sh` with it. Offered for those two addresses only: `codeman web -d` listens on 127.0.0.1. |
-| **Login** | The app answers the server's HTTP Basic login requests itself, with the login you connected that tab with (each tab answers for its own server only), so the page keeps working after the server restarts (a restart forgets every session cookie). It answers only for Codeman's own pages under the server's base path: a web tab or a rendered HTML file that asks for a Basic login of its own is left to WebKit and never gets your Codeman password. WebKit keeps no copy of the login, so every request for it gets the current one. Each connect first clears that server's cookies, so connecting to the same server as another user really switches users (local storage, where Codeman keeps its per-device settings, stays; a dashboard in a web tab that keeps its own login in a cookie may ask for it again). On macOS 14 and later each server's pages keep their cookies and local storage in a data store of their own (see Decisions); before macOS 14 two servers on one machine (a Codeman on port 3000 and a beta on 5000) cannot be open in two tabs at once, since they would share one login cookie, and the app says so. A page that still gets a 401 reloads once. If the server refuses the login (the password was changed, say), the app does not keep sending it: it checks it with a single probe, and only if the server refuses that too does the connect screen come back with a notice. That does not take focus from the app you are in: if Codeman is in the background, its Dock icon bounces. |
-| **Dialogs** | Codeman's `confirm()`, `prompt()` and `alert()` (Delete case, Kill all sessions, Update Codeman, discarding unsaved edits, ...) show as native macOS dialogs. wry implements none of them, and without them WKWebView answers Cancel without showing anything. Each dialog's first line names the page it comes from, and says so when that is an embedded frame (a web tab, a rendered HTML preview), so a frame cannot pass its text off as Codeman's. |
+| **Server tabs** | One tab per Conclave server, in a strip that takes the place of the title bar (the traffic lights sit at its left end, so the strip costs about 10 points over a plain title bar and stays in full screen). A click switches tabs, and every tab stays loaded, so a switch is instant: no reload, no new login. Each tab shows what its server's agents do: a red count for sessions that need a permission or an answer, an amber dot when one finished and waits for you, a blue ring while agents work, a dashed circle when the server does not answer. The app reads that itself from each server every two seconds (`api/sessions` and `api/approvals`, the reader the Apple logo uses), because WebKit stalls a hidden page. Each tab has a colour of its own, as a stripe on the tab in front, so you do not type into the wrong machine. `+` (or `⌘T`) opens the connect screen in a new tab; a server that is already open in a tab is not opened twice, its tab comes to the front instead. A double-click on a name, or **Rename Tab…** in the right-click menu, renames it; the right-click menu also picks the colour, reloads, connects the tab to another server and closes tabs. Drag a tab to reorder. Closing a tab only closes the window onto that server: its sessions keep running there, and `⇧⌘T` opens it again. The tabs of a server come back at the next launch, and connect by themselves when *Connect automatically when the app opens* is on. **All Servers** (`⌘0`, or the grid button left of the tabs) shows every server at once, the ones that need you first, with their sessions most urgent first; a click on a session opens its tab and selects it. |
+| **This Mac** | The connect screen's first tab looks for Conclave on this Mac and offers what fits: *Open Conclave* when it runs, *Start Conclave* when it is installed but stopped, *Install Conclave on this Mac* when it is not there. The address comes from Conclave's LaunchAgent (port, sub-path, HTTPS). The tab also finds every Conclave server of yours that already runs on this Mac (with `ps` and `lsof`: a `conclave web --port 4000` in a terminal, a beta instance beside the installed one) and recommends connecting to it. Each one's address is worked out from its listening socket and its command line (`127.0.0.1` for a bind to loopback or to every interface, its own address for a bind to one, `https` with `--https`, the path of `--base-url`), and each is asked once whether Conclave answers there. When nothing answers at the usual address (the LaunchAgent's, or `http://127.0.0.1:3000` without one), *Open Conclave* is for the first found server that does; when none of them can be opened, the tab says *Conclave is already running on this Mac* and lists them. Next to a Conclave that answers, the others are listed under *Also running on this Mac*. A row shows the address, the version, and a *Connect* button, or the reason the app cannot open that one (HTTPS with Conclave's own certificate, no answer). *Connect* is the connect of the Another machine tab with that address filled in: the same check, the login saved for it, the same entry under recent servers. Finding a server connects to nothing by itself. The tab never offers to start a second server, which would take over the first one's sessions, and Start refuses while one runs. A server that runs but listens nowhere yet (the first seconds after login, a restart) shows as *starting*: the tab looks again every second and, when a connect to this Mac had just been refused, opens Conclave once it is up. Start asks launchd to run the LaunchAgent (`kickstart`, or `bootstrap` when it is not loaded), so the server keeps its own settings and supervision; without a LaunchAgent it runs `conclave web -d`. The login comes from where Conclave keeps it: the LaunchAgent's `CONCLAVE_USERNAME`/`CONCLAVE_PASSWORD`, else `~/.conclave/.env` (what Conclave's command-line clients read), `admin` by default. It goes only to `127.0.0.1` on that Conclave's port, only while one of your own Conclave processes holds that port, is never saved to the Keychain, and never reaches the page. Whether Conclave is installed is looked up in its files and processes, then the login shell; the interactive profile (nvm in `.zshrc`, say) only on *Check again*. Install sets Conclave up from the app itself, with no Terminal and no password (see Decisions). It fetches the installer, asks it what is on this Mac, then asks two things: which coding agent to install, only when this Mac has none (the list comes from the installer, and *Skip for now* is there), and who can reach Conclave (this Mac only, or the local network with a password). A checklist follows the install, the installer's output is one click away, and Cancel stops it; installing again picks up where it stopped. Conclave runs as a LaunchAgent, so it keeps running when the app quits and starts at login. Port 3000 is used unless something else answers there, then the next free one. Closing the app does not stop an install: it runs on its own, and the app picks it up when it opens again. When it is done the app looks every 3 seconds and opens Conclave as soon as it answers; it stops looking after the first answer, after 30 minutes, or 90 seconds after a finished install whose server never answered (then it offers Start). *Install in Terminal instead* runs the installer in a Terminal window, for what the app cannot do (see Known limits): it may ask for the Mac password (Homebrew) and asks its own questions there. The app offers it by itself on a Mac where the graphical install cannot finish. An install still running in Terminal is recognized by its process, so the tab waits for it instead of offering Install twice. *Add a coding agent*, on this tab and in the app menu whenever Conclave is on this Mac, is the same chooser after the install: pick one agent, watch it install, open Conclave. It needs no password, leaves a running Conclave alone, and can be cancelled or left running like an install. After *Skip for now* the app says Conclave has no agent yet and offers this before it opens Conclave. |
+| **Another machine** | The second tab connects to a server by address (below). *Conclave is not installed there yet?* opens Terminal, connects with `ssh -t` and runs Conclave's installer on that machine, which asks its questions there; the app then suggests `http://<host>:3000` and the installer prints the real address at the end. The SSH login is checked to the characters of a user and host name (no option can be slipped in) and may carry a `:port`. The remote command runs under `bash -o pipefail`, so a failed download fails the install instead of reporting success. The same tab shows the one-line install command, with a Copy button, to run on a machine by hand. |
+| **Connect screen** | Server address, recent servers, a login for password-protected servers (password kept in the macOS Keychain), auto-connect at launch. An address typed without `http://` or `https://` gets `http://`, except a tailnet name with no port (`machine.tailnet.ts.net`, which is `tailscale serve`), which gets `https://`. It explains each failure: nothing listening; wrong password; too many failed logins (the password field stays open, since a single-user Conclave accepts the right password even then); unknown host name; an address this Mac cannot reach (with a pointer to the Local Network setting); an `http://` address on a port that only speaks HTTPS; an untrusted certificate; a redirect, with a button for the suggested `https://` address; not a Conclave server. A multi-user account that must change its password connects, and Conclave's own dialog asks for the new one. If the server page has not started showing within 15 seconds, or you press Cancel while it opens, the connect screen comes back with a notice. A login that would cross the network over plain `http://` to another machine says so. Return opens or starts the Conclave on this Mac (or connects to the one found here, when that is the tab's main button) and Esc cancels a connect, as in a Mac dialog (Install always takes a click). On a Mac whose WebKit is too old for Conclave it says so and Connect stays off (see Known limits). |
+| **Start Conclave** | On the This Mac tab, and when `http://127.0.0.1:<port>` or `http://localhost:<port>` answers nothing, one click runs `conclave web -d` (or `~/.conclave/app`) with your login shell's environment, so the server gets your real PATH (Homebrew, nvm) for the agents it spawns. zsh, bash and other POSIX shells run the start themselves; fish, nu, xonsh, tcsh and other shells only report their environment, and the start runs under `/bin/sh` with it. Offered for those two addresses only: `conclave web -d` listens on 127.0.0.1. |
+| **Login** | The app answers the server's HTTP Basic login requests itself, with the login you connected that tab with (each tab answers for its own server only), so the page keeps working after the server restarts (a restart forgets every session cookie). It answers only for Conclave's own pages under the server's base path: a web tab or a rendered HTML file that asks for a Basic login of its own is left to WebKit and never gets your Conclave password. WebKit keeps no copy of the login, so every request for it gets the current one. Each connect first clears that server's cookies, so connecting to the same server as another user really switches users (local storage, where Conclave keeps its per-device settings, stays; a dashboard in a web tab that keeps its own login in a cookie may ask for it again). On macOS 14 and later each server's pages keep their cookies and local storage in a data store of their own (see Decisions); before macOS 14 two servers on one machine (a Conclave on port 3000 and a beta on 5000) cannot be open in two tabs at once, since they would share one login cookie, and the app says so. A page that still gets a 401 reloads once. If the server refuses the login (the password was changed, say), the app does not keep sending it: it checks it with a single probe, and only if the server refuses that too does the connect screen come back with a notice. That does not take focus from the app you are in: if Conclave is in the background, its Dock icon bounces. |
+| **Dialogs** | Conclave's `confirm()`, `prompt()` and `alert()` (Delete case, Kill all sessions, Update Conclave, discarding unsaved edits, ...) show as native macOS dialogs. wry implements none of them, and without them WKWebView answers Cancel without showing anything. Each dialog's first line names the page it comes from, and says so when that is an embedded frame (a web tab, a rendered HTML preview), so a frame cannot pass its text off as Conclave's. |
 | **Full screen** | `⌃⌘F` or the green button. The last state is restored at launch; *Always Open in Full Screen* forces it. Leaving full screen returns to the saved window size and position. |
-| **Menus** | A real Edit menu (without one, `⌘C`/`⌘V` do nothing in a WKWebView), Reload `⌘R`, Developer Tools `⌥⌘I`, and a Server menu: New Server Tab `⌘T` (Switch Server `⇧⌘O` does the same), Close Tab `⌘W` (Close Window is `⇧⌘W`), Reopen Closed Tab `⇧⌘T`, Show All Servers `⌘0`, Show Previous and Next Tab `⇧⌘[` and `⇧⌘]`, and one item per tab, `⌘1` to `⌘8` (from nine tabs on, `⌘9` is the last one). `⌃Tab` and `⌥1` to `⌥9` stay Codeman's own (they switch sessions inside the server you are on). The page sees every key first, so Codeman's own shortcuts keep working. If the main window ends up showing a raw file instead of Codeman, `⌘R` takes it back to Codeman. |
-| **Pop-outs** | Implements Codeman's existing native-wrapper bridge, `window.CodemanHost` (`openInHostWindow` in `src/web/public/app.js`), so popping out a session or a file preview opens a real app window, and the pop-out icon is on by default. Session and rendered-HTML pop-outs come only from Codeman's own pop-out button. A `window.open` from page script opens only Codeman's file and download windows, without taking keyboard focus, at most 3 at once and then 1 per second. Only Codeman's own pop-out pages become app windows (see Decisions); when the app refuses one, Codeman shows a toast. Each pop-out opens a step down and to the right of the window in use, never exactly on top of another one. A web tab's *Open in new tab* opens the dashboard in your default browser, as it would from a browser tab. |
-| **Links** | On Codeman's own pages (the dashboard and session windows), a link to another site opens in your default browser, also on `⌘`-click or a middle click. Pages can send at most 3 links to the browser at once, then 1 per second. Inside a rendered HTML preview or a web tab, a plain link to another site does nothing, while one that asks for a new window (`target="_blank"`, `window.open`) opens in your default browser within the same budget (see Known limits). |
-| **Downloads** | Codeman's Download links, and downloads Codeman opens in a new window, save the file to `~/Downloads` whatever its type, and a toast in Codeman names the file. Files the web view cannot display are saved the same way. |
+| **Menus** | A real Edit menu (without one, `⌘C`/`⌘V` do nothing in a WKWebView), Reload `⌘R`, Developer Tools `⌥⌘I`, and a Server menu: New Server Tab `⌘T` (Switch Server `⇧⌘O` does the same), Close Tab `⌘W` (Close Window is `⇧⌘W`), Reopen Closed Tab `⇧⌘T`, Show All Servers `⌘0`, Show Previous and Next Tab `⇧⌘[` and `⇧⌘]`, and one item per tab, `⌘1` to `⌘8` (from nine tabs on, `⌘9` is the last one). `⌃Tab` and `⌥1` to `⌥9` stay Conclave's own (they switch sessions inside the server you are on). The page sees every key first, so Conclave's own shortcuts keep working. If the main window ends up showing a raw file instead of Conclave, `⌘R` takes it back to Conclave. |
+| **Pop-outs** | Implements Conclave's existing native-wrapper bridge, `window.ConclaveHost` (`openInHostWindow` in `src/web/public/app.js`), so popping out a session or a file preview opens a real app window, and the pop-out icon is on by default. Session and rendered-HTML pop-outs come only from Conclave's own pop-out button. A `window.open` from page script opens only Conclave's file and download windows, without taking keyboard focus, at most 3 at once and then 1 per second. Only Conclave's own pop-out pages become app windows (see Decisions); when the app refuses one, Conclave shows a toast. Each pop-out opens a step down and to the right of the window in use, never exactly on top of another one. A web tab's *Open in new tab* opens the dashboard in your default browser, as it would from a browser tab. |
+| **Links** | On Conclave's own pages (the dashboard and session windows), a link to another site opens in your default browser, also on `⌘`-click or a middle click. Pages can send at most 3 links to the browser at once, then 1 per second. Inside a rendered HTML preview or a web tab, a plain link to another site does nothing, while one that asks for a new window (`target="_blank"`, `window.open`) opens in your default browser within the same budget (see Known limits). |
+| **Downloads** | Conclave's Download links, and downloads Conclave opens in a new window, save the file to `~/Downloads` whatever its type, and a toast in Conclave names the file. Files the web view cannot display are saved the same way. |
 | **A page that stops** | When the web content process of a window ends (a WebKit crash, or macOS taking the process back under memory pressure), the window loads its page again instead of staying blank. A second time within 30 seconds, the main window goes back to the connect screen and a pop-out closes, so a page that cannot stay up never becomes a reload loop. |
-| **Apple logo** | On a MacBook Pro with a PROLED XDR display, the lit Apple logo on the lid says what the agents are doing. **View > Blink Apple Logo** is the one switch, off until you turn it on. The more the logo moves, the more it needs you: it breathes (a slow fade out and back in) while agents work, blinks every two seconds for a yellow tab and flashes three times, then rests, for a red one. Each state can take another style under **View > Apple Logo Blink Styles**: Off, Breathe, Calm, Slow, Wink, Heartbeat, Fast, or Alarm. Picking a style turns the switch on, and turning the switch on with every state off brings back the recommended three (Breathe, Calm, Alarm). When several states hold, the most urgent one with a style shows: red, then yellow, then work. Styles chosen in 1.50.0 are kept, with the switch on if any of them was. The menu only exists on a Mac with that logo. No password is needed. Shell tabs do not count. The app asks the server every two seconds, and a change has to hold for three seconds before the logo follows it, so an agent between two turns does not flicker it. It keeps working while the window is hidden, and with any Codeman server: with several tabs open it shows the most urgent state of all of them together, so a red tab on any server flashes it. The logo moves on its own hardware fades, the ones [LogoLight](https://github.com/Ark0N/LogoLight) uses, so a blink writes no setting, and a logo you switched off yourself stays off. LogoLight (1.3 or later) steps aside while Codeman shows its agents on the logo, and takes the logo back afterwards, with whatever it showed before; while an older LogoLight runs, Codeman leaves the logo to it. While the app is closed nothing blinks. With the lid closed it just goes on while the Mac stays awake on its power adapter (**Keep This Mac Awake > With the Lid Closed**, or an external display): macOS keeps the logo dark under a closed lid, so the app tells the logo the lid is open and the keyboard that it is closed, which stays dark, as LogoLight's *Lit with Lid Closed* does. The light sensor is covered then, so the logo glows as it would in a dark room. The line under **Apple Logo Blink Styles** says what the closed lid did last (blinking, or why not). On battery, and while the display only sleeps with the lid open, the blink pauses and writes nothing. |
-| **Keep awake** | **Codeman > Keep This Mac Awake** keeps the Mac from going to sleep while Codeman's agents work on it: **While Agents Work** (an agent at work, and for 5 minutes after the last one stopped, so the gap between two turns or a reply from your phone does not let it drop off), or **Always** (while the app is open). Off until you choose. It watches the Codeman on this Mac among the open tabs (the tab in front when that is one). Only for a Codeman on this Mac (`127.0.0.1`, `localhost`, or one of this Mac's own addresses); for a server on another machine the menu says so. The display still sleeps. No password is needed anywhere: the app holds a power assertion of its own, which macOS shows in Activity Monitor and in `pmset -g assertions` as *Codeman keeps this Mac awake while its agents work*, and which ends with the app, a crash or a Force Quit included. On a MacBook, **Only When Plugged In** (on by default) pauses it on battery, and **With the Lid Closed** keeps a closed MacBook awake as well: while it holds, the app has macOS's sleep-on-lid-close turned off (see Decisions), and turns it back on when it lets go, quits or crashes. The lid is never kept awake on battery, whatever the settings: unplugged with the lid closed, the Mac goes to sleep. A line at the bottom of the menu says what it does right now: whether the lid is covered, that it is left to macOS while an external display is connected (a docked MacBook stays awake with its lid closed by macOS's own doing), and if the Mac slept under the lid all the same, until when. Codeman 1.50.1 kept the lid awake through a small root helper, behind the administrator password. Nothing uses that helper any more, and where it is still installed the menu has **Remove the Old Lid Helper…** (the one item that asks for the password). It lives in the app, so it ends when the app quits: Codeman keeps running as a LaunchAgent, but nothing keeps the Mac awake then. That is why, while it watches a Codeman on this Mac, closing the Codeman window hides the app instead of quitting it, as Cmd+H does, also while it is paused (on battery, say), since it carries on by itself: a click on its Dock icon brings it back, and only Cmd+Q (or Quit from the Dock) ends it. With no server open, or one on another machine, closing the window quits. |
+| **Apple logo** | On a MacBook Pro with a PROLED XDR display, the lit Apple logo on the lid says what the agents are doing. **View > Blink Apple Logo** is the one switch, off until you turn it on. The more the logo moves, the more it needs you: it breathes (a slow fade out and back in) while agents work, blinks every two seconds for a yellow tab and flashes three times, then rests, for a red one. Each state can take another style under **View > Apple Logo Blink Styles**: Off, Breathe, Calm, Slow, Wink, Heartbeat, Fast, or Alarm. Picking a style turns the switch on, and turning the switch on with every state off brings back the recommended three (Breathe, Calm, Alarm). When several states hold, the most urgent one with a style shows: red, then yellow, then work. Styles chosen in 1.50.0 are kept, with the switch on if any of them was. The menu only exists on a Mac with that logo. No password is needed. Shell tabs do not count. The app asks the server every two seconds, and a change has to hold for three seconds before the logo follows it, so an agent between two turns does not flicker it. It keeps working while the window is hidden, and with any Conclave server: with several tabs open it shows the most urgent state of all of them together, so a red tab on any server flashes it. The logo moves on its own hardware fades, the ones [LogoLight](https://github.com/Ark0N/LogoLight) uses, so a blink writes no setting, and a logo you switched off yourself stays off. LogoLight (1.3 or later) steps aside while Conclave shows its agents on the logo, and takes the logo back afterwards, with whatever it showed before; while an older LogoLight runs, Conclave leaves the logo to it. While the app is closed nothing blinks. With the lid closed it just goes on while the Mac stays awake on its power adapter (**Keep This Mac Awake > With the Lid Closed**, or an external display): macOS keeps the logo dark under a closed lid, so the app tells the logo the lid is open and the keyboard that it is closed, which stays dark, as LogoLight's *Lit with Lid Closed* does. The light sensor is covered then, so the logo glows as it would in a dark room. The line under **Apple Logo Blink Styles** says what the closed lid did last (blinking, or why not). On battery, and while the display only sleeps with the lid open, the blink pauses and writes nothing. |
+| **Keep awake** | **Conclave > Keep This Mac Awake** keeps the Mac from going to sleep while Conclave's agents work on it: **While Agents Work** (an agent at work, and for 5 minutes after the last one stopped, so the gap between two turns or a reply from your phone does not let it drop off), or **Always** (while the app is open). Off until you choose. It watches the Conclave on this Mac among the open tabs (the tab in front when that is one). Only for a Conclave on this Mac (`127.0.0.1`, `localhost`, or one of this Mac's own addresses); for a server on another machine the menu says so. The display still sleeps. No password is needed anywhere: the app holds a power assertion of its own, which macOS shows in Activity Monitor and in `pmset -g assertions` as *Conclave keeps this Mac awake while its agents work*, and which ends with the app, a crash or a Force Quit included. On a MacBook, **Only When Plugged In** (on by default) pauses it on battery, and **With the Lid Closed** keeps a closed MacBook awake as well: while it holds, the app has macOS's sleep-on-lid-close turned off (see Decisions), and turns it back on when it lets go, quits or crashes. The lid is never kept awake on battery, whatever the settings: unplugged with the lid closed, the Mac goes to sleep. A line at the bottom of the menu says what it does right now: whether the lid is covered, that it is left to macOS while an external display is connected (a docked MacBook stays awake with its lid closed by macOS's own doing), and if the Mac slept under the lid all the same, until when. Conclave 1.50.1 kept the lid awake through a small root helper, behind the administrator password. Nothing uses that helper any more, and where it is still installed the menu has **Remove the Old Lid Helper…** (the one item that asks for the password). It lives in the app, so it ends when the app quits: Conclave keeps running as a LaunchAgent, but nothing keeps the Mac awake then. That is why, while it watches a Conclave on this Mac, closing the Conclave window hides the app instead of quitting it, as Cmd+H does, also while it is paused (on battery, say), since it carries on by itself: a click on its Dock icon brings it back, and only Cmd+Q (or Quit from the Dock) ends it. With no server open, or one on another machine, closing the window quits. |
 | **Window** | Size, position and full-screen state are remembered. A saved window that hangs off the screen it opens on (it was last on a larger display that is gone, say) is pulled back on and shrunk to fit; one whose title bar is on no screen at all opens at the default size instead. Clicking the Dock icon brings back a minimized window. |
 
 ## Build (on a Mac)
@@ -54,9 +54,9 @@ toolchain) and the Xcode Command Line Tools (`xcode-select --install`).
 ```bash
 cd packages/desktop
 cargo test                                  # unit tests
-./scripts/bundle-macos.sh                   # dist/Codeman.app for this Mac's architecture
-./scripts/bundle-macos.sh --universal --dmg # Apple Silicon + Intel, plus dist/Codeman-<version>.dmg
-open dist/Codeman.app
+./scripts/bundle-macos.sh                   # dist/Conclave.app for this Mac's architecture
+./scripts/bundle-macos.sh --universal --dmg # Apple Silicon + Intel, plus dist/Conclave-<version>.dmg
+open dist/Conclave.app
 ```
 
 The connect page has its own test, which needs no Mac: from the repository
@@ -66,8 +66,8 @@ Content-Security-Policy the app serves it with. It is part of the nightly
 browser suite, not of `npm test`.
 
 To try a change to `install.sh` before it is merged, build with
-`CODEMAN_DESKTOP_INSTALLER_URL` (where to get the installer) and
-`CODEMAN_DESKTOP_INSTALL_BRANCH` (the branch it installs from) set. Both are
+`CONCLAVE_DESKTOP_INSTALLER_URL` (where to get the installer) and
+`CONCLAVE_DESKTOP_INSTALL_BRANCH` (the branch it installs from) set. Both are
 read at compile time: a shipped app cannot be pointed at another installer.
 
 The script builds with `--locked` against the committed `Cargo.lock`, targets
@@ -75,9 +75,9 @@ the macOS version in `macos/Info.plist` (`LSMinimumSystemVersion`, 11.3), and
 takes the binary from where cargo says it wrote it, so `CARGO_TARGET_DIR` and a
 cargo config's `build.target-dir` work.
 
-Settings live in `~/Library/Application Support/Codeman/desktop.json` (with the
+Settings live in `~/Library/Application Support/Conclave/desktop.json` (with the
 tabs to open again: their servers, names, colours and which was in front); passwords
-in the Keychain under *Codeman Desktop*, one item per username and server. A
+in the Keychain under *Conclave Desktop*, one item per username and server. A
 `desktop.json` the app cannot read or parse is moved aside, never overwritten:
 to `desktop.json.corrupt`, or to the first free name of `desktop.json.corrupt.1`
 to `.corrupt.9` when that one is taken, so an earlier copy is kept. If all ten
@@ -89,12 +89,12 @@ recent list (it keeps 8), the Keychain item of the old username is deleted.
 ## Decisions, and why
 
 **tao + wry + muda directly, not Tauri.** Tauri is built on the same three crates.
-The deciding detail is login: Codeman's password protection is HTTP Basic, and
+The deciding detail is login: Conclave's password protection is HTTP Basic, and
 a WKWebView shows no login dialog of its own (wry 0.57 implements no
 authentication-challenge handler). So the app sends the `Authorization` header
 itself on the first load, with wry's `load_url_with_headers` (Tauri 2.12's
 `navigate()` takes only a URL), and from then on answers the HTTP Basic
-challenges of Codeman's own pages with the current login. Codeman keeps its
+challenges of Conclave's own pages with the current login. Conclave keeps its
 session cookies in memory, so after a server restart that answer is what keeps
 the page logged in. Using the crates directly is also smaller.
 
@@ -111,35 +111,35 @@ page commits: that page loads in a second, hidden web view behind it, so the
 connect page keeps its status line and Cancel while the server loads, and the
 load can be abandoned without a blank tab. The strip and the overview listen to
 their own page only (`policy::parse_strip_ipc`, `parse_overview_ipc`) and
-navigate nowhere else, and a session id from the overview goes into Codeman's
-page only when it is made of the characters Codeman's ids are.
+navigate nowhere else, and a session id from the overview goes into Conclave's
+page only when it is made of the characters Conclave's ids are.
 
-**A data store per server.** Codeman's login cookie has the same name on every
+**A data store per server.** Conclave's login cookie has the same name on every
 port, and cookies are not told apart by port, so two servers on one machine in
 one store would keep logging each other out. On macOS 14 and later each
 server's pages (its tab and its pop-outs) use a WebKit data store of their own,
 named by a hash of the server's address (`tabs::store_id`), so it is the same
 store at every launch. The one exception is the server used last before tabs
 existed: it keeps WebKit's default store, and with it the local storage where
-Codeman keeps its per-device settings (every other server starts those afresh
+Conclave keeps its per-device settings (every other server starts those afresh
 once). Before a connect only that server's cookies are removed from its store,
 never another tab's.
 
 **What a page may ask of the app** (all in `src/policy.rs`, unit-tested):
 
-- Codeman shows content it did not write on its own origin: rendered HTML files
-  (`/html-view/`) and proxied dashboards (`/webview/`). Only Codeman's own app
-  shell (the dashboard and a session pop-out) may use `window.CodemanHost`.
+- Conclave shows content it did not write on its own origin: rendered HTML files
+  (`/html-view/`) and proxied dashboards (`/webview/`). Only Conclave's own app
+  shell (the dashboard and a session pop-out) may use `window.ConclaveHost`.
   That is an allowlist on the raw path, and a path holding any `%` fails it, so
-  an encoded spelling or a route Codeman adds later stays out.
-- An app window opens only for Codeman's own pop-out pages under the server's
+  an encoded spelling or a route Conclave adds later stays out.
+- An app window opens only for Conclave's own pop-out pages under the server's
   base path, checked after decoding the path once, and which ones depends on
-  who asks. `window.CodemanHost` (the app shell only) may open sessions,
+  who asks. `window.ConclaveHost` (the app shell only) may open sessions,
   rendered HTML views, the raw, preview, attachment and folder file routes, the
   path picker's preview and `api/download`. A `window.open` or `target=_blank`
   link, which WebKit passes on from any frame without saying which, gets only
   the file routes and
-  `api/download`, the pages Codeman itself opens that way; otherwise a rendered
+  `api/download`, the pages Conclave itself opens that way; otherwise a rendered
   HTML file could open copies of itself as top-level windows that pass for the
   app's own. Such a window does not take keyboard focus, and these windows
   have a budget of their own (3 at once, then 1 per second), apart from the
@@ -156,10 +156,10 @@ never another tab's.
   then 1 per second. macOS lets a page call `window.open` without a click, so
   this keeps a script from opening a browser tab for every call.
 - The `Authorization` header is only sent to URLs under the server's base path.
-  The login answers a Basic challenge only when it is Codeman's own: the
+  The login answers a Basic challenge only when it is Conclave's own: the
   server's scheme, host and port (never a proxy's), a URL below the base path,
   and not a web tab (`webview/`) or a rendered HTML file (`html-view/`), which
-  relay 401s from content Codeman did not write. Only such a challenge can
+  relay 401s from content Conclave did not write. Only such a challenge can
   send the user back to the connect screen. WebKit is handed the login without
   persistence, so it keeps no copy: every challenge gets the current login,
   and one from before another connect is never replayed. Each tab hands over
@@ -167,14 +167,14 @@ never another tab's.
   URL that got the 401 (the deepest base path, when two servers share an
   origin behind one proxy), so one tab never answers for another.
 - Each connect starts by clearing that server's cookies (never local storage).
-  Codeman checks its session cookie before the `Authorization` header, so an
+  Conclave checks its session cookie before the `Authorization` header, so an
   earlier user's cookie would otherwise win over the new login.
 - Microphone and camera requests prompt per page. wry's default without a
   handler is to grant them to every frame, sandboxed previews included.
 - The bundled connect page keeps working until a server page commits in the
   main window (it is still the live page while the server loads), and only
   the main window may talk to it.
-- `codeman web -d` gets the port and base path as separate arguments, never as
+- `conclave web -d` gets the port and base path as separate arguments, never as
   shell text.
 
 **Keeping a closed MacBook awake is one kernel switch, held by a child process.**
@@ -205,7 +205,7 @@ and idle sleep (LogoLight measured the three together), and:
 - reads the power source itself and holds nothing on battery, whatever the app
   says;
 - writes nothing at all while an external display is connected: macOS's own
-  closed-lid mode has the switch then, and a zero from Codeman would put a
+  closed-lid mode has the switch then, and a zero from Conclave would put a
   docked Mac to sleep, or leave it without that mode until the display is
   plugged in again. The assertions keep the Mac awake meanwhile. What the child
   set before the display came is cleared once the display has been gone for five
@@ -249,7 +249,7 @@ So the app has no list of coding agents of its own: a new one appears without a
 new app, and the list always matches what the installer can really install
 here. The installer runs with the login shell's environment, so it finds what
 this person already has. The page sends only the agent's id, whether other
-devices may reach Codeman, and that password; the password reaches the
+devices may reach Conclave, and that password; the password reaches the
 installer through its environment, never its command line, where `ps` shows it.
 
 **The install outlives the app.** Its output goes to a file, never a pipe, and
@@ -262,16 +262,16 @@ without the installer's last `done` line failed, and the first error it reported
 is the one shown: the ones after it are consequences.
 
 **Adding an agent is a run of its own.** `install.sh agent <id>` installs one
-agent and touches neither Codeman nor its service, so it may run next to a live
+agent and touches neither Conclave nor its service, so it may run next to a live
 server, which an install must refuse: the installer's service step would replace
 that server under its sessions. It has its own temporary folder, so `ps` tells the
-two apart: everything that reads a running install takes it to mean "Codeman is
+two apart: everything that reads a running install takes it to mean "Conclave is
 being installed", which an agent run does not. One run goes at a time, since both
 can write to the runtime folder. It asks `preflight` for the list like an install
 does, and both pass `--no-admin`: that flag decides which agents count as
 installable, so without it on both the page could offer one the run refuses. The
 menu item is on the connect page because that is where the app may run things:
-from a Codeman page it opens in a new tab, as New Server Tab does.
+from a Conclave page it opens in a new tab, as New Server Tab does.
 
 **Terminal stays for what the app cannot do.** The route with Homebrew asks for
 the administrator password on a terminal, the Xcode tools arrive as a system
@@ -286,30 +286,30 @@ built and unit-tested in `src/setup.rs`; the page sends only which install it
 wants, whether other devices should reach it, and the SSH login, which is
 checked before it is quoted.
 
-**This Mac's own login comes from where Codeman keeps it.** A Codeman
+**This Mac's own login comes from where Conclave keeps it.** A Conclave
 installed with a password keeps it in its LaunchAgent (`install.sh`) or in
-`~/.codeman/.env` (what `codeman attach`, `codeman tui` and `codeman agent`
-read). The app reads the same places, so a password-protected Codeman on this
+`~/.conclave/.env` (what `conclave attach`, `conclave tui` and `conclave agent`
+read). The app reads the same places, so a password-protected Conclave on this
 Mac opens without typing the password. The username and password always come
 from the same place, since the server reads its username from its own
-environment. The login goes only to `127.0.0.1` on that Codeman's port, and
-only while `lsof` shows one of your own Codeman processes holding that port:
-with Codeman stopped, whatever else listens there never gets it.
+environment. The login goes only to `127.0.0.1` on that Conclave's port, and
+only while `lsof` shows one of your own Conclave processes holding that port:
+with Conclave stopped, whatever else listens there never gets it.
 
-**Never a second server on the same sessions.** Two Codeman servers on one
+**Never a second server on the same sessions.** Two Conclave servers on one
 data directory and tmux socket attach to each other's live sessions, and
-`codeman web -d` only notices a server it started itself or one at the same
-address. So the app looks for running Codeman servers of this user (`ps`)
+`conclave web -d` only notices a server it started itself or one at the same
+address. So the app looks for running Conclave servers of this user (`ps`)
 before it offers or runs a start, and offers to connect to the ones it finds
 instead (`found_addresses` in `src/setup.rs`, unit-tested).
 
-**Closing the main window quits the app.** Codeman's sessions keep running on
+**Closing the main window quits the app.** Conclave's sessions keep running on
 the server, so nothing is lost, and reopening takes about a second.
 
 **One reachability probe per user action, and one to check a refused login.**
-Codeman counts a request without valid credentials against its login rate
+Conclave counts a request without valid credentials against its login rate
 limit (10 per IP, 15 minutes; a successful login resets the count), so the app
-never retries in a loop. A look at this Mac asks each Codeman server found
+never retries in a loop. A look at this Mac asks each Conclave server found
 here once; the app has a login only for the one at the usual address, so the
 others are asked without one. Once the server refuses the login in a challenge,
 the app sends it only once more, in the single probe that checks the refusal.
@@ -381,9 +381,9 @@ LogoLight drives the logo the same way, so the two would fight over every fade. 
 child keeps next to the app's settings while it moves the logo (`logo-fade`, which also lets the
 next launch put back a logo a killed child left dark) holds the child's process ID, goes down
 right before the first write and comes off once the logo is back to normal. A LogoLight that says
-`LogoLightStepsAsideForCodeman` in its Info.plist (read from the running app's bundle, by its
+`LogoLightStepsAsideForConclave` in its Info.plist (read from the running app's bundle, by its
 process ID) looks at that file every second and pauses while it names a running
-`codeman-desktop`, so the child waits two seconds after writing it before its first fade.
+`conclave-desktop`, so the child waits two seconds after writing it before its first fade.
 LogoLight takes the logo back only once the file has been gone for a second and a half, so a
 blink that starts within a second of the last one's end (work, then a permission) does not
 wait again. An older LogoLight is left the logo, as before. LogoLight ships its side since
@@ -426,22 +426,22 @@ kept blinking 39 seconds after the agent finished, until the page's watchdog reo
 the stream. A hidden window is the normal case for a signal meant to be read from
 across the room, so `src/agents.rs` asks `api/sessions` itself, from the child process,
 every two seconds. That needs care with the login. A request with a good password and
-no session cookie makes Codeman create a login session, it keeps 100 of them, and the
+no session cookie makes Conclave create a login session, it keeps 100 of them, and the
 oldest goes first, so polling with the password alone would log every browser out
 within minutes. The poller therefore sends the cookie of the first answer with every
-request, which Codeman reads first, so one session is created per server start. A
-refused login ends the polling for good, because Codeman counts each refusal against
+request, which Conclave reads first, so one session is created per server start. A
+refused login ends the polling for good, because Conclave counts each refusal against
 the login rate limit. The app and the child share nothing but the pipe the login
 crosses, so the login is never on a command line.
 
 ## Known limits
 
-- **A new agent can take a few minutes to show up in an older Codeman.** The server
+- **A new agent can take a few minutes to show up in an older Conclave.** The server
   remembers that a CLI is missing, for up to 5 minutes after it last looked
   (`cliResolveRetryDelayMs`), so that a status poll never spawns a login shell. The
   installer's `cli-installed` marker ends that at once, but only for a server that
   knows the marker, so the screen after *Add a coding agent* still mentions it. An
-  open Codeman page always needs a reload, because the list of installed agents is
+  open Conclave page always needs a reload, because the list of installed agents is
   part of the page.
 - **Agents the app can add are the ones `--no-admin` can install.** OMP's macOS
   install is Homebrew, so it is not offered, also on a Mac that has Homebrew.
@@ -450,14 +450,14 @@ crosses, so the login is never on a command line.
   The nodejs.org installer leaves `/usr/local/lib/node_modules` to root, so those
   agents would be expected to fail there, with npm's permission error shown, while
   the ones with their own installer still work. This has not been tried.
-- **Only your own Codeman servers on this Mac are found, by their command
+- **Only your own Conclave servers on this Mac are found, by their command
   line.** A server another macOS user runs, or one in a container or a virtual
   machine, is not listed: connect to it by address under Another machine. A
   base path that a server started by hand has only in its environment
-  (`CODEMAN_BASE_URL`) is not visible either, so its row has the address
+  (`CONCLAVE_BASE_URL`) is not visible either, so its row has the address
   without the path; the LaunchAgent's base path is read from its job.
 - **A found server that is slow to answer shows as not answering.** Next to a
-  Codeman that answers, each other server gets two seconds (five when nothing
+  Conclave that answers, each other server gets two seconds (five when nothing
   answers at the usual address). A password-protected one counts the
   look as a failed login, like any look at a server the app has no login for.
   *Check again* asks again.
@@ -474,11 +474,11 @@ crosses, so the login is never on a command line.
   fight. The handover with a LogoLight that steps aside was checked against a
   stand-in process carrying LogoLight 1.3.1's Info.plist and against LogoLight's
   own tests, and ran in that release candidate next to LogoLight 1.3.1; its
-  timing on a real logo was not measured. `api/sessions` does not say which turns are Codeman's own, so with
+  timing on a real logo was not measured. `api/sessions` does not say which turns are Conclave's own, so with
   prompt-cache keep-warm on, a keep-alive turn blinks too.
 - **Keeping the lid awake without a password has not been seen on a real closed
   MacBook yet.** The method is LogoLight's, which its author saw work on a
-  MacBook Pro (macOS 27.2, LogoLight 1.3.1). Codeman's own code ran on a Mac
+  MacBook Pro (macOS 27.2, LogoLight 1.3.1). Conclave's own code ran on a Mac
   mini, which has no lid (macOS 27.2): the kernel took the call from an
   unprivileged process, the child held its two assertions under its name, let
   go when its pipe closed and after a minute of silence, ignored SIGTERM, and
@@ -498,7 +498,7 @@ crosses, so the login is never on a command line.
   until when the Mac slept. A child that
   set the switch and was then let go of at a display stays, without the app,
   until the display has gone. A SIGKILL of the app together with its child
-  leaves lid sleep off until Codeman next starts or the Mac restarts. With two
+  leaves lid sleep off until Conclave next starts or the Mac restarts. With two
   copies of the app open, the lid is released for a second when the copy that
   held it lets go.
 - **Blinking with the lid closed was seen on one MacBook Pro so far** (macOS
@@ -508,14 +508,14 @@ crosses, so the login is never on a command line.
   built-in display's brightness when the lid opens again, and an Apple display
   with its own light sensor. If the logo does not move under a closed lid, the
   menu line says "stayed dark".
-- **Self-signed HTTPS is refused.** A server started with `codeman web --https`
+- **Self-signed HTTPS is refused.** A server started with `conclave web --https`
   uses a self-signed certificate, and WKWebView rejects it (wry has no trust
   override). Use `http://127.0.0.1:3000` for a server on this Mac. For another
-  machine, serve Codeman through `tailscale serve`
+  machine, serve Conclave through `tailscale serve`
   (`https://<machine>.<tailnet>.ts.net` has a real certificate) or a reverse
   proxy with a real certificate. Marking the certificate as trusted in
   Keychain Access can only help at `https://localhost` or `https://127.0.0.1`,
-  the only names Codeman's certificate carries, and may not work even there.
+  the only names Conclave's certificate carries, and may not work even there.
   The connect screen says so when it happens.
 - **Keychain prompt after every rebuild of an ad-hoc build.** The Keychain
   knows the app that saved a password by its code signature, and an ad-hoc
@@ -526,7 +526,7 @@ crosses, so the login is never on a command line.
   `SIGN_IDENTITY` (a self-made code-signing certificate from Keychain Access
   is enough). Microphone and camera permissions are asked again for the same
   reason.
-- **Gatekeeper, for a build of your own.** The `Codeman.dmg` on each GitHub
+- **Gatekeeper, for a build of your own.** The `Conclave.dmg` on each GitHub
   release is signed with a Developer ID and notarized by CI
   (`.github/workflows/desktop-dmg.yml`), so it opens like any downloaded app.
   A build without a Developer ID is signed ad hoc: it opens normally on the Mac
@@ -534,30 +534,30 @@ crosses, so the login is never on a command line.
   quarantined. On macOS 15 and later, try to open it once, then click *Open
   Anyway* in System Settings > Privacy & Security (it asks for an administrator
   password). On macOS 14 and earlier, right-click it and choose *Open* once.
-  Either way, `xattr -dr com.apple.quarantine /Applications/Codeman.app` on the
+  Either way, `xattr -dr com.apple.quarantine /Applications/Conclave.app` on the
   copy in Applications works too. To sign and notarize by hand:
   `SIGN_IDENTITY="Developer ID Application: ..." NOTARY_PROFILE=<profile> ./scripts/bundle-macos.sh --universal --notarize`,
   where `scripts/sign-macos.sh` lists what it needs.
 - **Local Network permission (macOS 15 and later).** The first connection to an
   address on the local network (a LAN IP, a `.local` name) makes macOS ask
-  whether Codeman may use the local network, and that first attempt can fail
+  whether Conclave may use the local network, and that first attempt can fail
   while the question is open: connect again after answering. If it was denied,
-  turn Codeman on in System Settings > Privacy & Security > Local Network. A
-  server started with *Start Codeman on this Mac* counts as part of the app
+  turn Conclave on in System Settings > Privacy & Security > Local Network. A
+  server started with *Start Conclave on this Mac* counts as part of the app
   here, so the same answer covers what it reaches on the local network (ssh to
   LAN hosts, Wake-on-LAN, web tabs pointing at LAN dashboards), also after the
   app quits.
-- **Subagent transcript windows do not open in the app.** Codeman writes that
+- **Subagent transcript windows do not open in the app.** Conclave writes that
   view into a blank `window.open('')` window, which the app refuses (see
-  Decisions), and shows a toast instead. A Codeman without the null check in
+  Decisions), and shows a toast instead. A Conclave without the null check in
   `viewSubagentTranscript` (`src/web/public/panels-ui.js`) reports *Failed to
   load transcript* there. Open the transcript from a browser tab.
-- **Dialogs are app-modal.** While a JavaScript dialog is open, every Codeman
+- **Dialogs are app-modal.** While a JavaScript dialog is open, every Conclave
   window waits for it. A page that calls `alert()` in a loop (a rendered HTML
   preview or a web tab can) leaves no way out but Force Quit (`⌥⌘⎋`).
-- **Codeman needs the WebKit of Safari 16.4.** The app itself runs on macOS
+- **Conclave needs the WebKit of Safari 16.4.** The app itself runs on macOS
   11.3 or later (downloads go through WKDownload, which arrived in 11.3), but
-  Codeman's terminal (xterm.js 6 uses class static blocks) needs the WebKit
+  Conclave's terminal (xterm.js 6 uses class static blocks) needs the WebKit
   that came with Safari 16.4: macOS 13.3, or macOS 11 or 12 with Safari 16.4
   or later installed. On an older WebKit the connect screen says so and does
   not connect. Session pop-outs also need BroadcastChannel (Safari 15.4),
@@ -570,7 +570,7 @@ crosses, so the login is never on a command line.
   `window.open`) does open, in your default browser, within the budget of 3 at
   once and then 1 per second.
 - **No login dialog for a web tab's own HTTP Basic login.** The app answers
-  only Codeman's own login, and WebKit shows no dialog for any other, so a
+  only Conclave's own login, and WebKit shows no dialog for any other, so a
   dashboard in a web tab that asks for HTTP Basic shows its 401 page.
 - **Downloads from previews and web tabs are saved without asking.** Rendered
   HTML files and web tabs are allowed to start downloads, and the app saves
@@ -578,7 +578,7 @@ crosses, so the login is never on a command line.
   frames is not done yet.
 - **No desktop notifications yet.** WKWebView has no Web Notification API.
   Native notifications are the first item on the list below.
-- **No service worker.** Codeman works without it; it is only an offline cache.
+- **No service worker.** Conclave works without it; it is only an offline cache.
 - **The graphical install needs macOS 15, or a tmux that is already there.**
   tmux comes from the tmux project's own builds, which need macOS 15. On an
   older Mac without tmux the app says so and offers Terminal, where Homebrew
@@ -586,7 +586,7 @@ crosses, so the login is never on a command line.
 - **Who can reach it stops at the local network.** Tailscale needs its own
   login and setup, which the installer does at a terminal. Choose *Install in
   Terminal instead*, or run `install.sh tailscale` later.
-- **An agent is chosen during the install, or added later.** With Codeman
+- **An agent is chosen during the install, or added later.** With Conclave
   already installed, or after *Skip for now*, *Add a coding agent* on the This
   Mac tab (*Add a Coding Agent to This Mac…* in the app menu) installs one. The
   commands are also in [Installing an agent CLI](../../docs/wiki/Installation.md#installing-an-agent-cli).
@@ -598,9 +598,9 @@ crosses, so the login is never on a command line.
   machine needs ssh access to it and `curl` or `wget` there. The app does not
   know when a remote install is done or which address it chose: the installer
   prints the address, and you connect to it under Another machine.
-- **A This Mac install always sets Codeman up as a LaunchAgent** that starts
-  at login. To stop it: `launchctl unload ~/Library/LaunchAgents/com.codeman.web.plist`;
-  to remove Codeman: `curl -fsSL https://getcodeman.com/install | bash -s -- uninstall`.
+- **A This Mac install always sets Conclave up as a LaunchAgent** that starts
+  at login. To stop it: `launchctl unload ~/Library/LaunchAgents/com.conclave.web.plist`;
+  to remove Conclave: `curl -fsSL https://raw.githubusercontent.com/arkiven4/conclave/main/install.sh | bash -s -- uninstall`.
 - **Windows and Linux** need their menu hookup (`init_for_hwnd`, GTK), a
   credential store (Credential Manager, Secret Service) and installers. The
   rest of the code is platform-neutral.
@@ -608,8 +608,8 @@ crosses, so the login is never on a command line.
 ## Ideas for next
 
 - Native notifications and a Dock badge with the number of sessions waiting
-  for you (tao has `set_badge_label`; Codeman already tracks which sessions need input).
-- A global hotkey that brings Codeman to the front from anywhere.
+  for you (tao has `set_badge_label`; Conclave already tracks which sessions need input).
+- A global hotkey that brings Conclave to the front from anywhere.
 - A menu bar icon showing session states.
 - Trusting a self-signed server certificate by its fingerprint.
 - Asking before a download that a rendered HTML file or a web tab starts.

@@ -45,9 +45,9 @@ function makeApp(settings: Record<string, unknown> = {}): App {
     window: { addEventListener: vi.fn(), removeEventListener: vi.fn() },
     MobileDetection: {},
   });
-  vm.runInContext(`${read('constants.js')}\n${read('app.js')}\nglobalThis.__CodemanApp = CodemanApp;`, context);
-  const CodemanApp = (context as unknown as { __CodemanApp: { prototype: object } }).__CodemanApp;
-  const app = Object.create(CodemanApp.prototype) as App;
+  vm.runInContext(`${read('constants.js')}\n${read('app.js')}\nglobalThis.__ConclaveApp = ConclaveApp;`, context);
+  const ConclaveApp = (context as unknown as { __ConclaveApp: { prototype: object } }).__ConclaveApp;
+  const app = Object.create(ConclaveApp.prototype) as App;
   app.loadAppSettingsFromStorage = () => settings;
   return app;
 }
@@ -80,7 +80,9 @@ describe('Ctrl+W is left to the terminal', () => {
     const app = makeApp();
     const event = keydown(mods);
 
-    const matched = app.getShortcutRegistry().filter((s) => !s.disabled && s.action && app.matchesShortcutEvent(event, s));
+    const matched = app
+      .getShortcutRegistry()
+      .filter((s) => !s.disabled && s.action && app.matchesShortcutEvent(event, s));
 
     expect(matched.map((s) => s.id)).toEqual([]);
   });
@@ -97,8 +99,13 @@ describe('Ctrl+W is left to the terminal', () => {
 
   it('the shortcut overlay says an unbound action is not bound', () => {
     const appSource = read('app.js');
-    const overlay = appSource.slice(appSource.indexOf('renderShortcutOverlay() {'), appSource.indexOf('closeShortcutOverlay() {'));
+    const overlay = appSource.slice(
+      appSource.indexOf('renderShortcutOverlay() {'),
+      appSource.indexOf('closeShortcutOverlay() {')
+    );
 
-    expect(overlay).toContain("if (s.bindings.length === 0) return '<span class=\"shortcut-overlay-unbound\">not bound</span>';");
+    expect(overlay).toContain(
+      'if (s.bindings.length === 0) return \'<span class="shortcut-overlay-unbound">not bound</span>\';'
+    );
   });
 });

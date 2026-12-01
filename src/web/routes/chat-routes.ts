@@ -217,7 +217,8 @@ export function registerChatRoutes(app: FastifyInstance, chat: ChatService): voi
     if (!agentGate(req, reply)) return;
     try {
       const who = await asker(req);
-      if (who.id === ORG_ROOT) throw new AgentStoreError('"self" needs the X-Codeman-Parent-Session header', 'invalid');
+      if (who.id === ORG_ROOT)
+        throw new AgentStoreError('"self" needs the X-Conclave-Parent-Session header', 'invalid');
       const ws = await workspaceForCase(who.caseName);
       if (!ws)
         throw new AgentStoreError('This session is not in a workspace, so there is no chat to post in', 'invalid');

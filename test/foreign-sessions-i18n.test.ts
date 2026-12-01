@@ -28,8 +28,8 @@ const TOGGLE = ['⟳ all', '⟳ local'];
 const ELSEWHERE = [
   'Close Tab',
   'Detaches only. The tmux session keeps running for whoever started it.',
-  'Where the tmux session was when it was opened here. It was started outside Codeman and keeps running if this tab closes.',
-  'Git status is not available for a tmux session opened outside Codeman.',
+  'Where the tmux session was when it was opened here. It was started outside Conclave and keeps running if this tab closes.',
+  'Git status is not available for a tmux session opened outside Conclave.',
 ];
 const ALL = [...FROM_MODULE, ...LOCATION_WORDS, ...TOGGLE, ...ELSEWHERE];
 
@@ -38,7 +38,7 @@ const dom = new JSDOM('<!doctype html><html><body></body></html>', {
   url: 'http://localhost/',
 });
 vm.runInContext(I18N, dom.getInternalVMContext(), { filename: 'i18n.js' });
-const api = (dom.window as unknown as { CodemanI18n: Api }).CodemanI18n;
+const api = (dom.window as unknown as { ConclaveI18n: Api }).ConclaveI18n;
 api.configure({ language: 'zh-CN' });
 
 afterAll(() => {
@@ -47,7 +47,7 @@ afterAll(() => {
 
 describe('the outside-sessions block in zh-CN', () => {
   it('harvests the module (the check is not vacuous)', () => {
-    expect(FROM_MODULE).toContain('Opened outside Codeman');
+    expect(FROM_MODULE).toContain('Opened outside Conclave');
     expect(FROM_MODULE).toContain('Go to tab');
     expect(FROM_MODULE.length).toBeGreaterThanOrEqual(10);
   });
@@ -60,7 +60,7 @@ describe('the outside-sessions block in zh-CN', () => {
   it.each(ALL)('translates %s', (source) => {
     const chinese = api.t(source);
     expect(chinese).not.toBe(source);
-    expect(chinese.replace(/\b(Codeman|tmux|Git)\b/g, '').match(/[A-Za-z]+/g) ?? []).toEqual([]);
+    expect(chinese.replace(/\b(Conclave|tmux|Git)\b/g, '').match(/[A-Za-z]+/g) ?? []).toEqual([]);
   });
 
   it('adds each key to the dictionary once', () => {

@@ -10,7 +10,7 @@ const PUBLIC = join(process.cwd(), 'src/web/public');
 const read = (name: string) => readFileSync(join(PUBLIC, name), 'utf8');
 const INDEX = read('index.html');
 const SCRIPTS = ['constants.js', 'app.js', 'settings-ui.js', 'api-client.js'].map(read);
-const STORAGE_KEY = 'codeman-app-settings';
+const STORAGE_KEY = 'conclave-app-settings';
 const NO_LOGIN = { running: false, url: null, loginConfigured: false };
 type Status = { running: boolean; url: string | null; loginConfigured?: boolean };
 type Call = { method: string; url: string; body: Record<string, unknown> | undefined };
@@ -84,7 +84,7 @@ async function boot(
     var FocusTrap = function () { this.activate = () => {}; this.deactivate = () => {}; };
     var DEFAULT_VOICE_KEYTERMS = '';`,
       ...SCRIPTS,
-      'window.__App = CodemanApp;',
+      'window.__App = ConclaveApp;',
     ].join('\n')
   );
   // Only peripheral rendering is stubbed. All tunnel logic, settings reads/writes and HTTP helpers run for real.

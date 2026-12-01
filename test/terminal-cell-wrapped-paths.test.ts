@@ -218,7 +218,7 @@ describe('terminal link provider with cell-wrapped paths', () => {
   function harness(rows: Row[]) {
     const context = vm.createContext({
       console: { ...console, debug: vi.fn(), log: vi.fn() },
-      CodemanApp: class CodemanApp {},
+      ConclaveApp: class ConclaveApp {},
       setInterval: vi.fn(),
       clearInterval: vi.fn(),
       setTimeout,
@@ -232,7 +232,7 @@ describe('terminal link provider with cell-wrapped paths', () => {
         document: { documentElement: { dataset: {} } },
       },
     });
-    vm.runInContext(`${CONSTANTS}\n${TERMINAL_UI}\nglobalThis.__proto = CodemanApp.prototype;`, context);
+    vm.runInContext(`${CONSTANTS}\n${TERMINAL_UI}\nglobalThis.__proto = ConclaveApp.prototype;`, context);
     const proto = (context as unknown as { __proto: Record<string, (...args: unknown[]) => unknown> }).__proto;
     let provider: { provideLinks: (line: number, cb: (links?: Link[]) => void) => void } | undefined;
     const app = {

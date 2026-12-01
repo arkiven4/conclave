@@ -156,9 +156,9 @@ function loadPasteHarness(options: PasteHarnessOptions = {}): Harness {
     console,
   });
 
-  vm.runInContext('class CodemanApp {}', context);
+  vm.runInContext('class ConclaveApp {}', context);
   vm.runInContext(imageInputSource, context, { filename: 'image-input.js' });
-  const CodemanApp = vm.runInContext('CodemanApp', context) as new () => Record<string, unknown>;
+  const ConclaveApp = vm.runInContext('ConclaveApp', context) as new () => Record<string, unknown>;
 
   const pastedText: string[] = [];
   const inputted: string[] = [];
@@ -166,7 +166,7 @@ function loadPasteHarness(options: PasteHarnessOptions = {}): Harness {
   const uploadedBatches: Array<Array<{ type: string }>> = [];
   let predictionsCleared = 0;
   let pendingEcho = '';
-  const app = new CodemanApp();
+  const app = new ConclaveApp();
   app.activeSessionId = 'session-1';
   // Replay leaves xterm's DECSET 2004 mirror off. Text must still go out bracketed,
   // and must not ask terminal.paste() to consult that mirror (#716). input() is
@@ -245,10 +245,10 @@ function loadPasteHarness(options: PasteHarnessOptions = {}): Harness {
 
 function loadImageInputApp() {
   const context = vm.createContext({ console, window: {}, document: {} });
-  vm.runInContext('class CodemanApp {}', context);
+  vm.runInContext('class ConclaveApp {}', context);
   vm.runInContext(imageInputSource, context, { filename: 'image-input.js' });
-  const CodemanApp = vm.runInContext('CodemanApp', context) as new () => Record<string, unknown>;
-  const app = new CodemanApp();
+  const ConclaveApp = vm.runInContext('ConclaveApp', context) as new () => Record<string, unknown>;
+  const app = new ConclaveApp();
   app.activeSessionId = 'session-1';
   app.showToast = vi.fn();
   app._sendInputAsync = vi.fn();

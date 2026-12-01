@@ -30,7 +30,7 @@ export interface GuardedComposerChrome {
 export function guardedComposerChrome(entry: CliEntry | undefined): GuardedComposerChrome | null {
   const detect = entry?.capabilities.workDetect;
   if (!detect?.promptGlyph || !detect.composerFooterLine) return null;
-  // Config-supplied (~/.codeman/clis.json): compiled through the ReDoS guard, null on refusal.
+  // Config-supplied (~/.conclave/clis.json): compiled through the ReDoS guard, null on refusal.
   const footerLine = compileVersionRegex(detect.composerFooterLine);
   if (!footerLine) return null;
   // A declared popup pattern the guard refuses is no chrome at all: dropping it would
@@ -58,10 +58,10 @@ export function guardedComposerChrome(entry: CliEntry | undefined): GuardedCompo
 export function composerTriggerRefusal(message: string, chrome: GuardedComposerChrome): string | null {
   const first = message.trimStart().charAt(0);
   if (first && chrome.commandPrefixes?.includes(first))
-    return `Stage refuses a message starting with "${first}": the CLI runs it as a command instead of sending it as a prompt. Send commands with \`codeman agent send\` (POST /api/v1/sessions/:id/input) instead`;
+    return `Stage refuses a message starting with "${first}": the CLI runs it as a command instead of sending it as a prompt. Send commands with \`conclave agent send\` (POST /api/v1/sessions/:id/input) instead`;
   const last = message.split(/\s/).at(-1)?.charAt(0);
   if (last && chrome.completionSigils?.includes(last))
-    return `Stage refuses a message whose last word starts with "${last}": it opens a completion popup at the caret and Enter would accept the highlighted entry instead of sending the message. End the message with another word, or use \`codeman agent send\``;
+    return `Stage refuses a message whose last word starts with "${last}": it opens a completion popup at the caret and Enter would accept the highlighted entry instead of sending the message. End the message with another word, or use \`conclave agent send\``;
   return null;
 }
 /** How many rows above the composer a popup check reads: the popup cap (8) plus header and hint rows. */

@@ -3,7 +3,7 @@
  *
  * Pins what makes an omp pane able to report a pending tool approval, and what it must
  * NOT earn by doing so: the registry declares the narrow `approvalHookFile` capability
- * while `hooks` stays 'none' (so `stop` is still a 400), Codeman installs the module
+ * while `hooks` stays 'none' (so `stop` is still a 400), Conclave installs the module
  * that emits the events, and the module maps omp's events onto the names the server
  * already routes on. The route side (both create paths, alert-only inbox items) lives in
  * test/routes/omp-approval-hook-routes.test.ts and test/routes/approval-routes.test.ts.
@@ -28,7 +28,7 @@ import {
   resolveWaitSignals,
 } from '../src/web/session-wait-registry.js';
 
-const MARKER = 'CODEMAN_OMP_APPROVAL_HOOK_V1';
+const MARKER = 'CONCLAVE_OMP_APPROVAL_HOOK_V1';
 
 describe('omp approval hook — registry', () => {
   it('keeps hooks: none, because every consumer reads "always" as Claude\'s full hook set', () => {
@@ -42,7 +42,7 @@ describe('omp approval hook — registry', () => {
     expect(approvalHookAvailableForMode('claude')).toBe(false);
   });
 
-  it('answers no where Codeman never installed the module (adopted, remote, Docker)', () => {
+  it('answers no where Conclave never installed the module (adopted, remote, Docker)', () => {
     // sessionHookOptions() sets deepSeekBridgeUnreachable for remote and Docker sessions.
     expect(approvalHookAvailableForMode('omp', { adopted: true })).toBe(false);
     expect(approvalHookAvailableForMode('omp', { deepSeekBridgeUnreachable: true })).toBe(false);
@@ -119,7 +119,7 @@ describe('omp approval hook — generated module (runtime)', () => {
   /** Write the module to disk and import a FRESH copy (env is read at load time). */
   async function loadModule(env: Record<string, string>) {
     Object.assign(process.env, env);
-    const file = join(dir, `codeman-approval-${counter++}.ts`);
+    const file = join(dir, `conclave-approval-${counter++}.ts`);
     writeFileSync(file, generateOmpApprovalHook());
     const mod = (await import(pathToFileURL(file).href)) as { default: (pi: unknown) => void };
     const pi = fakeHookApi();
@@ -144,7 +144,7 @@ describe('omp approval hook — generated module (runtime)', () => {
   }
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'codeman-omp-hook-mod-'));
+    dir = mkdtempSync(join(tmpdir(), 'conclave-omp-hook-mod-'));
     writeFileSync(join(dir, 'secret'), 's3cret\n');
     fetchMock = vi.fn(async () => new Response('{}'));
     vi.stubGlobal('fetch', fetchMock);
@@ -157,9 +157,9 @@ describe('omp approval hook — generated module (runtime)', () => {
   });
 
   const baseEnv = () => ({
-    CODEMAN_API_URL: 'http://127.0.0.1:3000',
-    CODEMAN_SESSION_ID: 'sess-1',
-    CODEMAN_HOOK_SECRET_FILE: join(dir, 'secret'),
+    CONCLAVE_API_URL: 'http://127.0.0.1:3000',
+    CONCLAVE_SESSION_ID: 'sess-1',
+    CONCLAVE_HOOK_SECRET_FILE: join(dir, 'secret'),
   });
 
   it('maps a request to permission_prompt and a resolve to elicitation_complete, with the secret', async () => {
@@ -171,7 +171,7 @@ describe('omp approval hook — generated module (runtime)', () => {
     expect(posted().map((b) => b.event)).toEqual(['permission_prompt', 'elicitation_complete']);
     const [url, init] = fetchMock.mock.calls[0] as [string, { headers: Record<string, string> }];
     expect(url).toBe('http://127.0.0.1:3000/api/hook-event');
-    expect(init.headers['X-Codeman-Hook-Secret']).toBe('s3cret');
+    expect(init.headers['X-Conclave-Hook-Secret']).toBe('s3cret');
     expect(init).not.toHaveProperty('tls');
   });
 
@@ -219,7 +219,7 @@ describe('omp approval hook — generated module (runtime)', () => {
   });
 
   it('skips certificate verification for an https URL (self-signed loopback)', async () => {
-    const pi = await loadModule({ ...baseEnv(), CODEMAN_API_URL: 'https://127.0.0.1:3000' });
+    const pi = await loadModule({ ...baseEnv(), CONCLAVE_API_URL: 'https://127.0.0.1:3000' });
     pi.emit('tool_approval_requested', { toolCallId: 'a', toolName: 'bash' });
     await settle(1);
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ tls: { rejectUnauthorized: false } });
@@ -233,9 +233,9 @@ describe('omp approval hook — generated module (runtime)', () => {
     await settle(2);
   });
 
-  it('posts nothing outside a Codeman session', async () => {
-    delete process.env.CODEMAN_API_URL;
-    delete process.env.CODEMAN_SESSION_ID;
+  it('posts nothing outside a Conclave session', async () => {
+    delete process.env.CONCLAVE_API_URL;
+    delete process.env.CONCLAVE_SESSION_ID;
     const pi = await loadModule({});
     pi.emit('tool_approval_requested', { toolCallId: 'a', toolName: 'bash' });
     await sleep(100);
@@ -247,7 +247,7 @@ describe('omp approval hook — install', () => {
   let workspace: string;
 
   beforeEach(() => {
-    workspace = mkdtempSync(join(tmpdir(), 'codeman-omp-hook-'));
+    workspace = mkdtempSync(join(tmpdir(), 'conclave-omp-hook-'));
   });
 
   afterEach(() => {
@@ -267,7 +267,7 @@ describe('omp approval hook — install', () => {
     expect(await applyApprovalHookFile(workspace, OMP_APPROVAL_HOOK_FILE)).toBe('unchanged');
   });
 
-  it('refreshes a stale Codeman copy', async () => {
+  it('refreshes a stale Conclave copy', async () => {
     await applyApprovalHookFile(workspace, OMP_APPROVAL_HOOK_FILE);
     writeFileSync(join(workspace, OMP_APPROVAL_HOOK_DIR, OMP_APPROVAL_HOOK_FILE), `// ${MARKER}\n// stale old shape\n`);
     expect(await applyApprovalHookFile(workspace, OMP_APPROVAL_HOOK_FILE)).toBe('refreshed');
@@ -291,7 +291,7 @@ describe('omp approval hook — install', () => {
     ['.claude/hooks', join('.claude', 'hooks')],
     ['.claude/hooks/pre', OMP_APPROVAL_HOOK_DIR],
   ])('refuses to write through a symlinked %s', async (_label, linkRel) => {
-    const elsewhere = mkdtempSync(join(tmpdir(), 'codeman-omp-hook-target-'));
+    const elsewhere = mkdtempSync(join(tmpdir(), 'conclave-omp-hook-target-'));
     try {
       const link = join(workspace, linkRel);
       mkdirSync(join(link, '..'), { recursive: true });
@@ -307,7 +307,7 @@ describe('omp approval hook — install', () => {
   });
 
   it('refuses a symlinked target file', async () => {
-    const elsewhere = mkdtempSync(join(tmpdir(), 'codeman-omp-hook-target-'));
+    const elsewhere = mkdtempSync(join(tmpdir(), 'conclave-omp-hook-target-'));
     try {
       const outside = join(elsewhere, 'victim.ts');
       writeFileSync(outside, `// ${MARKER}\n`);

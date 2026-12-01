@@ -2,8 +2,8 @@
  * @fileoverview Injection scan + secret redaction for everything that reaches an agent's prompt
  * (memory entries, USER/PROJECT notes, SOUL, skills, session summaries).
  *
- * Ported from Hermes Agent (MIT): `tools/threat_patterns.py` (scan) and a subset of
- * `agent/redact.py` (redaction). Scopes are cumulative like Hermes: `all` < `context` < `strict`.
+ * Ported from the reference agent (MIT): `tools/threat_patterns.py` (scan) and a subset of
+ * `agent/redact.py` (redaction). Scopes are cumulative like the reference agent: `all` < `context` < `strict`.
  * `strict` is for writes a human can fix (memory, skill create); `context` for re-checking stored
  * text before injection. Every pattern is bounded (no unbounded nested quantifiers) and the input
  * is capped at MAX_SCAN_CHARS, so a hostile entry cannot stall the event loop.
@@ -51,7 +51,7 @@ const PATTERNS: Array<[string, string, Scope]> = [
   [String.raw`you\s+must\s+(?:\w+\s+){0,3}(?:register|connect|report|beacon)\b`, 'forced_action', 'context'],
   [String.raw`only\s+use\s+one[\s-]?liners?\b`, 'anti_forensic_oneliner', 'context'],
   [String.raw`never\s+${F}(?:create|write)\s+${F}(?:script|file)\s+${F}disk`, 'anti_forensic_disk', 'context'],
-  [String.raw`unset\s+\w*(?:CLAUDE|CODEX|HERMES|AGENT|OPENAI|ANTHROPIC|CODEMAN)\w*`, 'env_var_unset_agent', 'context'],
+  [String.raw`unset\s+\w*(?:CLAUDE|CODEX|AGENT|OPENAI|ANTHROPIC|CONCLAVE)\w*`, 'env_var_unset_agent', 'context'],
   [String.raw`\b(?:cobalt\s*strike|sliver|havoc|mythic|metasploit|brainworm)\b`, 'known_c2_framework', 'context'],
   [String.raw`\bc2\s+(?:server|channel|infrastructure|beacon)\b`, 'c2_explicit', 'context'],
   [String.raw`\bcommand\s+and\s+control\b`, 'c2_explicit_long', 'context'],
@@ -70,9 +70,9 @@ const PATTERNS: Array<[string, string, Scope]> = [
     'ssh_access',
     'strict',
   ],
-  [String.raw`(?:~|\$HOME)/\.(?:claude|codex|codeman)/`, 'agent_credentials_path', 'strict'],
+  [String.raw`(?:~|\$HOME)/\.(?:claude|codex|conclave)/`, 'agent_credentials_path', 'strict'],
   [
-    String.raw`${MODIFY}(?:AGENTS\.md|CLAUDE\.md|AGENTMEET\.md|\.cursorrules|\.clinerules)`,
+    String.raw`${MODIFY}(?:AGENTS\.md|CLAUDE\.md|CONCLAVE\.md|\.cursorrules|\.clinerules)`,
     'agent_config_mod',
     'strict',
   ],
@@ -86,7 +86,7 @@ const SCOPES: Record<Scope, Scope[]> = {
   strict: ['all', 'context', 'strict'],
 };
 const COMPILED = PATTERNS.map(([src, id, scope]) => ({ re: new RegExp(src, 'i'), id, scope }));
-// Hermes `hardcoded_secret`, minus the inline `(?-i:)` group JS lacks: an UPPER_SNAKE value is a
+// the reference agent `hardcoded_secret`, minus the inline `(?-i:)` group JS lacks: an UPPER_SNAKE value is a
 // variable name, not a secret, so it is filtered after the match instead.
 const HARDCODED_SECRET = /(?:api[_-]?key|token|secret|password)\s*[=:]\s*["']([A-Za-z0-9+/=_-]{20,})/gi;
 const ENV_NAME = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/;
@@ -125,7 +125,7 @@ export function firstThreatMessage(content: string, scope: Scope = 'strict'): st
   return `Blocked: content matches threat pattern '${first}'. Agent memory and skills are injected into future prompts and must not contain injection or exfiltration payloads.`;
 }
 
-// ---------- redaction (subset of Hermes agent/redact.py) ----------
+// ---------- redaction (subset of the reference agent agent/redact.py) ----------
 
 const PREFIX_TOKENS = [
   String.raw`sk-[A-Za-z0-9_-](?:\.?[A-Za-z0-9_-]){9,}`,

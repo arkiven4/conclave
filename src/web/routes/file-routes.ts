@@ -966,7 +966,7 @@ function getFilesystemPreviewKind(fileName: string): FilesystemPreviewKind | und
  * Blocked trees, minus any tree that would swallow a configured picker root
  * whole.
  *
- * `/root` is a default blocked tree, and Codeman running as root (containers,
+ * `/root` is a default blocked tree, and Conclave running as root (containers,
  * plenty of servers) makes `homedir()` exactly `/root` — so the picker's own
  * allowlisted Home root was blocked by the attachment guard, every other
  * candidate lives under it or does not exist, and the endpoint answered 403
@@ -1001,7 +1001,7 @@ function isBlockedPickerPath(path: string, blockedTrees: readonly string[], dire
 }
 
 function extraConfiguredPickerRoots(): Array<{ label: string; path: string }> {
-  const extraRoots = process.env.CODEMAN_FILE_PICKER_ROOTS;
+  const extraRoots = process.env.CONCLAVE_FILE_PICKER_ROOTS;
   if (!extraRoots) return [];
   return extraRoots
     .split(',')
@@ -1019,7 +1019,7 @@ function extraConfiguredPickerRoots(): Array<{ label: string; path: string }> {
  * authenticated user browse and preview every other user's workspace. The
  * shared `CASES_DIR` leaks the same way, and `/mnt/d` is a broad host mount
  * that a multi-user deployment should not expose by default. Operators who
- * genuinely want a shared area can still name it in `CODEMAN_FILE_PICKER_ROOTS`,
+ * genuinely want a shared area can still name it in `CONCLAVE_FILE_PICKER_ROOTS`,
  * which stays an explicit opt-in in both modes.
  */
 function configuredFilesystemPickerRoots(req: FastifyRequest): Array<{ label: string; path: string }> {
@@ -1029,7 +1029,7 @@ function configuredFilesystemPickerRoots(req: FastifyRequest): Array<{ label: st
   }
   return [
     { label: 'Home', path: homedir() },
-    { label: 'Codeman Cases', path: CASES_DIR },
+    { label: 'Conclave Cases', path: CASES_DIR },
     { label: 'WSL D:', path: '/mnt/d' },
     ...extraConfiguredPickerRoots(),
   ];
@@ -1107,16 +1107,16 @@ async function resolveFilesystemPickerPath(
   // With no explicit path (the "Link Existing" case picker, which passes no
   // sessionId and an empty initialPath until the user has typed something),
   // land on the shared cases root rather than falling through to whichever
-  // root happens to be first. `Codeman Cases` sits inside `Home` only on the
-  // native default (~/codeman-cases); a Docker deployment binds them at
-  // unrelated host paths (CODEMAN_APPDATA_PATH vs CODEMAN_CASES_PATH), so a
+  // root happens to be first. `Conclave Cases` sits inside `Home` only on the
+  // native default (~/conclave-cases); a Docker deployment binds them at
+  // unrelated host paths (CONCLAVE_APPDATA_PATH vs CONCLAVE_CASES_PATH), so a
   // Home-first fallback opened the picker somewhere with no cases in sight —
   // and, worse, made an OLD case folder left behind by a since-changed
-  // CODEMAN_CASES_PATH look like a normal thing to stumble across while
+  // CONCLAVE_CASES_PATH look like a normal thing to stumble across while
   // browsing for one to link.
   const fallbackRoot =
     roots.find((root) => root.label === 'Current Folder') ??
-    roots.find((root) => root.label === 'Codeman Cases') ??
+    roots.find((root) => root.label === 'Conclave Cases') ??
     roots.find((root) => root.path === '/mnt/d') ??
     roots[0];
   const candidatePath = resolve(requestedPath ?? fallbackRoot.path);
@@ -2576,7 +2576,7 @@ export function registerFileRoutes(app: FastifyInstance, ctx: SessionPort & Even
       const fileMode = stat.mode & 0o777;
       const tmpPath = join(
         dirname(resolvedPath),
-        `.${pathBasename(resolvedPath)}.codeman-tmp-${randomBytes(6).toString('hex')}`
+        `.${pathBasename(resolvedPath)}.conclave-tmp-${randomBytes(6).toString('hex')}`
       );
       let handle;
       try {
@@ -2740,7 +2740,7 @@ export function registerFileRoutes(app: FastifyInstance, ctx: SessionPort & Even
       // link pointing outside the workspace): it is already opening the file, so
       // the attachment card + unread badge would be noise announcing what is
       // filling the screen. Default stays true — every other caller (the
-      // `codeman attach` CLI, codeman-publish) wants the card.
+      // `conclave attach` CLI, conclave-publish) wants the card.
       if (body.notify !== false) {
         ctx.broadcast(SseEvent.AttachmentDetected, event);
       }

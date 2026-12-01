@@ -65,9 +65,9 @@ type AttachKind = (file: { name: string; type: string }) => string | null;
 function loadPromptAttachKind(): { kind: AttachKind; method: string } {
   const source = read('image-input.js');
   const context = vm.createContext({});
-  vm.runInContext('class CodemanApp {}', context);
+  vm.runInContext('class ConclaveApp {}', context);
   vm.runInContext(source, context, { filename: 'image-input.js' });
-  const app = new (vm.runInContext('CodemanApp', context) as new () => { _promptAttachKind: AttachKind })();
+  const app = new (vm.runInContext('ConclaveApp', context) as new () => { _promptAttachKind: AttachKind })();
   // The live method's own text, comments stripped, so a stale copy elsewhere cannot stand in for it.
   const method = app._promptAttachKind.toString().replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
   return { kind: (file) => app._promptAttachKind(file), method };
@@ -135,7 +135,7 @@ describe('prompt-upload document list parity (ALLOWED_DOCUMENT_EXTS ⇄ browser 
 
     it('FILE_PATH_LINK_PATTERN matches a rooted path for every document extension', () => {
       const missing = DOCUMENT_EXTS.filter((ext) => {
-        const path = `/home/u/case/.codeman-uploads/paste-1-ab-report.${ext}`;
+        const path = `/home/u/case/.conclave-uploads/paste-1-ab-report.${ext}`;
         return new RegExp(FILE_PATH_LINK_PATTERN.source, 'g').exec(path)?.[1] !== path;
       });
       expect(missing, `constants.js FILE_PATH_LINK_PATTERN does not link: ${missing.join(', ')}`).toEqual([]);
@@ -143,7 +143,7 @@ describe('prompt-upload document list parity (ALLOWED_DOCUMENT_EXTS ⇄ browser 
 
     it('RELATIVE_FILE_PATH_LINK_PATTERN matches a relative path for every document extension', () => {
       const missing = DOCUMENT_EXTS.filter((ext) => {
-        const path = `.codeman-uploads/paste-1-ab-report.${ext}`;
+        const path = `.conclave-uploads/paste-1-ab-report.${ext}`;
         return new RegExp(RELATIVE_FILE_PATH_LINK_PATTERN.source, 'g').exec(`saved ${path}`)?.[2] !== path;
       });
       expect(missing, `constants.js RELATIVE_FILE_PATH_LINK_PATTERN does not link: ${missing.join(', ')}`).toEqual([]);

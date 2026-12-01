@@ -55,7 +55,7 @@ export async function readRegistryFileForWrite(): Promise<CliRegistryFile> {
   }
   if (isUnsafePermissions(path)) {
     throw new RegistryWriteRefusedError(
-      `${path} has group/world permission bits, so Codeman ignores it. Run \`chmod 600 ${path}\` and check its contents before changing CLIs here.`
+      `${path} has group/world permission bits, so Conclave ignores it. Run \`chmod 600 ${path}\` and check its contents before changing CLIs here.`
     );
   }
   let parsed: unknown;

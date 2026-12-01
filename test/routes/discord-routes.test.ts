@@ -30,7 +30,7 @@ async function harness(authUser?: { username: string; role: 'admin' | 'user' }) 
     socketFactory: () => ({ send() {}, close() {}, on() {} }),
   });
   const h = await createRouteTestHarness(
-    (app, ctx) => registerDiscordRoutes(app, { bridge, configDir: dir, ctx, hostTitle: () => 'codeman:test' }),
+    (app, ctx) => registerDiscordRoutes(app, { bridge, configDir: dir, ctx, hostTitle: () => 'conclave:test' }),
     authUser ? { authUser } : undefined
   );
   return { ...h, bridge };
@@ -44,7 +44,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
-  delete process.env.CODEMAN_MULTIUSER;
+  delete process.env.CONCLAVE_MULTIUSER;
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -118,7 +118,7 @@ describe('/api/discord', () => {
   });
 
   it('is admin only in multi-user mode', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app } = await harness({ username: 'bob', role: 'user' });
     expect((await app.inject({ method: 'GET', url: '/api/discord' })).statusCode).toBe(403);
     expect((await app.inject({ method: 'PUT', url: '/api/discord', payload: FULL })).statusCode).toBe(403);
@@ -167,7 +167,7 @@ describe('POST /api/sessions/:id/discord-notify', () => {
   });
 
   it("does not reveal another user's session through its id prefix (multi-user)", async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app, bridge, ctx } = await harness({ username: 'bob', role: 'user' });
     (ctx.sessions.get('test-session-1') as unknown as { owner: string }).owner = 'alice';
     const res = await app.inject({
@@ -289,7 +289,7 @@ describe('discord-notify with a file', () => {
   it.each([
     ['a .env file', () => ['.env', 'TOKEN=x']],
     ['a private key under .ssh', () => ['.ssh/id_ed25519', 'key']],
-    ['Codeman state with the bot token', () => ['.codeman/discord.json', '{}']],
+    ['Conclave state with the bot token', () => ['.conclave/discord.json', '{}']],
   ])('refuses %s even inside the session folder, as with a home directory', async (_n, entry) => {
     const [rel, body] = entry();
     mkdirSync(dirname(join(work, rel)), { recursive: true });

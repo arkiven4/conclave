@@ -73,10 +73,10 @@ describe('tunnel authentication policy', () => {
   let harness: RouteTestHarness;
   let tunnel: ReturnType<typeof makeTunnelManager>;
   const envKeys = [
-    'CODEMAN_PASSWORD',
-    'CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK',
-    'CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL',
-    'CODEMAN_MULTIUSER',
+    'CONCLAVE_PASSWORD',
+    'CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK',
+    'CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL',
+    'CONCLAVE_MULTIUSER',
   ] as const;
   let savedEnv: (string | undefined)[];
 
@@ -127,24 +127,24 @@ describe('tunnel authentication policy', () => {
   }
 
   it('refuses the incident: network acknowledgement does not authorize a public tunnel', async () => {
-    process.env.CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK = '1';
+    process.env.CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK = '1';
     const res = await put();
     expectRefused(res);
-    expect.soft(res.json().error).toContain('CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL');
-    expect.soft(res.json().error).toContain('CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK');
+    expect.soft(res.json().error).toContain('CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL');
+    expect.soft(res.json().error).toContain('CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK');
     expect.soft(res.json().error).toMatch(/no longer/i);
   });
 
   it('refuses without credentials or acknowledgement and names the tunnel opt-in', async () => {
     const res = await put();
     expectRefused(res);
-    expect(res.json().error).toContain('CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL');
+    expect(res.json().error).toContain('CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL');
   });
 
   it.each(['1', 'true', 'yes', 'on', ' TRUE '])(
     'allows tunnel env value %j without an acknowledgement',
     async (value) => {
-      process.env.CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL = value;
+      process.env.CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL = value;
       expectEnabled(await put());
     }
   );
@@ -163,17 +163,17 @@ describe('tunnel authentication policy', () => {
   });
 
   it('allows a configured password without acknowledgement', async () => {
-    process.env.CODEMAN_PASSWORD = 'test-password';
+    process.env.CONCLAVE_PASSWORD = 'test-password';
     expectEnabled(await put());
   });
 
   it('allows a multi-user admin without acknowledgement', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     expectEnabled(await put());
   });
 
   it.each(['0', 'false', '', 'enabled'])('refuses non-true tunnel env value %j', async (value) => {
-    process.env.CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL = value;
+    process.env.CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL = value;
     expectRefused(await put());
   });
 
@@ -187,12 +187,12 @@ describe('tunnel authentication policy', () => {
   });
 
   it.each([
-    ['password', 'CODEMAN_PASSWORD', 'test-password', false, true],
-    ['multi-user', 'CODEMAN_MULTIUSER', '1', false, true],
+    ['password', 'CONCLAVE_PASSWORD', 'test-password', false, true],
+    ['multi-user', 'CONCLAVE_MULTIUSER', '1', false, true],
     ['neither', undefined, undefined, false, false],
-    ['empty password', 'CODEMAN_PASSWORD', '', false, false],
-    ['network opt-in only', 'CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK', '1', false, false],
-    ['tunnel opt-in only', 'CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL', '1', false, false],
+    ['empty password', 'CONCLAVE_PASSWORD', '', false, false],
+    ['network opt-in only', 'CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK', '1', false, false],
+    ['tunnel opt-in only', 'CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL', '1', false, false],
     ['tunnel flag only', undefined, undefined, true, false],
   ] as const)('status reports loginConfigured for %s', async (_label, key, value, flag, loginConfigured) => {
     if (key !== undefined) process.env[key] = value;
@@ -213,10 +213,10 @@ describe('tunnel enable authorization across a concurrent stop', () => {
   let afterWrite: (() => void) | undefined;
   let storedSettings: Record<string, boolean>;
   const envKeys = [
-    'CODEMAN_PASSWORD',
-    'CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK',
-    'CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL',
-    'CODEMAN_MULTIUSER',
+    'CONCLAVE_PASSWORD',
+    'CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK',
+    'CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL',
+    'CONCLAVE_MULTIUSER',
   ] as const;
   let savedEnv: (string | undefined)[];
 
@@ -295,7 +295,7 @@ describe('tunnel enable authorization across a concurrent stop', () => {
       errorCode: 'OPERATION_FAILED',
       error: expect.any(String),
     });
-    expect.soft(res.json().error).toContain('CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL');
+    expect.soft(res.json().error).toContain('CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL');
     expect.soft(res.json().error).toMatch(/not (re)?start/i);
     expect.soft(tunnel.start.mock.calls).toEqual([]);
     expect.soft(tunnel.stop.mock.calls).toEqual([]);
@@ -317,12 +317,12 @@ describe('tunnel enable authorization across a concurrent stop', () => {
   it.each(['password', 'tunnel env', 'route flag', 'per-request acknowledgement', 'multi-user admin'] as const)(
     'allows a restart with %s authorization',
     async (authorization) => {
-      if (authorization === 'password') process.env.CODEMAN_PASSWORD = 'test-password';
-      if (authorization === 'tunnel env') process.env.CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL = '1';
+      if (authorization === 'password') process.env.CONCLAVE_PASSWORD = 'test-password';
+      if (authorization === 'tunnel env') process.env.CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL = '1';
       if (authorization === 'route flag') {
         (harness.ctx as unknown as { allowUnauthenticatedTunnel: boolean }).allowUnauthenticatedTunnel = true;
       }
-      if (authorization === 'multi-user admin') process.env.CODEMAN_MULTIUSER = '1';
+      if (authorization === 'multi-user admin') process.env.CONCLAVE_MULTIUSER = '1';
       expectAuthorizedRestart(
         await put(authorization === 'per-request acknowledgement' ? { acknowledgeUnauthTunnel: true } : {})
       );
@@ -345,15 +345,15 @@ describe('tunnel enable authorization across a concurrent stop', () => {
 
   it('does not acquire restart authorization from an env opt-in added during the write', async () => {
     afterWrite = () => {
-      process.env.CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL = '1';
+      process.env.CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL = '1';
     };
     expectLateRefusal(await put());
   });
 
   it('retains the request authorization when the env opt-in is removed during the write', async () => {
-    process.env.CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL = '1';
+    process.env.CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL = '1';
     afterWrite = () => {
-      delete process.env.CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL;
+      delete process.env.CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL;
     };
     expectAuthorizedRestart(await put());
   });

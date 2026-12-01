@@ -1,6 +1,6 @@
 /**
  * @fileoverview The Docker Compose deployment's first-run path: what
- * `docker/Start-Codeman.sh` does on a machine that has never run it.
+ * `docker/Start-Conclave.sh` does on a machine that has never run it.
  *
  * 1. Preflight: a missing `docker`, a missing or too-old Compose plugin and an
  *    unreachable daemon each stop the script with the fix named, before any
@@ -13,9 +13,9 @@
  *    is 0600, the generated password is alphanumeric (Compose's dotenv
  *    interpolates `$` and treats ` #` as a comment) and shown only on a
  *    terminal, and a data folder that would collide with a native install's
- *    `~/.codeman`, `$HOME` itself or the image build context is refused.
+ *    `~/.conclave`, `$HOME` itself or the image build context is refused.
  * 3. An existing `docker/.env` is never rewritten: the update path
- *    (Update-Codeman.sh hands off to this script) must stay byte-for-byte.
+ *    (Update-Conclave.sh hands off to this script) must stay byte-for-byte.
  * 4. A `.env` still carrying the example password `changeme` is refused before
  *    anything is built or started.
  *
@@ -44,8 +44,8 @@ import { join } from 'node:path';
 import { diffRequiredEnvKeys, parseEnvKeys } from '../src/web/self-update.js';
 
 const ROOT = process.cwd();
-const startScript = readFileSync(join(ROOT, 'docker/Start-Codeman.sh'), 'utf-8');
-const updateScript = readFileSync(join(ROOT, 'docker/Update-Codeman.sh'), 'utf-8');
+const startScript = readFileSync(join(ROOT, 'docker/Start-Conclave.sh'), 'utf-8');
+const updateScript = readFileSync(join(ROOT, 'docker/Update-Conclave.sh'), 'utf-8');
 const example = readFileSync(join(ROOT, 'docker/.env.example'), 'utf-8');
 const compose = readFileSync(join(ROOT, 'docker/docker-compose.yaml'), 'utf-8');
 /** Absolute, so a run whose PATH deliberately lacks most tools can still start bash. */
@@ -55,7 +55,7 @@ const BASH = execFileSync('bash', ['-c', 'command -v bash'], { encoding: 'utf-8'
 const HAS_PTY = process.platform === 'linux' && spawnSync('script', ['--version']).status === 0;
 
 /** The values the first run fills in; every other line must be the example's. */
-const REWRITTEN_KEYS = ['TZ', 'CODEMAN_APPDATA_PATH', 'CODEMAN_CASES_PATH', 'CODEMAN_PORT', 'CODEMAN_PASSWORD'];
+const REWRITTEN_KEYS = ['TZ', 'CONCLAVE_APPDATA_PATH', 'CONCLAVE_CASES_PATH', 'CONCLAVE_PORT', 'CONCLAVE_PASSWORD'];
 
 /**
  * A stub `docker` that logs every invocation and answers the calls the script
@@ -90,7 +90,7 @@ const STUB = [
   '    prev="$a"',
   '  done',
   '  if [[ " $* " == *" config "* && " $* " == *" --environment "* ]]; then',
-  '    keys="CODEMAN_APPDATA_PATH CODEMAN_CASES_PATH DOCKER_SOCKET CODEMAN_PORT CODEMAN_USERNAME CODEMAN_PASSWORD"',
+  '    keys="CONCLAVE_APPDATA_PATH CONCLAVE_CASES_PATH DOCKER_SOCKET CONCLAVE_PORT CONCLAVE_USERNAME CONCLAVE_PASSWORD"',
   '    for k in $keys; do if [[ -n "${!k+x}" ]]; then printf -v "shell_$k" %s "${!k}"; fi; done',
   '    set -a; source "$envfile"; set +a',
   '    DOCKER_SOCKET="${STUB_DOCKER_SOCKET:-$DOCKER_SOCKET}"',
@@ -100,10 +100,10 @@ const STUB = [
   '    done',
   '    exit 0',
   '  fi',
-  '  if [[ " $* " == *" config "* && " $* " == *" --format json "* ]]; then printf \'{\\n  "name": "codeman"\\n}\\n\'; exit 0; fi',
+  '  if [[ " $* " == *" config "* && " $* " == *" --format json "* ]]; then printf \'{\\n  "name": "conclave"\\n}\\n\'; exit 0; fi',
   '  if [[ " $* " == *" up "* && -n "${STUB_UP_FAIL:-}" ]]; then echo "network error pulling a layer" >&2; exit 1; fi',
-  '  if [[ " $* " == *" ps -q codeman "* ]]; then echo cid123; exit 0; fi',
-  '  if [[ " $* " == *" port codeman "* ]]; then echo "0.0.0.0:${@: -1}"; exit 0; fi',
+  '  if [[ " $* " == *" ps -q conclave "* ]]; then echo cid123; exit 0; fi',
+  '  if [[ " $* " == *" port conclave "* ]]; then echo "0.0.0.0:${@: -1}"; exit 0; fi',
   '  if [[ " $* " == *" logs "* ]]; then echo "FAKE-LOG: server crashed"; exit 0; fi',
   '  exit 0',
   'fi',
@@ -130,7 +130,7 @@ interface Run {
 }
 
 /**
- * Lays out `<dir>/repo/docker/{Start-Codeman.sh,.env.example,docker-compose.yaml}`
+ * Lays out `<dir>/repo/docker/{Start-Conclave.sh,.env.example,docker-compose.yaml}`
  * plus a stub `docker`, runs the script with a temp HOME and stdin closed (not a
  * TTY), and returns what happened. `existingEnv` seeds `docker/.env` first.
  */
@@ -144,9 +144,9 @@ function runStart(
     noDocker?: boolean;
     /** A real Unix socket to use as DOCKER_SOCKET (the start path checks `-S`). */
     socket?: string;
-    /** Run Update-Codeman.sh (which hands off to Start-Codeman.sh) instead. */
+    /** Run Update-Conclave.sh (which hands off to Start-Conclave.sh) instead. */
     update?: boolean;
-    /** CODEMAN_APPDATA_PATH preset, built from the sandbox's own paths. */
+    /** CONCLAVE_APPDATA_PATH preset, built from the sandbox's own paths. */
     appdata?: (p: { home: string; repo: string }) => string;
     /**
      * Keystrokes for a run on a REAL terminal (a pty from util-linux `script`,
@@ -156,14 +156,14 @@ function runStart(
     terminal?: string;
   } = {}
 ): Run {
-  const dir = mkdtempSync(join(tmpdir(), 'codeman-start-setup-'));
+  const dir = mkdtempSync(join(tmpdir(), 'conclave-start-setup-'));
   try {
     const home = join(dir, 'home');
     const dockerDir = join(dir, 'repo', 'docker');
     mkdirSync(home);
     mkdirSync(dockerDir, { recursive: true });
-    writeFileSync(join(dockerDir, 'Start-Codeman.sh'), startScript);
-    writeFileSync(join(dockerDir, 'Update-Codeman.sh'), updateScript);
+    writeFileSync(join(dockerDir, 'Start-Conclave.sh'), startScript);
+    writeFileSync(join(dockerDir, 'Update-Conclave.sh'), updateScript);
     writeFileSync(join(dockerDir, '.env.example'), example);
     writeFileSync(join(dockerDir, 'docker-compose.yaml'), compose);
     // Hashed by the start path for the updater's fingerprint baseline.
@@ -172,7 +172,7 @@ function runStart(
     if (opts.envShape === 'directory') mkdirSync(join(dockerDir, '.env'));
     if (opts.envShape === 'dangling-symlink') symlinkSync(join(dir, 'no-such-file'), join(dockerDir, '.env'));
     if (opts.envShape === 'symlink-to-file') {
-      writeFileSync(join(dir, 'real.env'), 'CODEMAN_PASSWORD=mine-and-only-mine\n');
+      writeFileSync(join(dir, 'real.env'), 'CONCLAVE_PASSWORD=mine-and-only-mine\n');
       symlinkSync(join(dir, 'real.env'), join(dockerDir, '.env'));
     }
 
@@ -201,13 +201,13 @@ function runStart(
       string
     >;
     // A developer shell exporting any of these would change the defaults under test.
-    for (const k of ['CODEMAN_APPDATA_PATH', 'CODEMAN_PORT', 'CODEMAN_PASSWORD', 'CODEMAN_NONINTERACTIVE'])
+    for (const k of ['CONCLAVE_APPDATA_PATH', 'CONCLAVE_PORT', 'CONCLAVE_PASSWORD', 'CONCLAVE_NONINTERACTIVE'])
       delete env[k];
     Object.assign(env, opts.env ?? {});
-    if (opts.appdata) env.CODEMAN_APPDATA_PATH = opts.appdata({ home, repo: join(dir, 'repo') });
+    if (opts.appdata) env.CONCLAVE_APPDATA_PATH = opts.appdata({ home, repo: join(dir, 'repo') });
     if (opts.socket) env.STUB_DOCKER_SOCKET = opts.socket;
 
-    const entry = join(dockerDir, opts.update ? 'Update-Codeman.sh' : 'Start-Codeman.sh');
+    const entry = join(dockerDir, opts.update ? 'Update-Conclave.sh' : 'Start-Conclave.sh');
     const res =
       opts.terminal === undefined
         ? spawnSync(BASH, [entry, ...args], { env, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] })
@@ -270,9 +270,9 @@ function composeReads(quoted: string): string | null {
   return null;
 }
 
-describe('Start-Codeman.sh first run (no docker/.env yet)', () => {
+describe('Start-Conclave.sh first run (no docker/.env yet)', () => {
   it('parses under bash -n', () => {
-    execFileSync('bash', ['-n', join(ROOT, 'docker/Start-Codeman.sh')]);
+    execFileSync('bash', ['-n', join(ROOT, 'docker/Start-Conclave.sh')]);
   });
 
   it('writes docker/.env from .env.example with every key the updater requires, mode 0600', () => {
@@ -310,14 +310,14 @@ describe('Start-Codeman.sh first run (no docker/.env yet)', () => {
   it('defaults: a data folder of its own under HOME, cases inside it, a strong alphanumeric password', () => {
     const r = runStart(['--setup-only']);
     const env = r.env as string;
-    const appdata = envValue(env, 'CODEMAN_APPDATA_PATH');
-    expect(appdata).toBe(join(r.home, 'codeman-docker'));
-    expect(envValue(env, 'CODEMAN_CASES_PATH')).toBe(join(r.home, 'codeman-docker', 'codeman-cases'));
-    expect(appdata).not.toContain('.codeman');
-    const password = envValue(env, 'CODEMAN_PASSWORD') as string;
+    const appdata = envValue(env, 'CONCLAVE_APPDATA_PATH');
+    expect(appdata).toBe(join(r.home, 'conclave-docker'));
+    expect(envValue(env, 'CONCLAVE_CASES_PATH')).toBe(join(r.home, 'conclave-docker', 'conclave-cases'));
+    expect(appdata).not.toContain('.conclave');
+    const password = envValue(env, 'CONCLAVE_PASSWORD') as string;
     expect(password).toMatch(/^[A-Za-z0-9]{24}$/);
     expect(password).not.toBe('changeme');
-    expect(envValue(env, 'CODEMAN_PORT')).toMatch(/^\d+$/);
+    expect(envValue(env, 'CONCLAVE_PORT')).toMatch(/^\d+$/);
     expect(envValue(env, 'TZ')).toMatch(/^[A-Za-z0-9_+/-]+$/);
     // No terminal here, and a captured log must not hold the password.
     expect(r.stdout).not.toContain(password);
@@ -327,15 +327,15 @@ describe('Start-Codeman.sh first run (no docker/.env yet)', () => {
 
   it('takes presets from the environment and quotes values Compose would otherwise interpolate', () => {
     const r = runStart(['--setup-only'], {
-      env: { CODEMAN_PASSWORD: 'pa$$ #word', CODEMAN_PORT: '4567', CODEMAN_APPDATA_PATH: '/srv/My Data/codeman/' },
+      env: { CONCLAVE_PASSWORD: 'pa$$ #word', CONCLAVE_PORT: '4567', CONCLAVE_APPDATA_PATH: '/srv/My Data/conclave/' },
     });
     expect(r.status, r.stderr).toBe(0);
     const lines = (r.env as string).split('\n');
-    expect(lines).toContain("CODEMAN_PASSWORD='pa$$ #word'");
-    expect(lines).toContain('CODEMAN_PORT=4567');
+    expect(lines).toContain("CONCLAVE_PASSWORD='pa$$ #word'");
+    expect(lines).toContain('CONCLAVE_PORT=4567');
     // Trailing slash dropped, the space kept by quoting.
-    expect(lines).toContain("CODEMAN_APPDATA_PATH='/srv/My Data/codeman'");
-    expect(lines).toContain("CODEMAN_CASES_PATH='/srv/My Data/codeman/codeman-cases'");
+    expect(lines).toContain("CONCLAVE_APPDATA_PATH='/srv/My Data/conclave'");
+    expect(lines).toContain("CONCLAVE_CASES_PATH='/srv/My Data/conclave/conclave-cases'");
     // A password the user chose is never echoed.
     expect(r.stdout).not.toContain('pa$$ #word');
   });
@@ -343,19 +343,19 @@ describe('Start-Codeman.sh first run (no docker/.env yet)', () => {
   it.each([
     ['HOME itself', ({ home }: { home: string }) => home, /folder of its own/],
     ['HOME typed as ~', () => '~', /folder of its own/],
-    ['a native install state dir', ({ home }: { home: string }) => join(home, '.codeman'), /installed directly/],
-    ['inside a native install state dir', () => '~/.codeman/docker', /installed directly/],
-    ['a relative path', () => 'codeman-data', /absolute path/],
+    ['a native install state dir', ({ home }: { home: string }) => join(home, '.conclave'), /installed directly/],
+    ['inside a native install state dir', () => '~/.conclave/docker', /installed directly/],
+    ['a relative path', () => 'conclave-data', /absolute path/],
     ['the checkout, which is the image build context', ({ repo }: { repo: string }) => repo, /copied into the image/],
     ['a folder inside the checkout', ({ repo }: { repo: string }) => join(repo, 'data'), /copied into the image/],
     // join() would resolve these, which is the whole point: the refusals above compare strings.
     ['HOME spelled through ..', ({ home }: { home: string }) => `${home}/../home`, /without \. or \.\./],
     ['the checkout spelled through ..', ({ home }: { home: string }) => `${home}/../repo/data`, /without \. or \.\./],
     ['a path ending in ..', ({ home }: { home: string }) => `${home}/data/..`, /without \. or \.\./],
-    ['a native install spelled through .', ({ home }: { home: string }) => `${home}/./.codeman`, /without \. or \.\./],
+    ['a native install spelled through .', ({ home }: { home: string }) => `${home}/./.conclave`, /without \. or \.\./],
     [
       'a native install behind a doubled slash',
-      ({ home }: { home: string }) => `${home}//.codeman`,
+      ({ home }: { home: string }) => `${home}//.conclave`,
       /installed directly/,
     ],
     ['the checkout behind a doubled slash', ({ repo }: { repo: string }) => `${repo}//data`, /copied into the image/],
@@ -372,14 +372,14 @@ describe('Start-Codeman.sh first run (no docker/.env yet)', () => {
     ['fewer than 8 characters', 'short'],
     ['a trailing backslash, which would escape the closing quote', 'longpass\\'],
   ])('refuses a preset password with %s', (_name, password) => {
-    const r = runStart(['--setup-only'], { env: { CODEMAN_PASSWORD: password } });
+    const r = runStart(['--setup-only'], { env: { CONCLAVE_PASSWORD: password } });
     expect(r.status).toBe(1);
     expect(r.env).toBeNull();
   });
 
   it('refuses a data folder ending in a backslash, even behind a trailing slash', () => {
     for (const path of ['/srv/data\\', '/srv/data\\/']) {
-      const r = runStart(['--setup-only'], { env: { CODEMAN_APPDATA_PATH: path } });
+      const r = runStart(['--setup-only'], { env: { CONCLAVE_APPDATA_PATH: path } });
       expect(r.status).toBe(1);
       expect(r.stderr).toMatch(/cannot end in a backslash/);
       expect(r.env).toBeNull();
@@ -389,10 +389,10 @@ describe('Start-Codeman.sh first run (no docker/.env yet)', () => {
   it.each(['mid\\dle-pass', 'pa$$ #word', 'back`tick"quote', 'tab\there'])(
     'writes %j so Compose reads it back exactly',
     (password) => {
-      const r = runStart(['--setup-only'], { env: { CODEMAN_PASSWORD: password } });
+      const r = runStart(['--setup-only'], { env: { CONCLAVE_PASSWORD: password } });
       expect(r.status, r.stderr).toBe(0);
-      const line = (r.env as string).split('\n').find((l) => l.startsWith('CODEMAN_PASSWORD=')) as string;
-      expect(composeReads(line.slice('CODEMAN_PASSWORD='.length))).toBe(password);
+      const line = (r.env as string).split('\n').find((l) => l.startsWith('CONCLAVE_PASSWORD=')) as string;
+      expect(composeReads(line.slice('CONCLAVE_PASSWORD='.length))).toBe(password);
     }
   );
 
@@ -421,11 +421,11 @@ describe('Start-Codeman.sh first run (no docker/.env yet)', () => {
   it('keeps a folder name that merely starts with a dot or dots', () => {
     const r = runStart(['--setup-only'], { appdata: ({ home }) => `${home}/..data/.state` });
     expect(r.status, r.stderr).toBe(0);
-    expect(envValue(r.env as string, 'CODEMAN_APPDATA_PATH')).toBe(`${r.home}/..data/.state`);
+    expect(envValue(r.env as string, 'CONCLAVE_APPDATA_PATH')).toBe(`${r.home}/..data/.state`);
   });
 
   it('never rewrites an existing docker/.env', () => {
-    const existing = '# hand-written\nCODEMAN_PASSWORD=mine-and-only-mine\nCODEMAN_APPDATA_PATH=/x\n';
+    const existing = '# hand-written\nCONCLAVE_PASSWORD=mine-and-only-mine\nCONCLAVE_APPDATA_PATH=/x\n';
     const r = runStart(['--setup-only'], { existingEnv: existing });
     expect(r.status, r.stderr).toBe(0);
     expect(r.env).toBe(existing);
@@ -433,7 +433,7 @@ describe('Start-Codeman.sh first run (no docker/.env yet)', () => {
   });
 });
 
-describe('Start-Codeman.sh preflight', () => {
+describe('Start-Conclave.sh preflight', () => {
   it('names the docker group (not sudo) when the account cannot reach the daemon', () => {
     const r = runStart(['--setup-only'], {
       env: {
@@ -459,7 +459,7 @@ describe('Start-Codeman.sh preflight', () => {
   it('refuses a Compose older than 2.27.2, which has no `config --environment`', () => {
     const r = runStart(['--setup-only'], { env: { STUB_COMPOSE_VERSION: '2.27.0' } });
     expect(r.status).toBe(1);
-    expect(r.stderr).toMatch(/Compose 2\.27\.0 is too old; Codeman needs 2\.27\.2 or newer/);
+    expect(r.stderr).toMatch(/Compose 2\.27\.0 is too old; Conclave needs 2\.27\.2 or newer/);
     expect(r.env).toBeNull();
   });
 
@@ -481,8 +481,8 @@ describe('Start-Codeman.sh preflight', () => {
   });
 });
 
-describe('Start-Codeman.sh on an existing install', () => {
-  it('refuses to start while CODEMAN_PASSWORD is still `changeme`, before building anything', () => {
+describe('Start-Conclave.sh on an existing install', () => {
+  it('refuses to start while CONCLAVE_PASSWORD is still `changeme`, before building anything', () => {
     const existing = example; // a straight copy of the example, never edited
     const r = runStart([], { existingEnv: existing });
     expect(r.status).toBe(1);
@@ -491,9 +491,9 @@ describe('Start-Codeman.sh on an existing install', () => {
     expect(r.env).toBe(existing);
   });
 
-  it('Update-Codeman.sh refuses `changeme` BEFORE its build and `down`, so the stack is never left stopped', () => {
+  it('Update-Conclave.sh refuses `changeme` BEFORE its build and `down`, so the stack is never left stopped', () => {
     // An existing appdata dir, so the check this is about is the one reached.
-    const existing = example.replace(/^CODEMAN_APPDATA_PATH=.*$/m, `CODEMAN_APPDATA_PATH=${tmpdir()}`);
+    const existing = example.replace(/^CONCLAVE_APPDATA_PATH=.*$/m, `CONCLAVE_APPDATA_PATH=${tmpdir()}`);
     const r = runStart([], { existingEnv: existing, update: true });
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/still the example value "changeme"/);
@@ -515,13 +515,13 @@ describe('Start-Codeman.sh on an existing install', () => {
  * `DOCKER_SOCKET` check, which Windows cannot provide reliably (see the note in
  * docker-entrypoint.test.ts), so it runs on Linux and macOS only.
  */
-describe.skipIf(process.platform === 'win32')('Start-Codeman.sh first run, start to summary', () => {
+describe.skipIf(process.platform === 'win32')('Start-Conclave.sh first run, start to summary', () => {
   let sockDir = '';
   let sockPath = '';
   let server: Server | null = null;
 
   beforeAll(async () => {
-    sockDir = mkdtempSync(join(tmpdir(), 'codeman-start-sock-'));
+    sockDir = mkdtempSync(join(tmpdir(), 'conclave-start-sock-'));
     sockPath = join(sockDir, 'docker.sock');
     server = createServer();
     await new Promise<void>((resolve) => server!.listen(sockPath, resolve));
@@ -533,15 +533,15 @@ describe.skipIf(process.platform === 'win32')('Start-Codeman.sh first run, start
   });
 
   it('ends on the URL, where the password is and the log/stop commands once the container is healthy', () => {
-    const r = runStart([], { socket: sockPath, env: { CODEMAN_PORT: '4321' } });
+    const r = runStart([], { socket: sockPath, env: { CONCLAVE_PORT: '4321' } });
     expect(r.status, r.stderr).toBe(0);
-    const password = envValue(r.env as string, 'CODEMAN_PASSWORD') as string;
-    expect(r.stdout).toMatch(/Waiting for Codeman to answer\.\.\. ready\./);
+    const password = envValue(r.env as string, 'CONCLAVE_PASSWORD') as string;
+    expect(r.stdout).toMatch(/Waiting for Conclave to answer\.\.\. ready\./);
     expect(r.stdout).toContain('http://localhost:4321');
     // Stdout is captured here, so docker/.env is the only place the password appears.
     expect(r.stdout).not.toContain(password);
-    expect(r.stdout).toMatch(/Sign in +admin, with the CODEMAN_PASSWORD from .*docker\/\.env/);
-    expect(r.stdout).toMatch(/Logs +cd .* && docker compose logs -f codeman/);
+    expect(r.stdout).toMatch(/Sign in +admin, with the CONCLAVE_PASSWORD from .*docker\/\.env/);
+    expect(r.stdout).toMatch(/Logs +cd .* && docker compose logs -f conclave/);
     expect(r.stdout).toMatch(/Stop +cd .* && docker compose down/);
     // Rerunning alone rebuilds the same checkout: nothing here fetches.
     expect(r.stdout).toMatch(/Update +App Settings > Updates in the dashboard, or git pull and rerun this script/);
@@ -551,9 +551,9 @@ describe.skipIf(process.platform === 'win32')('Start-Codeman.sh first run, start
   });
 
   it('runs on the port docker/.env holds, not on the preset the shell still exports', () => {
-    const r = runStart([], { socket: sockPath, env: { CODEMAN_PORT: '04444' } });
+    const r = runStart([], { socket: sockPath, env: { CONCLAVE_PORT: '04444' } });
     expect(r.status, r.stderr).toBe(0);
-    expect(envValue(r.env as string, 'CODEMAN_PORT')).toBe('4444');
+    expect(envValue(r.env as string, 'CONCLAVE_PORT')).toBe('4444');
     expect(r.stdout).toContain('http://localhost:4444');
     expect(r.stdout).not.toContain('04444');
   });
@@ -562,13 +562,13 @@ describe.skipIf(process.platform === 'win32')('Start-Codeman.sh first run, start
     const r = runStart([], {
       socket: sockPath,
       appdata: ({ home }) => join(home, 'preset-data'),
-      env: { CODEMAN_PORT: '4444' },
+      env: { CONCLAVE_PORT: '4444' },
       terminal: '~/typed-data\n5555\n\n',
     });
     expect(r.status, r.stdout).toBe(0);
     const env = r.env as string;
-    expect(envValue(env, 'CODEMAN_APPDATA_PATH')).toBe(join(r.home, 'typed-data'));
-    expect(envValue(env, 'CODEMAN_PORT')).toBe('5555');
+    expect(envValue(env, 'CONCLAVE_APPDATA_PATH')).toBe(join(r.home, 'typed-data'));
+    expect(envValue(env, 'CONCLAVE_PORT')).toBe('5555');
     expect(r.stdout).toContain('http://localhost:5555');
     expect(r.homeEntries).toContain('typed-data');
     expect(r.homeEntries).not.toContain('preset-data');
@@ -577,7 +577,7 @@ describe.skipIf(process.platform === 'win32')('Start-Codeman.sh first run, start
   it.skipIf(!HAS_PTY)('shows a generated password twice at a terminal', () => {
     const r = runStart([], { socket: sockPath, terminal: '\n\n\n' });
     expect(r.status, r.stdout).toBe(0);
-    const password = envValue(r.env as string, 'CODEMAN_PASSWORD') as string;
+    const password = envValue(r.env as string, 'CONCLAVE_PASSWORD') as string;
     // Again at the end, since the build output has scrolled the first one away.
     expect(r.stdout.split(password).length - 1).toBe(2);
   });
@@ -585,7 +585,7 @@ describe.skipIf(process.platform === 'win32')('Start-Codeman.sh first run, start
   it.skipIf(!HAS_PTY)('promises no second showing after --setup-only', () => {
     const r = runStart(['--setup-only'], { terminal: '\n\n\n' });
     expect(r.status, r.stdout).toBe(0);
-    const password = envValue(r.env as string, 'CODEMAN_PASSWORD') as string;
+    const password = envValue(r.env as string, 'CONCLAVE_PASSWORD') as string;
     expect(r.stdout.split(password).length - 1).toBe(1);
     expect(r.stdout).toMatch(/it stays in docker\/\.env/);
     expect(r.stdout).not.toMatch(/shown again/);
@@ -633,7 +633,7 @@ describe('version_older_than', () => {
       `eval "$(sed -n '/^version_older_than() {/,/^}/p' "$1")"`,
       'if version_older_than "$2" "$3"; then echo yes; else echo no; fi',
     ].join('\n');
-    const out = execFileSync('bash', ['-c', script, '_', join(ROOT, 'docker/Start-Codeman.sh'), have, need], {
+    const out = execFileSync('bash', ['-c', script, '_', join(ROOT, 'docker/Start-Conclave.sh'), have, need], {
       encoding: 'utf-8',
     }).trim();
     expect(out).toBe(older ? 'yes' : 'no');
@@ -668,7 +668,7 @@ describe.skipIf(process.platform !== 'linux' || !HAS_PYTHON)('port_answers', () 
       'if port_answers "$2" "$3"; then exit 0; else exit 1; fi',
     ].join('\n');
     const started = Date.now();
-    const res = spawnSync('bash', ['-c', script, '_', join(ROOT, 'docker/Start-Codeman.sh'), host, String(port)], {
+    const res = spawnSync('bash', ['-c', script, '_', join(ROOT, 'docker/Start-Conclave.sh'), host, String(port)], {
       encoding: 'utf-8',
       timeout: 10_000,
     });

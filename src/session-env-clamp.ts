@@ -58,13 +58,13 @@ import { listClis } from './config/cli-registry/registry.js';
  *   your OWN key removes privilege rather than granting it.)
  * - `OMP_AUTH_BROKER_URL`/`OMP_AUTH_BROKER_TOKEN` are where omp resolves
  *   credentials from — the same shape as `DEEPSEEK_BASE_URL` above, reachable
- *   because `OMP_*` is an allowlisted prefix. Unlike DeepSeek, Codeman does not
+ *   because `OMP_*` is an allowlisted prefix. Unlike DeepSeek, Conclave does not
  *   forward any operator-held key into an omp pane today (omp's provider
  *   credentials live in `~/.omp` config files, not env vars), so there is no
  *   known concrete exfiltration path yet — clamped defensively anyway, since a
  *   non-granted owner redirecting where a shared multi-tenant deployment
  *   resolves auth from is not something to allow silently (found in
- *   Ark0N/Codeman#353 review; omp's own knobs are otherwise mostly `PI_*`,
+ *   arkiven4/conclave#353 review; omp's own knobs are otherwise mostly `PI_*`,
  *   already allowlisted for pi and not addressed here — see resolveOmpHome()).
  */
 export function ownerClampedEnvKeys(): string[] {

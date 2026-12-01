@@ -48,7 +48,7 @@ import type { SessionRemote } from '../src/types/session.js';
 let home: string;
 beforeAll(() => {
   // A throwaway HOME: the scripts only ever see this directory as $HOME.
-  home = mkdtempSync(join(tmpdir(), 'codeman-remote-edit-'));
+  home = mkdtempSync(join(tmpdir(), 'conclave-remote-edit-'));
 });
 afterAll(() => rmSync(home, { recursive: true, force: true }));
 
@@ -168,9 +168,9 @@ describe('the transcript lookup on a real shell', () => {
     // $HOME/.local/bin, which withRemoteTmuxPath() puts ahead of the system dirs, so a real
     // tmux on this machine is never asked.
     let bin: string;
-    const pane = { socket: 'codeman-remote', sessionName: 'codeman-ssh-conv1abc' };
+    const pane = { socket: 'conclave-remote', sessionName: 'conclave-ssh-conv1abc' };
     beforeAll(() => {
-      bin = mkdtempSync(join(tmpdir(), 'codeman-fake-tmux-'));
+      bin = mkdtempSync(join(tmpdir(), 'conclave-fake-tmux-'));
       const localBin = join(home, '.local', 'bin');
       mkdirSync(localBin, { recursive: true });
       // Only the exact `=name:` target reaches the pane. Real tmux (3.4, measured) reads `=name`
@@ -181,7 +181,7 @@ describe('the transcript lookup on a real shell', () => {
         [
           '#!/bin/sh',
           'for a; do',
-          '  case "$a" in =codeman-ssh-conv1abc:|=codeman-ssh-conv1) echo 100; exit 0 ;; esac',
+          '  case "$a" in =conclave-ssh-conv1abc:|=conclave-ssh-conv1) echo 100; exit 0 ;; esac',
           'done',
           'echo "no such session" >&2',
           'exit 1',
@@ -216,15 +216,15 @@ describe('the transcript lookup on a real shell', () => {
     it('falls back to the stored ids without a pane, for an unknown session, or a live id with no transcript', () => {
       session('{"pid":300,"sessionId":"solo"}');
       expect(locateIn(undefined)).toBe(join(projects(), 'new', 'conv-1.jsonl'));
-      expect(locateIn({ ...pane, sessionName: 'codeman-ssh-other' })).toBe(join(projects(), 'new', 'conv-1.jsonl'));
+      expect(locateIn({ ...pane, sessionName: 'conclave-ssh-other' })).toBe(join(projects(), 'new', 'conv-1.jsonl'));
       session('{"pid":300,"sessionId":"gone"}');
       expect(locateIn(pane)).toBe(join(projects(), 'new', 'conv-1.jsonl'));
     });
 
     it('never takes the pane of another tmux session whose name starts with this one', () => {
-      // codeman-ssh-conv1 is gone, codeman-ssh-conv1abc is alive: its conversation is not ours.
+      // conclave-ssh-conv1 is gone, conclave-ssh-conv1abc is alive: its conversation is not ours.
       session('{"pid":300,"sessionId":"solo"}');
-      expect(locateIn({ ...pane, sessionName: 'codeman-ssh-conv1' })).toBe(join(projects(), 'new', 'conv-1.jsonl'));
+      expect(locateIn({ ...pane, sessionName: 'conclave-ssh-conv1' })).toBe(join(projects(), 'new', 'conv-1.jsonl'));
     });
 
     it('reads the live id from the sessions dir under CLAUDE_CONFIG_DIR', () => {
@@ -520,7 +520,7 @@ describe('a read too large for one ssh line', () => {
   // through the local `sh -c` argv: what must not hit E2BIG.
   let bin: string;
   beforeAll(() => {
-    bin = mkdtempSync(join(tmpdir(), 'codeman-fake-ssh-read-'));
+    bin = mkdtempSync(join(tmpdir(), 'conclave-fake-ssh-read-'));
     writeFileSync(join(bin, 'ssh'), '#!/bin/sh\nfor arg; do :; done\nexec sh -c "$arg"\n');
     chmodSync(join(bin, 'ssh'), 0o755);
   });
@@ -641,7 +641,7 @@ describe('a read too large for one ssh line', () => {
       }) + '\n';
 
     it('keeps a conversation with 1200 subagents available, and a /clear gets past them', async () => {
-      const dir = mkdtempSync(join(tmpdir(), 'codeman-edit-store-'));
+      const dir = mkdtempSync(join(tmpdir(), 'conclave-edit-store-'));
       try {
         mkdirSync(sub(), { recursive: true });
         const oldMain = join(project(), 'conv-old.jsonl');
@@ -722,7 +722,7 @@ describe('a timeout ends ssh itself', () => {
   // waits; the test sends the timeout's SIGTERM itself, once that pid is there, so a slow
   // machine cannot kill the fake before it wrote it.
   it('kills the ssh process, not only the shell around it', async () => {
-    const bin = mkdtempSync(join(tmpdir(), 'codeman-fake-ssh-'));
+    const bin = mkdtempSync(join(tmpdir(), 'conclave-fake-ssh-'));
     const pidFile = join(bin, 'pid');
     try {
       writeFileSync(

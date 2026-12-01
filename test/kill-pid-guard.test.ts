@@ -58,7 +58,7 @@ describe('killSession and a pane without a process', () => {
     commands = [];
     signals = [];
     vi.mocked(execSync).mockImplementation(((cmd: string) => {
-      if (cmd.includes('list-panes -a')) return `codeman-feed1234|${panePid.trim()}|0||\n`;
+      if (cmd.includes('list-panes -a')) return `conclave-feed1234|${panePid.trim()}|0||\n`;
       return '';
     }) as unknown as typeof execSync);
     vi.mocked(exec).mockImplementation(((cmd: string, options: unknown, maybeCallback?: unknown) => {
@@ -104,7 +104,7 @@ describe('killSession and a pane without a process', () => {
     const m = new TmuxManager();
     m.registerSession({
       sessionId: 'feed1234',
-      muxName: 'codeman-feed1234',
+      muxName: 'conclave-feed1234',
       pid: recordedPid,
       createdAt: Date.now(),
       workingDir: '/tmp',
@@ -113,7 +113,7 @@ describe('killSession and a pane without a process', () => {
     } as MuxSession);
     return m;
   }
-  const closedByTmux = () => commands.some((c) => c.includes('kill-session -t "codeman-feed1234"'));
+  const closedByTmux = () => commands.some((c) => c.includes('kill-session -t "conclave-feed1234"'));
   /** The close read the pane through the three-field kill read, and not the old pid-only one. */
   const readTheKillFormat = () => commands.some((c) => c.includes(KILL_READ));
 

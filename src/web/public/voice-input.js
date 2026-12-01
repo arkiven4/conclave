@@ -4,7 +4,7 @@
  *
  * Defines three singleton objects:
  *
- * - ClaudeVoiceProvider — Dictation through Codeman's own `/ws/voice/stream`, which
+ * - ClaudeVoiceProvider — Dictation through Conclave's own `/ws/voice/stream`, which
  *   relays to the speech-to-text service Claude Code's `/voice` mode uses. No API key:
  *   the server holds the OAuth token, the browser only sends PCM16 @16 kHz (AudioWorklet,
  *   since MediaRecorder cannot emit raw PCM) and receives text. See docs/claude-voice-plan.md.
@@ -29,7 +29,7 @@
  * @loadorder 3 of 15 — loaded after mobile-handlers.js, before notification-manager.js
  */
 
-// Codeman — Voice input with Claude, Deepgram Nova-3 and Web Speech API
+// Conclave — Voice input with Claude, Deepgram Nova-3 and Web Speech API
 // Loaded after mobile-handlers.js, before app.js
 
 /** Dev vocabulary sent to the recognizer as a hint. Shared by every provider and the settings form. */
@@ -259,10 +259,10 @@ const DeepgramProvider = {
 };
 
 /**
- * ClaudeVoiceProvider - Speech-to-text through this Codeman server's Claude Code
+ * ClaudeVoiceProvider - Speech-to-text through this Conclave server's Claude Code
  * login, i.e. the same service the CLI's own `/voice` mode uses. No API key.
  *
- * Audio goes browser -> Codeman -> Anthropic: the OAuth token never leaves the
+ * Audio goes browser -> Conclave -> Anthropic: the OAuth token never leaves the
  * server, so the browser only ever sends PCM and receives text
  * (docs/claude-voice-plan.md).
  *
@@ -336,7 +336,7 @@ const ClaudeVoiceProvider = {
     if (opts.keyterms?.length) params.set('keyterms', opts.keyterms.join(','));
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     try {
-      this._ws = new WebSocket(`${proto}//${location.host}${window.CodemanBase?.base || ''}/ws/voice/stream?${params}`);
+      this._ws = new WebSocket(`${proto}//${location.host}${window.ConclaveBase?.base || ''}/ws/voice/stream?${params}`);
     } catch (err) {
       this._onError?.('Failed to open voice stream: ' + err.message);
       this._cleanup();
@@ -637,7 +637,7 @@ const VoiceInput = {
 
   _getDeepgramConfig() {
     try {
-      return JSON.parse(localStorage.getItem('codeman-voice-settings') || '{}');
+      return JSON.parse(localStorage.getItem('conclave-voice-settings') || '{}');
     } catch (_e) {
       return {};
     }
@@ -650,7 +650,7 @@ const VoiceInput = {
   },
 
   _saveDeepgramConfig(config) {
-    localStorage.setItem('codeman-voice-settings', JSON.stringify(config));
+    localStorage.setItem('conclave-voice-settings', JSON.stringify(config));
   },
 
   _shouldUseDeepgram() {

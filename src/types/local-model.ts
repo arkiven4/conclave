@@ -3,7 +3,7 @@
  * this Mac, the catalogue of models and harnesses, and the recommendation part of the answer of
  * `GET /api/local-model`.
  *
- * Everything here is the READ side: Codeman looks at the Mac and recommends. The types of the
+ * Everything here is the READ side: Conclave looks at the Mac and recommends. The types of the
  * install (the job states, the progress, the `install` object of the GET, the request bodies,
  * the state file, the runtime pin) and `LocalModelStatus`, the whole `data` of the GET, are in
  * src/types/local-model-install.ts. Both files go out through the barrel (`../types.js`).
@@ -29,7 +29,7 @@
  *    inside the budget math. The one exception is the NAME of the installed memory: the card
  *    says `HardwareFacts.memClassGb` (48 for a Mac sold with 48 GB), see that field.
  * 2. Every sentence or label the SERVER chooses comes from `LOCAL_MODEL_LABELS` below, so the
- *    browser can translate it (`codemanT(text, vars)`) and its i18n test can list every string.
+ *    browser can translate it (`conclaveT(text, vars)`) and its i18n test can list every string.
  *    Numbers are never spliced into a sentence here: they travel in `vars` and fill the
  *    `{placeholder}` slots.
  * 3. A CLI id is DATA (`LocalHarnessEntry.cli`, `Candidate.cli`). No code compares one with a
@@ -88,7 +88,7 @@ export interface HardwareFacts {
   macosMajor?: number;
   /** `iogpu.wired_limit_mb` exactly as reported. 0 means "not set" (both test Macs report 0); only a value above 0 is a limit. */
   wiredLimitMb?: number;
-  /** Free bytes on the filesystem of Codeman's data dir (`statfs`: `bavail * bsize`). */
+  /** Free bytes on the filesystem of Conclave's data dir (`statfs`: `bavail * bsize`). */
   freeDiskBytes?: number;
   /** `freeDiskBytes` as a person reads it (decimal GB, no unit). Present exactly when `freeDiskBytes` is. */
   freeDiskGb?: string;
@@ -395,7 +395,7 @@ export const LOCAL_MODEL_LABELS = {
   headlineLimited:
     'This Mac can run a small model. It handles small edits and questions. It does not replace a cloud model.',
   /** A note under an `ok` or `limited` pick whose `tested` is false. */
-  noteUntested: 'Codeman has not run this on a Mac like this yet.',
+  noteUntested: 'Conclave has not run this on a Mac like this yet.',
   /** A note under an `ok` pick that is itself a small model: larger ones fit this Mac, but rank lower or have no room on the disk. */
   noteSmallPick:
     'The best fit is a small model. It handles small edits and questions. It does not replace a cloud model.',
@@ -406,7 +406,7 @@ export const LOCAL_MODEL_LABELS = {
   fitTight: 'Tight',
   speedSlow: 'Slow',
   speedUnknown: 'Speed unknown',
-  noneNotMacos: 'Codeman recommends a local model only on a Mac with Apple silicon.',
+  noneNotMacos: 'Conclave recommends a local model only on a Mac with Apple silicon.',
   noneIntel: 'Local coding models need Apple silicon, and this Mac has an Intel processor.',
   /** Reason `memory`: nothing fits at any context. */
   noneMemory: 'With {memory} GB of memory, this Mac cannot run a model that can drive a coding agent.',
@@ -414,11 +414,11 @@ export const LOCAL_MODEL_LABELS = {
   noneMemoryContext:
     'This Mac can give a model about {budget} GB of memory, and the smallest model a coding agent can work with needs about {need} GB.',
   /** Reason `memory`: the memory size could not be read, so no size is stated. */
-  noneMemoryUnknown: 'Codeman could not read how much memory this Mac has, so it recommends no model here.',
+  noneMemoryUnknown: 'Conclave could not read how much memory this Mac has, so it recommends no model here.',
   /** Reason `disk`. One number: what to do. The other sizes travel in `vars` for a client that wants them. */
   noneDisk: 'Free up about {missing} GB of disk space to install the smallest model that fits this Mac.',
   noneMacos: 'Local models need macOS {minimum} or newer, and this Mac runs macOS {version}.',
-  noneNoHarness: 'No coding agent that Codeman can connect to a local model is available on this Mac.',
+  noneNoHarness: 'No coding agent that Conclave can connect to a local model is available on this Mac.',
 } as const;
 
 /** One of the texts in `LOCAL_MODEL_LABELS`. The payload's label fields are typed with it, so an off-list string does not compile. */

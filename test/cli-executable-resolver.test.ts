@@ -22,8 +22,8 @@ vi.mock('node:child_process', async (importOriginal) => {
   return { ...actual, execFileSync: execFileSyncSpy };
 });
 
-const BEGIN_MARKER = '__CODEMAN_CLI_RESOLVE_BEGIN__';
-const END_MARKER = '__CODEMAN_CLI_RESOLVE_END__';
+const BEGIN_MARKER = '__CONCLAVE_CLI_RESOLVE_BEGIN__';
+const END_MARKER = '__CONCLAVE_CLI_RESOLVE_END__';
 
 const temporaryDirectories: string[] = [];
 
@@ -204,7 +204,7 @@ describe('createCliExecutableResolver', () => {
     });
 
     it('reads the real marker file, and treats a missing one as no news', () => {
-      const dir = mkdtempSync(join(tmpdir(), 'codeman-cli-marker-'));
+      const dir = mkdtempSync(join(tmpdir(), 'conclave-cli-marker-'));
       const marker = join(dir, CLI_INSTALLED_MARKER);
       try {
         const h = createProductionCliResolverHost({ allowRealIoUnderVitest: true, installMarkerPath: marker });
@@ -221,7 +221,7 @@ describe('createCliExecutableResolver', () => {
     });
 
     it('reads no marker under vitest, even one that is there', () => {
-      const dir = mkdtempSync(join(tmpdir(), 'codeman-cli-marker-'));
+      const dir = mkdtempSync(join(tmpdir(), 'conclave-cli-marker-'));
       const marker = join(dir, CLI_INSTALLED_MARKER);
       try {
         writeFileSync(marker, '');
@@ -391,7 +391,7 @@ describe('createProductionCliResolverHost', () => {
   // shell — route tests hitting the per-CLI status endpoints would otherwise
   // walk the real PATH and execute real binaries on whatever box runs the suite.
   it('never scans the machine or spawns a login shell under vitest without injected IO', () => {
-    const root = mkdtempSync(join(tmpdir(), 'codeman-cli-vitest-gate-'));
+    const root = mkdtempSync(join(tmpdir(), 'conclave-cli-vitest-gate-'));
     temporaryDirectories.push(root);
     writeFileSync(join(root, 'codex'), '#!/bin/sh\n');
     chmodSync(join(root, 'codex'), 0o755);
@@ -458,7 +458,7 @@ describe('createProductionCliResolverHost', () => {
   });
 
   it('accepts only executable regular files with the production predicate', () => {
-    const root = mkdtempSync(join(tmpdir(), 'codeman-cli-resolver-'));
+    const root = mkdtempSync(join(tmpdir(), 'conclave-cli-resolver-'));
     temporaryDirectories.push(root);
     const executableDirectory = join(root, 'executable');
     const plainDirectory = join(root, 'plain');

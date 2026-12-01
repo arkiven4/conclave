@@ -20,8 +20,8 @@ use crate::setup::{DEFAULT_PORT, INSTALLER_URL};
 
 /// The Terminal scripts' file names (`<name>-<pid>-<n>.command`). The local
 /// one is also how `inspect` recognizes an install that is still running.
-pub const LOCAL_SCRIPT_NAME: &str = "install-codeman-local";
-pub const REMOTE_SCRIPT_NAME: &str = "install-codeman-remote";
+pub const LOCAL_SCRIPT_NAME: &str = "install-conclave-local";
+pub const REMOTE_SCRIPT_NAME: &str = "install-conclave-remote";
 
 /// `s` as one bash word.
 pub fn sh_quote(s: &str) -> String {
@@ -32,13 +32,13 @@ pub fn sh_quote(s: &str) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LocalInstall {
     pub port: u16,
-    /// Let the installer ask how other devices reach Codeman (Tailscale, the
+    /// Let the installer ask how other devices reach Conclave (Tailscale, the
     /// local network with a password). Off: this Mac only (`--local`).
     pub network: bool,
 }
 
 /// `install.sh`'s flags for a This Mac install. Always `--service`: a
-/// LaunchAgent runs Codeman, so it keeps running when the app quits and starts
+/// LaunchAgent runs Conclave, so it keeps running when the app quits and starts
 /// again at login, and the app finds it there (read_service). No `--yes`: the
 /// user answers the installer's questions (Homebrew, AI coding tools).
 pub fn local_install_args(opts: LocalInstall) -> Vec<String> {
@@ -62,23 +62,23 @@ pub fn local_install_script(opts: LocalInstall) -> String {
     format!(
         r#"#!/bin/bash
 rm -f -- "$0"
-printf '\033]0;%s\007' 'Install Codeman'
-cat <<'CODEMAN_MSG'
-Installing Codeman on this Mac.
+printf '\033]0;%s\007' 'Install Conclave'
+cat <<'CONCLAVE_MSG'
+Installing Conclave on this Mac.
 
 The installer may ask for your Mac password (it installs Homebrew, Node.js and
-tmux when they are missing) and which AI coding tools to set up. Codeman then
+tmux when they are missing) and which AI coding tools to set up. Conclave then
 runs in the background and starts when you log in, so your sessions keep
-running when the app is closed. The Codeman app opens it by itself when the
+running when the app is closed. The Conclave app opens it by itself when the
 install is done.
 
-CODEMAN_MSG
-tmp=$(mktemp "${{TMPDIR:-/tmp}}/codeman-install.XXXXXX") || exit 1
+CONCLAVE_MSG
+tmp=$(mktemp "${{TMPDIR:-/tmp}}/conclave-install.XXXXXX") || exit 1
 trap 'rm -f "$tmp"' EXIT
 echo {from}
 if ! curl -fsSL {url} -o "$tmp"; then
   echo
-  echo 'Could not download the installer. Check the internet connection, then try again from the Codeman app.'
+  echo 'Could not download the installer. Check the internet connection, then try again from the Conclave app.'
   exit 1
 fi
 echo {shown}
@@ -89,7 +89,7 @@ echo
 if [ "$status" -eq 0 ]; then
   echo 'Done. You can close this window.'
 else
-  echo "The installer stopped (exit $status). Its log is ~/.codeman/install.log"
+  echo "The installer stopped (exit $status). Its log is ~/.conclave/install.log"
 fi
 exit "$status"
 "#,
@@ -100,7 +100,7 @@ exit "$status"
     )
 }
 
-/// A machine to install Codeman on, as ssh takes it: `[user@]host`, plus a
+/// A machine to install Conclave on, as ssh takes it: `[user@]host`, plus a
 /// `:port` the app passes as `-p`. The host may be a name from `~/.ssh/config`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SshTarget {
@@ -182,7 +182,7 @@ pub fn remote_command() -> String {
     format!(
         "bash -o pipefail -c 'if command -v curl >/dev/null 2>&1; then curl -fsSL {u} | bash; \
          elif command -v wget >/dev/null 2>&1; then wget -qO- {u} | bash; \
-         else echo \"Codeman needs curl or wget on this machine.\" >&2; exit 1; fi'",
+         else echo \"Conclave needs curl or wget on this machine.\" >&2; exit 1; fi'",
         u = INSTALLER_URL
     )
 }
@@ -210,15 +210,15 @@ pub fn remote_install_script(target: &SshTarget) -> String {
 rm -f -- "$0"
 printf '\033]0;%s\007' {title}
 echo {what}
-cat <<'CODEMAN_MSG'
+cat <<'CONCLAVE_MSG'
 
 ssh may ask you to confirm the machine and for its password. Then the installer
-asks how Codeman should be reached (Tailscale, the local network with a password,
+asks how Conclave should be reached (Tailscale, the local network with a password,
 or that machine only) and whether to run it in the background. At the end it
-prints the address of Codeman there: connect to it in the Codeman app, under
+prints the address of Conclave there: connect to it in the Conclave app, under
 Another machine.
 
-CODEMAN_MSG
+CONCLAVE_MSG
 ssh {args}
 status=$?
 echo
@@ -229,8 +229,8 @@ else
 fi
 exit "$status"
 "#,
-        title = sh_quote(&format!("Install Codeman on {}", target.host)),
-        what = sh_quote(&format!("Installing Codeman on {dest} over SSH.")),
+        title = sh_quote(&format!("Install Conclave on {}", target.host)),
+        what = sh_quote(&format!("Installing Conclave on {dest} over SSH.")),
         args = args.join(" "),
     )
 }
@@ -342,7 +342,7 @@ mod tests {
     fn run_script(script: &str, fakes: &[(&str, &str)]) -> (String, i32, bool) {
         use std::os::unix::fs::PermissionsExt;
         let n = SCRIPT_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("codeman-setup-test-{}-{n}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("conclave-setup-test-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("bin")).unwrap();
         for (name, body) in fakes {
@@ -390,7 +390,7 @@ INSTALLER
         );
         assert!(self_deleted, "the script must delete itself");
         assert!(
-            log.starts_with("curl -fsSL https://getcodeman.com/install -o "),
+            log.starts_with("curl -fsSL https://raw.githubusercontent.com/arkiven4/conclave/main/install.sh -o "),
             "{log}"
         );
         assert!(log.contains("\n[--local][--service][--port][3001]\n"), "{log}");
@@ -468,7 +468,7 @@ INSTALLER
         // One word for fish and tcsh: no quote inside, nothing they expand.
         let inner = &remote[head.len()..remote.len() - 1];
         assert!(!inner.contains(['\'', '!', '$', '\\', '`']), "{inner}");
-        assert!(inner.contains("curl -fsSL https://getcodeman.com/install | bash"));
+        assert!(inner.contains("curl -fsSL https://raw.githubusercontent.com/arkiven4/conclave/main/install.sh | bash"));
         assert_eq!(ssh_args(&SshTarget::parse("box").unwrap())[..3], ["-t", "--", "box"]);
     }
 
@@ -496,7 +496,7 @@ INSTALLER
     fn remote_command_picks_a_downloader() {
         use std::os::unix::fs::PermissionsExt;
         let n = SCRIPT_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("codeman-remote-cmd-{}-{n}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("conclave-remote-cmd-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("bin")).unwrap();
         let exe = |name: &str, body: &str| {
@@ -525,10 +525,10 @@ INSTALLER
             )
         };
         let (out, _, _) = run();
-        assert_eq!(out, "bash got: wget -qO- https://getcodeman.com/install\n");
+        assert_eq!(out, "bash got: wget -qO- https://raw.githubusercontent.com/arkiven4/conclave/main/install.sh\n");
         exe("curl", "#!/bin/sh\necho \"curl $*\"\n");
         let (out, _, _) = run();
-        assert_eq!(out, "bash got: curl -fsSL https://getcodeman.com/install\n");
+        assert_eq!(out, "bash got: curl -fsSL https://raw.githubusercontent.com/arkiven4/conclave/main/install.sh\n");
         // A failed download fails the command (pipefail), not "Done".
         exe(
             "curl",

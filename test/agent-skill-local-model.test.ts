@@ -1,9 +1,9 @@
 /**
- * @fileoverview The codeman skill's local model helpers: `local_model`, the `local` worker kind
+ * @fileoverview The conclave skill's local model helpers: `local_model`, the `local` worker kind
  * of `spawn_worker`, and `sendmark`.
  *
- * Runs the REAL `skills/codeman/preamble.sh` in bash with `CURL` replaced by a stub that plays a
- * fake Codeman: it records every request (method, route, query, body) in order and answers from
+ * Runs the REAL `skills/conclave/preamble.sh` in bash with `CURL` replaced by a stub that plays a
+ * fake Conclave: it records every request (method, route, query, body) in order and answers from
  * files the test wrote, one per route and optionally one per call of that route. So these check
  * what the functions put on the wire and what they make of each answer, never a copy of their
  * logic, and nothing here talks to a real server.
@@ -17,7 +17,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const PREAMBLE = join(__dirname, '..', 'skills', 'codeman', 'preamble.sh');
+const PREAMBLE = join(__dirname, '..', 'skills', 'conclave', 'preamble.sh');
 const API = 'http://127.0.0.1:9';
 const SELF = 'caller-session-0000';
 const SID = 'worker-local-0001';
@@ -31,10 +31,10 @@ try {
 }
 
 /**
- * The fake Codeman. Each call is appended to $CALLS as one JSON line, then answered from
+ * The fake Conclave. Each call is appended to $CALLS as one JSON line, then answered from
  * $ANSWERS/<route>.<n> (the n-th call of that route) or $ANSWERS/<route>. `<file>.code` is the
  * HTTP status `-w` reports (default 200) and `<file>.delay` seconds to sleep first. A wait-output
- * for `DONE_<token>` writes $WD/codeman-answer-<token>.md first when $ANSWER_TEXT is set, or a
+ * for `DONE_<token>` writes $WD/conclave-answer-<token>.md first when $ANSWER_TEXT is set, or a
  * symlink to $ANSWER_SYMLINK, the way a worker would before printing its marker; with
  * $ANSWER_APPEND it appends that line on every such call, a worker still writing its answer.
  *
@@ -54,7 +54,7 @@ stub() {
     esac
     shift
   done
-  route=$(printf '%s' "$u" | sed "s|^$CODEMAN_API_URL/api/v1/||")
+  route=$(printf '%s' "$u" | sed "s|^$CONCLAVE_API_URL/api/v1/||")
   case "$route" in
     local-model) key=lm-get ;;
     local-model/runtime) key=lm-runtime ;;
@@ -69,9 +69,9 @@ stub() {
   if [ "$key" = wait-output ]; then
     case "$q" in *match=DONE_*)
       tok=$(printf '%s' "$q" | sed -e 's/.*match=DONE_//' -e 's/&.*//')
-      if [ -n "$ANSWER_TEXT" ]; then printf '%s' "$ANSWER_TEXT" > "$WD/codeman-answer-$tok.md"; fi
-      if [ -n "$ANSWER_APPEND" ]; then printf '%s\n' "$ANSWER_APPEND" >> "$WD/codeman-answer-$tok.md"; fi
-      if [ -n "$ANSWER_SYMLINK" ]; then ln -s "$ANSWER_SYMLINK" "$WD/codeman-answer-$tok.md"; fi ;;
+      if [ -n "$ANSWER_TEXT" ]; then printf '%s' "$ANSWER_TEXT" > "$WD/conclave-answer-$tok.md"; fi
+      if [ -n "$ANSWER_APPEND" ]; then printf '%s\n' "$ANSWER_APPEND" >> "$WD/conclave-answer-$tok.md"; fi
+      if [ -n "$ANSWER_SYMLINK" ]; then ln -s "$ANSWER_SYMLINK" "$WD/conclave-answer-$tok.md"; fi ;;
     esac
   fi
   [ -f "$f.delay" ] && sleep "$(cat "$f.delay")"
@@ -103,7 +103,7 @@ afterEach(() => {
 
 /** Sources the preamble, installs the stub, runs `body`, and returns what happened. */
 function runSkill(body: string, answers: Record<string, string> = {}, env: Record<string, string> = {}): Run {
-  const dir = mkdtempSync(join(tmpdir(), 'codeman-local-skill-'));
+  const dir = mkdtempSync(join(tmpdir(), 'conclave-local-skill-'));
   dirs.push(dir);
   const answerDir = join(dir, 'answers');
   const wd = join(dir, 'wd');
@@ -122,8 +122,8 @@ function runSkill(body: string, answers: Record<string, string> = {}, env: Recor
       CALLS: calls,
       ANSWERS: answerDir,
       WD: wd,
-      CODEMAN_API_URL: API,
-      CODEMAN_SESSION_ID: SELF,
+      CONCLAVE_API_URL: API,
+      CONCLAVE_SESSION_ID: SELF,
       ...env,
     },
   });
@@ -314,7 +314,7 @@ describe.skipIf(!hasJq)('preamble local_model', () => {
       expect: { spawnable: false, reason: 'admin-only' },
     },
     {
-      name: 'a Codeman without local model support (404)',
+      name: 'a Conclave without local model support (404)',
       body: JSON.stringify({ message: 'Route GET:/api/local-model not found', error: 'Not Found', statusCode: 404 }),
       code: '404',
       rc: 1,
@@ -369,7 +369,7 @@ describe.skipIf(!hasJq)('preamble spawn_worker <name> local', () => {
         'wait-output': MATCHED,
       },
       // A cloud advisor must never be attached to a worker on the local model.
-      { CODEMAN_WORKER_ADVISOR: 'opus' }
+      { CONCLAVE_WORKER_ADVISOR: 'opus' }
     );
     expect(run.stderr).toBe('');
     expect(run.rc).toBe(0);
@@ -633,7 +633,7 @@ describe.skipIf(!hasJq)('preamble spawn_worker <name> local', () => {
       expect(run.calls.map((call) => call.key)).toEqual(['lm-get']);
     });
 
-    it('a Codeman that lists no agents: its one agent can be named, another cannot', () => {
+    it('a Conclave that lists no agents: its one agent can be named, another cannot', () => {
       const same = spawn('local:opencode', RUNNING);
       expect(same.rc).toBe(0);
       expect(JSON.parse(same.calls[1].d).mode).toBe('opencode');
@@ -699,7 +699,7 @@ describe.skipIf(!hasJq)('preamble spawn_worker <name> local', () => {
        printf '%s' "{\\"success\\":true,\\"data\\":{\\"sessionId\\":\\"${SID}\\",\\"casePath\\":\\"$WD\\"}}" > "$ANSWERS/quick-start"
        spawn_worker summ local`,
       { 'lm-get': claude, 'wait-output': MATCHED },
-      { CODEMAN_WORKER_ADVISOR: 'opus' }
+      { CONCLAVE_WORKER_ADVISOR: 'opus' }
     );
     expect(run.stderr).toBe('');
     expect(run.rc).toBe(0);
@@ -742,19 +742,19 @@ describe.skipIf(!hasJq)('preamble sendmark', () => {
     });
     const token = out.token as string;
     expect(token).toMatch(/^m[0-9a-f]+$/);
-    expect(out.answerFile).toBe(join(run.wd, `codeman-answer-${token}.md`));
+    expect(out.answerFile).toBe(join(run.wd, `conclave-answer-${token}.md`));
 
     expect(run.calls.map((call) => `${call.m} ${call.key}`)).toEqual(['GET session', 'POST input', 'GET wait-output']);
     const input = JSON.parse(run.calls[1].d) as Record<string, unknown>;
     // The exactly-once body: the per-worker clientId, an epoch-second seq, one Enter at the end.
-    expect(input.clientId).toBe(`codeman-agent-1-${SID}`);
+    expect(input.clientId).toBe(`conclave-agent-1-${SID}`);
     expect(typeof input.seq).toBe('number');
     expect(input).toMatchObject({ useMux: true, wait: 'exit', waitTimeout: 1000 });
     const text = input.input as string;
     expect(text.endsWith('\r')).toBe(true);
     expect(text.slice(0, -1)).not.toMatch(/[\r\n]/);
     expect(text.startsWith('Summarize these files: - a.md - b.md (When you are done')).toBe(true);
-    expect(text).toContain(`codeman-answer-${token}.md`);
+    expect(text).toContain(`conclave-answer-${token}.md`);
     expect(text).toContain(`the word DONE immediately followed by _${token}`);
     // Split: the typed prompt never holds the joined marker, so its echo cannot match.
     expect(text).not.toContain(`DONE_${token}`);
@@ -792,7 +792,9 @@ describe.skipIf(!hasJq)('preamble sendmark', () => {
     expect(run.stderr).toBe('');
     const tokens = run.calls
       .filter((call) => call.key === 'input')
-      .map((call) => /codeman-answer-(m[0-9a-f]+)\.md/.exec((JSON.parse(call.d) as { input: string }).input)?.[1] ?? '')
+      .map(
+        (call) => /conclave-answer-(m[0-9a-f]+)\.md/.exec((JSON.parse(call.d) as { input: string }).input)?.[1] ?? ''
+      )
       .sort();
     expect(tokens).toHaveLength(2);
     // m, eight digits of the second, four of $RANDOM, six of the worker's id.
@@ -867,7 +869,7 @@ describe.skipIf(!hasJq)('preamble sendmark', () => {
   });
 
   it('refuses to read an answer file that is a symlink', () => {
-    const secret = join(tmpdir(), 'codeman-sendmark-not-read');
+    const secret = join(tmpdir(), 'conclave-sendmark-not-read');
     const run = runSkill(
       withSession(
         `printf 'private' > "${secret}"; sendmark ${SID} 'count to three' 30; rc=$?; rm -f "${secret}"; exit $rc`
@@ -915,7 +917,7 @@ describe.skipIf(!hasJq)('preamble sendmark', () => {
     expect(lastJson(run.stdout)).toMatchObject({ matched: true, answerFile: null, answer: null });
     expect(run.calls.map((call) => call.key)).toEqual(['input', 'wait-output']);
     const text = (JSON.parse(run.calls[0].d) as { input: string }).input;
-    expect(text).not.toContain('codeman-answer-');
+    expect(text).not.toContain('conclave-answer-');
     expect(text).toContain('the word DONE immediately followed by _');
   });
 

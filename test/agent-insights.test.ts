@@ -135,7 +135,7 @@ describe('backup and seed', () => {
       await expect(restoreAgents({ version: 1, createdAt: 0, files: { [bad]: 'x' } })).rejects.toThrow(/Invalid/);
 
     const { app } = await createRouteTestHarness((a, ctx) => registerAgentRoutes(a, ctx));
-    const h = { 'x-codeman-parent-session': 'sess-x' };
+    const h = { 'x-conclave-parent-session': 'sess-x' };
     expect((await app.inject({ method: 'GET', url: '/api/agents/backup', headers: h })).statusCode).toBe(403);
     expect(
       (await app.inject({ method: 'POST', url: '/api/agents/bk/seed', headers: h, payload: { path: '/tmp' } }))

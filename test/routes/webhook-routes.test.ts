@@ -19,7 +19,7 @@ let fetchImpl: ReturnType<typeof vi.fn<WebhookFetch>>;
 async function harness(authUser?: { username: string; role: 'admin' | 'user' }) {
   const notifier = new WebhookNotifier(() => readWebhookConfig(dir), fetchImpl);
   const h = await createRouteTestHarness(
-    (app) => registerWebhookRoutes(app, { notifier, configDir: dir, hostTitle: () => 'codeman:test' }),
+    (app) => registerWebhookRoutes(app, { notifier, configDir: dir, hostTitle: () => 'conclave:test' }),
     authUser ? { authUser } : undefined
   );
   return { ...h, notifier };
@@ -30,7 +30,7 @@ beforeEach(() => {
   fetchImpl = vi.fn<WebhookFetch>(async () => new Response('', { status: 200 }));
 });
 afterEach(() => {
-  delete process.env.CODEMAN_MULTIUSER;
+  delete process.env.CONCLAVE_MULTIUSER;
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -128,7 +128,7 @@ describe('POST /api/webhook/test', () => {
     expect(res.json().data).toMatchObject({ ok: true, status: 200 });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(JSON.parse(fetchImpl.mock.calls[0][1].body as string)).toMatchObject({
-      host: 'codeman:test',
+      host: 'conclave:test',
       event: 'webhook:test',
     });
     expect(notifier.lastResult?.ok).toBe(true);
@@ -154,7 +154,7 @@ describe('multi-user', () => {
     ['PUT', '/api/webhook'],
     ['POST', '/api/webhook/test'],
   ] as const)('refuses a non-admin on %s %s and touches nothing', async (method, url) => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app } = await harness({ username: 'bob', role: 'user' });
     const res = await app.inject({ method, url, payload: method === 'PUT' ? { url: SECRET_URL } : undefined });
     expect(res.statusCode).toBe(403);
@@ -163,7 +163,7 @@ describe('multi-user', () => {
   });
 
   it('allows an admin', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app } = await harness({ username: 'root', role: 'admin' });
     expect((await app.inject({ method: 'GET', url: '/api/webhook' })).statusCode).toBe(200);
   });

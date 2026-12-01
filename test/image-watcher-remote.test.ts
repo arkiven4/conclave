@@ -29,7 +29,7 @@ import { TmuxManager } from '../src/tmux-manager.js';
 import { registerSessionRoutes } from '../src/web/routes/session-routes.js';
 import { registerSystemRoutes } from '../src/web/routes/system-routes.js';
 
-const WORKSPACE = join(homedir(), '.codeman-test-image-watcher-remote');
+const WORKSPACE = join(homedir(), '.conclave-test-image-watcher-remote');
 // A path on the remote host: nothing exists there locally.
 const REMOTE_PATH = '/nonexistent-remote-host-path/homelab-infrastructure';
 const REMOTE = {

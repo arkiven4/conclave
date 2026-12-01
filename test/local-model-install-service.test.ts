@@ -2421,7 +2421,7 @@ describe('an installed model whose runtime does not start', () => {
 describe('a later build with another runtime pin', () => {
   const OLD = '0.39.2';
   const OLD_STATE: LocalModelStateFile = { ...INSTALLED, runtime: { ...INSTALLED.runtime!, version: OLD } };
-  /** Only the old version is unpacked: what an update of Codeman leaves on disk. */
+  /** Only the old version is unpacked: what an update of Conclave leaves on disk. */
   const onlyOldOnDisk = async (_pin?: unknown, paths?: LocalModelPaths) =>
     paths?.binary === `/data/local-model/runtime/ollama-${OLD}/ollama`;
 
@@ -2520,7 +2520,7 @@ describe('a runtime that is gone for good during the download', () => {
     expect(view).toMatchObject({ state: 'failed', step: 'model', actions: ['resume', 'install', 'remove'] });
     expect(view.error).toEqual({
       code: 'runtime-stopped',
-      message: { text: 'The runtime keeps stopping, so Codeman no longer restarts it.' },
+      message: { text: 'The runtime keeps stopping, so Conclave no longer restarts it.' },
       // A job has no Start verb: the step is run again.
       next: 'retry',
       detail: 'connect ECONNREFUSED 127.0.0.1:11435',
@@ -3431,7 +3431,7 @@ describe('deleteLibraryModel: one model out of the store', () => {
     expect(h.deps.audit).not.toHaveBeenCalled();
   });
 
-  it('a model the runtime lists and Codeman never checked can be deleted too', async () => {
+  it('a model the runtime lists and Conclave never checked can be deleted too', async () => {
     const h = await twoModelsRunning();
     h.world.tags = [...BOTH_TAGS, { name: 'leftover:9b', size: 6_000_000_000, digest: 'aa' }];
     const before = await h.service.view();

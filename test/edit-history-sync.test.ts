@@ -180,7 +180,7 @@ describe('unsupportedReason', () => {
 });
 
 describe('remoteTranscriptIds', () => {
-  it('includes the stored conversation besides the launch id: no hook tells Codeman of a remote /clear', () => {
+  it('includes the stored conversation besides the launch id: no hook tells Conclave of a remote /clear', () => {
     expect(remoteTranscriptIds(remote, 'conv2')).toEqual(['conv2', 'conv1', 's2']);
     expect(remoteTranscriptIds(remote, 'conv1')).toEqual(['conv1', 's2']);
     expect(remoteTranscriptIds(remote, null)).toEqual(['conv1', 's2']);

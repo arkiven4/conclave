@@ -6,7 +6,7 @@
  * (builds its own DOM) so it needs no index.html surgery beyond the script tag
  * and button; integrates with the existing App Settings modal by injecting a
  * "Users" tab (admins in multi-user mode only). Live-refreshes on the SSE
- * admin:usersChanged event (wired in app.js → window.codemanAdmin.onUsersChanged).
+ * admin:usersChanged event (wired in app.js → window.conclaveAdmin.onUsersChanged).
  *
  * @dependency app.js (window.app), settings-ui.js (App Settings modal + tab switch)
  * @loadorder after settings-ui.js / ultracode-panel.js, before session-ui.js
@@ -387,7 +387,7 @@
       return;
     }
     apUsersCache = users;
-    const meName = (window.__codemanUser || {}).username;
+    const meName = (window.__conclaveUser || {}).username;
     const rows = users
       .map((u) => {
         const st = u.stats || {};
@@ -526,7 +526,7 @@
   }
 
   function openAdminPanel() {
-    const me = window.__codemanUser || {};
+    const me = window.__conclaveUser || {};
     if (!me.multiUser || me.role !== 'admin') return;
     const el = buildAdminPanel();
     el.querySelector('#apIdentity').textContent = `signed in as ${me.username} (admin)`;
@@ -551,10 +551,10 @@
     } catch {
       /* server may be pre-auth */
     }
-    window.__codemanUser = me || { username: 'admin', role: 'admin', multiUser: false };
-    document.dispatchEvent(new CustomEvent('codeman:me', { detail: window.__codemanUser }));
-    if (window.__codemanUser.mustChangePassword) openChangePassword(true);
-    if (window.__codemanUser.multiUser && window.__codemanUser.role === 'admin') {
+    window.__conclaveUser = me || { username: 'admin', role: 'admin', multiUser: false };
+    document.dispatchEvent(new CustomEvent('conclave:me', { detail: window.__conclaveUser }));
+    if (window.__conclaveUser.mustChangePassword) openChangePassword(true);
+    if (window.__conclaveUser.multiUser && window.__conclaveUser.role === 'admin') {
       injectUsersTab();
       // Reveal the big header Admin Panel button (template ships it hidden).
       const btn = document.getElementById('adminPanelBtn');
@@ -568,5 +568,5 @@
     boot();
   }
 
-  window.codemanAdmin = { openChangePassword, renderUsers, openAdminPanel, onUsersChanged };
+  window.conclaveAdmin = { openChangePassword, renderUsers, openAdminPanel, onUsersChanged };
 })();

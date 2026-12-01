@@ -101,7 +101,7 @@ function disableCliManagement(): void {
 
 describe('GET /api/clis', () => {
   afterEach(() => {
-    delete process.env.CODEMAN_MULTIUSER;
+    delete process.env.CONCLAVE_MULTIUSER;
   });
 
   it('single-user mode: returns every registry entry, disabled stock CLIs included', async () => {
@@ -145,7 +145,7 @@ describe('GET /api/clis', () => {
   });
 
   it('multi-user mode: an admin sees the full list', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app } = await createRouteTestHarness(registerCliRegistryRoutes, {
       authUser: { username: 'root', role: 'admin' },
     });
@@ -155,7 +155,7 @@ describe('GET /api/clis', () => {
   });
 
   it('multi-user mode: a non-admin sees an empty list, not a 403', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app } = await createRouteTestHarness(registerCliRegistryRoutes, {
       authUser: { username: 'bob', role: 'user' },
     });
@@ -168,7 +168,7 @@ describe('GET /api/clis', () => {
 
 describe('PUT /api/clis/:id (Phase 3: enable/disable)', () => {
   afterEach(() => {
-    delete process.env.CODEMAN_MULTIUSER;
+    delete process.env.CONCLAVE_MULTIUSER;
   });
 
   it('rejects when cliManagementEnabled is off — no settings.json write at all', async () => {
@@ -232,7 +232,7 @@ describe('PUT /api/clis/:id (Phase 3: enable/disable)', () => {
 
   it('multi-user: non-admin is rejected before the write', async () => {
     enableCliManagement();
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app } = await createRouteTestHarness(registerCliRegistryRoutes, {
       authUser: { username: 'bob', role: 'user' },
     });
@@ -273,7 +273,7 @@ describe('PUT /api/clis/:id (Phase 3: enable/disable)', () => {
 
 describe('POST /api/clis/:id/install (Phase 4)', () => {
   afterEach(() => {
-    delete process.env.CODEMAN_MULTIUSER;
+    delete process.env.CONCLAVE_MULTIUSER;
   });
 
   it('rejects when cliManagementEnabled is off', async () => {
@@ -298,7 +298,7 @@ describe('POST /api/clis/:id/install (Phase 4)', () => {
 
   it('multi-user: non-admin is rejected before any spawn', async () => {
     enableCliManagement();
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app } = await createRouteTestHarness(registerCliRegistryRoutes, {
       authUser: { username: 'bob', role: 'user' },
     });
@@ -309,7 +309,7 @@ describe('POST /api/clis/:id/install (Phase 4)', () => {
 
 describe('Custom CLI entries (Phase 5)', () => {
   afterEach(() => {
-    delete process.env.CODEMAN_MULTIUSER;
+    delete process.env.CONCLAVE_MULTIUSER;
   });
 
   it('rejects create when cliManagementEnabled is off', async () => {
@@ -451,7 +451,7 @@ describe('Custom CLI entries (Phase 5)', () => {
 
   it('multi-user: non-admin is rejected on create/update/delete', async () => {
     enableCliManagement();
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app } = await createRouteTestHarness(registerCliRegistryRoutes, {
       authUser: { username: 'bob', role: 'user' },
     });
@@ -704,31 +704,31 @@ describe('registry writes are serialized and never clobber a file the reader wou
     expect(third.statusCode).toBe(200);
   });
 
-  it('hands the install script an environment with every CODEMAN_* variable stripped', async () => {
+  it('hands the install script an environment with every CONCLAVE_* variable stripped', async () => {
     enableCliManagement();
-    process.env.CODEMAN_TEST_SECRET = 'do-not-leak';
+    process.env.CONCLAVE_TEST_SECRET = 'do-not-leak';
     try {
       spawnMock.mockImplementation(() => fakeInstallChild(0));
       const { app } = await createRouteTestHarness(registerCliRegistryRoutes);
       await app.inject({ method: 'POST', url: '/api/clis/grok/install' });
       const env = spawnMock.mock.calls[0][1].env as NodeJS.ProcessEnv;
-      expect(Object.keys(env).filter((k) => k.startsWith('CODEMAN_'))).toEqual([]);
+      expect(Object.keys(env).filter((k) => k.startsWith('CONCLAVE_'))).toEqual([]);
       expect(env.PATH).toBe(process.env.PATH);
     } finally {
-      delete process.env.CODEMAN_TEST_SECRET;
+      delete process.env.CONCLAVE_TEST_SECRET;
     }
-    expect(installEnv({ CODEMAN_PASSWORD: 'x', HOME: '/h' }, () => true)).toEqual({ HOME: '/h' });
+    expect(installEnv({ CONCLAVE_PASSWORD: 'x', HOME: '/h' }, () => true)).toEqual({ HOME: '/h' });
   });
 
   it('redirects npm installs to the persistent HOME inside the Compose container', () => {
     expect(
-      installEnv({ CODEMAN_IN_CONTAINER: '1', HOME: '/home/codeman', NPM_CONFIG_PREFIX: '/opt/codeman-cli' })
-    ).toEqual({ HOME: '/home/codeman', NPM_CONFIG_PREFIX: '/home/codeman/.local' });
+      installEnv({ CONCLAVE_IN_CONTAINER: '1', HOME: '/home/conclave', NPM_CONFIG_PREFIX: '/opt/conclave-cli' })
+    ).toEqual({ HOME: '/home/conclave', NPM_CONFIG_PREFIX: '/home/conclave/.local' });
   });
 
   it('redirects npm installs to ~/.local on a native install whose global prefix is not writable', () => {
     // A system node under /usr: `npm install -g` as the server user dies with EACCES (exit 243).
-    expect(installEnv({ HOME: '/home/dev', CODEMAN_PASSWORD: 'x' }, () => false)).toEqual({
+    expect(installEnv({ HOME: '/home/dev', CONCLAVE_PASSWORD: 'x' }, () => false)).toEqual({
       HOME: '/home/dev',
       NPM_CONFIG_PREFIX: '/home/dev/.local',
     });
@@ -756,7 +756,7 @@ describe('registry writes are serialized and never clobber a file the reader wou
       NPM_CONFIG_PREFIX: '/h/.local',
     });
     expect(
-      installEnv({ CODEMAN_IN_CONTAINER: '1', HOME: '/h', npm_config_prefix: '/usr', NPM_CONFIG_PREFIX: '/opt/x' })
+      installEnv({ CONCLAVE_IN_CONTAINER: '1', HOME: '/h', npm_config_prefix: '/usr', NPM_CONFIG_PREFIX: '/opt/x' })
     ).toEqual({ HOME: '/h', NPM_CONFIG_PREFIX: '/h/.local' });
     // The operator guard is the uppercase key only: npm run always injects the lowercase one.
     expect(installEnv({ HOME: '/h', npm_config_prefix: '/usr' }, () => true)).toEqual({

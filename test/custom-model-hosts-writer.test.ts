@@ -35,7 +35,7 @@ const host = (id: string, extra: Partial<CustomModelHost> = {}): CustomModelHost
 let dir: string;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'codeman-hosts-writer-'));
+  dir = mkdtempSync(join(tmpdir(), 'conclave-hosts-writer-'));
 });
 
 afterEach(() => {
@@ -156,7 +156,7 @@ describe('mutateCustomModelHosts', () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       writeFileSync(customModelHostsPath(dir), broken);
       const refused = mutateCustomModelHosts(() => ({ hosts: [], result: undefined }), dir);
-      const other = mkdtempSync(join(tmpdir(), 'codeman-hosts-writer-other-'));
+      const other = mkdtempSync(join(tmpdir(), 'conclave-hosts-writer-other-'));
       try {
         const next = mutateCustomModelHosts(() => ({ hosts: [host('a')], result: 'ok' }), other);
         await expect(refused).rejects.toBeInstanceOf(CustomModelHostsWriteRefusedError);

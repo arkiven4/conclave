@@ -1,7 +1,7 @@
 /**
  * @fileoverview Mux (tmux) session management routes.
  * Provides mux session listing, killing, reconciliation, stats control, and
- * discovery of FOREIGN tmux sessions (ones a human started outside Codeman).
+ * discovery of FOREIGN tmux sessions (ones a human started outside Conclave).
  *
  * Discovery lives here rather than beside the adopt endpoint on purpose: like
  * every other route in this file it exposes cross-user process state (other
@@ -55,7 +55,7 @@ export function registerMuxRoutes(app: FastifyInstance, ctx: InfraPort & Session
    * per target, and having the home page fan those out on every load is the one
    * cost this design refuses to pay.
    *
-   * `adoptedBy` is filled from the live sessions, so a target Codeman already wraps
+   * `adoptedBy` is filled from the live sessions, so a target Conclave already wraps
    * renders as "open" rather than offering a second wrapper. Sessions and not mux
    * records: the tmux record only exists once the tab's first attach starts the pane.
    */

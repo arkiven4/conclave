@@ -525,11 +525,11 @@ describe('native OSC 8 terminal URLs', () => {
     const confirm = vi.fn(() => true);
     const context = vm.createContext({
       console,
-      CodemanApp: class CodemanApp {},
+      ConclaveApp: class ConclaveApp {},
       document: { addEventListener: vi.fn() },
       window: { addEventListener: vi.fn(), removeEventListener: vi.fn(), confirm },
     });
-    vm.runInContext(`${CONSTANTS}\n${TERMINAL_UI}\nglobalThis.__proto = CodemanApp.prototype;`, context);
+    vm.runInContext(`${CONSTANTS}\n${TERMINAL_UI}\nglobalThis.__proto = ConclaveApp.prototype;`, context);
     const proto = (
       context as unknown as {
         __proto: { _terminalOsc8LinkHandler: () => { activate: (event: unknown, url: string) => void } };
@@ -557,7 +557,7 @@ describe('terminal link provider with wrapped table URLs', () => {
     const openSpy = vi.fn();
     const context = vm.createContext({
       console: { ...console, debug: vi.fn(), log: vi.fn() },
-      CodemanApp: class CodemanApp {},
+      ConclaveApp: class ConclaveApp {},
       setInterval: vi.fn(),
       clearInterval: vi.fn(),
       setTimeout,
@@ -571,7 +571,7 @@ describe('terminal link provider with wrapped table URLs', () => {
         document: { documentElement: { dataset: {} } },
       },
     });
-    vm.runInContext(`${CONSTANTS}\n${TERMINAL_UI}\nglobalThis.__proto = CodemanApp.prototype;`, context);
+    vm.runInContext(`${CONSTANTS}\n${TERMINAL_UI}\nglobalThis.__proto = ConclaveApp.prototype;`, context);
     const proto = (context as unknown as { __proto: Record<string, (...args: unknown[]) => unknown> }).__proto;
     let provider: { provideLinks: (line: number, cb: (links?: Link[]) => void) => void } | undefined;
     const app = {

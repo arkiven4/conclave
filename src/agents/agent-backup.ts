@@ -1,5 +1,5 @@
 /**
- * @fileoverview AgentMeet backup/export (HERMES_COVERAGE audit 3): the whole `agents/` store (profiles,
+ * @fileoverview Conclave backup/export (REFERENCE_COVERAGE audit 3): the whole `agents/` store (profiles,
  * SOUL, memory, USER.md, project memory, skills with their versions and references, session map,
  * learned feed) as one JSON bundle of text files, and a restore that only ADDS files: an existing file is
  * never overwritten, so a restore can never destroy current state. Session snapshots are left out (they are

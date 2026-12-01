@@ -217,7 +217,7 @@ export function glyphsFor(tier: TuiGlyphTier): TuiGlyphSet {
  * explicit override.
  */
 export function detectGlyphTier(env: Record<string, string | undefined>): TuiGlyphTier {
-  const override = env.CODEMAN_TUI_GLYPHS;
+  const override = env.CONCLAVE_TUI_GLYPHS;
   if (override === 'ascii' || override === 'unicode' || override === 'nerd') return override;
   const term = env.TERM ?? '';
   if (term === '' || term === 'dumb') return 'ascii';
@@ -601,7 +601,7 @@ function renderHeaderLine(model: TuiRenderModel, layout: TuiLayout, opts: TuiRen
 
   const pending = pendingApprovalCount(model);
   const badge = pending > 0 ? `${paint(`${glyphs.blockedPermission} ${pending}`, SGR.red)}  ` : '';
-  const left = ` ${paint('codeman', SGR.bold)}  ${badge}${paint(facts.join(` ${glyphs.separator} `), SGR.gray)}`;
+  const left = ` ${paint('conclave', SGR.bold)}  ${badge}${paint(facts.join(` ${glyphs.separator} `), SGR.gray)}`;
   const right = paint('? help  q quit ', SGR.gray);
   const gap = layout.cols - visibleWidth(left) - visibleWidth(right);
   if (gap < 1) return padDisplay(left, layout.cols);

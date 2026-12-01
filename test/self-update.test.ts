@@ -28,19 +28,19 @@ import {
 import type { UpdateStatus } from '../src/types/update.js';
 
 describe('parseVersionFromTag', () => {
-  it('parses the codeman@ / aicodeman@ / v / bare forms', () => {
-    expect(parseVersionFromTag('codeman@0.9.3')).toMatchObject({ major: 0, minor: 9, patch: 3, prerelease: '' });
-    expect(parseVersionFromTag('aicodeman@1.2.3')).toMatchObject({ major: 1, minor: 2, patch: 3 });
+  it('parses the conclave@ / conclave@ / v / bare forms', () => {
+    expect(parseVersionFromTag('conclave@0.9.3')).toMatchObject({ major: 0, minor: 9, patch: 3, prerelease: '' });
+    expect(parseVersionFromTag('conclave@1.2.3')).toMatchObject({ major: 1, minor: 2, patch: 3 });
     expect(parseVersionFromTag('v0.10.0')).toMatchObject({ major: 0, minor: 10, patch: 0 });
     expect(parseVersionFromTag('0.9.3')).toMatchObject({ major: 0, minor: 9, patch: 3 });
   });
 
   it('captures a prerelease suffix', () => {
-    expect(parseVersionFromTag('codeman@0.9.3-rc1')).toMatchObject({ patch: 3, prerelease: 'rc1' });
+    expect(parseVersionFromTag('conclave@0.9.3-rc1')).toMatchObject({ patch: 3, prerelease: 'rc1' });
   });
 
   it('returns null when there is no X.Y.Z', () => {
-    expect(parseVersionFromTag('codeman@latest')).toBeNull();
+    expect(parseVersionFromTag('conclave@latest')).toBeNull();
     expect(parseVersionFromTag('garbage')).toBeNull();
   });
 });
@@ -80,17 +80,17 @@ describe('isNewerStableVersion', () => {
 describe('pickLatestStableTag', () => {
   it('picks the highest stable tag from ls-remote-style refs', () => {
     const refs = [
-      'deadbeef\trefs/tags/codeman@0.8.2',
-      'cafef00d\trefs/tags/codeman@0.9.3',
-      'abc123\trefs/tags/codeman@0.10.0',
-      'abc123\trefs/tags/codeman@0.10.0^{}', // dereferenced dup
+      'deadbeef\trefs/tags/conclave@0.8.2',
+      'cafef00d\trefs/tags/conclave@0.9.3',
+      'abc123\trefs/tags/conclave@0.10.0',
+      'abc123\trefs/tags/conclave@0.10.0^{}', // dereferenced dup
     ];
-    expect(pickLatestStableTag(refs)).toEqual({ tag: 'codeman@0.10.0', version: '0.10.0' });
+    expect(pickLatestStableTag(refs)).toEqual({ tag: 'conclave@0.10.0', version: '0.10.0' });
   });
 
   it('skips prereleases and unrecognized tags', () => {
-    const refs = ['x\trefs/tags/codeman@0.9.3', 'y\trefs/tags/codeman@0.9.4-rc1', 'z\trefs/tags/some-random-tag'];
-    expect(pickLatestStableTag(refs)).toEqual({ tag: 'codeman@0.9.3', version: '0.9.3' });
+    const refs = ['x\trefs/tags/conclave@0.9.3', 'y\trefs/tags/conclave@0.9.4-rc1', 'z\trefs/tags/some-random-tag'];
+    expect(pickLatestStableTag(refs)).toEqual({ tag: 'conclave@0.9.3', version: '0.9.3' });
   });
 
   it('returns null when nothing matches', () => {
@@ -100,20 +100,23 @@ describe('pickLatestStableTag', () => {
 });
 
 describe('isValidReleaseTag', () => {
-  it('accepts only codeman@/aicodeman@ X.Y.Z (shell-injection guard)', () => {
-    expect(isValidReleaseTag('codeman@0.9.4')).toBe(true);
-    expect(isValidReleaseTag('aicodeman@1.0.0')).toBe(true);
+  it('accepts only conclave@/conclave@ X.Y.Z (shell-injection guard)', () => {
+    expect(isValidReleaseTag('conclave@0.9.4')).toBe(true);
+    expect(isValidReleaseTag('conclave@1.0.0')).toBe(true);
     expect(isValidReleaseTag('v0.9.4')).toBe(false);
-    expect(isValidReleaseTag('codeman@0.9.4; rm -rf /')).toBe(false);
-    expect(isValidReleaseTag('codeman@latest')).toBe(false);
+    expect(isValidReleaseTag('conclave@0.9.4; rm -rf /')).toBe(false);
+    expect(isValidReleaseTag('conclave@latest')).toBe(false);
   });
 });
 
 describe('parseGitHubRepo', () => {
   it('handles SSH and HTTPS remotes', () => {
-    expect(parseGitHubRepo('git@github.com:Ark0N/Codeman.git')).toEqual({ owner: 'Ark0N', repo: 'Codeman' });
-    expect(parseGitHubRepo('https://github.com/Ark0N/Codeman.git')).toEqual({ owner: 'Ark0N', repo: 'Codeman' });
-    expect(parseGitHubRepo('https://github.com/Ark0N/Codeman')).toEqual({ owner: 'Ark0N', repo: 'Codeman' });
+    expect(parseGitHubRepo('git@github.com:arkiven4/conclave.git')).toEqual({ owner: 'arkiven4', repo: 'conclave' });
+    expect(parseGitHubRepo('https://github.com/arkiven4/conclave.git')).toEqual({
+      owner: 'arkiven4',
+      repo: 'conclave',
+    });
+    expect(parseGitHubRepo('https://github.com/arkiven4/conclave')).toEqual({ owner: 'arkiven4', repo: 'conclave' });
   });
   it('returns null for non-GitHub remotes', () => {
     expect(parseGitHubRepo('https://gitlab.com/x/y.git')).toBeNull();
@@ -215,7 +218,7 @@ describe('expireStalledStatus (runtime staleness backstop)', () => {
 });
 
 describe('detectInstallKind', () => {
-  const scratch = mkdtempSync(join(tmpdir(), 'codeman-install-kind-'));
+  const scratch = mkdtempSync(join(tmpdir(), 'conclave-install-kind-'));
   afterAll(() => rmSync(scratch, { recursive: true, force: true }));
   let n = 0;
   const tree = (entries: string[]) => {
@@ -233,7 +236,7 @@ describe('detectInstallKind', () => {
     expect(detectInstallKind(dir)).toBe('archive');
     // Nothing to pull into, so it never self-updates in place; the hint names the installer.
     expect(canSelfUpdateInPlace('archive')).toBe(false);
-    expect(ARCHIVE_UPDATE_HINT).toContain('getcodeman.com/install');
+    expect(ARCHIVE_UPDATE_HINT).toContain('raw.githubusercontent.com/arkiven4/conclave/main/install.sh');
     expect(ARCHIVE_UPDATE_HINT).not.toContain('npm i -g');
   });
 

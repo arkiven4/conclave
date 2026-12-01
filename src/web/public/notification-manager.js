@@ -3,7 +3,7 @@
  *
  * The NotificationManager class implements five notification layers:
  *   1. In-app notification drawer (slide-out panel with grouped notifications)
- *   2. Tab title flash (alternating "⚠️ (N) codeman:<host>" / "codeman:<host>" when tab is hidden; uses this.originalTitle so it tracks any per-host title)
+ *   2. Tab title flash (alternating "⚠️ (N) conclave:<host>" / "conclave:<host>" when tab is hidden; uses this.originalTitle so it tracks any per-host title)
  *   3. Browser Notification API (desktop push; auto-closes after 8s by default, configurable per device in Settings → Notifications)
  *   4. Web Push via service worker (OS-level notifications when tab is closed)
  *   5. Audio alerts (Web Audio API beep, user-opt-in)
@@ -18,14 +18,14 @@
  * - iOS Safari bfcache support via pageshow event
  *
  * @class NotificationManager
- * @param {CodemanApp} app - Reference to the main app instance
+ * @param {ConclaveApp} app - Reference to the main app instance
  *
  * @dependency constants.js (STUCK_THRESHOLD_DEFAULT_MS, timing constants)
  * @dependency mobile-handlers.js (MobileDetection stable handheld identity/device type)
  * @loadorder 4 of 15 — loaded after voice-input.js, before keyboard-accessory.js
  */
 
-// Codeman — Multi-layer notification system
+// Conclave — Multi-layer notification system
 // Loaded after mobile-handlers.js, before app.js
 
 // Notification Manager - Multi-layer browser notification system
@@ -94,7 +94,7 @@ class NotificationManager {
       audioAlerts: false,
       stuckThresholdMs: STUCK_THRESHOLD_DEFAULT_MS,
       // How long a corner toast stays on screen, and how long a browser notification
-      // stays up before Codeman closes it (ms; per-device like the rest of these)
+      // stays up before Conclave closes it (ms; per-device like the rest of these)
       toastDurationMs: DEFAULT_TOAST_DURATION_MS,
       browserAutoCloseMs: AUTO_CLOSE_NOTIFICATION_MS,
       // Legacy urgency muting (keep for backwards compat)
@@ -205,8 +205,8 @@ class NotificationManager {
   // Get storage key for notification prefs (device-specific)
   getStorageKey() {
     return this._usesMobilePreferences()
-      ? 'codeman-notification-prefs-mobile'
-      : 'codeman-notification-prefs';
+      ? 'conclave-notification-prefs-mobile'
+      : 'conclave-notification-prefs';
   }
 
   savePreferences() {
@@ -402,12 +402,12 @@ class NotificationManager {
     if (now - this.lastBrowserNotifTime < BROWSER_NOTIF_RATE_LIMIT_MS) return;
     this.lastBrowserNotifTime = now;
 
-    const localizedTitle = window.codemanT?.(title) || title;
-    const localizedBody = window.codemanT?.(body) || body;
+    const localizedTitle = window.conclaveT?.(title) || title;
+    const localizedBody = window.conclaveT?.(body) || body;
     const notif = new Notification(`${this.originalTitle}: ${localizedTitle}`, {
       body: localizedBody,
       tag, // Groups same-tag notifications
-      icon: (window.CodemanBase?.url || ((p) => p))('/favicon.ico'),
+      icon: (window.ConclaveBase?.url || ((p) => p))('/favicon.ico'),
       silent: true, // We handle audio ourselves
     });
 

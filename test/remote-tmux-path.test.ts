@@ -40,32 +40,32 @@ const cases = [
     name: 'launch',
     build: () => buildRemoteLaunchCommand({ remote, sessionId: id, mode: 'shell' }),
     command: 'new-session',
-    socket: 'codeman-remote',
+    socket: 'conclave-remote',
   },
-  { name: 'attach', build: () => buildRemoteAttachCommand(remote, discovered), command: 'attach', socket: 'codeman' },
+  { name: 'attach', build: () => buildRemoteAttachCommand(remote, discovered), command: 'attach', socket: 'conclave' },
   {
     name: 'alive probe',
     build: () => buildRemoteSessionAliveCommand(remote, remoteTmuxSessionName(id)),
     command: 'has-session',
-    socket: 'codeman-remote',
+    socket: 'conclave-remote',
   },
   {
     name: 'discovery',
     build: () => buildRemoteListSessionsCommand(remote),
     command: 'list-sessions',
-    socket: 'codeman',
+    socket: 'conclave',
   },
   {
     name: 'history and screen capture',
     build: () => buildRemoteScrollbackCommand(remote, id, 100, 0, marker),
     command: 'capture-pane',
-    socket: 'codeman-remote',
+    socket: 'conclave-remote',
   },
   {
     name: 'cleanup',
     build: () => buildRemoteKillCommand({ remote, sessionId: id }),
     command: 'kill-session',
-    socket: 'codeman-remote',
+    socket: 'conclave-remote',
   },
 ];
 

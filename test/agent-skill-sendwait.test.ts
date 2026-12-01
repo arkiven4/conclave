@@ -1,7 +1,7 @@
 /**
  * @fileoverview `sendwait` in the packaged agent preamble sends one line.
  *
- * Runs the REAL `skills/codeman/preamble.sh` in bash with `CURL` replaced by a stub
+ * Runs the REAL `skills/conclave/preamble.sh` in bash with `CURL` replaced by a stub
  * that records the request body, so it checks what the function puts on the wire,
  * not a copy of its logic. The server pastes a multi-line prompt as one block, and
  * neither sendwait's Enter loop nor the server's submit check can recognise a pasted
@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { toSingleLine } from '../src/utils/single-line.js';
 
-const PREAMBLE = join(__dirname, '..', 'skills', 'codeman', 'preamble.sh');
+const PREAMBLE = join(__dirname, '..', 'skills', 'conclave', 'preamble.sh');
 
 // The preamble builds every request body with jq.
 let hasJq = true;
@@ -31,7 +31,7 @@ try {
 /** The `input` field of the first body sendwait posts for `prompt`. */
 function sentInput(prompt: string): string {
   // sendwait calls CURL inside $(...), a subshell, so the stub records to a file.
-  const dir = mkdtempSync(join(tmpdir(), 'codeman-sendwait-'));
+  const dir = mkdtempSync(join(tmpdir(), 'conclave-sendwait-'));
   const bodies = join(dir, 'bodies');
   const script = `
     . "$PREAMBLE" >/dev/null
@@ -54,8 +54,8 @@ function sentInput(prompt: string): string {
         PREAMBLE,
         PROMPT: prompt,
         BODIES: bodies,
-        CODEMAN_API_URL: 'http://127.0.0.1:9',
-        CODEMAN_SESSION_ID: 'caller-session-0000',
+        CONCLAVE_API_URL: 'http://127.0.0.1:9',
+        CONCLAVE_SESSION_ID: 'caller-session-0000',
       },
     });
     const first = readFileSync(bodies, 'utf-8').split('\n')[0];

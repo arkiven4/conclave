@@ -69,10 +69,10 @@ async function settleSettings(predicate: (s: Record<string, unknown>) => boolean
 }
 
 beforeAll(async () => {
-  for (const k of ['CODEMAN_MULTIUSER', 'CODEMAN_PASSWORD', 'CODEMAN_USERNAME']) saved[k] = process.env[k];
-  process.env.CODEMAN_MULTIUSER = '1';
-  delete process.env.CODEMAN_PASSWORD;
-  delete process.env.CODEMAN_USERNAME;
+  for (const k of ['CONCLAVE_MULTIUSER', 'CONCLAVE_PASSWORD', 'CONCLAVE_USERNAME']) saved[k] = process.env[k];
+  process.env.CONCLAVE_MULTIUSER = '1';
+  delete process.env.CONCLAVE_PASSWORD;
+  delete process.env.CONCLAVE_USERNAME;
   invalidateUsersCache();
   await createUser({ username: 'root', role: 'admin', password: 'rootpass123' });
   await createUser({ username: 'bob', role: 'user', password: 'bobpass1234' });

@@ -5,7 +5,7 @@
 //! lid sleep off (`kPMSetClamshellSleepState`, a call any process may make). With it
 //! set a closed lid changes nothing: the Mac stays at full wake, which is also what
 //! lets the Apple logo go on blinking under the lid (logo.rs). It is the method
-//! LogoLight ships as Lit with Lid Closed, measured there on a MacBook Pro. Codeman
+//! LogoLight ships as Lit with Lid Closed, measured there on a MacBook Pro. Conclave
 //! 1.50.1 did the same job with a root helper and `pmset disablesleep`, behind the
 //! administrator password.
 //!
@@ -252,7 +252,7 @@ fn tell(signals: &mut impl Signals, last: &mut Option<Said>, said: Said) {
 struct Ours {
     /// This child has the lock.
     claimed: bool,
-    /// The switch may be set by a Codeman child: this one, or one that was killed
+    /// The switch may be set by a Conclave child: this one, or one that was killed
     /// and left the file marked.
     marked: bool,
     /// Since when no external display has been seen.
@@ -267,7 +267,7 @@ impl Ours {
         }
     }
 
-    /// Clears what a Codeman child set, once no display has been seen for `SETTLE`:
+    /// Clears what a Conclave child set, once no display has been seen for `SETTLE`:
     /// until then the switch may be what keeps a docked Mac awake. It also stays
     /// while LogoLight holds it for itself. The caller has let go of the assertions
     /// first: with the lid closed, clearing the switch is what puts the Mac to
@@ -424,7 +424,7 @@ mod system {
     /// `kIOPMAssertionLevelOn`.
     const LEVEL_ON: u32 = 255;
     /// What `pmset -g assertions` and Activity Monitor show for the child.
-    const HOLDING: &str = "Codeman keeps this Mac awake with the lid closed";
+    const HOLDING: &str = "Conclave keeps this Mac awake with the lid closed";
     /// The name LogoLight (1.3.1) gives the assertions it holds exactly while it has
     /// lid sleep off for its own Lit with Lid Closed. It sets the switch once, so a
     /// write of ours under it would end its feature until it is toggled.
@@ -583,7 +583,7 @@ mod system {
         // For the tests, on a Mac that has no display to plug in or pull out
         // ("1" or "0"). Not in a release build.
         #[cfg(debug_assertions)]
-        if let Some(pretend) = std::env::var_os("CODEMAN_LID_TEST_DISPLAY") {
+        if let Some(pretend) = std::env::var_os("CONCLAVE_LID_TEST_DISPLAY") {
             return pretend == "1";
         }
         let mut displays = [0u32; 16];
@@ -1002,7 +1002,7 @@ mod system {
         #[test]
         #[ignore]
         fn the_holder_drives_a_real_child() {
-            let exe = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/codeman-desktop");
+            let exe = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/conclave-desktop");
             assert!(exe.exists(), "build the app first: {}", exe.display());
             let file = FileClaim::default_location().path.unwrap();
             let pid_in_file = || std::fs::read_to_string(&file).unwrap_or_default().trim().to_owned();
@@ -1404,7 +1404,7 @@ mod tests {
         // macOS's own closed-lid mode has the switch: a zero from here would put a
         // docked Mac to sleep.
         assert_eq!(mac.did, [Assert, Release]);
-        // Its own word, so the menu does not read as if Codeman held the lid.
+        // Its own word, so the menu does not read as if Conclave held the lid.
         assert_eq!(said, [Said::Docked]);
         assert_eq!(mac.pauses, 0, "nothing of its own to wait for");
         assert!(!mac.marked);

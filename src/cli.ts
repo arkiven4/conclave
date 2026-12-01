@@ -1,5 +1,5 @@
 /**
- * @fileoverview Codeman CLI command definitions
+ * @fileoverview Conclave CLI command definitions
  *
  * Defines all CLI commands and subcommands for managing Claude sessions,
  * tasks, Ralph loops, and the web server.
@@ -15,7 +15,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { homedir } from 'node:os';
 import { dataPath } from './config/instance.js';
-import { readCodemanCredentials } from './codeman-credentials.js';
+import { readConclaveCredentials } from './conclave-credentials.js';
 import { runNotify } from './cli-notify.js';
 import { casePath } from './config/cases-dir.js';
 import { assertValidBasePath } from './config/base-path.js';
@@ -50,14 +50,14 @@ const pkg = require('../package.json') as { version: string };
 
 const program = new Command();
 
-program.name('codeman').description('Claude Code session manager with autonomous Ralph Loop').version(pkg.version);
+program.name('conclave').description('Claude Code session manager with autonomous Ralph Loop').version(pkg.version);
 
 function makeAttachmentMagicLink(filePath: string): string {
-  return `codeman://attach?path=${encodeURIComponent(filePath)}`;
+  return `conclave://attach?path=${encodeURIComponent(filePath)}`;
 }
 
 async function postAttachment(apiUrl: string, sessionId: string, filePath: string): Promise<boolean> {
-  const { username, password } = readCodemanCredentials();
+  const { username, password } = readConclaveCredentials();
   const url = new URL(`/api/sessions/${encodeURIComponent(sessionId)}/attachments`, apiUrl);
   const body = JSON.stringify({ path: filePath });
   const transport = url.protocol === 'https:' ? https : http;
@@ -100,8 +100,8 @@ program
   )
   .option('--urgent', 'Ping the user')
   .option('--file <path>', 'Send a file from the session folder with the message')
-  .option('-s, --session <id>', 'Codeman session ID (defaults to CODEMAN_SESSION_ID)')
-  .option('--url <url>', 'Codeman API URL (defaults to CODEMAN_API_URL)')
+  .option('-s, --session <id>', 'Conclave session ID (defaults to CONCLAVE_SESSION_ID)')
+  .option('--url <url>', 'Conclave API URL (defaults to CONCLAVE_API_URL)')
   .action(async (message: string, options) => {
     const { code, out, err } = await runNotify({ message, ...options }, process.env, process.cwd());
     if (out) console.log(code === 0 && out.startsWith('Posted') ? palette.ok(`✓ ${out}`) : out);
@@ -112,8 +112,8 @@ program
 program
   .command('attach <path>')
   .description('Show an attachment card for a local file')
-  .option('-s, --session <id>', 'Codeman session ID (defaults to CODEMAN_SESSION_ID)')
-  .option('--url <url>', 'Codeman API URL (defaults to CODEMAN_API_URL or https://127.0.0.1:3000)')
+  .option('-s, --session <id>', 'Conclave session ID (defaults to CONCLAVE_SESSION_ID)')
+  .option('--url <url>', 'Conclave API URL (defaults to CONCLAVE_API_URL or https://127.0.0.1:3000)')
   .action(async (filePath, options) => {
     const extension = String(filePath).split('.').pop()?.toLowerCase() || '';
     if (!isAbsolute(filePath) || !isSupportedAttachmentExtension(extension)) {
@@ -125,8 +125,8 @@ program
       process.exit(1);
     }
 
-    const sessionId = options.session || process.env.CODEMAN_SESSION_ID;
-    const apiUrl = options.url || process.env.CODEMAN_API_URL || 'https://127.0.0.1:3000';
+    const sessionId = options.session || process.env.CONCLAVE_SESSION_ID;
+    const apiUrl = options.url || process.env.CONCLAVE_API_URL || 'https://127.0.0.1:3000';
     if (sessionId && (await postAttachment(apiUrl, sessionId, filePath))) {
       console.log(palette.ok('✓ Attachment card requested'));
       return;
@@ -146,7 +146,7 @@ const SHUTDOWN_FORCE_EXIT_MS = 10_000;
  * Case name to directory, checking `linked-cases.json` FIRST and falling back to the
  * shared single-user cases dir. Mirrors `resolveCasePath()` in `case-routes.ts`, which
  * is what the web UI and `quick-start` use. Without the linked-cases lookup this
- * command rejected every case linked in from outside `~/codeman-cases` with
+ * command rejected every case linked in from outside `~/conclave-cases` with
  * "Case not found", even though the server resolved the same name fine.
  *
  * Sync and tolerant on purpose: a missing or malformed registry means "no linked
@@ -160,16 +160,16 @@ export function resolveCliCasePath(name: string): string {
   } catch {
     // no registry yet, or unreadable/invalid JSON: fall through to the cases dir
   }
-  // Same resolver the server uses, so CODEMAN_CASES_PATH (Docker Compose) moves
+  // Same resolver the server uses, so CONCLAVE_CASES_PATH (Docker Compose) moves
   // the CLI's idea of a case with it instead of leaving it on the home default.
   return casePath(name);
 }
 
 /**
  * Resolve where `skill install` / `skill uninstall` operate. Global is
- * `~/.claude/skills/codeman` (Claude Code's user-scope skill dir, read by every new
- * session); `--case <name>` targets `<case>/<skillDir>/codeman` for the given skills
- * directory (default: Claude Code's, `<case>/.claude/skills/codeman`), resolved through
+ * `~/.claude/skills/conclave` (Claude Code's user-scope skill dir, read by every new
+ * session); `--case <name>` targets `<case>/<skillDir>/conclave` for the given skills
+ * directory (default: Claude Code's, `<case>/.claude/skills/conclave`), resolved through
  * `resolveCliCasePath()` above. The web server's automatic per-case injection
  * (`agentSkillEnabled`) covers multi-user spaces; this CLI is a local operator tool
  * and stays single-user.
@@ -187,7 +187,7 @@ export function resolveSkillTargetPath(options: {
     if (!existsSync(casePath)) return { missingCase: casePath };
     return { target: agentSkillDirFor(casePath, options.skillDir ?? CLAUDE_AGENT_SKILL_DIR) };
   }
-  return { target: join(homedir(), '.claude', 'skills', 'codeman') };
+  return { target: join(homedir(), '.claude', 'skills', 'conclave') };
 }
 
 /** Exit-owning wrapper around `resolveSkillTargetPath()` for the two commands below. */
@@ -214,10 +214,10 @@ export function resolveSkillInstallDir(options: {
   const cli = getCli(mode);
   if (!cli) return { error: `Unknown mode: ${mode}` };
   const skillDir = agentSkillDir(cli.capabilities);
-  if (!skillDir) return { error: `Mode ${mode} takes no Codeman agent skill` };
+  if (!skillDir) return { error: `Mode ${mode} takes no Conclave agent skill` };
   if (!options.case && skillDir !== CLAUDE_AGENT_SKILL_DIR) {
     return {
-      error: `A user-level install for ${mode} goes through the skills installer: npx skills add Ark0N/Codeman --skill codeman -g (or pass --case <name>)`,
+      error: `A user-level install for ${mode} goes through the skills installer: npx skills add arkiven4/conclave --skill conclave -g (or pass --case <name>)`,
     };
   }
   return { skillDir };
@@ -246,7 +246,7 @@ function describeSkillResult(result: AgentSkillApplyResult, target: string): { o
     absent: { ok: true, text: `Nothing to remove at ${target}` },
     foreign: {
       ok: false,
-      text: `${target} exists but is not Codeman-managed (no marker), refusing to touch it. Remove it yourself if you want the packaged skill there.`,
+      text: `${target} exists but is not Conclave-managed (no marker), refusing to touch it. Remove it yourself if you want the packaged skill there.`,
     },
     symlink: {
       ok: false,
@@ -269,16 +269,16 @@ function reportSkillResult(result: AgentSkillApplyResult, target: string): void 
 
 const skillCmd = program
   .command('skill')
-  .description('Manage the Codeman agent skill (lets an agent inside a session drive the API)');
+  .description('Manage the Conclave agent skill (lets an agent inside a session drive the API)');
 
 skillCmd
   .command('install')
-  .description('Install the agent skill globally (~/.claude/skills/codeman) or into one case')
-  .option('-g, --global', 'Install into ~/.claude/skills/codeman, picked up by every new session (the default)')
-  .option('-c, --case <name>', 'Install into <case>/.claude/skills/codeman instead (linked cases resolve too)')
+  .description('Install the agent skill globally (~/.claude/skills/conclave) or into one case')
+  .option('-g, --global', 'Install into ~/.claude/skills/conclave, picked up by every new session (the default)')
+  .option('-c, --case <name>', 'Install into <case>/.claude/skills/conclave instead (linked cases resolve too)')
   .option(
     '-m, --mode <mode>',
-    'With --case: install where that run mode looks for skills (codex: <case>/.agents/skills/codeman)',
+    'With --case: install where that run mode looks for skills (codex: <case>/.agents/skills/conclave)',
     'claude'
   )
   .action(async (options: { global?: boolean; case?: string; mode?: string }) => {
@@ -298,11 +298,11 @@ skillCmd
 
 skillCmd
   .command('uninstall')
-  .description('Remove Codeman-managed agent skill copies (never touches a user-authored one)')
-  .option('-g, --global', 'Remove from ~/.claude/skills/codeman (the default)')
+  .description('Remove Conclave-managed agent skill copies (never touches a user-authored one)')
+  .option('-g, --global', 'Remove from ~/.claude/skills/conclave (the default)')
   .option(
     '-c, --case <name>',
-    "Remove every Codeman-managed copy from that case instead, whichever CLI's directory it is in (linked cases resolve too)"
+    "Remove every Conclave-managed copy from that case instead, whichever CLI's directory it is in (linked cases resolve too)"
   )
   .action(async (options: { global?: boolean; case?: string }) => {
     try {
@@ -335,7 +335,7 @@ skillCmd
           failed = true;
         }
       }
-      if (!removedAny) console.log(palette.ok(`✓ No Codeman-managed agent skill in case ${options.case}`));
+      if (!removedAny) console.log(palette.ok(`✓ No Conclave-managed agent skill in case ${options.case}`));
       if (failed) process.exit(1);
     } catch (err) {
       console.error(palette.err(`✗ Failed to remove agent skill: ${getErrorMessage(err)}`));
@@ -348,14 +348,14 @@ skillCmd
 registerAgentCommands(program);
 registerHistoryCommands(program);
 
-// ============ MCP server (any MCP client drives Codeman) ============
+// ============ MCP server (any MCP client drives Conclave) ============
 
 program
   .command('mcp')
   .description(
-    'Run a Model Context Protocol server on stdio, so MCP clients (Claude Code, Claude Desktop, Codex, Gemini CLI, Cursor, ...) can start, prompt, wait on, read and delete Codeman sessions'
+    'Run a Model Context Protocol server on stdio, so MCP clients (Claude Code, Claude Desktop, Codex, Gemini CLI, Cursor, ...) can start, prompt, wait on, read and delete Conclave sessions'
   )
-  .option('--url <url>', 'Codeman server URL (default: $CODEMAN_API_URL; never guessed)')
+  .option('--url <url>', 'Conclave server URL (default: $CONCLAVE_API_URL; never guessed)')
   .option(
     '--allow-any-session',
     'Let the tools prompt, interrupt and delete sessions this server did not start (default: only its own)'
@@ -410,7 +410,7 @@ function sessionStatusLabel(status: string): string {
 }
 
 /**
- * The one session listing. `codeman list` used to be a copy of this that had
+ * The one session listing. `conclave list` used to be a copy of this that had
  * drifted (it lost the stopped and web-server sections), so it now calls the
  * same renderer and only opts out of those two sections.
  */
@@ -747,7 +747,7 @@ interface WebServerProbe {
  * GET `<base>/api/status` with a short timeout, tolerating the self-signed cert an
  * `--https` install uses. ANY HTTP answer proves the server is up: a 401 just
  * means it wants credentials (sent when available, same env → data-dir `.env`
- * fallback as `codeman attach`).
+ * fallback as `conclave attach`).
  */
 function probeWebServerAt(base: string): Promise<WebServerProbe | null> {
   let url: URL;
@@ -756,7 +756,7 @@ function probeWebServerAt(base: string): Promise<WebServerProbe | null> {
   } catch {
     return Promise.resolve(null);
   }
-  const { username, password } = readCodemanCredentials();
+  const { username, password } = readConclaveCredentials();
   const transport = url.protocol === 'https:' ? https : http;
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (password) {
@@ -812,18 +812,18 @@ function probeWebServerAt(base: string): Promise<WebServerProbe | null> {
 
 program
   .command('status')
-  .description('Show whether the Codeman web server is running, plus session/task state')
-  .option('--url <url>', 'Server URL to probe (defaults to CODEMAN_API_URL, then local port)')
+  .description('Show whether the Conclave web server is running, plus session/task state')
+  .option('--url <url>', 'Server URL to probe (defaults to CONCLAVE_API_URL, then local port)')
   .action(async (options: { url?: string }) => {
     // Issue #230: this command runs in its own fresh process, and the old output
     // reported THAT process's (always-stopped) Ralph loop under a bare "Status:",
     // reading as "the server is down" while the web service ran fine. Probe the
-    // real server first; the Ralph loop has its own `codeman ralph status`.
-    const port = process.env.CODEMAN_PORT || '3000';
+    // real server first; the Ralph loop has its own `conclave ralph status`.
+    const port = process.env.CONCLAVE_PORT || '3000';
     const candidates = options.url
       ? [options.url]
-      : process.env.CODEMAN_API_URL
-        ? [process.env.CODEMAN_API_URL]
+      : process.env.CONCLAVE_API_URL
+        ? [process.env.CONCLAVE_API_URL]
         : [`https://127.0.0.1:${port}`, `http://127.0.0.1:${port}`];
     let probe: WebServerProbe = { reachable: false, url: candidates[0] };
     for (const candidate of candidates) {
@@ -834,7 +834,7 @@ program
       }
     }
 
-    console.log(heading('Codeman Status'));
+    console.log(heading('Conclave Status'));
     console.log(rule(40));
 
     console.log(heading('Web Server:'));
@@ -842,12 +842,12 @@ program
       const version = probe.version ? ` (v${probe.version})` : '';
       console.log(kv('Status', `${palette.ok('running')}${version} at ${probe.url}`));
       if (probe.authRequired) {
-        console.log(palette.muted('  (answers 401: set CODEMAN_PASSWORD/CODEMAN_USERNAME to see session details)'));
+        console.log(palette.muted('  (answers 401: set CONCLAVE_PASSWORD/CONCLAVE_USERNAME to see session details)'));
       }
     } else {
       console.log(kv('Status', `${palette.err('not reachable')} at ${candidates.join(' or ')}`));
       console.log(
-        palette.muted('  (start it with `codeman web`, or check your service: systemctl --user status codeman-web)')
+        palette.muted('  (start it with `conclave web`, or check your service: systemctl --user status conclave-web)')
       );
     }
 
@@ -891,7 +891,7 @@ program
         console.log(palette.warn('Use --force to confirm.'));
         return;
       }
-      if (!(await confirm('Reset all Codeman state?'))) {
+      if (!(await confirm('Reset all Conclave state?'))) {
         console.log(palette.muted('○ Cancelled, nothing was changed'));
         return;
       }
@@ -920,14 +920,14 @@ program
 program
   .command('list')
   .alias('ls')
-  .description('List active sessions (shorthand; `codeman session list` also shows stopped ones)')
+  .description('List active sessions (shorthand; `conclave session list` also shows stopped ones)')
   .action(() => printSessionList({ includeStored: false }));
 
 // ============ TUI ============
 
 program
   .command('tui')
-  .argument('[session]', 'attach straight to a session: its number in `codeman tui --list`, or its exact session name')
+  .argument('[session]', 'attach straight to a session: its number in `conclave tui --list`, or its exact session name')
   .description('Terminal dashboard for your sessions (the web UI remains the primary surface)')
   .option('-l, --list', 'Print the numbered session list and exit, instead of opening the dashboard')
   .action(async (position: string | undefined, options: { list?: boolean }) => {
@@ -953,7 +953,7 @@ program
       const n = Number.parseInt(position, 10);
       if (!Number.isSafeInteger(n) || n < 1) {
         console.error(palette.err(`"${position}" is not a session number.`));
-        console.error(`Run ${palette.info('codeman tui --list')} to see them.`);
+        console.error(`Run ${palette.info('conclave tui --list')} to see them.`);
         process.exitCode = 1;
         return;
       }
@@ -970,28 +970,28 @@ program
 /** Shared option set for the commands that can launch a web server. */
 function addWebLaunchOptions(cmd: Command): Command {
   return cmd
-    .option('-H, --host <host>', 'Host to bind to', process.env.CODEMAN_HOST || '127.0.0.1')
-    .option('-p, --port <port>', 'Port to listen on (env: CODEMAN_PORT)', process.env.CODEMAN_PORT || '3000')
+    .option('-H, --host <host>', 'Host to bind to', process.env.CONCLAVE_HOST || '127.0.0.1')
+    .option('-p, --port <port>', 'Port to listen on (env: CONCLAVE_PORT)', process.env.CONCLAVE_PORT || '3000')
     .option('--https', 'Enable HTTPS with self-signed certificate (only needed for remote access, not localhost)')
     .option(
       '--base-url <path>',
-      'Sub-path Codeman is mounted under behind a reverse proxy, e.g. /codeman (env: CODEMAN_BASE_URL)',
-      process.env.CODEMAN_BASE_URL || '/'
+      'Sub-path Conclave is mounted under behind a reverse proxy, e.g. /conclave (env: CONCLAVE_BASE_URL)',
+      process.env.CONCLAVE_BASE_URL || '/'
     )
     .option('--title-hostname <hostname>', 'Override the hostname shown in the browser title')
     .option(
       '--allow-unauthenticated-network',
-      'Allow non-loopback web access without CODEMAN_PASSWORD (dangerous; terminal control is exposed)'
+      'Allow non-loopback web access without CONCLAVE_PASSWORD (dangerous; terminal control is exposed)'
     )
     .option(
       '--allow-unauthenticated-tunnel',
-      'Allow starting the Cloudflare tunnel without CODEMAN_PASSWORD (dangerous; publishes terminal control to a public URL; env: CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL)'
+      'Allow starting the Cloudflare tunnel without CONCLAVE_PASSWORD (dangerous; publishes terminal control to a public URL; env: CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL)'
     )
     .option(
       '--multiuser',
-      'Named user accounts with a login page (the default; users in ~/.conclave/users.json; env: CODEMAN_MULTIUSER)'
+      'Named user accounts with a login page (the default; users in ~/.conclave/users.json; env: CONCLAVE_MULTIUSER)'
     )
-    .option('--no-multiuser', 'Classic single-user mode: no accounts (CODEMAN_PASSWORD Basic auth only)');
+    .option('--no-multiuser', 'Classic single-user mode: no accounts (CONCLAVE_PASSWORD Basic auth only)');
 }
 
 /** Normalize commander's strings into the shape daemon-control/service-installer take. */
@@ -1038,10 +1038,10 @@ function warnIfUnauthenticatedNetwork(launch: WebLaunchOptions): void {
   if (isUnauthenticatedNetworkAcknowledged(launch.allowUnauthenticatedNetwork)) return;
   console.log(
     palette.warn(
-      `⚠ Binding ${launch.host} without CODEMAN_PASSWORD: anyone who can reach this port gets terminal control.`
+      `⚠ Binding ${launch.host} without CONCLAVE_PASSWORD: anyone who can reach this port gets terminal control.`
     )
   );
-  console.log(palette.warn('  Set CODEMAN_PASSWORD, or bind 127.0.0.1 and front it with tailscale serve.'));
+  console.log(palette.warn('  Set CONCLAVE_PASSWORD, or bind 127.0.0.1 and front it with tailscale serve.'));
 }
 
 // Web interface command
@@ -1053,20 +1053,20 @@ const webCmd = addWebLaunchOptions(program.command('web').description('Start the
 webCmd.action(async (options) => {
   // The flag is surfaced to the rest of the process via the env var so
   // isMultiUserMode() has a single source of truth (see config/multiuser.ts).
-  // Conclave: accounts are on unless turned off (flag or CODEMAN_MULTIUSER=0).
-  if (options.multiuser === false) process.env.CODEMAN_MULTIUSER = '0';
-  else process.env.CODEMAN_MULTIUSER ??= '1';
+  // Conclave: accounts are on unless turned off (flag or CONCLAVE_MULTIUSER=0).
+  if (options.multiuser === false) process.env.CONCLAVE_MULTIUSER = '0';
+  else process.env.CONCLAVE_MULTIUSER ??= '1';
   const launch = toWebLaunchOptions(options);
 
   if (options.stop) {
     // stopDaemon waits for the process to actually exit (up to 15s).
-    const result = await withSpinner('Stopping Codeman...', () => stopDaemon(launch));
+    const result = await withSpinner('Stopping Conclave...', () => stopDaemon(launch));
     if (result.ok && result.reason === 'not-running') {
       console.log(palette.muted(`○ ${result.message}`));
       return;
     }
     if (result.ok) {
-      console.log(palette.ok(`✓ ${result.message ?? `Stopped Codeman (pid ${result.pid})`}`));
+      console.log(palette.ok(`✓ ${result.message ?? `Stopped Conclave (pid ${result.pid})`}`));
       console.log(palette.muted('  Your agents keep running in tmux.'));
       return;
     }
@@ -1094,14 +1094,14 @@ webCmd.action(async (options) => {
   if (options.daemon) {
     warnIfUnauthenticatedNetwork(launch);
     // The start polls /api/status for up to 30s; without this the shell just sits there.
-    const result = await withSpinner('Starting Codeman in the background, waiting for it to answer...', () =>
+    const result = await withSpinner('Starting Conclave in the background, waiting for it to answer...', () =>
       startDaemon(launch)
     );
     if (result.ok) {
-      console.log(palette.ok(`\n✓ Codeman is running at ${result.url} (pid ${result.pid})`));
+      console.log(palette.ok(`\n✓ Conclave is running at ${result.url} (pid ${result.pid})`));
       console.log(palette.muted(`  Logs: ${result.logPath}`));
-      console.log(palette.muted('  Stop it with: codeman web --stop'));
-      console.log(palette.muted('  Want it back after a reboot? codeman service install'));
+      console.log(palette.muted('  Stop it with: conclave web --stop'));
+      console.log(palette.muted('  Want it back after a reboot? conclave service install'));
       return;
     }
     console.error(palette.err(`\n✗ ${result.message ?? 'Failed to start'}`));
@@ -1117,12 +1117,12 @@ webCmd.action(async (options) => {
   const allowUnauthenticatedTunnel = launch.allowUnauthenticatedTunnel ?? false;
   const basePath = launch.basePath ?? '';
   // Single source of truth for subsystems that read it directly (e.g. renderers).
-  if (basePath) process.env.CODEMAN_BASE_URL = basePath;
+  if (basePath) process.env.CONCLAVE_BASE_URL = basePath;
   const displayHost = host === '0.0.0.0' ? 'localhost' : host;
 
   console.log(
     palette.info(
-      `Starting Codeman web interface on ${displayHost}:${port}${basePath ? basePath + '/' : ''}${https ? ' (HTTPS)' : ''}...`
+      `Starting Conclave web interface on ${displayHost}:${port}${basePath ? basePath + '/' : ''}${https ? ' (HTTPS)' : ''}...`
     )
   );
 
@@ -1188,7 +1188,7 @@ addWebLaunchOptions(
 
   // Install polls the new unit's /api/status for up to 30s before it can honestly
   // report success, so the wait needs a visible heartbeat.
-  const result = await withSpinner('Installing the Codeman service, waiting for it to answer...', () =>
+  const result = await withSpinner('Installing the Conclave service, waiting for it to answer...', () =>
     installService(launch)
   );
   for (const warning of result.warnings ?? []) console.log(palette.warn(`⚠ ${warning}`));
@@ -1199,10 +1199,10 @@ addWebLaunchOptions(
   }
   console.log(palette.ok(`✓ ${result.message}`));
   console.log(palette.muted(`  Unit: ${result.unitPath}`));
-  if (process.env.CODEMAN_PASSWORD) {
+  if (process.env.CONCLAVE_PASSWORD) {
     console.log(
       palette.warn(
-        '  Note: CODEMAN_PASSWORD was NOT copied into the unit file. Add it there yourself if the service needs auth.'
+        '  Note: CONCLAVE_PASSWORD was NOT copied into the unit file. Add it there yourself if the service needs auth.'
       )
     );
   }
@@ -1225,7 +1225,7 @@ addWebLaunchOptions(
 ).action(async (options) => {
   const status = await serviceStatus(toWebLaunchOptions(options));
   if (!status.kind) {
-    console.log(palette.warn(`No supported supervisor on ${process.platform}. Use \`codeman web -d\` instead.`));
+    console.log(palette.warn(`No supported supervisor on ${process.platform}. Use \`conclave web -d\` instead.`));
     return;
   }
   console.log(`  Supervisor: ${status.kind} (${status.name})`);
@@ -1240,7 +1240,7 @@ addWebLaunchOptions(
 // ============ Multi-user Commands ============
 //
 // Operate directly on ~/.conclave/users.json (via user-store) with NO running
-// server, honoring CODEMAN_INSTANCE. This is the headless bootstrap path and the
+// server, honoring CONCLAVE_INSTANCE. This is the headless bootstrap path and the
 // recovery answer to "locked out: last admin forgot password".
 
 /** Read a password from stdin without echoing. Falls back to plain read on non-TTY. */
@@ -1364,7 +1364,7 @@ usersCmd
     const { readUsers } = await import('./user-store.js');
     const users = await readUsers(true);
     if (users.length === 0) {
-      console.log(palette.warn('No users defined (run: codeman users add <name> --admin)'));
+      console.log(palette.warn('No users defined (run: conclave users add <name> --admin)'));
       return;
     }
     console.log(palette.emph('\nUsers:'));
@@ -1382,7 +1382,7 @@ usersCmd
 usersCmd
   .command('rm <name>')
   .description('Delete a user')
-  .option('--delete-space', "Also delete the user's ~/codeman-users/<name> space")
+  .option('--delete-space', "Also delete the user's ~/conclave-users/<name> space")
   .action(async (name, options) => {
     const { deleteUser, deleteUserSpace } = await import('./user-store.js');
     try {
@@ -1429,7 +1429,7 @@ const DOCTOR_STYLE: ReportStyle = {
 program
   .command('doctor')
   .alias('check-deps')
-  .description('Check Codeman tool dependencies (Node, Claude CLI, tmux, LibreOffice, MS Office)')
+  .description('Check Conclave tool dependencies (Node, Claude CLI, tmux, LibreOffice, MS Office)')
   .option('--json', 'Output structured JSON instead of a table')
   .option('--category <name>', 'Only check one category (core|office|other)')
   .action(async (options) => {

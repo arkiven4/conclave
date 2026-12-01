@@ -1,18 +1,18 @@
 /**
  * @fileoverview Fetch the gesture-overlay runtime assets (MediaPipe wasm + the
- * gesture-recognizer model) into src/web/public/gesture/ so Codeman can serve
+ * gesture-recognizer model) into src/web/public/gesture/ so Conclave can serve
  * them same-origin (a browser content-blocker otherwise blocks the public CDNs
  * and the overlay fails to start). These are large binaries (~27 MB) kept OUT of
  * git (ignored explicitly via `src/web/public/gesture/wasm/` + `*.task` in
  * .gitignore); they are fetched here at install (postinstall) and build time.
  *
  * Idempotent: skips files already present. Non-fatal: the gesture overlay is
- * opt-in (CODEMAN_GESTURE=1), so a fetch failure only warns — it must not break
+ * opt-in (CONCLAVE_GESTURE=1), so a fetch failure only warns — it must not break
  * `npm install` / `npm run build`. The build then copies src/web/public into
  * dist/ as usual, so prod gets these too.
  *
  * The @mediapipe/tasks-vision version MUST match the one bundled into the gesture
- * overlay (Ark0N/codeman-gesture-control) so the wasm loader matches its JS API.
+ * overlay (arkiven4/conclave-gesture-control) so the wasm loader matches its JS API.
  */
 import { mkdirSync, existsSync, statSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';

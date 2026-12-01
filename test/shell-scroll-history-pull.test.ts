@@ -51,7 +51,7 @@ function methodSource(source: string, method: string): string {
 /** Real terminal-ui.js mixin, for `_estimateReplayRows` / `_replayWouldShrinkBuffer`. */
 function loadTerminalMixin(globals: Record<string, unknown> = {}): Record<string, unknown> {
   const source = readFileSync(resolve(PUBLIC, 'terminal-ui.js'), 'utf8');
-  const FakeCodemanApp = function () {} as unknown as { prototype: Record<string, unknown> };
+  const FakeConclaveApp = function () {} as unknown as { prototype: Record<string, unknown> };
   const context = vm.createContext({
     console,
     performance,
@@ -60,13 +60,13 @@ function loadTerminalMixin(globals: Record<string, unknown> = {}): Record<string
     setInterval: vi.fn(),
     clearInterval: vi.fn(),
     requestAnimationFrame: vi.fn(),
-    CodemanApp: FakeCodemanApp,
+    ConclaveApp: FakeConclaveApp,
     window: { addEventListener: vi.fn(), removeEventListener: vi.fn() },
     document: { addEventListener: vi.fn() },
     ...globals,
   });
   vm.runInContext(source, context);
-  return FakeCodemanApp.prototype;
+  return FakeConclaveApp.prototype;
 }
 
 function loadRefetch(): (this: unknown, opts?: { force?: boolean; anchor?: string }) => Promise<void> {
@@ -619,7 +619,7 @@ describe('manual full-history recovery while reading (#814)', () => {
         const retry = vi.fn(({ repainted, stillActive, attempt }) => !repainted && stillActive && attempt < 4);
         const schedule = loadAppMethod('_scheduleDroppedOutputRecovery', {
           setTimeout,
-          window: { CodemanDroppedOutput: { DROP_RECOVERY_DELAY_MS: 2000, shouldRetryDroppedOutputRecovery: retry } },
+          window: { ConclaveDroppedOutput: { DROP_RECOVERY_DELAY_MS: 2000, shouldRetryDroppedOutputRecovery: retry } },
         });
         const refresh = vi.fn(async () => true);
         Object.assign(app, {
@@ -661,7 +661,7 @@ describe('manual full-history recovery while reading (#814)', () => {
       const retry = vi.fn(() => false);
       const schedule = loadAppMethod('_scheduleDroppedOutputRecovery', {
         setTimeout,
-        window: { CodemanDroppedOutput: { DROP_RECOVERY_DELAY_MS: 2000, shouldRetryDroppedOutputRecovery: retry } },
+        window: { ConclaveDroppedOutput: { DROP_RECOVERY_DELAY_MS: 2000, shouldRetryDroppedOutputRecovery: retry } },
       });
       Object.assign(app, {
         _scheduleDroppedOutputRecovery: (...args: unknown[]) => schedule.apply(app, args),
@@ -687,7 +687,7 @@ describe('manual full-history recovery while reading (#814)', () => {
       const retry = vi.fn(() => false);
       const schedule = loadAppMethod('_scheduleDroppedOutputRecovery', {
         setTimeout,
-        window: { CodemanDroppedOutput: { DROP_RECOVERY_DELAY_MS: 2000, shouldRetryDroppedOutputRecovery: retry } },
+        window: { ConclaveDroppedOutput: { DROP_RECOVERY_DELAY_MS: 2000, shouldRetryDroppedOutputRecovery: retry } },
       });
       Object.assign(app, {
         _scheduleDroppedOutputRecovery: (...args: unknown[]) => schedule.apply(app, args),

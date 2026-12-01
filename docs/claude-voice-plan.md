@@ -1,6 +1,6 @@
-# Claude voice dictation in Codeman
+# Claude voice dictation in Conclave
 
-Wire Codeman's existing mic button to the same speech-to-text service Claude Code's own
+Wire Conclave's existing mic button to the same speech-to-text service Claude Code's own
 `/voice` mode uses, so dictation works with **no third-party API key** for anyone already
 signed in to Claude Code on the server.
 
@@ -11,10 +11,10 @@ Claude Code 2.1.x ships voice input: `/voice hold|tap|off` arms it, the CLI open
 after probing `/proc/asound/cards`), streams PCM upstream and types the transcript into its
 own composer.
 
-Every part of that is on the wrong machine for Codeman. The CLI runs inside a tmux pane on
+Every part of that is on the wrong machine for Conclave. The CLI runs inside a tmux pane on
 the server, which is typically headless and has no sound card at all, while the human is in
-a browser on a phone somewhere else. Toggling `/voice` in the pane from Codeman would arm a
-microphone nobody is sitting in front of. So Codeman keeps capturing audio in the browser,
+a browser on a phone somewhere else. Toggling `/voice` in the pane from Conclave would arm a
+microphone nobody is sitting in front of. So Conclave keeps capturing audio in the browser,
 where the user actually is, and only borrows the CLI's **transcription backend**.
 
 ## The backend, as the CLI uses it
@@ -38,12 +38,12 @@ PCM, receive interims and an endpoint frame.
 ## Architecture
 
 The browser cannot call that endpoint itself: it would need the OAuth bearer token in page
-JavaScript (and CORS would refuse anyway). So the audio goes browser → Codeman → Anthropic,
-and Codeman is the only thing that ever touches the token.
+JavaScript (and CORS would refuse anyway). So the audio goes browser → Conclave → Anthropic,
+and Conclave is the only thing that ever touches the token.
 
 ```
 mic → AudioWorklet (Float32 → PCM16 @16 kHz)
-    → wss://<codeman>/ws/voice/stream          [cookie/basic auth, Origin+Host guarded]
+    → wss://<conclave>/ws/voice/stream          [cookie/basic auth, Origin+Host guarded]
     → VoiceStreamRelay (reads ~/.claude/.credentials.json per connect)
     → wss://api.anthropic.com/api/ws/speech_to_text/voice_stream
     ← {"t":"transcript","text":…,"final":…}    → existing _insertText() path
@@ -59,7 +59,7 @@ the same direct/compose insert modes, the same green Send button.
   `readClaudeOAuthToken()` wraps it with IO: `$CLAUDE_CONFIG_DIR/.credentials.json` or
   `~/.claude/.credentials.json`, and on macOS the login keychain
   (`security find-generic-password -s "Claude Code-credentials"`).
-  **Read-only, always.** Codeman never writes credentials and never refreshes the token: a
+  **Read-only, always.** Conclave never writes credentials and never refreshes the token: a
   refresh rotates the refresh token, and racing Claude Code's own refresh could sign the
   user out of their CLI. An expired token surfaces as a plain "run a Claude session to
   refresh" error instead.

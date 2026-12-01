@@ -89,7 +89,7 @@ export interface ApprovalItem {
    */
   options?: ApprovalOption[];
   /**
-   * When true the dialog belongs to a third-party TUI whose keystrokes Codeman
+   * When true the dialog belongs to a third-party TUI whose keystrokes Conclave
    * cannot verify (today: DeepSeek Harness / `hooks: 'supervised'`). The item
    * is an ALERT only: the answer route refuses keystrokes, push omits Approve/
    * Deny actions, and the UI offers "Open session" instead of answer buttons.
@@ -125,7 +125,7 @@ interface NotePromptArgs {
   answerInTerminal?: boolean;
   /**
    * An idle prompt that should open ALREADY acknowledged for a reason other than
-   * `watching`, e.g. `cache keep-alive` when the turn that just ended was Codeman's own
+   * `watching`, e.g. `cache keep-alive` when the turn that just ended was Conclave's own
    * prompt-cache nudge. Same consequence as `watching`: the item exists, only its alert is spent.
    */
   preAcknowledged?: string;

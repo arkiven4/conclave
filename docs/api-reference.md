@@ -1,6 +1,6 @@
 # HTTP API Reference
 
-Codeman's HTTP API is a **stable contract** as of 1.0 — see
+Conclave's HTTP API is a **stable contract** as of 1.0 — see
 [`versioning-policy.md`](versioning-policy.md) for the SemVer guarantee. This page
 defines the response envelope, status codes, error codes, versioning, and the SSE
 event channel.
@@ -57,12 +57,12 @@ payload return `{ "success": true, "data": {} }`.
 > The [agent wait endpoints](#long-polling-agent-wait) use the normal envelope but
 > are the only JSON endpoints that deliberately **hold the connection open**, for up
 > to 600 s. Proxy operators and HTTP clients with a global read timeout need to know
-> that before pointing them at Codeman.
+> that before pointing them at Conclave.
 
 ⚠️ **A `401` is the one status that is not an envelope.** Authentication is rejected
 in a request hook, before any handler runs, and it replies with the bare string
 `Unauthorized` (`Unauthorized: hook secret required` on the hook path) plus
-`WWW-Authenticate: Basic realm="Codeman"`. There is no `success`, no `error`, and no
+`WWW-Authenticate: Basic realm="Conclave"`. There is no `success`, no `error`, and no
 `errorCode`, because the wrapping hook only wraps object payloads. So a client that
 pipes every response straight into a JSON parser dies with a parse error rather than
 reporting an auth failure, which is a confusing way to discover that a password is
@@ -183,7 +183,7 @@ See the [complete cron guide](cron-guide.md) for the `cron:runCreated` and
 ## Long-polling (agent wait)
 
 Three calls block until something happens instead of answering immediately. They
-exist because SSE is Codeman's only other "tell me when" channel, and an agent
+exist because SSE is Conclave's only other "tell me when" channel, and an agent
 driving the API from a shell tool cannot practically hold a stream and parse
 events inline.
 
@@ -214,8 +214,8 @@ a genuine tunnel failure looks like, and `204` cannot carry `waitedMs` / `status
 `codex` and a local `omp` session.** Both come from Claude Code hooks, and no other mode
 installs them: `shell` runs no agent, and the external CLIs render their own TUIs and post
 no hooks (`deepseek`'s status bridge reports the same two, see its own docs). There are two
-exceptions, both for `blocked` alone. On `codex`, Codeman reads codex's approval, question
-and trust dialogs off its screen and raises `blocked` for them. On `omp`, Codeman installs
+exceptions, both for `blocked` alone. On `codex`, Conclave reads codex's approval, question
+and trust dialogs off its screen and raises `blocked` for them. On `omp`, Conclave installs
 a hook module into the session's workspace that forwards omp's own tool approval events
 (a local session only: nothing is installed for a remote, Docker or adopted one, where
 `blocked` stays a 400, and omp asks nothing while its `tools.approvalMode` is the default
@@ -228,12 +228,12 @@ Requesting a signal the session can never emit **explicitly** is a `400` (`stop`
 `codex` included); omitting `until` never fails, the server just drops them from the
 default set and echoes the narrowed set back as `wait.until`. Three more places hooks can go
 missing even in `claude` mode: a **Docker case** needs
-`CODEMAN_DOCKER_BRIDGE_HOOKS=1`, since a container cannot reach a loopback-bound
-Codeman (without it, only `idle` / `working` / `exit` work); a **remote-SSH
+`CONCLAVE_DOCKER_BRIDGE_HOOKS=1`, since a container cannot reach a loopback-bound
+Conclave (without it, only `idle` / `working` / `exit` work); a **remote-SSH
 case** runs the agent on another host, whose hooks may never reach this server at
-all; and a case whose hook config was written by **Codeman < 1.13.0 against an
+all; and a case whose hook config was written by **Conclave < 1.13.0 against an
 `--https` install** carries hook curls without `-k`, which TLS-fail silently (the
-hook line ends in `|| true`). Codeman now writes `curl -sk` and repairs a stale
+hook line ends in `|| true`). Conclave now writes `curl -sk` and repairs a stale
 case config the next time a session starts in that case. When in doubt, ask for
 `stop,idle,exit` so a session without hooks still resolves on the heuristic
 signal.
@@ -253,7 +253,7 @@ contract is a **marker unique to each call** (`MARK="DONE_$RANDOM"`, send
 | `idle` | the session's own `idle` event | `claude`: yes, on ❯-prompt detection after activity. `codex`, `opencode`, `gemini`, `pi`, `omp`, `antigravity`: yes, the same screen check through the prompt marker and working line each declares (`capabilities.workDetect`); an `antigravity` session waiting on a shell-command approval stays `working` until it is answered. `shell`: **once only**, ~500 ms after start, and never again. Other external CLIs (`grok`, `deepseek`): not guaranteed (they render their own TUIs and readiness is output stabilization) |
 | `working` | the session's own `working` event | `claude`, plus `codex`, `opencode`, `gemini`, `pi`, `omp` and `antigravity` through the working line each declares. Elsewhere not guaranteed: it rests on generic output heuristics such as a braille spinner glyph |
 | `stop` | the Claude Code `stop` hook, the definitive end-of-turn signal | `claude` (and `deepseek`) only |
-| `blocked` | a `permission_prompt` or `elicitation_dialog` hook; on `codex`, a dialog read off its screen; on `omp`, its own tool approval event, forwarded by the hook module Codeman installs | `claude`, `deepseek`, `codex` and a local `omp` session; on `claude` rarer than it looks: see below |
+| `blocked` | a `permission_prompt` or `elicitation_dialog` hook; on `codex`, a dialog read off its screen; on `omp`, its own tool approval event, forwarded by the hook module Conclave installs | `claude`, `deepseek`, `codex` and a local `omp` session; on `claude` rarer than it looks: see below |
 | `exit` | no process is behind the session | every mode |
 
 `stop` is the signal to orchestrate on where it exists; `idle` is a heuristic
@@ -281,7 +281,7 @@ worker that has crashed. A worker dying while a wait is parked resolves it withi
 a few seconds (a background death-watcher), not at the timeout.
 
 ⚠️ **`blocked` is reachable less often than the table suggests.** It fires on two
-hooks, and the default configuration suppresses one of them: Codeman spawns claude
+hooks, and the default configuration suppresses one of them: Conclave spawns claude
 with `--dangerously-skip-permissions`, so permission prompts do not happen unless the
 instance is switched to the `auto` Claude mode (App Settings), or the caller is a
 multi-user account without the bypass grant, which is forced to `--permission-mode
@@ -317,7 +317,7 @@ Nothing here reports "the agent is ready for a prompt", and no combination of
 and a `claude` worker in a brand-new case comes up on the CLI's **trust dialog**,
 which contains a ❯ of its own. A prompt posted at that moment is typed into the
 dialog, and its `\r` confirms the highlighted `No, exit`: the CLI quits and the
-pane dies, so send-and-wait resolves on `exit`. Codeman holds the session's `idle`
+pane dies, so send-and-wait resolves on `exit`. Conclave holds the session's `idle`
 while the dialog is on screen, so waiting for `idle` before prompting no longer
 clears too early, but that still does not make `idle` a readiness signal.
 
@@ -334,7 +334,7 @@ frame (`GET /api/v1/sessions/:id/terminal?full=1`), send `ESC [ B` while it is o
 Reading the current frame is also what keeps this correct on later runs: the dialog
 text stays in the terminal buffer for the life of the session, so a `trust` probe
 with `from=buffer` keeps matching long after the dialog is gone. A worked version is in
-[`extending-codeman.md`](extending-codeman.md#seam-3-http-api-and-cli).
+[`extending-conclave.md`](extending-conclave.md#seam-3-http-api-and-cli).
 
 ### `GET /api/v1/sessions/:id/wait`
 
@@ -603,13 +603,13 @@ request returns. The capture runs synchronous tmux calls on the server; the
 
 ## Experimental bounded agent inspection and guarded input
 
-**Experimental:** `codeman agent inspect`, `stage` and `submit`, and their
+**Experimental:** `conclave agent inspect`, `stage` and `submit`, and their
 `/api/v1/sessions/:id/inspect|stage|submit` routes (including `/api` aliases),
 are labeled experimental, so the versioning policy's rule for experimental
 surfaces applies (`docs/versioning-policy.md`, "Experimental agent
 coordination"): they are not part of the stable contract. Their commands, flags, paths,
 payloads and behavior may change or be removed in a minor or patch release.
-Pin a compatible Codeman version when automating them. Authentication and
+Pin a compatible Conclave version when automating them. Authentication and
 session ownership checks still apply.
 
 **Opt-in:** all three routes answer `403 FORBIDDEN` while the synced
@@ -617,7 +617,7 @@ session ownership checks still apply.
 Cross-session features, **Experimental agent coordination**), with a message
 naming it. The check runs before session lookup and body validation, and reads
 the saved setting on every request, so turning it on needs no restart.
-`codeman agent inspect|stage|submit` print that refusal verbatim (exit 1).
+`conclave agent inspect|stage|submit` print that refusal verbatim (exit 1).
 
 These authenticated routes use the standard envelope and session ownership checks.
 `/api/v1` aliases `/api`; an inaccessible session returns `404 NOT_FOUND` before
@@ -698,7 +698,7 @@ search) or `$` (skills; every `$` word, since whether codex opens that list
 depends on its skill catalog). Those popups follow the caret, which stage leaves
 at the end of the message, so a `@` or `$` word earlier in the message is
 accepted. Send slash and shell commands through `POST .../input`
-(`codeman agent send`). Independently, a frame with a suggestion popup in the
+(`conclave agent send`). Independently, a frame with a suggestion popup in the
 block directly above the composer (the registry's `composerPopupLine`) is refused
 at stage and submit, since codex draws every popup there and leaves the footer
 below the composer unchanged.
@@ -721,7 +721,7 @@ written in arrival order as soon as the lease is released, whatever the submit's
 outcome. That covers terminal WebSocket keystrokes (each frame is acknowledged
 only once it is written, so a frame typed during the lease lands before the one
 typed after it), Shift+Enter and Ctrl+Enter from `POST .../send-key`, approval
-answers and Codeman's own managed writes. A held write that is still being sent
+answers and Conclave's own managed writes. A held write that is still being sent
 holds everything behind it, with one exception: when the hold queue is full (256
 inputs or 1 MiB), a managed write (`writeViaMux`, which `POST .../input` uses for a plain
 prompt or `useMux`) is not held and that route falls back to a direct write, which
@@ -750,20 +750,20 @@ the staged keys went out (codex reads keys typed in one burst as a paste and, fo
 120 ms after one, turns Enter into a newline instead of a submit), then verifies
 lifecycle/input/geometry revisions and exact composer/caret,
 then uses a session-level conditional Enter dispatch with a temporary input lease.
-Competing Codeman writes cannot enter during that dispatch. Managed restarts and
+Competing Conclave writes cannot enter during that dispatch. Managed restarts and
 intervening browser/API/auxiliary input invalidate receipts independently of pid
-reuse or restored visible text. Direct tmux edits remain outside Codeman's
+reuse or restored visible text. Direct tmux edits remain outside Conclave's
 serialization. Failed, ambiguous, expired, changed or repeated submits return
 `409 CONFLICT`; every owned attempt consumes the receipt. Neither submit nor its
 error recovery automatically replays Enter. Success acknowledges delivery of one
 Enter, not native acceptance or task completion. Invalid schema input returns
 `400 INVALID_INPUT`.
 
-## The `codeman agent` CLI (client over these endpoints)
+## The `conclave agent` CLI (client over these endpoints)
 
-`codeman agent ls|spawn|send|wait|read|inspect|stage|submit|interrupt|rm|post|inbox|ack` (`src/cli-agent.ts`) is the command-line client for the endpoints above, for agents the skill does not reach (a pi or shell session, a machine without `jq`). It uses the guarded endpoints above for `inspect`/`stage`/`submit`, and adds no route for the other verbs: `spawn <case>` is `POST /api/v1/quick-start`, and `spawn` with no case (the caller's cwd) or with `--working-dir <dir>` (an existing local directory; combining it with a case, or an empty or whitespace-only value, refuses with exit 4 before any request; so does a cwd that resolves to the home directory, since the server would install its hooks there, so HOME needs an explicit `--working-dir ~`) is `POST /api/v1/sessions` with `workingDir`, `mode`, `name` and `parentSessionId` followed by `POST /api/v1/sessions/:id/interactive` or `/shell` (the mode's `capabilities.startMode`), never retried; either form then runs `wait-output` on the mode's `capabilities.composerReadyMark` from the CLI registry where it declares one. `send` is `POST …/input` with `clientId`+`seq` (and `wait`/`waitTimeout` for `--wait` / `--until <signals>`; `delivered:false` without `duplicate` and `wait.ended` both exit 3 — the CLI never reports a dead worker as done), `wait` is `GET …/wait` (`--until`) or `GET …/wait-output` (`--match`, `from=buffer` by default), `read` is `GET …/last-response` or `GET …/terminal?tail=`, `interrupt` is `POST …/input` with a bare `\u001b`, `rm` is `DELETE …/sessions/:id`, and the inbox verbs map one to one onto the [agent inbox](#agent-inbox) routes (`post` → `POST …/inbox`, `inbox [id] [--wait]` → `GET …/inbox[?wait=]`, own inbox by default, `ack <ids…>` → `POST …/inbox/ack`); `ls` adds an `INBOX` column from `GET /api/v1/agent-inbox/summary` and drops it when that route does not answer. A fire-and-forget `send` to a sleeping wake-on-LAN host reads the route's `buffered` (own line, exit 0) and `dropped` (exit 1: the chunk is gone). An id may be the 8-character form `ls` prints, resolved through `GET /api/v1/sessions`; anything shorter refuses before any request, the same floor as `PARENT_SESSION_ID_MIN_PREFIX`. Every call carries `X-Codeman-Parent-Session`; only `spawn`'s quick-start carries `X-Codeman-Agent-Origin: codeman-agent-cli` (the agent-scratch label must never reach a request that cannot create the case directory). Basic auth comes from `CODEMAN_PASSWORD` or the data dir's `.env`. `--json` prints the envelope's `data`, except a directory `spawn`, which prints `{ sessionId, workingDir, created: true }`, plus `ready` when a readiness wait ran, `readinessError` when that call failed, and `startupError` when the start failed (with `ready: false`, exit 1, the created id kept so the caller can inspect it). An unknown `--mode` refuses (exit 4) before any request, for a named case too. Server-side error codes are shown verbatim (`INVALID_INPUT: until=stop …` on a hook-less mode is not hidden); exit codes are `0` ok, `1` error, `2` timeout, `3` the session exited, `4` refused by a client-side guard (for `inbox --wait`, `3` only when `GET /api/v1/sessions` no longer lists the session; a wait the server ended otherwise, on a restart or a detach, is `2`). `post` takes text that starts with `-` as it is (a markdown file often does); text that is exactly an option (`--json`, `-h`) goes after `--`. See the README section "`codeman agent`" for the guards and `test/cli-agent.test.ts` for the pinned behaviour.
+`conclave agent ls|spawn|send|wait|read|inspect|stage|submit|interrupt|rm|post|inbox|ack` (`src/cli-agent.ts`) is the command-line client for the endpoints above, for agents the skill does not reach (a pi or shell session, a machine without `jq`). It uses the guarded endpoints above for `inspect`/`stage`/`submit`, and adds no route for the other verbs: `spawn <case>` is `POST /api/v1/quick-start`, and `spawn` with no case (the caller's cwd) or with `--working-dir <dir>` (an existing local directory; combining it with a case, or an empty or whitespace-only value, refuses with exit 4 before any request; so does a cwd that resolves to the home directory, since the server would install its hooks there, so HOME needs an explicit `--working-dir ~`) is `POST /api/v1/sessions` with `workingDir`, `mode`, `name` and `parentSessionId` followed by `POST /api/v1/sessions/:id/interactive` or `/shell` (the mode's `capabilities.startMode`), never retried; either form then runs `wait-output` on the mode's `capabilities.composerReadyMark` from the CLI registry where it declares one. `send` is `POST …/input` with `clientId`+`seq` (and `wait`/`waitTimeout` for `--wait` / `--until <signals>`; `delivered:false` without `duplicate` and `wait.ended` both exit 3 — the CLI never reports a dead worker as done), `wait` is `GET …/wait` (`--until`) or `GET …/wait-output` (`--match`, `from=buffer` by default), `read` is `GET …/last-response` or `GET …/terminal?tail=`, `interrupt` is `POST …/input` with a bare `\u001b`, `rm` is `DELETE …/sessions/:id`, and the inbox verbs map one to one onto the [agent inbox](#agent-inbox) routes (`post` → `POST …/inbox`, `inbox [id] [--wait]` → `GET …/inbox[?wait=]`, own inbox by default, `ack <ids…>` → `POST …/inbox/ack`); `ls` adds an `INBOX` column from `GET /api/v1/agent-inbox/summary` and drops it when that route does not answer. A fire-and-forget `send` to a sleeping wake-on-LAN host reads the route's `buffered` (own line, exit 0) and `dropped` (exit 1: the chunk is gone). An id may be the 8-character form `ls` prints, resolved through `GET /api/v1/sessions`; anything shorter refuses before any request, the same floor as `PARENT_SESSION_ID_MIN_PREFIX`. Every call carries `X-Conclave-Parent-Session`; only `spawn`'s quick-start carries `X-Conclave-Agent-Origin: conclave-agent-cli` (the agent-scratch label must never reach a request that cannot create the case directory). Basic auth comes from `CONCLAVE_PASSWORD` or the data dir's `.env`. `--json` prints the envelope's `data`, except a directory `spawn`, which prints `{ sessionId, workingDir, created: true }`, plus `ready` when a readiness wait ran, `readinessError` when that call failed, and `startupError` when the start failed (with `ready: false`, exit 1, the created id kept so the caller can inspect it). An unknown `--mode` refuses (exit 4) before any request, for a named case too. Server-side error codes are shown verbatim (`INVALID_INPUT: until=stop …` on a hook-less mode is not hidden); exit codes are `0` ok, `1` error, `2` timeout, `3` the session exited, `4` refused by a client-side guard (for `inbox --wait`, `3` only when `GET /api/v1/sessions` no longer lists the session; a wait the server ended otherwise, on a restart or a detach, is `2`). `post` takes text that starts with `-` as it is (a markdown file often does); text that is exactly an option (`--json`, `-h`) goes after `--`. See the README section "`conclave agent`" for the guards and `test/cli-agent.test.ts` for the pinned behaviour.
 
-`codeman mcp` (`src/mcp-server.ts`) is a Model Context Protocol server on stdio over the same endpoints, for MCP clients: `list_sessions` (`GET /api/v1/sessions`), `start_session` (`POST /api/v1/quick-start` with `X-Codeman-Agent-Origin: codeman-mcp`, then `wait-output` on the mode's ready mark), `send_prompt` (`POST …/input` with `wait`/`waitTimeout`), `wait_for_session` (`GET …/wait` or `…/wait-output`), `read_output` (`GET …/last-response` or `…/terminal?tail=`), `interrupt_session` and `delete_session`. It adds no route. The URL comes from `CODEMAN_API_URL` or `--url`, never a guess; prompting, interrupting and deleting are limited to sessions the process started (or the calling session's own children) unless it runs with `--allow-any-session`. See the README section "MCP server" and `test/mcp-server.test.ts`.
+`conclave mcp` (`src/mcp-server.ts`) is a Model Context Protocol server on stdio over the same endpoints, for MCP clients: `list_sessions` (`GET /api/v1/sessions`), `start_session` (`POST /api/v1/quick-start` with `X-Conclave-Agent-Origin: conclave-mcp`, then `wait-output` on the mode's ready mark), `send_prompt` (`POST …/input` with `wait`/`waitTimeout`), `wait_for_session` (`GET …/wait` or `…/wait-output`), `read_output` (`GET …/last-response` or `…/terminal?tail=`), `interrupt_session` and `delete_session`. It adds no route. The URL comes from `CONCLAVE_API_URL` or `--url`, never a guess; prompting, interrupting and deleting are limited to sessions the process started (or the calling session's own children) unless it runs with `--allow-any-session`. See the README section "MCP server" and `test/mcp-server.test.ts`.
 
 ## Agent inbox
 
@@ -771,7 +771,7 @@ A per-session mailbox: another agent (or the user) posts a message, and the
 receiving agent reads it when it chooses to. Nothing is typed into the
 receiver's pane, which is the difference from `POST …/input`: a post does not
 start or interrupt a turn, and the text may span several lines. Design and the
-reasons behind each rule: [discussion #558](https://github.com/Ark0N/Codeman/discussions/558).
+reasons behind each rule: [discussion #558](https://github.com/arkiven4/conclave/discussions/558).
 
 | Method | Route | Body / query | Answer (`data`) |
 |---|---|---|---|
@@ -784,7 +784,7 @@ A message is `{ id, from, text, createdAt, seen }`. `from` is a session id or
 `null` (the user); `seen` says whether the receiver had read it before this read.
 
 **Who is calling.** The server resolves the caller from the
-`X-Codeman-Parent-Session` header, the one `codeman agent` sends on every
+`X-Conclave-Parent-Session` header, the one `conclave agent` sends on every
 request, with the same resolver as session lineage: a live session the caller
 can see, with the same owner as the receiving session, matched by exact id or a
 unique prefix of at least 8 characters. Anything else counts as no session.
@@ -813,7 +813,7 @@ SESSION_BUSY` / `429 RATE_LIMITED`). `wait` has the shape of the other wait
 results plus `posted` (a post released it). A session deleted during the wait
 answers `wait.ended: true` with an empty inbox. A detach or a server shutdown
 ends the wait with `ended: true` as well, so check the session list before
-treating the session as gone (`codeman agent inbox --wait` does: exit 3 only
+treating the session as gone (`conclave agent inbox --wait` does: exit 3 only
 when the list lacks it, exit 2 otherwise). A client that hangs up during the wait
 marks nothing seen. A **peek** with `?wait=` returns at once for as long as the
 receiver has unseen mail, since only the receiver's read clears it; to watch
@@ -846,30 +846,30 @@ deletes the file and keeps what is in memory. The file is never read by
 ```bash
 # coordinator: leave a task for a worker
 curl -s -X POST "$API/api/v1/sessions/$WORKER/inbox" \
-  -H "X-Codeman-Parent-Session: $CODEMAN_SESSION_ID" -H 'Content-Type: application/json' \
+  -H "X-Conclave-Parent-Session: $CONCLAVE_SESSION_ID" -H 'Content-Type: application/json' \
   -d "$(jq -n --arg t "$(cat task.md)" '{text: $t}')"
 
 # worker: wait for new mail, handle it, then ack by id
-curl -s "$API/api/v1/sessions/$CODEMAN_SESSION_ID/inbox?wait=300000" \
-  -H "X-Codeman-Parent-Session: $CODEMAN_SESSION_ID" | jq '.data.messages'
-curl -s -X POST "$API/api/v1/sessions/$CODEMAN_SESSION_ID/inbox/ack" \
-  -H "X-Codeman-Parent-Session: $CODEMAN_SESSION_ID" -H 'Content-Type: application/json' \
+curl -s "$API/api/v1/sessions/$CONCLAVE_SESSION_ID/inbox?wait=300000" \
+  -H "X-Conclave-Parent-Session: $CONCLAVE_SESSION_ID" | jq '.data.messages'
+curl -s -X POST "$API/api/v1/sessions/$CONCLAVE_SESSION_ID/inbox/ack" \
+  -H "X-Conclave-Parent-Session: $CONCLAVE_SESSION_ID" -H 'Content-Type: application/json' \
   -d '{"ids":["<id>"]}'
 ```
 
 ## Prompt uploads (`POST /api/v1/sessions/:id/paste-image`)
 
 A `multipart/form-data` body with one `image` part. The file is written into the
-session's workspace as `<workingDir>/.codeman-uploads/paste-<ms>-<hex>.<ext>`, and
+session's workspace as `<workingDir>/.conclave-uploads/paste-<ms>-<hex>.<ext>`, and
 `data` carries `path` and `filename` for the client to type the path into the
-prompt. The folder is Codeman's own: hidden, created on first use with a
+prompt. The folder is Conclave's own: hidden, created on first use with a
 `.gitignore` containing `*` (written once, never over a file already there), and
 cleaned up the way pasted images always were: `paste-*` files older than 7 days
 go in an hourly sweep, and the folder goes when the last session of that
 workspace is killed. Uploads made before this release sit in `.claude-images/`;
 that folder receives nothing new, and is swept and removed the same way for one
 release. A remote (SSH) session answers 400, since the file would land on the
-Codeman host under a path the remote agent cannot read. A Docker session of an
+Conclave host under a path the remote agent cannot read. A Docker session of an
 owned case is fine, its workspace is bind-mounted at the same absolute path; an
 adopted container (`owned: false`) mounts nothing, so its agent can open the file
 only if the container itself exposes that host path.
@@ -877,7 +877,7 @@ only if the container itself exposes that host path.
 The optional query flag `?kind=video` selects a second path for a camera-roll
 video: the file streams to disk instead of being buffered, under a far larger
 per-file cap (`MAX_PASTE_VIDEO_BYTES`, 1 GB by default, env
-`CODEMAN_MAX_PASTE_VIDEO_BYTES`), and only video container types are accepted
+`CONCLAVE_MAX_PASTE_VIDEO_BYTES`), and only video container types are accepted
 (mp4, webm, mov, m4v, ogv, single-sourced from the file viewer's playable set).
 The container is checked from the first bytes as
 the body arrives; a file whose bytes do not match its declared type is unlinked
@@ -989,7 +989,7 @@ without NUL or line breaks, and no other keys) answers `data: { url }`, a
 `/html-view/<cap>/<file>` URL. The capability grants GET access to the files under
 that file's own folder, so a page's relative CSS, scripts, images and data files
 resolve. It is held in memory only (a restart invalidates it), has a rolling TTL
-(`CODEMAN_WEBVIEW_CAPABILITY_TTL_MS`, default 12 h), is reused for the same folder,
+(`CONCLAVE_WEBVIEW_CAPABILITY_TTL_MS`, default 12 h), is reused for the same folder,
 and is revoked on logout, admin logout and user deletion. Refusals:
 
 - `400`: an invalid body, a remote (SSH) session, or a file that is not HTML (the
@@ -1013,7 +1013,7 @@ csv, md, svg and common image, font, wasm, audio, video and PDF types), never
 outside the folder, never a blocked tree, and, for a folder outside the workspace,
 not while `attachmentConfineToWorkspace` is on. Every response carries
 `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads`
-as its whole policy (never `allow-same-origin`, so the page cannot read Codeman's
+as its whole policy (never `allow-same-origin`, so the page cannot read Conclave's
 document, cookies or API, even opened as a top-level tab; and no fetch directive, so
 by the owner's decision the page may load from and send requests to any host), `Cache-Control: no-store`,
 `Referrer-Policy: no-referrer` and `Access-Control-Allow-Origin: *`. A `Range`
@@ -1029,11 +1029,11 @@ line between the two tabs. Accepted on `POST /api/v1/sessions` and
 
 ```bash
 # as a body field
--d '{"caseName":"worker-1","mode":"claude","parentSessionId":"'"$CODEMAN_SESSION_ID"'"}'
+-d '{"caseName":"worker-1","mode":"claude","parentSessionId":"'"$CONCLAVE_SESSION_ID"'"}'
 
 # or as a header, which is what an agent driving many spawns should use: set it once
 # on the curl invocation and every spawn call carries it
--H "X-Codeman-Parent-Session: $CODEMAN_SESSION_ID"
+-H "X-Conclave-Parent-Session: $CONCLAVE_SESSION_ID"
 ```
 
 The body field wins if both are present. The value is resolved against live sessions
@@ -1091,7 +1091,7 @@ Such a worktree is a second root for the session's file routes. `file-content` (
 `POST /api/v1/sessions/:id/html-view` and `DELETE /api/v1/sessions/:id/files` accept an ABSOLUTE path inside it, while a relative path
 still resolves against `workingDir` only. A file there that the sensitive-path blocklist names
 (`.env`, `.aws/credentials`, `users.json` and the like) is refused on every one of those routes.
-Codeman reports the worktree only when the session's own repository lists it, and only when `workingDir` is the top of that repository or of a linked worktree, so a session started in a subfolder of its repository reports none. It never reports:
+Conclave reports the worktree only when the session's own repository lists it, and only when `workingDir` is the top of that repository or of a linked worktree, so a session started in a subfolder of its repository reports none. It never reports:
 
 - `/`, the home folder or above, or a folder holding `workingDir`;
 - a folder at, inside or around a Docker case workspace;
@@ -1192,7 +1192,7 @@ as a `cache:until HH:MM` / `cache:cold` group in the terminal footer.
 Beside it, `statusLineExporter` says whether this launch carries the statusline exporter
 that sends the report, decided when the pane starts: `injected` (it does), `collection-off`
 (Plan Usage was off at launch), `workspace-statusline` (the workspace's
-`.claude/settings.local.json` sets its own `statusLine`, which Codeman never replaces) or
+`.claude/settings.local.json` sets its own `statusLine`, which Conclave never replaces) or
 `remote` (remote and Docker sessions). Absent when unknown.
 
 `contextWindowSize` is the model's context window in tokens from the same report (200000,
@@ -1239,7 +1239,7 @@ case forgets the value; existing sessions never move.
 ## Adopting a foreign tmux session
 
 A tmux session someone started by hand (`tmux new -s work`) lives on its own socket,
-where Codeman does not look for its own sessions. These two routes list such sessions
+where Conclave does not look for its own sessions. These two routes list such sessions
 and open one as a tab. Admin-only in multi-user mode (403), since the list shows other
 people's processes and adopting a shell is arbitrary execution as the server account.
 
@@ -1275,12 +1275,12 @@ browser sends them only on an explicit scan. `?force=1` skips the local cache.
 `hostId`, `hostLabel` and `containerName` appear on a docker or remote candidate.
 `adoptedBy` names the session already wrapping that target. `notes` says why a location
 gave nothing, each opening with where it came from (`local`, `docker <name>`,
-`remote <label>`). A session whose name or socket path holds characters Codeman will not
+`remote <label>`). A session whose name or socket path holds characters Conclave will not
 pass to a shell, or whose name tmux reads as a target rather than a name (one starting
 with `=`, `@` or `%`, or a bare `~`), is skipped and counted in a note. A tmux server that
 does not answer within 2 seconds costs only its own rows and gets a note, and a scan cut
-short keeps the rows it read and says so in one. Sessions on a Codeman socket never appear,
-and neither does a session named `codeman-*` or `claudeman-*` on any other socket, with no note.
+short keeps the rows it read and says so in one. Sessions on a Conclave socket never appear,
+and neither does a session named `conclave-*` or `claudeman-*` on any other socket, with no note.
 
 `POST /api/v1/sessions/adopt` wraps one, with `{ "id": "...", "docker": true, "remote":
 true }` (the two flags must match the listing the id came from; `name` and
@@ -1295,27 +1295,27 @@ wrapper. A second adopt of a target whose wrapper is still being created is
 `POST .../shell` for `mode: "shell"` and `POST .../interactive` for the rest. `mode`
 comes from the pane's process tree.
 
-Closing the session detaches. The foreign session keeps running, and only Codeman's
-wrapper and its grouped `codeman-view-<id>` session go, so `DELETE` removes nothing that
-belongs to someone else. Codeman did not start this agent, so these refuse an adopted
+Closing the session detaches. The foreign session keeps running, and only Conclave's
+wrapper and its grouped `conclave-view-<id>` session go, so `DELETE` removes nothing that
+belongs to someone else. Conclave did not start this agent, so these refuse an adopted
 session: respawn, Ralph (its config and the `fix-plan/write`, `fix-plan/read` and
 `ralph-prompt/write` file routes), one-shot `POST .../run`, auto-clear, auto-compact,
 auto-resume, custom model endpoints, prompt uploads and the image watcher. `stop` waits
-are a 400, and so are `blocked` waits unless Codeman reads that CLI's dialogs off its
+are a 400, and so are `blocked` waits unless Conclave reads that CLI's dialogs off its
 screen (codex), `git-status`, `git-fetch` and Edit history (`.../edits`) answer
 `unsupported` with `reason: "adopted"`, `git-diff` and `git-fetch-settings` answer
-`400 INVALID_INPUT`, and `last-response` answers empty, since Codeman knows no transcript
+`400 INVALID_INPUT`, and `last-response` answers empty, since Conclave knows no transcript
 for it. Its `paneExit`
 stays absent, because the pane holds a `tmux attach` and not the agent. Reboot restore
 does not rebuild one. A wrapper that cannot start answers `OPERATION_FAILED` and leaves
-the tab to be tried again: Codeman never starts a local process in its place.
+the tab to be tried again: Conclave never starts a local process in its place.
 
 ## Approvals Inbox
 
 Cross-session queue of prompts waiting on a human (permission dialogs,
 AskUserQuestion questions, idle prompts). Answerable items come from Claude-mode
 sessions only; DeepSeek Harness (its status bridge), Codex (dialogs read off its
-screen) and omp (its tool approval events, through the hook module Codeman installs)
+screen) and omp (its tool approval events, through the hook module Conclave installs)
 open **alert-only** items with `answerInTerminal: true`. Items are
 in-memory (a server restart drops them; the next prompt re-fires the hook, and a
 codex dialog still on screen is read again after the pane re-attaches).
@@ -1360,7 +1360,7 @@ session_ended | dismissed | expired`).
 ## Reboot restore
 
 A host reboot takes the tmux server down with it, so every pane dies and the
-board comes up empty. At boot Codeman works out which sessions the reboot
+board comes up empty. At boot Conclave works out which sessions the reboot
 destroyed and holds that plan in memory, and these endpoints let a client offer
 it to the user. Nothing creates a pane until the user asks: the boot-time reboot
 heuristic decides whether to ASK, never whether to act.
@@ -1405,7 +1405,7 @@ Per-case profiles of what the user is trying to accomplish: user/agent-stated
 goals plus the user's recently submitted prompts, captured from the Claude
 session transcript while the opt-in `readMyMindEnabled` setting is on (default
 OFF). Keyed by owner + workingDir, so the profile survives `/clear`, respawns,
-and session churn. Stored in `~/.codeman/intents.json` (mode 0600); never fed
+and session churn. Stored in `~/.conclave/intents.json` (mode 0600); never fed
 into `/api/v1/search`. Design: [`readmymind-plan.md`](readmymind-plan.md);
 user guide: [`readmymind.md`](readmymind.md).
 
@@ -1578,7 +1578,7 @@ normal `caseName`/`mode`/etc. body)
 The target is judged before anything is written:
 
 - It must be absolute with no `..` and none of the shell metacharacters a session working directory is rejected for (spaces are fine). `400 INVALID_INPUT` otherwise.
-- It must not be a system directory (`/etc`, `/usr`, `/proc`, ...), the home folder itself, Codeman's own data folder, or a credential/config tree (`~/.ssh`, `~/.aws`, `~/.claude`, ...). Judged on the path as typed and on its symlink-resolved form, against both the given and the symlink-resolved roots. `400`.
+- It must not be a system directory (`/etc`, `/usr`, `/proc`, ...), the home folder itself, Conclave's own data folder, or a credential/config tree (`~/.ssh`, `~/.aws`, `~/.claude`, ...). Judged on the path as typed and on its symlink-resolved form, against both the given and the symlink-resolved roots. `400`.
 - It must not be the cases directory (the caller's own or the shared one) or a direct child of it, since those are what `GET /api/cases` lists as local cases: a case there is a plain create without `path`. A folder further down is allowed. `400`.
 - Its parent must already exist (one folder is created, never a chain): `404 NOT_FOUND`. A parent that does not answer (an unreachable network mount) or cannot be read is `422 OPERATION_FAILED`, checked through the bounded path probe before anything else touches it.
 - The folder must not exist, or must be an **empty** directory; a folder with contents is Link Existing's job: `409 ALREADY_EXISTS`. A symlink or a plain file at the target is `400`.
@@ -1613,7 +1613,7 @@ Both routes accept two optional query parameters, which the UI sends from its pe
 
 Lists are capped (300 files and 50 commits per repository) while the counts stay exact. A branch with no upstream reports the commits no remote has (`HEAD --not --remotes`); a repository with no remote reports `unpushedCount: 0`, since there is nothing to push to. Concurrent polls of one folder share a single git invocation; `?fresh=1` (what the panel's Refresh button and opening the panel send) skips the short-lived caches, though it still joins a computation already running.
 
-`POST /api/sessions/:id/git-fetch` is the panel's **Fetch** button: one `git fetch --quiet` per repository the panel would show, through the same resolver so the two cannot disagree about which repositories belong to a workspace, with the same `maxRepos` and `timeout` clamps. It is the only git command the Git panel runs that writes (cloning and worktree management write too, but only when you asked for them at the moment you asked), and it writes remote-tracking refs only: nothing commits, checks out, merges or touches the working tree. It is not quite as harmless as a read: a fetch holds git's ref lock, so an agent's own `git pull` in the same clone can hit the same `cannot lock ref` while a fetch is running, which is why one folder is fetched by one run at a time. It runs on that click, or on the interval below and never otherwise, and `git fetch` is exactly the command that can run a repository's own hooks (`reference-transaction`, `pre-auto-gc` through the automatic maintenance a fetch triggers, and config commands such as `credential.helper`), which is why nothing runs on a timer until you opt in, and why a repository at or inside a Docker case workspace is refused before any git runs. Remote, Docker and adopted sessions answer `state: 'unsupported'` like the status route. Bounded: 4 repositories at a time across the whole run (one shared bound, not one per repository group; a scheduled tick keeps that one bound for all its folders, so 4 folders do not mean 4 × 4, and works at most 4 folders at a time), one spawn per repository with the same per-command timeout, which reaches the whole process group rather than only the `git` parent (a fetch over http spawns helper processes, and a timeout that signals the parent alone can leave one running after the answer goes out), `GIT_TERMINAL_PROMPT=0` plus BatchMode ssh so a repository that needs a login fails fast instead of hanging the request on an invisible prompt. Codeman supplies no credentials, so a repository your own git is already signed in to works because that is your existing setup. That BatchMode ssh is a default, never an override: your own `GIT_SSH_COMMAND` and the repository's `core.sshCommand` are honoured, and ⚠️ the default's `StrictHostKeyChecking=accept-new` records an unknown host key in `~/.ssh/known_hosts` without asking: BatchMode stops a prompt, not a write. A click joins a run already going for the same folder, and the click publishes the trigger of the run it actually did (`click` when the click was the run, `interval` when it joined a tick already going, because a click that fetched nothing cannot report itself as the fetch) as the session's `gitFetch` state (below), so another tab open on the same folder sees the same run.
+`POST /api/sessions/:id/git-fetch` is the panel's **Fetch** button: one `git fetch --quiet` per repository the panel would show, through the same resolver so the two cannot disagree about which repositories belong to a workspace, with the same `maxRepos` and `timeout` clamps. It is the only git command the Git panel runs that writes (cloning and worktree management write too, but only when you asked for them at the moment you asked), and it writes remote-tracking refs only: nothing commits, checks out, merges or touches the working tree. It is not quite as harmless as a read: a fetch holds git's ref lock, so an agent's own `git pull` in the same clone can hit the same `cannot lock ref` while a fetch is running, which is why one folder is fetched by one run at a time. It runs on that click, or on the interval below and never otherwise, and `git fetch` is exactly the command that can run a repository's own hooks (`reference-transaction`, `pre-auto-gc` through the automatic maintenance a fetch triggers, and config commands such as `credential.helper`), which is why nothing runs on a timer until you opt in, and why a repository at or inside a Docker case workspace is refused before any git runs. Remote, Docker and adopted sessions answer `state: 'unsupported'` like the status route. Bounded: 4 repositories at a time across the whole run (one shared bound, not one per repository group; a scheduled tick keeps that one bound for all its folders, so 4 folders do not mean 4 × 4, and works at most 4 folders at a time), one spawn per repository with the same per-command timeout, which reaches the whole process group rather than only the `git` parent (a fetch over http spawns helper processes, and a timeout that signals the parent alone can leave one running after the answer goes out), `GIT_TERMINAL_PROMPT=0` plus BatchMode ssh so a repository that needs a login fails fast instead of hanging the request on an invisible prompt. Conclave supplies no credentials, so a repository your own git is already signed in to works because that is your existing setup. That BatchMode ssh is a default, never an override: your own `GIT_SSH_COMMAND` and the repository's `core.sshCommand` are honoured, and ⚠️ the default's `StrictHostKeyChecking=accept-new` records an unknown host key in `~/.ssh/known_hosts` without asking: BatchMode stops a prompt, not a write. A click joins a run already going for the same folder, and the click publishes the trigger of the run it actually did (`click` when the click was the run, `interval` when it joined a tick already going, because a click that fetched nothing cannot report itself as the fetch) as the session's `gitFetch` state (below), so another tab open on the same folder sees the same run.
 
 `data` is `{ state, repos, reposTruncated, repoLimit, fetchedAt }`, `repos[]` each `{ name, path, ok }` and, when it failed, `failure` (`{ code, message, stderr }`: the codes as in the clone failures, plus `NO_REMOTE`). A repository that could not be fetched keeps its row rather than being dropped. The panel shows the result under its list and then re-reads, so `behind` reflects what this fetch brought.
 
@@ -1624,13 +1624,13 @@ The interval is two **synced** settings in `PUT /api/settings` (`src/git-fetch-s
 
 What the Edit history panel reads (Settings → Header & Panels → Header, per-device, default off): the edits a **claude session** made (local or remote SSH), main agent and subagents, read from its transcripts. Read-only. Every route resolves the session through `findSessionOrFail` (another user's session is `404`). A remote session is read over ssh and never woken: a sleeping host answers `unavailable`. Docker, non-claude and adopted sessions answer `state: 'unsupported'` and are never read.
 
-`GET /api/sessions/:id/edits[?sync=1]` lists the stored edits, newest first, without diffs: `{ state, reason?, backfillTruncated, agents, entries }`. With `sync=1` it first reads what the transcripts gained since the last read (after `/clear` or a resume, the previous conversation's transcripts to their end first); without it the server reads nothing. `state` is `ok`, `unavailable` (stored entries only; `reason` is `no-transcript` before the session has a transcript Codeman can find, `removed` while the session's history is being deleted, or the read error; the transcript is the one the session's hooks report, else the newest `<id>.jsonl` under the session's `CLAUDE_CONFIG_DIR` override or the server's config dir; a remote session sends no hooks, so its host is asked over ssh for the conversation the pane's claude writes now, else the most recently written of the stored conversation, the session's `claudeSessionId` and its id, under the host's `CLAUDE_CONFIG_DIR` or `~/.claude`) or `unsupported` (`reason`: `docker`, `mode`, `adopted`). Each entry is `{ id, ts, path, relPath, kind: 'code'|'image', tool, created, added, removed, truncated, agentId? }`, where `tool` is the edit tool, `bash` for an image a Bash call produced or `sent` for one the agent sent; `relPath` is relative to the workspace (a subagent's worktree for its edits). `agents` maps a subagent id to `{ description, agentType, worktreeBranch? }`. `backfillTruncated: true` means older edits can still be loaded.
+`GET /api/sessions/:id/edits[?sync=1]` lists the stored edits, newest first, without diffs: `{ state, reason?, backfillTruncated, agents, entries }`. With `sync=1` it first reads what the transcripts gained since the last read (after `/clear` or a resume, the previous conversation's transcripts to their end first); without it the server reads nothing. `state` is `ok`, `unavailable` (stored entries only; `reason` is `no-transcript` before the session has a transcript Conclave can find, `removed` while the session's history is being deleted, or the read error; the transcript is the one the session's hooks report, else the newest `<id>.jsonl` under the session's `CLAUDE_CONFIG_DIR` override or the server's config dir; a remote session sends no hooks, so its host is asked over ssh for the conversation the pane's claude writes now, else the most recently written of the stored conversation, the session's `claudeSessionId` and its id, under the host's `CLAUDE_CONFIG_DIR` or `~/.claude`) or `unsupported` (`reason`: `docker`, `mode`, `adopted`). Each entry is `{ id, ts, path, relPath, kind: 'code'|'image', tool, created, added, removed, truncated, agentId? }`, where `tool` is the edit tool, `bash` for an image a Bash call produced or `sent` for one the agent sent; `relPath` is relative to the workspace (a subagent's worktree for its edits). `agents` maps a subagent id to `{ description, agentType, worktreeBranch? }`. `backfillTruncated: true` means older edits can still be loaded.
 
 `GET /api/sessions/:id/edits/:entryId` returns one edit's diff as unified text: `{ diff, truncated }` (each edit's diff is capped at 64 KiB). `404` for an edit the session does not have.
 
 `POST /api/sessions/:id/edits/older` reads the next older block, within the current conversation, of up to three transcripts, a full read budget each (with more transcripts, main and subagents take turns), and answers like the list.
 
-The edits are stored per session in `~/.codeman/edit-history/<id>.json` (mode 0600, at most 500 edits and 4 MiB of diff text, the oldest dropped), deleted when the session's record is removed (a killed pinned session keeps it; at startup, a file whose session no longer exists is deleted too) and never fed into `/api/v1/search`. No route here serves a file: the panel shows thumbnails through `file-raw` inside the workspace only; an image outside it opens in the file preview, which registers it through the attachment route.
+The edits are stored per session in `~/.conclave/edit-history/<id>.json` (mode 0600, at most 500 edits and 4 MiB of diff text, the oldest dropped), deleted when the session's record is removed (a killed pinned session keeps it; at startup, a file whose session no longer exists is deleted too) and never fed into `/api/v1/search`. No route here serves a file: the panel shows thumbnails through `file-raw` inside the workspace only; an image outside it opens in the file preview, which registers it through the attachment route.
 
 ## Git worktrees of a case
 
@@ -1641,27 +1641,27 @@ A local case whose folder is the top of a git repository can keep **worktrees** 
 ```json
 {
   "caseName": "myrepo",
-  "repoRoot": "/home/me/codeman-cases/myrepo",
-  "worktreesDir": "/home/me/codeman-cases/myrepo/.claude/worktrees",
+  "repoRoot": "/home/me/conclave-cases/myrepo",
+  "worktreesDir": "/home/me/conclave-cases/myrepo/.claude/worktrees",
   "truncated": false,
   "worktrees": [
-    { "path": "/home/me/codeman-cases/myrepo", "head": "6910cb15…", "branch": "main", "detached": false, "bare": false,
+    { "path": "/home/me/conclave-cases/myrepo", "head": "6910cb15…", "branch": "main", "detached": false, "bare": false,
       "locked": false, "prunable": false, "main": true, "isCase": true, "managed": false, "sessionCount": 0, "sessions": [] },
-    { "path": "/home/me/codeman-cases/myrepo/.claude/worktrees/fix-login", "branch": "worktree-fix-login",
+    { "path": "/home/me/conclave-cases/myrepo/.claude/worktrees/fix-login", "branch": "worktree-fix-login",
       "main": false, "isCase": false, "managed": true, "name": "fix-login",
       "sessionCount": 1, "sessions": [{ "id": "2a568379-…", "name": "w1-fix-login" }] }
   ]
 }
 ```
 
-`managed` is `true` only for `<repoRoot>/.claude/worktrees/<name>`: those are the ones Codeman starts sessions in and removes; any other worktree of the repository is listed for information. `sessionCount` counts live sessions of every owner running in that worktree (a session belongs to the deepest worktree holding its folder), `sessions` lists the ones the caller may see. `lockReason`/`prunableReason` appear when git reports them.
+`managed` is `true` only for `<repoRoot>/.claude/worktrees/<name>`: those are the ones Conclave starts sessions in and removes; any other worktree of the repository is listed for information. `sessionCount` counts live sessions of every owner running in that worktree (a session belongs to the deepest worktree holding its folder), `sessions` lists the ones the caller may see. `lockReason`/`prunableReason` appear when git reports them.
 
 `POST /api/cases/:name/worktrees` with `{ name, branch?, base? }` creates one (`201`, `{ worktree: { name, path, branch, base, head, excludeAdded, warnings } }`):
 
 - `name`: 1 to 64 characters of `A-Z a-z 0-9 . _ -`, starting with a letter or digit, no `..`, not ending in `.` or `.lock`. `400` otherwise.
 - `branch`: the NEW branch, default `worktree-<name>`. Letters, digits, `.`, `_`, `-`, `/`, then `git check-ref-format --branch` must accept it unchanged. An existing branch is `409 ALREADY_EXISTS` (never reset), and so is a name whose folder already exists.
 - `base`: where the branch starts, default `HEAD` (the case's current commit): a branch, tag or commit, resolved before anything is written (`400` when it is not a commit, which includes an empty repository).
-- `excludeAdded` lists the lines appended to the repository's local `info/exclude` (in the real common git dir, never a tracked `.gitignore`) when git did not already ignore them: `/.claude/worktrees/`, so the main checkout does not show the worktrees as untracked, `/.claude/settings.local.json`, the hooks file Codeman writes for every claude session, which would otherwise make `git worktree remove` refuse, and the agent skill copy (`/.claude/skills/codeman/`, `/.agents/skills/codeman/`: every skills folder the CLI registry names) that sessions get while `agentSkillEnabled` is on, for the same reason.
+- `excludeAdded` lists the lines appended to the repository's local `info/exclude` (in the real common git dir, never a tracked `.gitignore`) when git did not already ignore them: `/.claude/worktrees/`, so the main checkout does not show the worktrees as untracked, `/.claude/settings.local.json`, the hooks file Conclave writes for every claude session, which would otherwise make `git worktree remove` refuse, and the agent skill copy (`/.claude/skills/conclave/`, `/.agents/skills/conclave/`: every skills folder the CLI registry names) that sessions get while `agentSkillEnabled` is on, for the same reason.
 - A symlinked `.claude` or `.claude/worktrees` directory is refused (`400`): a repository cannot redirect the worktree outside itself.
 
 `DELETE /api/cases/:name/worktrees/:worktree[?deleteBranch=true]` removes a managed worktree with `git worktree remove` **without `--force`**: git refuses a worktree with modified or untracked files (or a locked one), and that refusal is the answer, `409 CONFLICT` with git's own words in `error`. A live session at or inside the worktree is `409` as well. With `deleteBranch=true` the branch is deleted with `git branch -d`, never `-D`, so an unmerged branch is kept: the response is still `200`, with `branchDeleted: false` and git's reason in `branchError`. Response: `{ removed: { name, path, branch, branchDeleted, branchError? } }`. A folder git does not list as a worktree of this repository, or a symlink in its place, is `404`/`400`. A worktree that is, sits inside, or holds a Docker case workspace is `400` too (git would run inside a folder the container writes, and the removal would delete that workspace under it). A managed worktree whose folder is gone (deleted by hand; the list reports it `prunable`) is still removable: git then only drops its record, which is what frees the name for a new worktree. A session never starts in one.
@@ -1670,13 +1670,13 @@ A local case whose folder is the top of a git repository can keep **worktrees** 
 
 ## Settings
 
-`~/.codeman/settings.json` is one file for the whole server: the synced App Settings (feature switches, the plan-usage collection switch `showPlanUsageLimits`, `runMode`, `respawnPresets`, `tunnelEnabled`, ...), plus `modelConfig`, `caseOrder`, `lastUsedCase`, `lastPickedCase` and `caseSettings`. Reads are open to every signed-in user; in multi-user mode a non-admin reads it without what is the admin's (`voiceSettings.apiKey`, the Deepgram key an admin saved, and the admin's case names in `caseOrder`, `lastUsedCase`, `lastPickedCase` and `caseSettings`). **In multi-user mode every write is admin only:** for a non-admin the routes below answer `403 FORBIDDEN` before the body is even validated, so nothing is written, no watcher is toggled and no tunnel is started. Single-user mode is unaffected. Every write to the file (these routes, and the `lastUsedCase` that `POST /api/quick-start` and `POST /api/ralph-loop/start` record before they answer) runs one at a time and replaces the file atomically (mode `0600`); the one write outside that queue is a config-backup restore, which must work on a file that does not parse. A write to a `settings.json` that exists but is not a JSON object is refused rather than starting from `{}`, which would erase every other setting: the routes below answer `409 CONFLICT` with a message naming the fix and leave the file untouched, the two starts skip their `lastUsedCase`, and an admin's `POST /api/cases/:name/rename` answers the same `409 CONFLICT`, checked before it ends any session or moves the folder. A missing or empty file still starts from `{}`.
+`~/.conclave/settings.json` is one file for the whole server: the synced App Settings (feature switches, the plan-usage collection switch `showPlanUsageLimits`, `runMode`, `respawnPresets`, `tunnelEnabled`, ...), plus `modelConfig`, `caseOrder`, `lastUsedCase`, `lastPickedCase` and `caseSettings`. Reads are open to every signed-in user; in multi-user mode a non-admin reads it without what is the admin's (`voiceSettings.apiKey`, the Deepgram key an admin saved, and the admin's case names in `caseOrder`, `lastUsedCase`, `lastPickedCase` and `caseSettings`). **In multi-user mode every write is admin only:** for a non-admin the routes below answer `403 FORBIDDEN` before the body is even validated, so nothing is written, no watcher is toggled and no tunnel is started. Single-user mode is unaffected. Every write to the file (these routes, and the `lastUsedCase` that `POST /api/quick-start` and `POST /api/ralph-loop/start` record before they answer) runs one at a time and replaces the file atomically (mode `0600`); the one write outside that queue is a config-backup restore, which must work on a file that does not parse. A write to a `settings.json` that exists but is not a JSON object is refused rather than starting from `{}`, which would erase every other setting: the routes below answer `409 CONFLICT` with a message naming the fix and leave the file untouched, the two starts skip their `lastUsedCase`, and an admin's `POST /api/cases/:name/rename` answers the same `409 CONFLICT`, checked before it ends any session or moves the folder. A missing or empty file still starts from `{}`.
 
 | Method | Path                          | Body                                 | Notes |
 | ------ | ----------------------------- | ------------------------------------ | ----- |
 | `GET`  | `/api/settings`               | none                                 | The stored settings object. Never writes. For a non-admin in multi-user mode, without `voiceSettings.apiKey`, `caseOrder`, `lastUsedCase`, `lastPickedCase` and `caseSettings`. |
-| `PUT`  | `/api/settings`               | partial settings (strict schema)     | Merged into the stored file; services (watchers, tunnel, tmux history limit) reconcile to the merged result. `caseSettings` (per-case run options, `{ [case]: { agentTeams, opusContext1m } }`) is merged per case inside the serialised writer, so devices saving different cases never overwrite each other; it is ignored while `syncCaseState` is not `true` and answers `400` past 500 cases. `403 FORBIDDEN` for a non-admin in multi-user mode. A tunnel enable with no login (no `CODEMAN_PASSWORD`, not multi-user) is refused separately (`403 OPERATION_FAILED`, resend with `acknowledgeUnauthTunnel: true`) unless the server runs with `CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL=1` or `--allow-unauthenticated-tunnel`. `CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK` does not count; when it is set, the refusal says so. An enable without that authorization is accepted only while the tunnel is already running and never stores `tunnelEnabled: true`; if the tunnel stops before the request would start it, it is not restarted and the answer is the same `403 OPERATION_FAILED` (the request's other settings are saved). |
-| `GET`  | `/api/tunnel/status`          | none                                 | `{ running, url, loginConfigured }`. `loginConfigured` is `true` when a login protects the server (`CODEMAN_PASSWORD` set or multi-user mode on), the same test the tunnel guard above applies; with `false` the browser asks before every tunnel enable. Neither opt-in variable makes it `true`. |
+| `PUT`  | `/api/settings`               | partial settings (strict schema)     | Merged into the stored file; services (watchers, tunnel, tmux history limit) reconcile to the merged result. `caseSettings` (per-case run options, `{ [case]: { agentTeams, opusContext1m } }`) is merged per case inside the serialised writer, so devices saving different cases never overwrite each other; it is ignored while `syncCaseState` is not `true` and answers `400` past 500 cases. `403 FORBIDDEN` for a non-admin in multi-user mode. A tunnel enable with no login (no `CONCLAVE_PASSWORD`, not multi-user) is refused separately (`403 OPERATION_FAILED`, resend with `acknowledgeUnauthTunnel: true`) unless the server runs with `CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL=1` or `--allow-unauthenticated-tunnel`. `CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK` does not count; when it is set, the refusal says so. An enable without that authorization is accepted only while the tunnel is already running and never stores `tunnelEnabled: true`; if the tunnel stops before the request would start it, it is not restarted and the answer is the same `403 OPERATION_FAILED` (the request's other settings are saved). |
+| `GET`  | `/api/tunnel/status`          | none                                 | `{ running, url, loginConfigured }`. `loginConfigured` is `true` when a login protects the server (`CONCLAVE_PASSWORD` set or multi-user mode on), the same test the tunnel guard above applies; with `false` the browser asks before every tunnel enable. Neither opt-in variable makes it `true`. |
 | `GET`  | `/api/execution/model-config` | none                                 | `modelConfig` (cron's and the plan orchestrator's default model). |
 | `PUT`  | `/api/execution/model-config` | `{ defaultModel?, agentTypeOverrides?, ... }` | Replaces `modelConfig`. `403 FORBIDDEN` for a non-admin in multi-user mode. |
 | `PUT`  | `/api/cases/order`            | `{ order: string[] }`                | The one case order every user's `GET /api/cases` is sorted by. `403 FORBIDDEN` for a non-admin in multi-user mode. |
@@ -1750,7 +1750,7 @@ Result (`data`):
 - `unsupported[]` — labels of enabled agent CLIs with no known MCP config file (nothing is guessed).
   - Only installed CLIs are listed: one that is not installed is left out, as a supported CLI that is not installed reads `absent`.
 
-The result carries server **names** only, never `env` values, `headers` or file content. Each changed file keeps its previous content as `<file>.codeman-bak` (overwritten by each sync); a file that receives servers carrying `env` or `headers` is left mode `0600`.
+The result carries server **names** only, never `env` values, `headers` or file content. Each changed file keeps its previous content as `<file>.conclave-bak` (overwritten by each sync); a file that receives servers carrying `env` or `headers` is left mode `0600`.
 
 ## Prompt-cache keep-warm
 
@@ -1768,7 +1768,7 @@ Timestamped snapshots of the files that hold what a user has customized (`src/co
 
 Tracked files (a fixed list, relative to the data dir): `settings.json`, `clis.json`, `custom-model-hosts.json`, `webhook.json`, `intents.json`, `linked-cases.json`, `remote-hosts.json`, `remote-cases.json`, `docker-hosts.json`, `docker-cases.json`, `webviews.json`, `push-keys.json`, `users.json`, `.env`. Session state (`state.json`, which also holds cron jobs and respawn presets), logs, the hook secret and caches are not.
 
-Settings (synced, in `settings.json`): `configBackupEnabled` (absent = on), `configBackupDir` (absolute path, `~` expanded; empty = `<data dir>/backups/config`), `configBackupKeepCount` (2–500, default 20), `configBackupKeepDays` (0–3650, default 30; `0` = no age limit). A key absent from `settings.json` means the retention the newest backup in the folder recorded, and the default only when none did. Retention only ever deletes snapshot folders Codeman made there, and never the newest one. Each snapshot is a `0700` folder named `cfg-YYYYMMDD-HHMMSS` (server local time; `-2`, `-3`… on a same-second collision) holding the tracked files under their own names plus a `manifest.json` (`id`, `createdAt`, `reason` of `startup`/`auto`/`manual`/`pre-restore`, `appVersion`, the change-check `hash`, an `origin` id, the `keepCount` and `keepDays` in force, and a SHA-256 and size per file), all `0600`. A snapshot is never dated earlier than the instance's newest one, so a clock that read ahead once does not make every later pass write a copy. All four routes answer `503 OPERATION_FAILED` when a custom folder does not respond, and diff and restore answer `409` for a symlinked or group/world-accessible backup as well as a checksum mismatch. Only folders with that name and a valid manifest are listed, restored or pruned. Full guide: `docs/wiki/Config-Backups.md`.
+Settings (synced, in `settings.json`): `configBackupEnabled` (absent = on), `configBackupDir` (absolute path, `~` expanded; empty = `<data dir>/backups/config`), `configBackupKeepCount` (2–500, default 20), `configBackupKeepDays` (0–3650, default 30; `0` = no age limit). A key absent from `settings.json` means the retention the newest backup in the folder recorded, and the default only when none did. Retention only ever deletes snapshot folders Conclave made there, and never the newest one. Each snapshot is a `0700` folder named `cfg-YYYYMMDD-HHMMSS` (server local time; `-2`, `-3`… on a same-second collision) holding the tracked files under their own names plus a `manifest.json` (`id`, `createdAt`, `reason` of `startup`/`auto`/`manual`/`pre-restore`, `appVersion`, the change-check `hash`, an `origin` id, the `keepCount` and `keepDays` in force, and a SHA-256 and size per file), all `0600`. A snapshot is never dated earlier than the instance's newest one, so a clock that read ahead once does not make every later pass write a copy. All four routes answer `503 OPERATION_FAILED` when a custom folder does not respond, and diff and restore answer `409` for a symlinked or group/world-accessible backup as well as a checksum mismatch. Only folders with that name and a valid manifest are listed, restored or pruned. Full guide: `docs/wiki/Config-Backups.md`.
 
 | Method | Path                                 | Body | Notes                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------ | ------------------------------------ | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1779,7 +1779,7 @@ Settings (synced, in `settings.json`): `configBackupEnabled` (absent = on), `con
 
 ## Webhook notifications
 
-Posts the Web Push events to ntfy, Slack, Discord or a generic JSON URL (Settings → Notifications). Off by default. The webhook URL is a bearer secret (anyone holding a Slack/Discord URL can post as it), so it lives in `~/.codeman/webhook.json` (0600), is **never returned**, and is kept out of `settings.json`. All three routes answer `403` for a non-admin in multi-user mode.
+Posts the Web Push events to ntfy, Slack, Discord or a generic JSON URL (Settings → Notifications). Off by default. The webhook URL is a bearer secret (anyone holding a Slack/Discord URL can post as it), so it lives in `~/.conclave/webhook.json` (0600), is **never returned**, and is kept out of `settings.json`. All three routes answer `403` for a non-admin in multi-user mode.
 
 | Method | Path                 | Body                                         | Notes |
 | ------ | -------------------- | -------------------------------------------- | ----- |
@@ -1791,20 +1791,20 @@ Delivery goes through the same egress guard as web tabs (refused on the resolved
 
 ## Discord bridge
 
-One thread per tab in a private Discord channel, alerts out and replies typed back in. Setup (bot, least-privilege permissions, IDs) is in [discord-bridge.md](discord-bridge.md). The bot token is a bearer secret: stored in `~/.codeman/discord.json` (0600), never returned, and the three settings routes are admin only in multi-user mode.
+One thread per tab in a private Discord channel, alerts out and replies typed back in. Setup (bot, least-privilege permissions, IDs) is in [discord-bridge.md](discord-bridge.md). The bot token is a bearer secret: stored in `~/.conclave/discord.json` (0600), never returned, and the three settings routes are admin only in multi-user mode.
 
 | Method | Path | Body | Notes |
 | ------ | ------ | ------ | ------ |
 | `GET` | `/api/discord` | none | Config without the token, plus `hasToken`, `tokenMasked`, `gateway` (`off` \| `connecting` \| `connected` \| `error`), `gatewayError` and `lastResult`. |
 | `PUT` | `/api/discord` | `{ enabled?, token?, guildId?, parentChannelId?, allowedUserIds?, threadCreation?, onSessionDelete?, staleThreads?, pingMode?, scope?, startupHint? }` (strict) | `threadCreation`: `lazy` \| `onSessionStart`. `onSessionDelete`: `keep` \| `archive` \| `delete`. `pingMode`: `off` \| `critical` \| `all`. `scope`: `attention` \| `all`. An absent `token` keeps the saved one; `""` clears it. `400` for a non-numeric id or enabling without a token, guild, channel and at least one allowed user. |
 | `POST` | `/api/discord/test` | none | Posts one message to the parent channel with the saved config, even while disabled. `200` with `data.ok`; `400` if no token or channel is saved. |
-| `POST` | `/api/sessions/:id/discord-notify` | `{ message, urgent?, file? }` (strict, message 1 to 1500 characters) | A CLI asks for the user: posts into that tab's thread, pinging when `urgent`. `file` is an absolute path inside the tab's working folder (real path, regular file, at most 8 MB, not on the attachment blocklist, local sessions only) uploaded with the post; `400` otherwise. A `200` carries the delivery result: `data.ok` is `false` (with `data.error`) when Discord refused or failed the post. `409` while the bridge is disabled, `429` past 6 posts a minute per tab. The `codeman notify "message" [--urgent] [--file path]` command wraps this route. |
+| `POST` | `/api/sessions/:id/discord-notify` | `{ message, urgent?, file? }` (strict, message 1 to 1500 characters) | A CLI asks for the user: posts into that tab's thread, pinging when `urgent`. `file` is an absolute path inside the tab's working folder (real path, regular file, at most 8 MB, not on the attachment blocklist, local sessions only) uploaded with the post; `400` otherwise. A `200` carries the delivery result: `data.ok` is `false` (with `data.error`) when Discord refused or failed the post. `409` while the bridge is disabled, `429` past 6 posts a minute per tab. The `conclave notify "message" [--urgent] [--file path]` command wraps this route. |
 
-Only replies from `allowedUserIds`, in `guildId`, inside a thread the bridge created are typed into a session, as one printable line plus Enter (a lone digit while a permission or question is pending goes as the key alone), at most one per second per tab. Attached files are saved under `.codeman-discord/` in the tab's folder and their paths appended to that line (see [discord-bridge.md](discord-bridge.md)).
+Only replies from `allowedUserIds`, in `guildId`, inside a thread the bridge created are typed into a session, as one printable line plus Enter (a lone digit while a permission or question is pending goes as the key alone), at most one per second per tab. Attached files are saved under `.conclave-discord/` in the tab's folder and their paths appended to that line (see [discord-bridge.md](discord-bridge.md)).
 
 ## Diagnostics
 
-`GET /api/doctor[?category=core|office|other]` returns the `codeman doctor --json` report (`platform`, `summary`, `tools[]` with `status` `ok` \| `missing` \| `outdated` \| `skipped` \| `error`, `version`, `path`, `installHint`). The probe engine is synchronous, so it runs in a child process of the same entry script, never on the server's event loop (30 s timeout). It names install paths and versions, so it is admin only in multi-user mode (`403`). `400` for an unknown category, `500` if the child produces no report.
+`GET /api/doctor[?category=core|office|other]` returns the `conclave doctor --json` report (`platform`, `summary`, `tools[]` with `status` `ok` \| `missing` \| `outdated` \| `skipped` \| `error`, `version`, `path`, `installHint`). The probe engine is synchronous, so it runs in a child process of the same entry script, never on the server's event loop (30 s timeout). It names install paths and versions, so it is admin only in multi-user mode (`403`). `400` for an unknown category, `500` if the child produces no report.
 
 ## Local model
 
@@ -1855,7 +1855,7 @@ A probe that fails is an answer, not an error: a server that is not on macOS, or
 - `hardware`: what the server sees of the machine it runs on.
   - `platform`, `arch`: `process.platform` and `os.arch()` of the server process. `arm64: true` means the machine is Apple silicon whatever `arch` says; `translated: true` means the server process runs under Rosetta.
   - `memBytes`, `memGb` (the bytes as decimal GB text, `"51.5"` for a 48 GB Mac) and `memClassGb` (the memory size the Mac is sold as: 16, 32, 48; `0` when the size could not be read). `memClassGb` is what to show as the installed memory: it is the number on the box and in About This Mac. It is the one size here that is not decimal GB.
-  - `chip`, `model`, `macosVersion`, `macosMajor`, `wiredLimitMb` (`0` means not set), `freeDiskBytes` and `freeDiskGb` (free space on the filesystem of Codeman's data directory). Each is absent when it could not be read.
+  - `chip`, `model`, `macosVersion`, `macosMajor`, `wiredLimitMb` (`0` means not set), `freeDiskBytes` and `freeDiskGb` (free space on the filesystem of Conclave's data directory). Each is absent when it could not be read.
   - `source`: `sysctl` (the one bounded `sysctl` call answered), `os-fallback` (macOS, but that call failed: memory, architecture, the chip name and the free disk space come from Node, and nothing only `sysctl` knows, such as `arm64`, `translated`, `model`, `macosVersion`, `macosMajor` or `wiredLimitMb`, is present) or `not-probed` (not macOS, nothing was run).
 - `recommendation`:
   - `verdict`: `ok`, `limited` or `none`. `limited` is a statement about the Mac: no model with 12 billion parameters or more fits its memory, so what it can run handles small edits and questions and does not replace a cloud model. It is judged on every model that fits, before the free disk space is looked at and whatever the pick is. With `ok` the pick can still be a small model (a larger one may be slow, have no speed figure or have no room on the disk); `notes` then says so.
@@ -1880,13 +1880,13 @@ A probe that fails is an answer, not an error: a server that is not on macOS, or
   - `progress` (while a download runs, and as it stood on a paused or failed job): `completedBytes`, `totalBytes`, `completedGb`, `totalGb`, and while it moves `bytesPerSecond`, `mbPerSecond` (whole decimal megabytes per second as text) and `secondsLeft`. During the `model` step both byte figures come from the download's own lines, not from the catalogue.
   - `error` (with `failed`; with `installed` only when something blocks a session): `{ code, message: { text, vars? }, next, nextModel?, detail? }`. `next` is the ONE action that helps: `retry` (`POST .../resume`), `other-port` (`POST .../resume` or `.../runtime` with `newPort: true`), `next-model` (choose again; `nextModel` is `{ modelId, modelLabel }` when the server knows one), `start` (`POST .../runtime`) or `remove` (`DELETE`). `detail` is raw text for the curious (an installer's last lines), not translated.
   - `model` (`{ id, label }`), `cli`, `cliLabel`, `context`: the choice of the job or of the installation. With `installed`, `cli` is the DEFAULT agent CLI, the one a client that names none starts: the agent of the installation while it can be started, else the first row of `harnesses` that can. `port`: the runtime's loopback port, once chosen.
-  - `running`: the runtime Codeman started is alive right now. A runtime the person stopped is `running: false` with no `error`.
+  - `running`: the runtime Conclave started is alive right now. A runtime the person stopped is `running: false` with no `error`.
   - `loaded` (with `installed`): what the runtime reported when the job checked the loaded model: `context`, `memoryBytes`, `memoryGb`, `onGpu`.
   - `endpointId` (with `installed`): the saved model endpoint a session is started on, with `cli` or with any row of `harnesses` that offers `start-session`.
   - `developerTools`: `present`, `missing` (the Mac has no Xcode or Command Line Tools, so macOS will offer to install them the first time an agent runs `git` or `python3`) or `unknown`.
   - `runtime`: `{ version, installed, downloadBytes, downloadGb, unpackedGb }`. `downloadBytes` is `0` once the runtime is unpacked.
   - `folder`: the absolute folder everything of this feature is kept in.
-  - `library[]`: the models on this machine, the model in use first. Empty with `idle` (no runtime is there to ask). Each row: `id` (the name the runtime lists, `name:tag`), `label`, `context?` (the context it was checked with), `sizeBytes?` and `sizeGb?` (its size on disk as the runtime reports it, else as recorded when it was checked), `active` (it is the model in use), `verified` (Codeman checked it), `status` and `actions[]`. `status` is `ready`, `changed` (checked, and the runtime now reports another digest under the name), `missing` (checked, and the runtime no longer lists it) or `unverified` (the runtime lists it and Codeman never checked it: a model an earlier Remove kept, the model of a job that has not passed its check, or one another program pulled through the runtime's port). `actions` is what the server accepts for THAT row right now, out of `use` and `delete`; `delete` needs the running runtime, and a name that is not a plain `name:tag` is listed with no action.
+  - `library[]`: the models on this machine, the model in use first. Empty with `idle` (no runtime is there to ask). Each row: `id` (the name the runtime lists, `name:tag`), `label`, `context?` (the context it was checked with), `sizeBytes?` and `sizeGb?` (its size on disk as the runtime reports it, else as recorded when it was checked), `active` (it is the model in use), `verified` (Conclave checked it), `status` and `actions[]`. `status` is `ready`, `changed` (checked, and the runtime now reports another digest under the name), `missing` (checked, and the runtime no longer lists it) or `unverified` (the runtime lists it and Conclave never checked it: a model an earlier Remove kept, the model of a job that has not passed its check, or one another program pulled through the runtime's port). `actions` is what the server accepts for THAT row right now, out of `use` and `delete`; `delete` needs the running runtime, and a name that is not a plain `name:tag` is listed with no action.
   - `store?`: `{ bytes, gb }`, what the model store takes on disk (the files of its blob folder, so shared layers count once and an interrupted download is included). Present in every state once it was measured; cached for about thirty seconds.
   - `harnesses[]`: the agent CLIs a session on the model in use can be started with, the default one first, then by the catalogue's rank. The agent is chosen per session: a session is started with `mode` set to a row's `cli` and `customModel: { endpointId, modelId }`. Empty in every state but `installed`. Each row: `cli`, `cliLabel`, `default` (true on the row `install.cli` names), `status`, `installCommand?` (with `installable` and `installing`: the literal command `POST .../agent` runs), `slowFirstTurn?` (the first answer takes minutes), `readyMark?` (a literal without white space that the agent's composer draws once it takes input: what a script waits for on `GET /api/sessions/:id/wait-output` before it sends the first prompt; absent for an agent with no measured mark. A mark says the composer is there, not that nothing else is: DeepSeek Harness with dsh-TUI 0.19 opens a setup guide whose cursor is its `❯` too until a person has finished it once, so a script reads the pane after the mark), `error?` (`{ message, detail? }`: the last install of this agent through `POST .../agent` failed; kept in memory only) and `actions[]` (`start-session`, `install`). `status` is `ready` (it can be started, the answer the Run menu gets), `installable` (not on this machine, and `POST .../agent` installs it), `installing` (that install is running; the model stays as it is) or `setup-needed` (not startable, and one command does not make it so: DeepSeek Harness without a terminal profile, or a command that needs an administrator; set it up from the Run menu or a terminal).
   - `actions[]`: exactly what the server accepts right now, out of `install` (with `installed`: add another model), `cancel`, `resume`, `start`, `stop`, `remove` (with `idle` only while `store` holds something), `use` and `delete-model` (only while a row of `library` offers them), `install-agent` (only while a row of `harnesses` offers `install`) and `start-session` (not a route here: start a session on `endpointId`; offered only while the runtime runs, nothing blocks a session and, when `harnesses` is known, at least one agent CLI can be started).
@@ -1932,8 +1932,8 @@ same speech-to-text service the CLI's own `/voice` mode uses. Gated on the synce
 
 ## Authentication
 
-Optional HTTP Basic (`CODEMAN_USERNAME`/`CODEMAN_PASSWORD`) → opaque
-`codeman_session` cookie. When enabled, unauthenticated requests get
+Optional HTTP Basic (`CONCLAVE_USERNAME`/`CONCLAVE_PASSWORD`) → opaque
+`conclave_session` cookie. When enabled, unauthenticated requests get
 `401 UNAUTHORIZED`; rate-limited requests get `429 RATE_LIMITED`. See
 [`security-architecture.md`](security-architecture.md).
 

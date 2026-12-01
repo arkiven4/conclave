@@ -14,7 +14,7 @@
  *    is visible ONLY for a host with a wake target. The timer is the one thing here that
  *    is not user-driven, and each poll is a TCP connect to the host — the same
  *    timer-driven traffic invariant #2 rejects keepalives for: it cannot wake a host,
- *    but it can keep an activity-based suspend timer from firing. So a host Codeman
+ *    but it can keep an activity-based suspend timer from firing. So a host Conclave
  *    could not wake anyway is never polled on a timer. A host behind a jump host or
  *    SOCKS proxy (`probeable: false`) is never polled at all: the probe cannot reach
  *    it, so its answer would only ever be a false "asleep". The endpoint shares the
@@ -29,15 +29,15 @@
  *  - SSE (`remote:hostWaking`, `remote:hostWakeFailed`, `remote:sessionReconnected`)
  *    keeps the banner in sync while a wake is running.
  *
- * @mixin Extends CodemanApp.prototype via Object.assign
- * @dependency app.js (CodemanApp class, this.sessions, this.activeSessionId, showToast)
+ * @mixin Extends ConclaveApp.prototype via Object.assign
+ * @dependency app.js (ConclaveApp class, this.sessions, this.activeSessionId, showToast)
  * @dependency constants.js (SSE_EVENTS — the remote:hostWaking / remote:hostWakeFailed names)
  * @loadorder 12.2 — loaded after session-ui.js, before webview-tabs.js
  */
 
 const HOST_WAKE_POLL_MS = 30_000;
 
-Object.assign(CodemanApp.prototype, {
+Object.assign(ConclaveApp.prototype, {
   /** Per-tab banner state (single active session at a time). */
   _hostWake: null,
   /** The page-wide poller interval (created once, see `_ensureHostWakePoller`). */
@@ -271,7 +271,7 @@ Object.assign(CodemanApp.prototype, {
    * is not allowed to see — the save is admin-only, and that is what it should say.
    */
   _wakeConfigUnavailableMessage() {
-    const me = window.__codemanUser || {};
+    const me = window.__conclaveUser || {};
     return me.multiUser && me.role !== 'admin' ? 'Wake-on-LAN configuration is admin-only' : 'Remote host not found';
   },
 
@@ -381,7 +381,7 @@ Object.assign(CodemanApp.prototype, {
    * SSE `remote:hostWaking` — a wake is running (ours or one started by typing).
    *
    * ⚠️ The ONLY definition of this handler: `panels-ui.js` must not define it too.
-   * Both mix into `Codeman.prototype` and this file loads later, so a second copy
+   * Both mix into `Conclave.prototype` and this file loads later, so a second copy
    * would be silently shadowed (the guard in `sse-dispatch-table.test.ts` sees that a
    * handler exists, not that two modules claim the same name). The toast is
    * deliberately UNCONDITIONAL — a wake can start for a background session (input on

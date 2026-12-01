@@ -1,5 +1,5 @@
 /**
- * @fileoverview The HTTP client of the model runtime: what Codeman asks its own runtime on
+ * @fileoverview The HTTP client of the model runtime: what Conclave asks its own runtime on
  * the loopback port, and the pure functions that read the answers.
  *
  * What it asks:

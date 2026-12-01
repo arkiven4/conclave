@@ -134,7 +134,7 @@ describe('skill lifecycle routes', () => {
     });
     await createAgent({ id: 'ro', name: 'Ro' });
     await recordAgentSession('sess-ro', { agentId: 'ro', startedAt: 1, mode: 'claude' });
-    const h = { 'x-codeman-parent-session': 'sess-ro' };
+    const h = { 'x-conclave-parent-session': 'sess-ro' };
     await saveSkill('ro', { name: 'tdd', description: 'Test first', body: 'write the test', ...w() }, 'create');
 
     let r = await app.inject({

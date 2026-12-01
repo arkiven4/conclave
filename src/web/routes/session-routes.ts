@@ -160,7 +160,7 @@ import {
   refreshUserAgentSkill,
   seedAgentSessionPreamble,
   applyWorkspaceHooks,
-  refreshStaleCodemanHooks,
+  refreshStaleConclaveHooks,
   applyApprovalHookFile,
 } from '../../hooks-config.js';
 import { generateClaudeMd } from '../../templates/claude-md.js';
@@ -235,11 +235,10 @@ import {
 import { readDeepSeekLastResponse } from '../../deepseek-transcript.js';
 import { appendClaudeCustomTitle } from '../../claude-session-title.js';
 import { UPLOADS_DIR } from '../paste-image-gc.js';
-import { LEGACY_AUTH_COOKIE_NAME } from '../conclave-names.js';
 
 // Path to linked-cases registry (same file used by case-routes resolveCasePath)
 const LINKED_CASES_FILE = dataPath('linked-cases.json');
-const CODEMAN_CONFIG_DIR = getDataDir();
+const CONCLAVE_CONFIG_DIR = getDataDir();
 
 const SAFE_CASE_NAME = /^[a-zA-Z0-9_-]+$/;
 
@@ -535,9 +534,9 @@ export function imageMagicMatchesExt(data: Buffer, ext: string): boolean {
 }
 
 /**
- * Create or re-verify `{workingDir}/.codeman-uploads` for a prompt upload, or
+ * Create or re-verify `{workingDir}/.conclave-uploads` for a prompt upload, or
  * null when something other than a regular directory sits there. An agent or
- * postinstall script could plant `.codeman-uploads -> ~/.ssh/` and redirect
+ * postinstall script could plant `.conclave-uploads -> ~/.ssh/` and redirect
  * future writes outside workingDir: lstat (not stat) sees the symlink itself,
  * and mkdir without `recursive` does not follow one for the leaf either;
  * O_EXCL|O_NOFOLLOW on the file open makes the write itself symlink-safe.
@@ -857,12 +856,12 @@ function currentSignalForWait(
 
 // ── Worker liveness for tmux-backed sessions ────────────────────────────────
 //
-// `session.pid` is the LOCAL `tmux attach` client, not the worker. Codeman sets
+// `session.pid` is the LOCAL `tmux attach` client, not the worker. Conclave sets
 // `remain-on-exit on` for every session it creates, so when the command inside the
 // pane exits, tmux keeps the pane (`pane_dead=1`), the tmux session survives, the
 // attach client keeps running and `pid` never goes null — no `exit` event is emitted
 // and nothing in `Session` changes. Measured on a shell worker killed with `exit 42`:
-// tmux reports `pane_dead=1 status=42` while Codeman reports `pid=309406 status=idle`
+// tmux reports `pane_dead=1 status=42` while Conclave reports `pid=309406 status=idle`
 // and the DEFAULT wait answers `{signal:"idle", immediate:true}` in 0 ms for a corpse.
 // So the liveness check has to ask the mux layer. `pid === null` still matters: it is
 // the right (and only) answer for a direct-PTY session, which has no pane to ask about.
@@ -986,7 +985,7 @@ export function _paneDeathWatcherCount(): number {
  * Inject the agent skill into a case on create, surfacing only the REFUSALS.
  *
  * `applyAgentSkill` declines two shapes rather than writing through them ('foreign':
- * an unmarked skills/codeman the user authored; 'symlink': the skill dir or its
+ * an unmarked skills/conclave the user authored; 'symlink': the skill dir or its
  * parent is a link). Both were silent: `agentSkillEnabled` is on (the default since
  * 1.50.0), nothing appears in the case, and there is nowhere to look for why. The ordinary outcomes
  * ('installed'/'refreshed'/'unchanged') stay unlogged since they would print on every
@@ -998,8 +997,8 @@ export function _paneDeathWatcherCount(): number {
 async function injectAgentSkill(casePath: string, dir: AgentSkillDir): Promise<void> {
   const skillDir = agentSkillDirFor(casePath, dir);
   try {
-    // Claude Code loads a same-named USER-LEVEL skill (`~/.claude/skills/codeman`,
-    // written once by `codeman skill install`) over the case copy injected below, so a
+    // Claude Code loads a same-named USER-LEVEL skill (`~/.claude/skills/conclave`,
+    // written once by `conclave skill install`) over the case copy injected below, so a
     // stale user copy silently replaces every fresh injection (observed 2026-08-14: an
     // old copy cost every spawned worker its lineage arc and the fast path). Keep it
     // current on the same trigger. Refresh-only + marker-guarded; quiet on refusal,
@@ -1008,11 +1007,11 @@ async function injectAgentSkill(casePath: string, dir: AgentSkillDir): Promise<v
     const result = await applyAgentSkill(casePath, true, dir);
     if (result === 'foreign') {
       console.warn(
-        `[agent-skill] not injected: ${skillDir} exists but is not Codeman-managed (no marker), refusing to touch it. Remove that copy if you want the packaged skill there.`
+        `[agent-skill] not injected: ${skillDir} exists but is not Conclave-managed (no marker), refusing to touch it. Remove that copy if you want the packaged skill there.`
       );
     } else if (result === 'symlink') {
       console.warn(
-        `[agent-skill] not injected: ${skillDir}, its parent or its reference folder is a symlink, refusing to write through it. Replace it with a real directory to let Codeman install the skill.`
+        `[agent-skill] not injected: ${skillDir}, its parent or its reference folder is a symlink, refusing to write through it. Replace it with a real directory to let Conclave install the skill.`
       );
     }
   } catch (err: unknown) {
@@ -1030,7 +1029,7 @@ async function injectAgentSkill(casePath: string, dir: AgentSkillDir): Promise<v
 /**
  * A "Resume"/"continue" request for a NEW omp-mode session (the frontend's
  * resumeHistorySession(), or anyone hitting the API directly) carries
- * `continueSession: true` but no id — omp has none to give it, since Codeman
+ * `continueSession: true` but no id — omp has none to give it, since Conclave
  * has never tracked its own conversation UUID. Left as `--continue`, that
  * picks whichever session file in the directory is newest, which silently
  * drifts to the WRONG conversation the moment a second omp session (this
@@ -1138,7 +1137,7 @@ export function registerSessionRoutes(
         resolveRemote: async (session) => {
           const remote = session.remote;
           if (!remote) return undefined;
-          const hosts = await readRemoteHosts(CODEMAN_CONFIG_DIR);
+          const hosts = await readRemoteHosts(CONCLAVE_CONFIG_DIR);
           return rehydrateRemoteHostFields(remote, new Map(hosts.map((host) => [host.id, host])));
         },
       })
@@ -1161,7 +1160,6 @@ export function registerSessionRoutes(
     webviewCapabilities.revokeOwner(ownerFor(req));
     htmlViewCapabilities.revokeOwner(ownerFor(req));
     reply.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
-    reply.clearCookie(LEGACY_AUTH_COOKIE_NAME, { path: '/' });
     return {};
   });
 
@@ -1245,7 +1243,7 @@ export function registerSessionRoutes(
         return createErrorResponse(ApiErrorCode.FORBIDDEN, 'Remote hosts are admin-only in multi-user mode');
       }
       const { hostId, remoteSessionName } = body.attachRemoteSession;
-      const host = (await readRemoteHosts(CODEMAN_CONFIG_DIR)).find((item) => item.id === hostId);
+      const host = (await readRemoteHosts(CONCLAVE_CONFIG_DIR)).find((item) => item.id === hostId);
       if (!host) return createErrorResponse(ApiErrorCode.NOT_FOUND, 'Remote host not found');
       // An explicit wake request is the only thing that may wake a host, and the user
       // pressing Attach IS one (see quick-start for the same gate, and
@@ -1305,9 +1303,9 @@ export function registerSessionRoutes(
     // envOverrides flow through Session → tmux setenv (ephemeral, per-session).
     //
     // For keys the caller is actively setting, strip any stale disk entry a prior
-    // Codeman version may have written. Scope limited to:
+    // Conclave version may have written. Scope limited to:
     //   - Claude mode (OpenCode/Codex/Gemini/Antigravity don't read .claude/settings.local.json)
-    //   - workingDir inside CASES_DIR / the per-user case space (Codeman's managed
+    //   - workingDir inside CASES_DIR / the per-user case space (Conclave's managed
     //     territory — we never mutate .claude/settings.local.json in arbitrary user
     //     repos that POST /api/sessions can target, as those may have hand-authored
     //     values).
@@ -1332,16 +1330,16 @@ export function registerSessionRoutes(
     // Plan-usage telemetry (App Settings → header chip): no request-time field
     // here anymore, and NO disk write — a settings.local.json statusLine used
     // to take precedence over the user's own global/project statusLine for ANY
-    // `claude` run in that directory, including entirely outside Codeman, with
+    // `claude` run in that directory, including entirely outside Conclave, with
     // no disclosure and no way to undo it (real bug, found 2026-08-31).
     // TmuxManager.createSession reads the persisted `showPlanUsageLimits`
     // setting FRESH at spawn (readPlanUsageTelemetryEnabled in hooks-config.ts)
     // and resolves it into an EPHEMERAL `claude --settings` CLI flag — never
-    // written to disk, so a plain `claude` run outside Codeman is untouched —
+    // written to disk, so a plain `claude` run outside Conclave is untouched —
     // and applies uniformly to every claude creation path (this route, cron,
     // the Ralph Loop API, quick-start), not just this one. That resolution
     // also self-heals: it strips any legacy disk-written exporter an older
-    // Codeman build left behind.
+    // Conclave build left behind.
 
     // Hooks for the workspace this session runs in (install vs refresh-only is the
     // `workspaceHooksEnabled` setting; see applyWorkspaceHooks). Never for a remote
@@ -1558,7 +1556,7 @@ export function registerSessionRoutes(
 
   /**
    * Wrap a tmux session a HUMAN started (local, in a container, or over ssh) in a
-   * Codeman session, so it appears as a tab and can be driven from the browser.
+   * Conclave session, so it appears as a tab and can be driven from the browser.
    *
    * Four things make this safe, and each is load-bearing:
    *
@@ -1654,7 +1652,7 @@ export function registerSessionRoutes(
     };
 
     if (target.location === 'docker') {
-      const hosts = await readDockerHosts(CODEMAN_CONFIG_DIR);
+      const hosts = await readDockerHosts(CONCLAVE_CONFIG_DIR);
       const host = hosts.find((h) => h.id === target.hostId);
       if (!target.containerName) {
         return createErrorResponse(ApiErrorCode.INVALID_INPUT, 'Container name missing for a docker candidate');
@@ -1668,7 +1666,7 @@ export function registerSessionRoutes(
         context: host?.context,
       };
     } else if (target.location === 'remote') {
-      const host = (await readRemoteHosts(CODEMAN_CONFIG_DIR)).find((h) => h.id === target.hostId);
+      const host = (await readRemoteHosts(CONCLAVE_CONFIG_DIR)).find((h) => h.id === target.hostId);
       if (!host) return createErrorResponse(ApiErrorCode.NOT_FOUND, 'Remote host not found');
       adopt.remote = {
         hostId: host.id,
@@ -1704,7 +1702,7 @@ export function registerSessionRoutes(
       owner,
       parentSessionId: resolveParentSessionId(ctx, req, body.parentSessionId, owner),
     });
-    // The view session name is derived from the Codeman session id, so it can only
+    // The view session name is derived from the Conclave session id, so it can only
     // be filled once the Session exists.
     adopt.viewSession = foreignViewSessionName(session.id);
 
@@ -1787,7 +1785,7 @@ export function registerSessionRoutes(
     if (session.isAdopted) {
       return createErrorResponse(
         ApiErrorCode.INVALID_INPUT,
-        'Custom model endpoints are not available for adopted sessions: Codeman did not start this agent'
+        'Custom model endpoints are not available for adopted sessions: Conclave did not start this agent'
       );
     }
     if (session.isBusy()) {
@@ -1815,7 +1813,7 @@ export function registerSessionRoutes(
     if (!endpoint) {
       return createErrorResponse(ApiErrorCode.NOT_FOUND, 'Model endpoint not found');
     }
-    // The model Codeman runs on this Mac: only while its own runtime is up, and only the model
+    // The model Conclave runs on this Mac: only while its own runtime is up, and only the model
     // that was installed, with the digest stored then (undefined for every other endpoint).
     // Before anything is written or restarted.
     const localModelRefusal =
@@ -2114,7 +2112,7 @@ export function registerSessionRoutes(
     if (session.isAdopted) {
       return createErrorResponse(
         ApiErrorCode.INVALID_INPUT,
-        'One-shot prompts are not available for adopted sessions: Codeman did not start this agent'
+        'One-shot prompts are not available for adopted sessions: Conclave did not start this agent'
       );
     }
 
@@ -2200,7 +2198,7 @@ export function registerSessionRoutes(
         mode: session.mode,
       });
       // Persist, not just broadcast. Starting a command in the pane changes
-      // `pid` and retracts any `paneExit` (Ark0N/Codeman#446), and the pane-exit
+      // `pid` and retracts any `paneExit` (arkiven4/conclave#446), and the pane-exit
       // watcher cannot write that retraction to disk for us: its next tick finds
       // the in-memory field already cleared, reports no change and persists
       // nothing, so `state.json` would keep saying the agent had exited.
@@ -2609,7 +2607,7 @@ export function registerSessionRoutes(
   // ========== Wait For A Signal (agent orchestration) ==========
   //
   // A bounded long-poll: block until the session hits one of `until`, then answer.
-  // This exists because SSE is the only "tell me when" channel Codeman has, and an
+  // This exists because SSE is the only "tell me when" channel Conclave has, and an
   // agent driving the API from a shell tool cannot hold a stream and parse events
   // inline. See docs/agent-control-plan.md.
   //
@@ -2793,7 +2791,7 @@ export function registerSessionRoutes(
         : NEWLINE_HEX[getCli(session.mode)?.capabilities.newline ?? 'line-feed'];
 
     try {
-      // Route through the dedicated Codeman socket — bare `tmux` would target the
+      // Route through the dedicated Conclave socket — bare `tmux` would target the
       // user's default server and never find this session (same #80 regression class).
       await session.performAuxiliaryInput(
         () =>
@@ -2860,7 +2858,7 @@ export function registerSessionRoutes(
   // POST /api/sessions comment).
   //
   // The pane's own Enter is what makes an entry OURS. `project` alone is not:
-  // a cwd is shared by every other Codeman tab on it, by tabs long since
+  // a cwd is shared by every other Conclave tab on it, by tabs long since
   // closed, and by any plain `claude` the user runs in their own terminal —
   // adopting the newest entry for the cwd pinned the viewer to whichever of
   // those conversations was typed in last, so the eye showed a stranger's
@@ -2873,7 +2871,7 @@ export function registerSessionRoutes(
     historyPath: string
   ): Promise<string | null> {
     // A pane whose conversation id came from its OWN hook needs no correlation:
-    // $CODEMAN_SESSION_ID (the pane's env) -> data.session_id (the CLI's own
+    // $CONCLAVE_SESSION_ID (the pane's env) -> data.session_id (the CLI's own
     // stdin JSON) is a first-hand binding that never looks at cwd, so it cannot
     // be stolen by a sibling pane, a closed tab, or a bare `claude` in a
     // terminal. Guessing can only be worse than the fact. This is also what
@@ -3158,7 +3156,7 @@ export function registerSessionRoutes(
   async function findClaudeTranscript(
     projectsDir: string,
     conversationId: string,
-    codemanSessionId: string
+    conclaveSessionId: string
   ): Promise<{ sessionId: string; path: string } | null> {
     let projectDirs: import('node:fs').Dirent[];
     try {
@@ -3167,7 +3165,9 @@ export function registerSessionRoutes(
       return null;
     }
 
-    const safeIds = [...new Set([conversationId, codemanSessionId])].filter((value) => /^[a-zA-Z0-9._-]+$/.test(value));
+    const safeIds = [...new Set([conversationId, conclaveSessionId])].filter((value) =>
+      /^[a-zA-Z0-9._-]+$/.test(value)
+    );
     for (const candidateId of safeIds) {
       for (const projectDir of projectDirs) {
         if (!projectDir.isDirectory()) continue;
@@ -3182,10 +3182,10 @@ export function registerSessionRoutes(
     }
 
     // If mux-sessions.json was lost or stale, reconcileSessions() historically
-    // recovered `codeman-40568a29` as `restored-40568a29` and used the server cwd.
+    // recovered `conclave-40568a29` as `restored-40568a29` and used the server cwd.
     // The tmux name still carries the first eight UUID characters, which safely
     // reconnects the viewer when exactly one matching top-level transcript exists.
-    const restoredMatch = /^restored-([a-f0-9]{8,})$/i.exec(codemanSessionId);
+    const restoredMatch = /^restored-([a-f0-9]{8,})$/i.exec(conclaveSessionId);
     if (!restoredMatch) return null;
     const fragment = restoredMatch[1].toLowerCase();
     const candidates: Array<{ sessionId: string; path: string; mtimeMs: number }> = [];
@@ -3219,8 +3219,8 @@ export function registerSessionRoutes(
   // The body of GET /api/sessions/:id/last-response, so the Discord bridge reads the same transcript
   // the response viewer does (per-CLI reader, pane fallback) without a second copy of this logic.
   const lastResponseFor = async (session: Session, context?: string) => {
-    // ⚠️ An adopted session has no transcript Codeman can name. Every reader below pairs one by
-    // the id Codeman launched the CLI with or by the session's folder, and neither means anything
+    // ⚠️ An adopted session has no transcript Conclave can name. Every reader below pairs one by
+    // the id Conclave launched the CLI with or by the session's folder, and neither means anything
     // here: the CLI chose its own id, and the folder is the neutral `/tmp`, so the newest file for
     // that folder would be another conversation's answer shown as this one's. Nothing said yet is
     // the honest answer.
@@ -3292,7 +3292,7 @@ export function registerSessionRoutes(
     // banner as "the answer", measured) has nothing honest to return. Empty, "nothing said
     // yet", like the DeepSeek reader above: the Claude scan below would otherwise go looking
     // in ~/.claude/projects and could adopt a Claude conversation from the same folder.
-    // `codeman agent read --source terminal` / MCP `read_output` still read the screen.
+    // `conclave agent read --source terminal` / MCP `read_output` still read the screen.
     {
       const caps = getCli(session.mode)?.capabilities;
       if (caps?.external && caps.transcript === 'none') {
@@ -3326,7 +3326,7 @@ export function registerSessionRoutes(
       ctx.persistSessionState(session);
       // Docker sessions: keep the case's resume seed following the live conversation.
       if (session.docker) {
-        void persistDockerCaseClaudeSessionId(CODEMAN_CONFIG_DIR, session.docker.containerName, activeId).catch(
+        void persistDockerCaseClaudeSessionId(CONCLAVE_CONFIG_DIR, session.docker.containerName, activeId).catch(
           () => {}
         );
       }
@@ -3342,7 +3342,7 @@ export function registerSessionRoutes(
       session.adoptClaudeSessionId(transcript.sessionId);
       if (session.docker) {
         void persistDockerCaseClaudeSessionId(
-          CODEMAN_CONFIG_DIR,
+          CONCLAVE_CONFIG_DIR,
           session.docker.containerName,
           transcript.sessionId
         ).catch(() => {});
@@ -3467,8 +3467,8 @@ export function registerSessionRoutes(
   //   0. history match — the thread the pane last submitted a message to
   //      (see resolveCodexThreadFromHistory); tracks the pane through
   //      /resume //new //fork typed inside the TUI.
-  //   1. originator match — Codeman spawns codex panes with
-  //      CODEX_INTERNAL_ORIGINATOR_OVERRIDE=codeman_<sessionId>, which codex
+  //   1. originator match — Conclave spawns codex panes with
+  //      CODEX_INTERNAL_ORIGINATOR_OVERRIDE=conclave_<sessionId>, which codex
   //      writes into session_meta.originator of every rollout it creates
   //      (including new files after /new in the same pane; newest match wins).
   //   2. resume-id match — resumed rollouts keep their ORIGINAL session_meta
@@ -3477,7 +3477,7 @@ export function registerSessionRoutes(
   //   3. legacy cwd+mtime heuristic — panes started before this feature, or
   //      TUI-resumed threads before their first tracked submit. Case-blind
   //      cwd compare (codex records the launch-time case, /mnt paths vary)
-  //      and rollouts claimed by OTHER codeman panes are excluded.
+  //      and rollouts claimed by OTHER conclave panes are excluded.
   async function findActiveCodexFile(session: {
     id: string;
     workingDir: string;
@@ -3528,7 +3528,7 @@ export function registerSessionRoutes(
     // still scanned — a /new rollout may land in the same clock tick). The
     // 128 KiB head budget covers the session_meta line, which embeds full
     // base_instructions (observed max ~22 KiB on codex 0.144).
-    const originator = `codeman_${session.id}`;
+    const originator = `conclave_${session.id}`;
     const wantCwd = session.workingDir.toLowerCase();
     const headBuf = Buffer.alloc(131072);
     let cwdFallback: { path: string; mtimeMs: number } | undefined;
@@ -3541,8 +3541,8 @@ export function registerSessionRoutes(
         !cwdFallback &&
         !idMatch &&
         meta.cwd?.toLowerCase() === wantCwd &&
-        // A rollout stamped by another codeman pane belongs to that pane.
-        !(meta.originator?.startsWith('codeman_') && meta.originator !== originator)
+        // A rollout stamped by another conclave pane belongs to that pane.
+        !(meta.originator?.startsWith('conclave_') && meta.originator !== originator)
       ) {
         cwdFallback = f;
       }
@@ -3986,7 +3986,7 @@ export function registerSessionRoutes(
     if (session.isAdopted) {
       return createErrorResponse(
         ApiErrorCode.INVALID_INPUT,
-        'Auto-clear is not available for adopted sessions: Codeman did not start this agent and must not drive it'
+        'Auto-clear is not available for adopted sessions: Conclave did not start this agent and must not drive it'
       );
     }
 
@@ -4017,7 +4017,7 @@ export function registerSessionRoutes(
     if (session.isAdopted) {
       return createErrorResponse(
         ApiErrorCode.INVALID_INPUT,
-        'Auto-compact is not available for adopted sessions: Codeman did not start this agent and must not drive it'
+        'Auto-compact is not available for adopted sessions: Conclave did not start this agent and must not drive it'
       );
     }
 
@@ -4119,7 +4119,7 @@ export function registerSessionRoutes(
     if (session.isAdopted) {
       return createErrorResponse(
         ApiErrorCode.INVALID_INPUT,
-        'Auto-resume is not available for adopted sessions: Codeman did not start this agent and must not drive it'
+        'Auto-resume is not available for adopted sessions: Conclave did not start this agent and must not drive it'
       );
     }
 
@@ -4343,7 +4343,7 @@ export function registerSessionRoutes(
       agentFirstPrompt,
       memberAgent,
     } = parseBody(QuickStartSchema, req.body);
-    // AgentMeet: refuse an unknown agent before anything is created.
+    // Conclave: refuse an unknown agent before anything is created.
     const qsAgent = agentId ? await getAgent(agentId).catch(() => undefined) : undefined;
     if (agentId && !qsAgent) return createErrorResponse(ApiErrorCode.NOT_FOUND, `Agent "${agentId}" not found`);
     // The snapshot and a task's brief are typed into the pane: in a shell that runs them as commands.
@@ -4354,7 +4354,7 @@ export function registerSessionRoutes(
       );
     }
     if ((qsAgent || memberAgent) && isEstopActive()) {
-      return createErrorResponse(ApiErrorCode.CONFLICT, 'AgentMeet emergency stop is on: no new agent sessions');
+      return createErrorResponse(ApiErrorCode.CONFLICT, 'Conclave emergency stop is on: no new agent sessions');
     }
 
     // Resolved ONCE here: the same value labels a case directory this request creates
@@ -4379,13 +4379,13 @@ export function registerSessionRoutes(
     // own LOCAL case — remote/docker names are globally unique but local names are
     // per-user, so a name collision must not shadow the caller's own case. canAccessOwned
     // is allow-all for admins/single-user, so flag-OFF stays byte-identical.
-    const remoteCases = await readRemoteCases(CODEMAN_CONFIG_DIR);
+    const remoteCases = await readRemoteCases(CONCLAVE_CONFIG_DIR);
     const remoteCase = remoteCases.find(
       (item) => item.name === caseName && canAccessOwned(getAuthUser(req), item.owner)
     );
     const dockerCase = remoteCase
       ? undefined
-      : (await readDockerCases(CODEMAN_CONFIG_DIR)).find(
+      : (await readDockerCases(CONCLAVE_CONFIG_DIR)).find(
           (item) => item.name === caseName && canAccessOwned(getAuthUser(req), item.owner)
         );
     // Worktrees are local only (src/git-worktrees.ts): refused BEFORE a remote host is woken or a
@@ -4399,7 +4399,7 @@ export function registerSessionRoutes(
       );
     }
     if (remoteCase) {
-      const host = (await readRemoteHosts(CODEMAN_CONFIG_DIR)).find((item) => item.id === remoteCase.hostId);
+      const host = (await readRemoteHosts(CONCLAVE_CONFIG_DIR)).find((item) => item.id === remoteCase.hostId);
       if (!host) return createErrorResponse(ApiErrorCode.NOT_FOUND, 'Remote host not found');
 
       // Per-session config that is applied to the LOCAL tmux/CLI wrapper (env vars via
@@ -4477,7 +4477,7 @@ export function registerSessionRoutes(
       // exec`, so the LOCAL availability gates below don't apply. Mirror the remote
       // branch's rejection of per-session config that would not cross into the
       // container (it would silently no-op). (Ownership is enforced in the .find above.)
-      const host = (await readDockerHosts(CODEMAN_CONFIG_DIR)).find((item) => item.id === dockerCase.hostId);
+      const host = (await readDockerHosts(CONCLAVE_CONFIG_DIR)).find((item) => item.id === dockerCase.hostId);
       if (!host) return createErrorResponse(ApiErrorCode.NOT_FOUND, 'Docker host not found');
       if (
         (envOverrides && Object.keys(envOverrides).length > 0) ||
@@ -4555,7 +4555,7 @@ export function registerSessionRoutes(
       }
 
       // Config drift (docs/docker-cases-plan.md §4): the desired create-config no
-      // longer matches the existing container's codeman.confighash label. Refuse to
+      // longer matches the existing container's conclave.confighash label. Refuse to
       // silently launch into the stale container — the frontend confirms a recreate
       // (POST /api/docker-cases/:name/recreate; workspace + transcripts ride bind
       // mounts and the conversation resumes), or the user reverts the host edit.
@@ -4658,7 +4658,7 @@ export function registerSessionRoutes(
         return createErrorResponse(ApiErrorCode.INVALID_INPUT, 'Case path is not a folder');
       }
       const caseRepo = await resolveCaseRepository(resolvedCasePath, {
-        dockerWorkspaces: (await readDockerCases(CODEMAN_CONFIG_DIR)).map((c) => c.hostWorkspacePath).filter(Boolean),
+        dockerWorkspaces: (await readDockerCases(CONCLAVE_CONFIG_DIR)).map((c) => c.hostWorkspacePath).filter(Boolean),
       });
       if (!caseRepo.ok) return createErrorResponse(ApiErrorCode[caseRepo.code], caseRepo.message);
       const managed = await resolveManagedWorktree(caseRepo.repo, worktree);
@@ -4718,7 +4718,7 @@ export function registerSessionRoutes(
         return createErrorResponse(ApiErrorCode.OPERATION_FAILED, `Failed to create case: ${getErrorMessage(err)}`);
       }
     } else if (!remote && !docker && mode !== 'opencode') {
-      // EXISTING case directory (a linked case, a cloned repo, anything Codeman did
+      // EXISTING case directory (a linked case, a cloned repo, anything Conclave did
       // not scaffold): install-or-refresh per the setting (see applyWorkspaceHooks).
       // Other modes keep the narrower COD-91 self-heal unconditionally: only claude
       // reads `.claude` hooks, so a shell/codex quick-start should not author a block
@@ -4727,7 +4727,7 @@ export function registerSessionRoutes(
       if (getCli(mode)?.capabilities.hooks === 'always') {
         await applyWorkspaceHooks(workspacePath, await ctx.getWorkspaceHooksEnabled());
       } else {
-        await refreshStaleCodemanHooks(workspacePath).catch(() => {});
+        await refreshStaleConclaveHooks(workspacePath).catch(() => {});
       }
     }
 
@@ -4884,10 +4884,10 @@ export function registerSessionRoutes(
       if (cmEntry.capabilities.customModelInjection.kind === 'unsupported') {
         return createErrorResponse(ApiErrorCode.OPERATION_FAILED, `${mode} has no known custom-model mechanism`);
       }
-      const cmHosts = await readCustomModelHosts(CODEMAN_CONFIG_DIR);
+      const cmHosts = await readCustomModelHosts(CONCLAVE_CONFIG_DIR);
       const cmEndpoint = cmHosts.find((h) => h.id === customModel.endpointId);
       if (!cmEndpoint) return createErrorResponse(ApiErrorCode.NOT_FOUND, 'Model endpoint not found');
-      // See the dedicated route: the model Codeman runs on this Mac is launched only while its
+      // See the dedicated route: the model Conclave runs on this Mac is launched only while its
       // own runtime is up and its digest is the one stored at install time. Before any
       // confirmation is asked for and before a session exists.
       const cmLocalModelRefusal =
@@ -5145,7 +5145,7 @@ export function registerSessionRoutes(
       // listener). Hook/last-response adoption updates it again after /clear.
       if (docker && mode === 'claude') {
         void persistDockerCaseClaudeSessionId(
-          CODEMAN_CONFIG_DIR,
+          CONCLAVE_CONFIG_DIR,
           docker.containerName,
           session.claudeSessionId || session.id
         ).catch(() => {});
@@ -5488,7 +5488,7 @@ export function registerSessionRoutes(
         }
       }
       // The encoder maps both '/' and '.' to '-', so a literal '.' in the
-      // original path (e.g. "/home/timkjr/.codeman") collapses into an empty
+      // original path (e.g. "/home/timkjr/.conclave") collapses into an empty
       // split segment here. Retry this window as a dotdir/dotfile: ".<join>".
       if (segments[idx] === '' && idx + 1 < segments.length) {
         const dotMaxLook = Math.min(idx + 1 + 4, segments.length);
@@ -5986,8 +5986,8 @@ export function registerSessionRoutes(
       // Fold a FRESH codex pane into its own rollout row. A resumed one already
       // folds, because Session sets `claudeSessionId` from the resume id it was
       // given; a fresh one has no thread id until codex writes the rollout, so
-      // the link has to come from the other side. Codeman spawns every codex pane
-      // with CODEX_INTERNAL_ORIGINATOR_OVERRIDE=codeman_<sessionId>, and codex
+      // the link has to come from the other side. Conclave spawns every codex pane
+      // with CODEX_INTERNAL_ORIGINATOR_OVERRIDE=conclave_<sessionId>, and codex
       // stamps that into session_meta.originator, so the rollout names the pane.
       //
       // Newest rollout wins: `/new` typed inside the TUI leaves several rollouts
@@ -6155,7 +6155,7 @@ export function registerSessionRoutes(
     // (no preflight), so a cross-origin <form enctype="multipart/form-data">
     // submit attaches the session cookie unimpeded. Reject unless Origin/Referer
     // matches req.host. Non-browser clients (no Origin AND no Referer) must
-    // supply X-Codeman-CSRF — a header browsers cannot add cross-origin without
+    // supply X-Conclave-CSRF — a header browsers cannot add cross-origin without
     // a preflight, which our CORS config does not allow from other origins.
     const reqHost = req.headers.host;
     const origin = req.headers.origin;
@@ -6174,7 +6174,7 @@ export function registerSessionRoutes(
         /* invalid Referer → not ok */
       }
     } else {
-      csrfOk = !!req.headers['x-codeman-csrf'];
+      csrfOk = !!req.headers['x-conclave-csrf'];
     }
     if (!csrfOk) {
       reply.code(403);

@@ -38,7 +38,7 @@ const source = new JSDOM(INDEX);
 const english = rowStrings(source.window.document);
 const dom = new JSDOM(INDEX, { runScripts: 'outside-only', url: 'http://localhost/' });
 vm.runInContext(I18N, dom.getInternalVMContext(), { filename: 'i18n.js' });
-const api = (dom.window as unknown as { CodemanI18n: Api }).CodemanI18n;
+const api = (dom.window as unknown as { ConclaveI18n: Api }).ConclaveI18n;
 api.start();
 api.configure({ language: 'zh-CN' });
 const chinese = rowStrings(dom.window.document);

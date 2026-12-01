@@ -55,7 +55,7 @@ interface NativeWindow {
   navigator: { userAgent: string; platform?: string; maxTouchPoints: number };
   setTimeout(callback: () => void): number;
   clearTimeout(id: number): boolean;
-  CodemanIosNativeInput?: NativeApi;
+  ConclaveIosNativeInput?: NativeApi;
   MobileImePreview?: { isIosWebKitTouch(nav: NativeWindow['navigator']): boolean };
 }
 interface FakeHelper {
@@ -425,7 +425,7 @@ function harness(
     for (const op of ops) consume(op);
   };
   // The IIFE just installed this API into the VM's window.
-  const api = exposed.CodemanIosNativeInput!;
+  const api = exposed.ConclaveIosNativeInput!;
   const create = (extra: Partial<NativeOptions> = {}) =>
     api.create({
       terminal,
@@ -1340,12 +1340,12 @@ const replayCases: Array<[string, (h: Harness) => void]> = [
 ];
 
 for (const mode of ['direct', 'local-echo']) {
-  describe(`CodemanIosNativeInput prototype replays (${mode})`, () => {
+  describe(`ConclaveIosNativeInput prototype replays (${mode})`, () => {
     it.each(replayCases)('%s', (_name, run) => run(harness(mode)));
   });
 }
 
-describe('CodemanIosNativeInput integration contract', () => {
+describe('ConclaveIosNativeInput integration contract', () => {
   it('projects CRLF and LF prefixes into UTF-16 caret offsets', () => {
     const h = harness();
     h.edit('a👍\r\nb\nc');

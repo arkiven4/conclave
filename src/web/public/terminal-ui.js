@@ -3,8 +3,8 @@
  * (batch writes, flicker filter, chunked writes, local echo), terminal controls (clear, font, resize),
  * and directory input.
  *
- * @mixin Extends CodemanApp.prototype via Object.assign
- * @dependency app.js (CodemanApp class, this.terminal, this.fitAddon, this.sessions)
+ * @mixin Extends ConclaveApp.prototype via Object.assign
+ * @dependency app.js (ConclaveApp class, this.terminal, this.fitAddon, this.sessions)
  * @dependency constants.js (DEC_SYNC_STRIP_RE, OSC52_STRIP_RE, OSC52_DEDUPE_MS, TIMING constants)
  * @dependency mobile-handlers.js (MobileDetection)
  * @dependency vendor/xterm.js, vendor/xterm-addon-fit.js, vendor/xterm-addon-webgl.js
@@ -439,7 +439,7 @@
   // highlight was effectively invisible, which is what a long-press selection that
   // "did nothing" actually looked like. A key only works here if xterm knows its name;
   // test/skin-themes.test.ts pins the name AND that the blend stays visible.
-  const CODEMAN_XTERM_THEMES = {
+  const CONCLAVE_XTERM_THEMES = {
     og: { background: '#0d0d0d', foreground: '#e0e0e0', cursor: '#e0e0e0', cursorAccent: '#0d0d0d', selectionBackground: 'rgba(255,255,255,0.3)', black: '#0d0d0d', red: '#ff6b6b', green: '#51cf66', yellow: '#ffd43b', blue: '#339af0', magenta: '#cc5de8', cyan: '#22b8cf', white: '#e0e0e0', brightBlack: '#495057', brightRed: '#ff8787', brightGreen: '#69db7c', brightYellow: '#ffe066', brightBlue: '#5c7cfa', brightMagenta: '#da77f2', brightCyan: '#66d9e8', brightWhite: '#ffffff' },
     'daylight-green': { background: '#161b23', foreground: '#dfe6ef', cursor: '#2fd3aa', cursorAccent: '#161b23', selectionBackground: 'rgba(47,211,170,0.22)', black: '#161b23', red: '#ff8585', green: '#34d8a0', yellow: '#f0c25a', blue: '#5cc6e8', magenta: '#c79af2', cyan: '#2bcbbb', white: '#dfe6ef', brightBlack: '#5b6675', brightRed: '#ffa0a0', brightGreen: '#5fe6b8', brightYellow: '#ffd884', brightBlue: '#82d4ee', brightMagenta: '#d6b3f7', brightCyan: '#5ee0d4', brightWhite: '#f3f6fa' },
     'daylight-blue': { background: '#161b23', foreground: '#dfe6ef', cursor: '#38b6f0', cursorAccent: '#161b23', selectionBackground: 'rgba(56,182,240,0.22)', black: '#161b23', red: '#ff8585', green: '#34d8a0', yellow: '#f0c25a', blue: '#5cc6e8', magenta: '#c79af2', cyan: '#2bcbbb', white: '#dfe6ef', brightBlack: '#5b6675', brightRed: '#ffa0a0', brightGreen: '#5fe6b8', brightYellow: '#ffd884', brightBlue: '#82d4ee', brightMagenta: '#d6b3f7', brightCyan: '#5ee0d4', brightWhite: '#f3f6fa' },
@@ -448,19 +448,19 @@
     'catppuccin-latte': { background: '#eff1f5', foreground: '#4c4f69', cursor: '#1e66f5', cursorAccent: '#ffffff', selectionBackground: 'rgba(30,102,245,0.18)', black: '#5c5f77', red: '#d20f39', green: '#3b8f2b', yellow: '#a86605', blue: '#1e66f5', magenta: '#8839ef', cyan: '#177f86', white: '#6c6f85', brightBlack: '#7c7f93', brightRed: '#b50930', brightGreen: '#2f7622', brightYellow: '#8b5604', brightBlue: '#174fbf', brightMagenta: '#6f2bc5', brightCyan: '#116b71', brightWhite: '#4c4f69' },
     'rose-pine-dawn': { background: '#faf4ed', foreground: '#575279', cursor: '#286983', cursorAccent: '#fffaf3', selectionBackground: 'rgba(40,105,131,0.2)', black: '#575279', red: '#b4637a', green: '#286983', yellow: '#96681f', blue: '#477f91', magenta: '#907aa9', cyan: '#3f7f8b', white: '#6e6a86', brightBlack: '#797593', brightRed: '#984d66', brightGreen: '#1f5266', brightYellow: '#7d5417', brightBlue: '#386b7c', brightMagenta: '#765f90', brightCyan: '#326b76', brightWhite: '#575279' },
   };
-  const CODEMAN_LIGHT_SKINS = new Set(['paper-gray', 'solarized-light', 'catppuccin-latte', 'rose-pine-dawn']);
+  const CONCLAVE_LIGHT_SKINS = new Set(['paper-gray', 'solarized-light', 'catppuccin-latte', 'rose-pine-dawn']);
   function currentSkin() {
     return (typeof document !== 'undefined' && document.documentElement.dataset.skin) || 'daylight-blue';
   }
   function currentXtermTheme() {
     const skin = currentSkin();
-    return CODEMAN_XTERM_THEMES[skin] || CODEMAN_XTERM_THEMES['daylight-blue'];
+    return CONCLAVE_XTERM_THEMES[skin] || CONCLAVE_XTERM_THEMES['daylight-blue'];
   }
   function currentSkinIsLight(skin = currentSkin()) {
-    return CODEMAN_LIGHT_SKINS.has(skin);
+    return CONCLAVE_LIGHT_SKINS.has(skin);
   }
 
-  global.CodemanTerminalInput = {
+  global.ConclaveTerminalInput = {
     isTerminalQueryResponse,
     shouldSuppressTerminalQueryResponse,
     isTerminalFocusOrMouseReport,
@@ -496,12 +496,12 @@
     TOUCH_SELECT_LONG_PRESS_MS,
     TOUCH_SELECT_FOCUS_GUARD_MS,
   };
-  global.CODEMAN_XTERM_THEMES = CODEMAN_XTERM_THEMES;
-  global.codemanCurrentXtermTheme = currentXtermTheme;
-  global.codemanCurrentSkinIsLight = currentSkinIsLight;
+  global.CONCLAVE_XTERM_THEMES = CONCLAVE_XTERM_THEMES;
+  global.conclaveCurrentXtermTheme = currentXtermTheme;
+  global.conclaveCurrentSkinIsLight = currentSkinIsLight;
 })(window);
 
-Object.assign(CodemanApp.prototype, {
+Object.assign(ConclaveApp.prototype, {
   // ═══════════════════════════════════════════════════════════════
   // Terminal Setup — xterm.js config and input handling
   // ═══════════════════════════════════════════════════════════════
@@ -530,7 +530,7 @@ Object.assign(CodemanApp.prototype, {
       // Best-effort node cleanup only.
     }
     try {
-      this._mobileImePreviewHelpers?.classList?.remove('codeman-ime-preview-owned');
+      this._mobileImePreviewHelpers?.classList?.remove('conclave-ime-preview-owned');
     } catch {
       // Best-effort ownership cleanup only.
     }
@@ -579,7 +579,7 @@ Object.assign(CodemanApp.prototype, {
       preview = document.createElement('span');
       this._mobileImePreviewNode = preview;
       this._mobileImePreviewHelpers = helpers;
-      preview.className = 'codeman-ime-preview';
+      preview.className = 'conclave-ime-preview';
       preview.setAttribute('aria-hidden', 'true');
       preview.hidden = true;
       helpers.appendChild(preview);
@@ -598,7 +598,7 @@ Object.assign(CodemanApp.prototype, {
           let background = theme?.background;
           if (!foreground || !background) {
             try {
-              const current = window.codemanCurrentXtermTheme?.();
+              const current = window.conclaveCurrentXtermTheme?.();
               foreground = foreground || current?.foreground;
               background = background || current?.background;
             } catch {
@@ -635,7 +635,7 @@ Object.assign(CodemanApp.prototype, {
           delete preview.dataset.phase;
         } catch {}
         try {
-          helpers.classList.remove('codeman-ime-preview-owned');
+          helpers.classList.remove('conclave-ime-preview-owned');
         } catch {}
       };
       const clearPreview = () => {
@@ -657,7 +657,7 @@ Object.assign(CodemanApp.prototype, {
               // No prompt found = nothing drawn: fall back to the span.
               if (!text || overlay.state?.visible) {
                 hideSpan();
-                helpers.classList.toggle('codeman-ime-preview-owned', !!text);
+                helpers.classList.toggle('conclave-ime-preview-owned', !!text);
                 return;
               }
               overlay.setComposition('');
@@ -668,7 +668,7 @@ Object.assign(CodemanApp.prototype, {
             preview.textContent = text;
             preview.dataset.phase = phase;
             preview.hidden = !text;
-            helpers.classList.toggle('codeman-ime-preview-owned', !!text);
+            helpers.classList.toggle('conclave-ime-preview-owned', !!text);
           } catch {
             clearPreview();
           }
@@ -748,8 +748,8 @@ Object.assign(CodemanApp.prototype, {
   _initTerminalInputOwner() {
     this._destroyIosNativeInput();
     this._destroyKeyCode229Recovery();
-    if (window.CodemanIosNativeInput?.isSupported?.() === true) {
-      this._iosNativeInput = window.CodemanIosNativeInput.create?.({
+    if (window.ConclaveIosNativeInput?.isSupported?.() === true) {
+      this._iosNativeInput = window.ConclaveIosNativeInput.create?.({
         terminal: this.terminal,
         sendTransaction: (ops) => this._sendNativeInputTransaction(ops),
         onCaret: () => this._syncMobileHelperTextareaToCursor(),
@@ -765,7 +765,7 @@ Object.assign(CodemanApp.prototype, {
         isScreenReaderMode: () => this.terminal?.options?.screenReaderMode === true,
       });
       if (this._iosNativeInput) {
-        this._iosCaretMarker = window.CodemanIosNativeInput.attachCaretMarker?.(this.terminal, this._iosNativeInput, {
+        this._iosCaretMarker = window.ConclaveIosNativeInput.attachCaretMarker?.(this.terminal, this._iosNativeInput, {
           anchor: (caret) => this._nativeInputCaretAnchor(caret),
           subscribe: (callback) => this._localEchoOverlay?.onLayout?.(callback),
         });
@@ -776,7 +776,7 @@ Object.assign(CodemanApp.prototype, {
       this._iosNativeInput = null;
     }
     try {
-      this._keyCode229Recovery = window.CodemanKeyCode229Recovery?.create?.({
+      this._keyCode229Recovery = window.ConclaveKeyCode229Recovery?.create?.({
         textarea: this.terminal.textarea,
         emitRecovered: (data) => this._handleTerminalData(data, this.activeSessionId),
         getCompositionHelper: () => this.terminal?._core?._compositionHelper,
@@ -893,7 +893,7 @@ Object.assign(CodemanApp.prototype, {
     const writes = [];
     let ctrlIndex = -1;
     if (typeof KeyboardAccessoryBar !== 'undefined' && KeyboardAccessoryBar.isCtrlArmed?.()) {
-      ctrlIndex = ops.findIndex((data) => data !== '\x7f' && !window.CodemanTerminalInput?.isTerminalFocusOrMouseReport(data));
+      ctrlIndex = ops.findIndex((data) => data !== '\x7f' && !window.ConclaveTerminalInput?.isTerminalFocusOrMouseReport(data));
       if (ctrlIndex === -1 && ops.includes('\x7f')) KeyboardAccessoryBar.clearCtrl?.();
     }
     for (let i = 0; i < ops.length; i++) {
@@ -911,7 +911,7 @@ Object.assign(CodemanApp.prototype, {
   _handleTerminalData(data, sessionId, transactionWrites = null) {
     // Before anything can rewrite `data`: is this chunk the IME's commit?
     const isImeCommit = this._consumeMobileImeTerminalData(data);
-    const input = window.CodemanTerminalInput;
+    const input = window.ConclaveTerminalInput;
     // Mouse SGR reports (tap-to-position) are NOT IME input — they must reach
     // the PTY even while the CJK input field owns focus. Without this exception
     // tapping to move the cursor silently does nothing whenever Chinese input
@@ -1159,23 +1159,23 @@ Object.assign(CodemanApp.prototype, {
     this._destroyIosNativeInput();
     // Load scrollback setting from localStorage, treating DEFAULT_SCROLLBACK as a floor
     // so users who picked up the previous (smaller) default get the new minimum on upgrade.
-    const stored = parseInt(localStorage.getItem('codeman-scrollback'));
+    const stored = parseInt(localStorage.getItem('conclave-scrollback'));
     const scrollback = Number.isFinite(stored) && stored > 0 ? Math.max(stored, DEFAULT_SCROLLBACK) : DEFAULT_SCROLLBACK;
 
     this._destroyKeyCode229Recovery();
     const fontSettings = this.loadAppSettingsFromStorage?.() || {};
     this.terminal = new Terminal({
-      theme: { ...window.codemanCurrentXtermTheme() },
-      fontFamily: window.CodemanTerminalFont.resolve(fontSettings.terminalFontFamily),
+      theme: { ...window.conclaveCurrentXtermTheme() },
+      fontFamily: window.ConclaveTerminalFont.resolve(fontSettings.terminalFontFamily),
       // Both weight slots, each falling back to xterm's own default for that
       // slot, so an untouched install renders exactly as it always has.
-      ...window.CodemanTerminalFont.resolveWeights(fontSettings),
+      ...window.ConclaveTerminalFont.resolveWeights(fontSettings),
       // Use smaller font on mobile to fit more columns (prevents wrapping of Claude's status line)
       fontSize: MobileDetection.getDeviceType() === 'mobile' ? 10 : 14,
       lineHeight: 1.2,
       cursorBlink: false,
       cursorStyle: 'block',
-      minimumContrastRatio: window.codemanCurrentSkinIsLight() ? 4.5 : 1,
+      minimumContrastRatio: window.conclaveCurrentSkinIsLight() ? 4.5 : 1,
       scrollback: scrollback,
       allowTransparency: true,
       allowProposedApi: true,
@@ -1398,13 +1398,13 @@ Object.assign(CodemanApp.prototype, {
     const _params = new URLSearchParams(location.search);
     const _stickyDisabled = (() => {
       try {
-        const raw = localStorage.getItem('codeman-webgl-disabled');
+        const raw = localStorage.getItem('conclave-webgl-disabled');
         if (!raw) return false;
         const { at } = JSON.parse(raw);
         // Auto-expire after WEBGL_FALLBACK.STICKY_EXPIRY_MS so we retry
         // (driver/Chrome may have been updated).
         if (Date.now() - at > WEBGL_FALLBACK.STICKY_EXPIRY_MS) {
-          localStorage.removeItem('codeman-webgl-disabled');
+          localStorage.removeItem('conclave-webgl-disabled');
           return false;
         }
         return true;
@@ -1426,7 +1426,7 @@ Object.assign(CodemanApp.prototype, {
     // toggle ON is incidental (checkbox defaults checked) and must not defeat
     // the sticky safety net. An OFF→ON flip clears it in saveAppSettings().
     if (_clearWebglSticky) {
-      try { localStorage.removeItem('codeman-webgl-disabled'); } catch {}
+      try { localStorage.removeItem('conclave-webgl-disabled'); } catch {}
     }
     if (skipWebGL && _stickyDisabled) {
       console.log('[CRASH-DIAG] WebGL sticky-disabled from prior stalls — DOM renderer in use. Re-enable: ?webgl=force');
@@ -1450,7 +1450,7 @@ Object.assign(CodemanApp.prototype, {
     // load, codex falls back to plain PTY echo exactly like 1.12.2.
     this._predictiveEcho =
       typeof PredictiveEchoOverlay !== 'undefined' ? new PredictiveEchoOverlay(this.terminal) : null;
-    this._predictiveEcho?.setPredictWhen((terminal) => window.CodemanTerminalInput.isCodexComposerRow(terminal));
+    this._predictiveEcho?.setPredictWhen((terminal) => window.ConclaveTerminalInput.isCodexComposerRow(terminal));
     this.terminal.onScroll(() => this._scheduleHistoryReloadActionSync());
     if (MobileDetection.isTouchDevice()) {
       this.terminal.onCursorMove(() => this._syncMobileHelperTextareaToCursor());
@@ -1570,12 +1570,12 @@ Object.assign(CodemanApp.prototype, {
     // as option navigation (verified against 2.1.202: /model menu highlight
     // ignores wheel reports); older versions DO capture wheel as option
     // navigation, so they keep the local wheel.
-    // Shift+wheel always scrolls xterm's local scrollback (Codeman's restored
+    // Shift+wheel always scrolls xterm's local scrollback (Conclave's restored
     // history lives there); the plain wheel stays on the CLI's transcript for
     // those modes regardless of scroll position, so the CLI's input box never
     // slides off the screen (see _shouldForwardWheelToApp).
     //
-    // CAPTURE phase, deliberately, and Codeman owns the scroll. xterm's
+    // CAPTURE phase, deliberately, and Conclave owns the scroll. xterm's
     // viewport is a vscode-style ScrollableElement that consumes wheel events
     // itself (preventDefault + stopPropagation) whenever it believes a
     // scrollbar exists, does NOT consult attachCustomWheelEventHandler, and —
@@ -1726,7 +1726,7 @@ Object.assign(CodemanApp.prototype, {
       let tapStartIntentCache = null;
       // px — ignore micro-drift to distinguish tap from scroll. Shared with the
       // keyboard-dismiss handler so both classify the same gesture the same way.
-      const TAP_THRESHOLD = window.CodemanTerminalInput.MOBILE_KEYBOARD_DISMISS_TAP_SLOP;
+      const TAP_THRESHOLD = window.ConclaveTerminalInput.MOBILE_KEYBOARD_DISMISS_TAP_SLOP;
       container.addEventListener(
         'touchstart',
         (ev) => {
@@ -1779,7 +1779,7 @@ Object.assign(CodemanApp.prototype, {
             longPressTimer = setTimeout(() => {
               longPressTimer = null;
               this._beginTouchSelection(longPressStartX, longPressStartY);
-            }, window.CodemanTerminalInput.TOUCH_SELECT_LONG_PRESS_MS);
+            }, window.ConclaveTerminalInput.TOUCH_SELECT_LONG_PRESS_MS);
             if (scrollFrame) {
               cancelAnimationFrame(scrollFrame);
               scrollFrame = null;
@@ -2168,7 +2168,7 @@ Object.assign(CodemanApp.prototype, {
       // the case this exists for. Narrowing the counter cannot cause a
       // duplicate: it only ever makes the controller less sure it can stand down.
       try {
-        const input = window.CodemanTerminalInput;
+        const input = window.ConclaveTerminalInput;
         if (!input?.shouldSuppressTerminalQueryResponse(data) && !input?.isTerminalFocusOrMouseReport(data)) {
           this._keyCode229Recovery?.notifyCanonicalData?.();
         }
@@ -2255,7 +2255,7 @@ Object.assign(CodemanApp.prototype, {
         // wrapped short of the edge (a table cell or an indented paragraph),
         // where nothing marks the break and no row is full width.
         const MAX_STITCHED_ROWS = 12;
-        const logical = window.CodemanTerminalLines?.terminalLinkLine(
+        const logical = window.ConclaveTerminalLines?.terminalLinkLine(
           buffer,
           bufferLineNumber - 1,
           terminal.cols,
@@ -2278,7 +2278,7 @@ Object.assign(CodemanApp.prototype, {
         // linear stitch above cannot do for a multi-column table, so they are
         // found from the buffer directly and claim their cells over the rest.
         const cellWrappedPaths = (
-          window.CodemanTerminalLines?.terminalCellWrappedPaths?.(buffer, bufferLineNumber - 1, 4) ?? []
+          window.ConclaveTerminalLines?.terminalCellWrappedPaths?.(buffer, bufferLineNumber - 1, 4) ?? []
         ).filter((hit) => !/(^|\/)\.\.(\/|$)/.test(hit.path));
 
         // A path needs a `/` or an extension's `.`; a line with neither has no link.
@@ -2346,7 +2346,7 @@ Object.assign(CodemanApp.prototype, {
 
         // Pattern 2: Paths with common extensions — absolute, `~/` and relative
         // (`findFilePathLinks`, constants.js). Image/PDF/media extensions are
-        // included so pasted-attachment paths (`.codeman-uploads/paste-*.png`) and
+        // included so pasted-attachment paths (`.conclave-uploads/paste-*.png`) and
         // screenshots an agent just wrote are clickable; those open the file
         // preview rather than the log viewer (see addLink).
         //
@@ -2448,7 +2448,7 @@ Object.assign(CodemanApp.prototype, {
         // Match all patterns — URLs first so they take priority
         let match;
 
-        for (const reference of window.CodemanTerminalLines?.findTerminalUrls?.(lineText) ?? []) {
+        for (const reference of window.ConclaveTerminalLines?.findTerminalUrls?.(lineText) ?? []) {
           addUrlLink(reference);
         }
 
@@ -2699,8 +2699,8 @@ Object.assign(CodemanApp.prototype, {
    */
   _installTouchSelectionFocusGuard() {
     const textarea = this.terminal?.textarea;
-    if (!textarea || textarea._codemanSelectionFocusGuard) return;
-    textarea._codemanSelectionFocusGuard = true;
+    if (!textarea || textarea._conclaveSelectionFocusGuard) return;
+    textarea._conclaveSelectionFocusGuard = true;
     textarea.addEventListener('focus', () => {
       if (!this._touchSelectionFocusGuarded()) return;
       // Same task as the focus: a keyboard that opens and closes still shoves the
@@ -2717,7 +2717,7 @@ Object.assign(CodemanApp.prototype, {
   /** Re-arm the focus guard; called at every step of the gesture. */
   _armTouchSelectionFocusGuard() {
     this._touchSelectionFocusGuardUntil =
-      performance.now() + (window.CodemanTerminalInput?.TOUCH_SELECT_FOCUS_GUARD_MS || 800);
+      performance.now() + (window.ConclaveTerminalInput?.TOUCH_SELECT_FOCUS_GUARD_MS || 800);
   },
 
   /** The absolute 0-based buffer cell under a viewport point, or null. */
@@ -2741,8 +2741,8 @@ Object.assign(CodemanApp.prototype, {
   _touchSelectionLogicalLine(row) {
     const buffer = this.terminal?.buffer?.active;
     const cols = Math.max(1, this.terminal?.cols || 1);
-    if (!buffer || typeof window.CodemanTerminalLines?.terminalLogicalLine !== 'function') return null;
-    return window.CodemanTerminalLines.terminalLogicalLine(buffer, row, cols);
+    if (!buffer || typeof window.ConclaveTerminalLines?.terminalLogicalLine !== 'function') return null;
+    return window.ConclaveTerminalLines.terminalLogicalLine(buffer, row, cols);
   },
 
   /**
@@ -3001,7 +3001,7 @@ Object.assign(CodemanApp.prototype, {
       // Open tabs down the left gutter. Self-gating: a window too narrow to hold
       // the column without overlapping the content leaves it hidden.
       this.showHomeSessions?.();
-      // Sessions a human opened outside Codeman. Polls only while this screen is
+      // Sessions a human opened outside Conclave. Polls only while this screen is
       // up (stopped in hideWelcome), see foreign-sessions.js.
       this.wireForeignSessions?.();
       this.startForeignPolling?.();
@@ -3194,7 +3194,7 @@ Object.assign(CodemanApp.prototype, {
     // resume). Otherwise the default focuses the live tab when the row is a
     // still-running session, else resumes the conversation — keyed by the Claude
     // conversation UUID (claudeSessionId) when present, since resumed sessions
-    // carry theirs separately from their Codeman id.
+    // carry theirs separately from their Conclave id.
     const mainRow = document.createElement('div');
     mainRow.className = 'history-item-main';
     mainRow.addEventListener(
@@ -3446,7 +3446,7 @@ Object.assign(CodemanApp.prototype, {
           this.selectSession(s.sessionId);
         } else {
           // Resume by the Claude conversation UUID when present (resumed sessions
-          // carry theirs separately from their Codeman id).
+          // carry theirs separately from their Conclave id).
           this.resumeHistorySession(s.claudeSessionId || s.sessionId, s.workingDir || '', s.name, s.mode, s.resumeId);
         }
         this.closeSessionManager?.();
@@ -3572,7 +3572,7 @@ Object.assign(CodemanApp.prototype, {
   _HISTORY_FETCH_LIMIT: 200,
 
   /** localStorage key for the per-device sort choice (#263). */
-  _HISTORY_SORT_KEY: 'codeman:historySort',
+  _HISTORY_SORT_KEY: 'conclave:historySort',
 
   async loadHistorySessions() {
     const container = document.getElementById('historySessions');
@@ -3614,7 +3614,7 @@ Object.assign(CodemanApp.prototype, {
    * Wire the filter box and sort select once; both re-render from the cached
    * corpus. The sort choice is restored from (and saved to) localStorage, it is
    * a per-device display preference, so it stays out of the synced settings
-   * schema, same as `codeman:skin`.
+   * schema, same as `conclave:skin`.
    */
   _wireHistoryControls() {
     if (this._historyControlsWired) return;
@@ -3942,7 +3942,7 @@ Object.assign(CodemanApp.prototype, {
       // it there gets silently ignored while the OMITTED `mode` field defaults
       // the create to plain claude — reproducing whatever conversation THAT
       // uuid happens to collide with instead of the row's own backend. Row mode
-      // wins here. Codeman has no cross-restart PTY-reattach outside server
+      // wins here. Conclave has no cross-restart PTY-reattach outside server
       // boot, so "resume" for a non-claude row means relaunching the CLI's own
       // continue-most-recent flag (opencode/pi/grok/omp --continue, deepseek
       // resumeSession) in the same directory — real conversation continuity,
@@ -3955,10 +3955,10 @@ Object.assign(CodemanApp.prototype, {
         copilot: 'copilotConfig',
         omp: 'ompConfig',
       }[effectiveMode];
-      // codex names a thread by an id of its own, not by Codeman's session id,
+      // codex names a thread by an id of its own, not by Conclave's session id,
       // so it continues only when the row carried that id: `resumeId` is set by
       // the rollout scanner (codex-transcript.ts) and by nothing else, which is
-      // what stops a LIVE codex row — whose sessionId is Codeman's uuid — from
+      // what stops a LIVE codex row — whose sessionId is Conclave's uuid — from
       // asking codex for a thread that does not exist.
       //
       // gemini/antigravity still have no wired continuation here (same reason
@@ -4000,11 +4000,11 @@ Object.assign(CodemanApp.prototype, {
       await fetch(`/api/sessions/${newSessionId}/interactive`, { method: 'POST' });
 
       // Retire the row being resumed: a non-claude "resume" is really a brand
-      // new Codeman session pointed at the same directory (there is no id to
+      // new Conclave session pointed at the same directory (there is no id to
       // reattach to), so without this every resume leaves the old row behind
       // as a duplicate — click it 3 times, see the same name 3 times. Claude
       // rows are left alone: `sessionId` there is a claudeSessionId, which
-      // usually has no live/persisted Codeman session of its own to delete.
+      // usually has no live/persisted Conclave session of its own to delete.
       // Gated on `continuesSomething`: for gemini/antigravity, and for a codex
       // row carrying no `resumeId`, this is really a FRESH session with no
       // relation to the old row's conversation, so retiring it would discard
@@ -4012,7 +4012,7 @@ Object.assign(CodemanApp.prototype, {
       // this guard exists to prevent for the modes that DO continue.
       //
       // A codex row that DOES continue passes this gate, but the DELETE is a
-      // no-op for it: `sessionId` there is codex's thread id and no Codeman
+      // no-op for it: `sessionId` there is codex's thread id and no Conclave
       // session carries that id. Its duplicate is cleared from the other side
       // instead, by the alias fold in gatherUnifiedInputs()/Session.
       if (effectiveMode !== 'claude' && continuesSomething && sessionId !== newSessionId) {
@@ -4215,7 +4215,7 @@ Object.assign(CodemanApp.prototype, {
   _estimateReplayRows(text, cols) {
     if (typeof text !== 'string' || !text) return 0;
     const width = cols > 0 ? cols : 80;
-    const plain = text.replace(window.CodemanTerminalInput.REPLAY_ESCAPE_RE, '');
+    const plain = text.replace(window.ConclaveTerminalInput.REPLAY_ESCAPE_RE, '');
     let rows = 0;
     for (const line of plain.split('\n')) {
       const cells = line.endsWith('\r') ? line.length - 1 : line.length;
@@ -4309,7 +4309,7 @@ Object.assign(CodemanApp.prototype, {
 
   _hasRecentUserScrollUp() {
     if (typeof this._lastUserScrollUpAt !== 'number') return false;
-    return performance.now() - this._lastUserScrollUpAt < window.CodemanTerminalInput.USER_SCROLL_STICKY_SUPPRESS_MS;
+    return performance.now() - this._lastUserScrollUpAt < window.ConclaveTerminalInput.USER_SCROLL_STICKY_SUPPRESS_MS;
   },
 
   /**
@@ -4323,7 +4323,7 @@ Object.assign(CodemanApp.prototype, {
    * so bytes keep filling the buffer correctly and nothing throws: the terminal
    * is simply frozen until the page is reloaded.
    *
-   * Codeman is more exposed than an app that mounts a terminal per session —
+   * Conclave is more exposed than an app that mounts a terminal per session —
    * there is exactly ONE xterm instance for the whole page load, so a single
    * backgrounding can wedge it for the rest of the session.
    *
@@ -4355,8 +4355,8 @@ Object.assign(CodemanApp.prototype, {
     this._lastTerminalWriteAt = 0;
     this._renderLivenessTimer = setInterval(() => {
       try {
-        if (typeof CodemanRenderLiveness === 'undefined') return;
-        const kick = CodemanRenderLiveness.shouldKickRenderer({
+        if (typeof ConclaveRenderLiveness === 'undefined') return;
+        const kick = ConclaveRenderLiveness.shouldKickRenderer({
           wroteAt: this._lastTerminalWriteAt || 0,
           renderedAt: this._lastRenderAt || 0,
           now: Date.now(),
@@ -4563,7 +4563,7 @@ Object.assign(CodemanApp.prototype, {
           find: (terminal) => {
             try {
               const buf = terminal.buffer.active;
-              const row = window.CodemanTerminalInput.cursorViewportRow(terminal);
+              const row = window.ConclaveTerminalInput.cursorViewportRow(terminal);
               if (row === null) return null;
               const line = buf.getLine(buf.viewportY + row);
               if (!line) return null;
@@ -4601,7 +4601,7 @@ Object.assign(CodemanApp.prototype, {
           find: (terminal) => {
             try {
               const buf = terminal.buffer.active;
-              const cursorRow = window.CodemanTerminalInput.cursorViewportRow(terminal);
+              const cursorRow = window.ConclaveTerminalInput.cursorViewportRow(terminal);
               if (cursorRow === null) return null;
               const lowest = Math.max(0, buf.baseY - buf.viewportY);
               for (let row = cursorRow; row >= lowest; row--) {
@@ -4633,7 +4633,7 @@ Object.assign(CodemanApp.prototype, {
   _predictHookOnData(data) {
     if (this._localEchoPolicy !== 'predict' || !this._predictiveEcho) return;
     try {
-      const kind = window.CodemanTerminalInput.classifyPredictInput(data);
+      const kind = window.ConclaveTerminalInput.classifyPredictInput(data);
       if (kind === 'char') this._predictiveEcho.predictChar(data);
       else if (kind === 'backspace') this._predictiveEcho.predictBackspace();
       // 'clear' AND 'text' (plain paste, IME word commits) both change the
@@ -5434,7 +5434,7 @@ Object.assign(CodemanApp.prototype, {
 
   /**
    * xterm's current selection, cleaned for the clipboard. The transform itself
-   * is CodemanCopySelection.clean in constants.js, beside decideAutoCopy; this
+   * is ConclaveCopySelection.clean in constants.js, beside decideAutoCopy; this
    * is the half that needs the live terminal.
    *
    * `text` is for the callers that already read the selection to decide whether
@@ -5451,7 +5451,7 @@ Object.assign(CodemanApp.prototype, {
    * to copyTerminalSelection, which cleans once on its own.
    *
    * A COLUMN selection comes back untouched. Alt+drag makes one (xterm's
-   * shouldColumnSelect keys on altKey alone, and Codeman sets neither of the
+   * shouldColumnSelect keys on altKey alone, and Conclave sets neither of the
    * terminals it creates with the one option that would disable it), and a
    * rectangle's whole point is that its rows line up, which trimming each row
    * to its own last glyph would destroy. xterm exposes the mode nowhere public,
@@ -5466,7 +5466,7 @@ Object.assign(CodemanApp.prototype, {
     const raw = text ?? (terminal?.hasSelection?.() ? terminal.getSelection() : '');
     if (!raw) return '';
     if (terminal?._core?._selectionService?._activeSelectionMode === 3) return raw;
-    const clean = window.CodemanCopySelection?.clean;
+    const clean = window.ConclaveCopySelection?.clean;
     if (!clean) return raw;
     const range = this._normalisedSelectionRange(terminal);
     return clean(raw, {
@@ -5506,7 +5506,7 @@ Object.assign(CodemanApp.prototype, {
    * the active session, and Pane B of a split passes its own, so both panes of a
    * split strip the width their own CLI declares rather than Pane A's.
    *
-   * ⚠️ Read from `window.__codemanTranscriptGutter`, the map the server derives
+   * ⚠️ Read from `window.__conclaveTranscriptGutter`, the map the server derives
    * from the `transcriptGutter` CAPABILITY at render time — never an id literal
    * here, which is the registry's standing rule and is also what lets a CLI that
    * declares a gutter later work with no change to this file.
@@ -5530,7 +5530,7 @@ Object.assign(CodemanApp.prototype, {
    */
   _cliGutterColumns(sessionId) {
     if (!this._copyStripMarginEnabled()) return 0;
-    const byMode = window.__codemanTranscriptGutter;
+    const byMode = window.__conclaveTranscriptGutter;
     if (!byMode || typeof byMode !== 'object') return 0;
     const mode = this.sessions?.get(sessionId ?? this.activeSessionId)?.mode;
     const columns = mode ? byMode[mode] : 0;
@@ -5669,7 +5669,7 @@ Object.assign(CodemanApp.prototype, {
    * the way through); the Clipboard API path never moves focus at all.
    */
   async _flushAutoCopySelection() {
-    const decide = window.CodemanAutoCopy?.decide;
+    const decide = window.ConclaveAutoCopy?.decide;
     if (!decide || !this.terminal) return;
     // The toggle is read FIRST because Auto Copy is off by default: reading and
     // cleaning a selection that can run to the 50 000-row scrollback ceiling
@@ -5844,7 +5844,7 @@ Object.assign(CodemanApp.prototype, {
         Math.max(
           0,
           rows -
-            window.CodemanTerminalInput
+            window.ConclaveTerminalInput
               .TUI_PROMPT_DEFAULT_ROWS_FROM_BOTTOM
         )
     ) {
@@ -5928,7 +5928,7 @@ Object.assign(CodemanApp.prototype, {
       if (moved || !ev.touches.length) return;
       const dx = ev.touches[0].clientX - startX;
       const dy = ev.touches[0].clientY - startY;
-      const slop = window.CodemanTerminalInput.MOBILE_KEYBOARD_DISMISS_TAP_SLOP;
+      const slop = window.ConclaveTerminalInput.MOBILE_KEYBOARD_DISMISS_TAP_SLOP;
       if (Math.abs(dx) > slop || Math.abs(dy) > slop) {
         moved = true;
       }
@@ -5939,7 +5939,7 @@ Object.assign(CodemanApp.prototype, {
       const target = ev.target;
       if (!target || typeof target.closest !== 'function') return;
       if (target.closest('#terminalContainer')) return;
-      if (target.closest(window.CodemanTerminalInput.MOBILE_KEYBOARD_DISMISS_EXEMPT_SELECTOR)) return;
+      if (target.closest(window.ConclaveTerminalInput.MOBILE_KEYBOARD_DISMISS_EXEMPT_SELECTOR)) return;
       this._blurMobileTerminalInput();
     };
     // Passive throughout: this never calls preventDefault, so it must not make
@@ -6259,10 +6259,10 @@ Object.assign(CodemanApp.prototype, {
   /** Unrounded variant for the smooth local-scroll path, which accumulates
    *  sub-line fractions across events instead of forcing every tiny trackpad
    *  delta to a whole ±1 line. Same unit handling and Shift-axis trap. The
-   *  math is the pure CodemanTerminalInput.wheelDeltaLines (top of this file),
+   *  math is the pure ConclaveTerminalInput.wheelDeltaLines (top of this file),
    *  which a TerminalTile calls with its own row count. */
   _wheelScrollLinesFloat(ev) {
-    return window.CodemanTerminalInput.wheelDeltaLines(ev, this.terminal?.rows);
+    return window.ConclaveTerminalInput.wheelDeltaLines(ev, this.terminal?.rows);
   },
 
   // The touch listeners' forwarding gate: the wheel's gate below, plus one
@@ -6310,13 +6310,13 @@ Object.assign(CodemanApp.prototype, {
     const session = this.sessions?.get(target.sessionId || this.activeSessionId);
     const sessionMode = session?.mode || 'claude';
     // Which CLIs scroll their own transcript on SGR wheel reports is the registry's
-    // `wheelForward` rule, published by renderIndexHtml as `window.__codemanWheelForward`
+    // `wheelForward` rule, published by renderIndexHtml as `window.__conclaveWheelForward`
     // (id -> rule, `never` left out; a page rendered without the map forwards nothing), so a
     // custom clis.json entry shaped like pi forwards under its own id. Stock: claude from
     // 2.1.187 (older versions take the wheel as menu navigation), codex, copilot and pi always.
     // Their mouse DECSETs are stripped server-side (a drag selects locally), so xterm never
     // encodes the wheel for them and the reports are sent by hand.
-    const rule = window.__codemanWheelForward?.[sessionMode];
+    const rule = window.__conclaveWheelForward?.[sessionMode];
     if (!rule || (rule.mode !== 'always' && rule.mode !== 'version-gated')) return false;
     if (rule.mode === 'version-gated' && !this._cliVersionAtLeast(session?.cliVersion, rule.minVersion)) return false;
     // Only while the CLI is actually listening for the mouse. Claude's inline renderer
@@ -6335,7 +6335,7 @@ Object.assign(CodemanApp.prototype, {
     // histories stayed reachable without a mode switch. In practice that inverted
     // the behavior users actually want: a repaint-mode CLI keeps NO terminal
     // scrollback of its own (tmux reports history_size=0 for a Claude pane), so
-    // xterm's buffer holds only Codeman's REPLAYED repaint frames. Scrolling that
+    // xterm's buffer holds only Conclave's REPLAYED repaint frames. Scrolling that
     // locally drags the CLI's own pinned furniture (the prompt box, the status
     // line) up the screen and shows stale frames underneath, which reads as "the
     // window scrolled away" rather than "I am reading history".
@@ -6357,13 +6357,13 @@ Object.assign(CodemanApp.prototype, {
   // scroll-speed multiplier and acceleration on top). Batching is bounded by
   // the 40ms window and the per-event cap, not an aggregate byte/tick limit.
   // Flushed via _sendInputEphemeral — loss-tolerant, off the durable queue.
-  // The encoding is the pure CodemanTerminalInput.sgrWheelReports, which a
+  // The encoding is the pure ConclaveTerminalInput.sgrWheelReports, which a
   // TerminalTile calls with its own cell (TerminalTile._maybeForwardWheelToCli).
   _sendSyntheticSgrWheel(clientX, clientY, lines) {
     if (!this.activeSessionId || !lines) return;
     const pos = this._clientPointToCell(clientX, clientY);
     if (!pos) return;
-    const input = window.CodemanTerminalInput;
+    const input = window.ConclaveTerminalInput;
     const state = this._wheelTickSession === this.activeSessionId ? this._wheelTickGesture : null;
     if (state?.dir && state.dir !== Math.sign(lines)) this._wheelSgrQueue = '';
     const step = input.wheelTicksForGesture(state, lines, performance.now());
@@ -6394,7 +6394,7 @@ Object.assign(CodemanApp.prototype, {
     const queued = !firstNativeForVisit && this._wheelQueueSession === this.activeSessionId
       ? this._wheelSgrQueue || '' : '';
     this._wheelQueueSession = this.activeSessionId;
-    this._wheelSgrQueue = window.CodemanTerminalInput.coalesceScrollBytes(queued, data);
+    this._wheelSgrQueue = window.ConclaveTerminalInput.coalesceScrollBytes(queued, data);
     if (firstNativeForVisit) {
       this._wheelNativeStartSession = this.activeSessionId;
       this._wheelNativeStartGeneration = this._selectGeneration;
@@ -6424,7 +6424,7 @@ Object.assign(CodemanApp.prototype, {
    *  - `codex` with no observed mouse tracking. Native tracked fullscreen
    *    Codex uses fractional SGR reports; this remains its fallback capability.
    *
-   * ⚠️ Which modes page is read from `window.__codemanTranscriptPageKeys`, the
+   * ⚠️ Which modes page is read from `window.__conclaveTranscriptPageKeys`, the
    * list the server builds from the `transcriptPageKeys` CAPABILITY, never an id
    * literal here. A missing list means no mode pages.
    *
@@ -6436,7 +6436,7 @@ Object.assign(CodemanApp.prototype, {
    */
   _localScrollbackIsHollow(target = {}) {
     const mode = this.sessions?.get(target.sessionId || this.activeSessionId)?.mode || 'claude';
-    const pagingModes = window.__codemanTranscriptPageKeys;
+    const pagingModes = window.__conclaveTranscriptPageKeys;
     if (!Array.isArray(pagingModes) || !pagingModes.includes(mode)) return false;
     const buf = (target.terminal || this.terminal)?.buffer?.active;
     if (!buf || buf.type === 'alternate') return false;
@@ -6493,7 +6493,7 @@ Object.assign(CodemanApp.prototype, {
    * @returns true when the gesture was consumed here (the caller must not also
    *          scroll locally).
    *
-   * The gesture rules above live in the pure CodemanTerminalInput.pageKeysForGesture
+   * The gesture rules above live in the pure ConclaveTerminalInput.pageKeysForGesture
    * (top of this file); this method adds the gates and keeps the state.
    *
    * Twin: TerminalTile._maybePageCliTranscript (terminal-tile.js) pages a tile
@@ -6541,7 +6541,7 @@ Object.assign(CodemanApp.prototype, {
       this._pageKeyGesture = null;
     }
     if (this._pageKeyGesture?.dir && this._pageKeyGesture.dir !== Math.sign(lines)) this._wheelSgrQueue = '';
-    const step = window.CodemanTerminalInput.pageKeysForGesture(
+    const step = window.ConclaveTerminalInput.pageKeysForGesture(
       this._pageKeyGesture,
       ev,
       lines,
@@ -6559,7 +6559,7 @@ Object.assign(CodemanApp.prototype, {
   _codexMenuOpen(target = {}) {
     const session = this.sessions?.get(target.sessionId || this.activeSessionId);
     if (session?.mode !== 'codex') return false;
-    return window.CodemanTerminalInput.isCodexSelectionMenu(target.terminal || this.terminal);
+    return window.ConclaveTerminalInput.isCodexSelectionMenu(target.terminal || this.terminal);
   },
 
   /**
@@ -6672,8 +6672,8 @@ Object.assign(CodemanApp.prototype, {
    */
   _installShiftDragSelection() {
     const el = this.terminal?.element;
-    if (!el || el._codemanShiftDragInstalled) return;
-    el._codemanShiftDragInstalled = true;
+    if (!el || el._conclaveShiftDragInstalled) return;
+    el._conclaveShiftDragInstalled = true;
     el.addEventListener(
       'mousedown',
       (ev) => {
@@ -6693,9 +6693,9 @@ Object.assign(CodemanApp.prototype, {
 
   _installMobileTapMouseGuard() {
     const el = this.terminal?.element;
-    if (!el || el._codemanTapMouseGuardInstalled) return;
+    if (!el || el._conclaveTapMouseGuardInstalled) return;
     if (typeof MobileDetection !== 'undefined' && MobileDetection.isTouchDevice && !MobileDetection.isTouchDevice()) return;
-    el._codemanTapMouseGuardInstalled = true;
+    el._conclaveTapMouseGuardInstalled = true;
     const suppressTrustedCompatMouse = (ev) => {
       const suppressUntil = this._trustedTapMouseSuppressUntil || 0;
       if (!ev.isTrusted || performance.now() > suppressUntil) return;
@@ -6707,7 +6707,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   _suppressTrustedTapMouseEvents() {
-    const ms = window.CodemanTerminalInput?.TOUCH_COMPAT_MOUSE_SUPPRESS_MS || 450;
+    const ms = window.ConclaveTerminalInput?.TOUCH_COMPAT_MOUSE_SUPPRESS_MS || 450;
     this._trustedTapMouseSuppressUntil = performance.now() + ms;
   },
 
@@ -6734,7 +6734,7 @@ Object.assign(CodemanApp.prototype, {
     this.terminal.options.fontSize = size;
     document.getElementById('fontSizeDisplay').textContent = size;
     this._refitAfterCellSizeChange();
-    localStorage.setItem('codeman-font-size', size);
+    localStorage.setItem('conclave-font-size', size);
     // Update overlay font cache and re-render at new cell dimensions
     this._localEchoOverlay?.refreshFont();
     this._predictiveEcho?.refreshFont();
@@ -6755,7 +6755,7 @@ Object.assign(CodemanApp.prototype, {
    * font so predictions keep landing on the right cells.
    */
   applyTerminalFontFamily(custom) {
-    const resolved = window.CodemanTerminalFont.resolve(custom);
+    const resolved = window.ConclaveTerminalFont.resolve(custom);
     if (!this.terminal || this.terminal.options.fontFamily === resolved) return;
     this.terminal.options.fontFamily = resolved;
     // Changing the family at runtime is the same race as the boot-time one: the
@@ -6798,7 +6798,7 @@ Object.assign(CodemanApp.prototype, {
    *    move the cell.
    */
   applyTerminalFontWeights(settings) {
-    const { fontWeight, fontWeightBold } = window.CodemanTerminalFont.resolveWeights(settings);
+    const { fontWeight, fontWeightBold } = window.ConclaveTerminalFont.resolveWeights(settings);
     if (!this.terminal) return;
     if (this.terminal.options.fontWeight === fontWeight && this.terminal.options.fontWeightBold === fontWeightBold) {
       return;
@@ -6823,7 +6823,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   loadFontSize() {
-    const saved = localStorage.getItem('codeman-font-size');
+    const saved = localStorage.getItem('conclave-font-size');
     if (saved) {
       const size = parseInt(saved, 10);
       if (size >= 10 && size <= 24) {
@@ -6904,7 +6904,7 @@ Object.assign(CodemanApp.prototype, {
     // timer and the resize observer, where an exception takes the rest of the
     // callback (the padding fit, the scroll restore, the SIGWINCH) with it.
     try {
-      const dims = window.CodemanTerminalGeometry.clampTerminalDimensions(this.fitAddon?.proposeDimensions());
+      const dims = window.ConclaveTerminalGeometry.clampTerminalDimensions(this.fitAddon?.proposeDimensions());
       // Rows held under the on-screen keyboard (see keyboardClipPx): the
       // container shrank, the PTY must not. Columns still follow the container.
       const held = this._keyboardHeldRowsActive?.();
@@ -6930,7 +6930,7 @@ Object.assign(CodemanApp.prototype, {
 
   /**
    * May the keyboard hold this session's rows? Only an INLINE renderer (the
-   * `keyboardHold` capability, read from `window.__codemanKeyboardHoldModes`,
+   * `keyboardHold` capability, read from `window.__conclaveKeyboardHoldModes`,
    * never an id literal here): a CLI that lays out the full height (codex) cannot
    * show both its content and its composer above the keyboard and must be
    * resized, as before. Never while the CLI reports mouse tracking (Claude's
@@ -6942,7 +6942,7 @@ Object.assign(CodemanApp.prototype, {
     if (this.loadAppSettingsFromStorage?.()?.keyboardHoldsRows === false) return false;
     const session = sessionId ? this.sessions?.get(sessionId) : null;
     if (!session || session.remote || session.docker || session.adopt || session.cliMouseTracking) return false;
-    const modes = window.__codemanKeyboardHoldModes;
+    const modes = window.__conclaveKeyboardHoldModes;
     return Array.isArray(modes) && modes.includes(session.mode || 'claude');
   },
 
@@ -6997,7 +6997,7 @@ Object.assign(CodemanApp.prototype, {
           }
         }
       }
-      clip = window.CodemanTerminalGeometry.keyboardClipPx({
+      clip = window.ConclaveTerminalGeometry.keyboardClipPx({
         rows,
         cellHeight,
         viewHeight,
@@ -7017,7 +7017,7 @@ Object.assign(CodemanApp.prototype, {
     // still has held rows below it, under the keyboard). setRowLimit dedupes.
     this._localEchoOverlay?.setRowLimit?.(
       cellHeight && viewHeight
-        ? window.CodemanTerminalGeometry.keyboardVisibleRowLimit(clip, viewHeight, cellHeight)
+        ? window.ConclaveTerminalGeometry.keyboardVisibleRowLimit(clip, viewHeight, cellHeight)
         : null
     );
   },
@@ -7234,7 +7234,7 @@ Object.assign(CodemanApp.prototype, {
   _onPtyGeometryReport(sessionId, cols, rows) {
     if (!this.terminal || sessionId !== this.activeSessionId) return;
     const local = { cols: this.terminal.cols, rows: this.terminal.rows };
-    const { adopt } = window.CodemanTerminalGeometry.reconcilePtyGeometry(local, { cols, rows });
+    const { adopt } = window.ConclaveTerminalGeometry.reconcilePtyGeometry(local, { cols, rows });
     // Columns only, and the local row count is kept — see reconcilePtyGeometry
     // for why adopting rows put the CLI's input line below the container with
     // nothing able to scroll to it.
@@ -7369,8 +7369,8 @@ Object.assign(CodemanApp.prototype, {
   // Uses the xterm v5+ live setter (full object assignment triggers a repaint for both
   // DOM and WebGL renderers) plus a belt-and-suspenders refresh().
   applyTerminalSkin(skin) {
-    const theme = { ...(window.CODEMAN_XTERM_THEMES[skin] || window.CODEMAN_XTERM_THEMES['daylight-blue']) };
-    const minimumContrastRatio = window.codemanCurrentSkinIsLight(skin) ? 4.5 : 1;
+    const theme = { ...(window.CONCLAVE_XTERM_THEMES[skin] || window.CONCLAVE_XTERM_THEMES['daylight-blue']) };
+    const minimumContrastRatio = window.conclaveCurrentSkinIsLight(skin) ? 4.5 : 1;
     if (this.terminal) {
       this.terminal.options.minimumContrastRatio = minimumContrastRatio;
       this.terminal.options.theme = theme;
@@ -7414,10 +7414,10 @@ Object.assign(CodemanApp.prototype, {
     );
   }
 
-  global.CodemanSearch = { SEARCH_DEBOUNCE_MS, SEARCH_LIMIT, SOURCE_LABELS, formatSearchTime };
+  global.ConclaveSearch = { SEARCH_DEBOUNCE_MS, SEARCH_LIMIT, SOURCE_LABELS, formatSearchTime };
 })(window);
 
-Object.assign(CodemanApp.prototype, {
+Object.assign(ConclaveApp.prototype, {
   /**
    * Wire up the search box, filter chips, and selects inside the welcome
    * history panel. Idempotent — safe to call every time the overlay opens.
@@ -7523,7 +7523,7 @@ Object.assign(CodemanApp.prototype, {
   /** Debounced trigger from the input event. */
   _scheduleSearch() {
     clearTimeout(this._searchDebounceTimer);
-    this._searchDebounceTimer = setTimeout(() => this._runSearch(), window.CodemanSearch.SEARCH_DEBOUNCE_MS);
+    this._searchDebounceTimer = setTimeout(() => this._runSearch(), window.ConclaveSearch.SEARCH_DEBOUNCE_MS);
   },
 
   _clearSearch() {
@@ -7550,7 +7550,7 @@ Object.assign(CodemanApp.prototype, {
     const params = new URLSearchParams();
     params.set('q', q.slice(0, 200));
     if (types.length > 0 && types.length < 3) params.set('types', types.join(','));
-    params.set('limit', String(window.CodemanSearch.SEARCH_LIMIT));
+    params.set('limit', String(window.ConclaveSearch.SEARCH_LIMIT));
 
     const seq = ++this._searchSeq;
     const data = await this._apiJson('/api/search?' + params.toString());
@@ -7641,7 +7641,7 @@ Object.assign(CodemanApp.prototype, {
       header.className = 'search-group-header';
       const label = document.createElement('span');
       label.className = 'search-group-label';
-      label.textContent = window.CodemanSearch.SOURCE_LABELS[group.type] || group.type;
+      label.textContent = window.ConclaveSearch.SOURCE_LABELS[group.type] || group.type;
       const count = document.createElement('span');
       count.className = 'search-group-count';
       count.textContent = String(group.results.length);
@@ -7676,7 +7676,7 @@ Object.assign(CodemanApp.prototype, {
     const isPast = r.jumpTo && r.jumpTo.kind === 'resume-session';
     const badge = document.createElement('span');
     badge.className = 'search-result-badge search-badge-' + r.type + (isPast ? ' search-badge-past' : '');
-    badge.textContent = isPast ? 'Resume' : (window.CodemanSearch.SOURCE_LABELS[r.type] || r.type).replace(/s$/, '');
+    badge.textContent = isPast ? 'Resume' : (window.ConclaveSearch.SOURCE_LABELS[r.type] || r.type).replace(/s$/, '');
 
     const name = document.createElement('span');
     name.className = 'search-result-name';
@@ -7684,7 +7684,7 @@ Object.assign(CodemanApp.prototype, {
 
     const time = document.createElement('span');
     time.className = 'search-result-time';
-    time.textContent = window.CodemanSearch.formatSearchTime(r.timestamp);
+    time.textContent = window.ConclaveSearch.formatSearchTime(r.timestamp);
 
     topRow.append(badge, name, time);
 

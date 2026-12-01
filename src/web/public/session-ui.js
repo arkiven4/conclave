@@ -4,8 +4,8 @@
  * session options tabs (Ralph config tab), case settings (CRUD, links),
  * create case modal, and mobile case picker.
  *
- * @mixin Extends CodemanApp.prototype via Object.assign
- * @dependency app.js (CodemanApp class, this.sessions, this.cases, this.activeSessionId)
+ * @mixin Extends ConclaveApp.prototype via Object.assign
+ * @dependency app.js (ConclaveApp class, this.sessions, this.cases, this.activeSessionId)
  * @dependency constants.js (escapeHtml)
  * @dependency mobile-handlers.js (MobileDetection)
  * @loadorder 12 of 15 — loaded after panels-ui.js, before api-client.js
@@ -84,7 +84,7 @@ const RUN_MODE_LAUNCH = {
     // Custom endpoints go in through Copilot's BYOK env vars (COPILOT_PROVIDER_*).
     supportsCustomModel: true,
     // Sends `copilotConfig: { allowAll: true }` the way grok sends `alwaysApprove: true`:
-    // Codeman sessions exist for autonomous work, so the Run button opts into `--yolo`.
+    // Conclave sessions exist for autonomous work, so the Run button opts into `--yolo`.
     // The multi-user clamp forces it back off for non-granted owners server-side.
     buildConfig: () => ({ copilotConfig: { allowAll: true } }),
   },
@@ -102,7 +102,7 @@ const RUN_MODE_LAUNCH = {
     installHint: 'Grok CLI not found. Install with: curl -fsSL https://x.ai/cli/install.sh | bash',
     supportsCustomModel: true,
     // Sends `grokConfig: { alwaysApprove: true }` the way antigravity sends
-    // `dangerouslySkipPermissions: true`: Codeman sessions exist for autonomous
+    // `dangerouslySkipPermissions: true`: Conclave sessions exist for autonomous
     // work, so the Run button opts into grok's bypassPermissions mode
     // (`--always-approve`; config-level deny rules still apply on top). The
     // multi-user clamp forces it back off for non-granted owners server-side.
@@ -126,7 +126,7 @@ const RUN_MODE_LAUNCH = {
     //
     // `statusReporting` is deliberately LEFT UNSET, i.e. ON: it is what upgrades
     // this mode from output-stabilization guessing to definitive idle/blocked
-    // hook events (the harness reports to Codeman as its supervisor, see
+    // hook events (the harness reports to Conclave as its supervisor, see
     // deepseek-status-shim.ts). Never send `statusReporting: false` from here.
     buildConfig: () => ({ deepSeekConfig: { permissionMode: 'danger-full-access' } }),
   },
@@ -162,7 +162,7 @@ const CASE_PICKER_ACTIONS = [
 const WORKTREE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 /**
- * The Codeman-managed worktree a working directory IS: `{ caseName, name, path }` when it is
+ * The Conclave-managed worktree a working directory IS: `{ caseName, name, path }` when it is
  * exactly `<case path>/.claude/worktrees/<name>` of a local case in `cases`, else null. Lexical
  * on purpose (the browser cannot resolve links): the server re-checks every removal against the
  * case's own repository, so a stale or wrong match can only be refused, never act elsewhere.
@@ -181,7 +181,7 @@ const EXTERNAL_CLI_MODES = new Set(Object.keys(RUN_MODE_LAUNCH));
 const BUILT_IN_RUN_MODES = new Set(['claude', 'shell', ...Object.keys(RUN_MODE_LAUNCH)]);
 
 function registryCliCatalog() {
-  return typeof window !== 'undefined' && Array.isArray(window.__codemanCliCatalog) ? window.__codemanCliCatalog : [];
+  return typeof window !== 'undefined' && Array.isArray(window.__conclaveCliCatalog) ? window.__conclaveCliCatalog : [];
 }
 
 function registryCliById(id) {
@@ -199,7 +199,7 @@ function isExternalCliSession(mode) {
   return registryCliById(mode)?.external ?? isExternalCliRunMode(mode);
 }
 
-Object.assign(CodemanApp.prototype, {
+Object.assign(ConclaveApp.prototype, {
   /**
    * Build envOverrides payload from case + global settings.
    * Single source of truth for the server-side tmux setenv values.
@@ -605,7 +605,7 @@ Object.assign(CodemanApp.prototype, {
       } else {
         // No cases exist yet - show the default case name as directory
         select.value = 'testcase';
-        document.getElementById('dirDisplay').textContent = '~/codeman-cases/testcase';
+        document.getElementById('dirDisplay').textContent = '~/conclave-cases/testcase';
         this.updateMobileCaseLabel('testcase');
       }
       this.updateCasePickerInput(select.value);
@@ -750,7 +750,7 @@ Object.assign(CodemanApp.prototype, {
 
   setRunMode(mode) {
     this._runMode = mode;
-    try { localStorage.setItem('codeman_runMode', mode); } catch {}
+    try { localStorage.setItem('conclave_runMode', mode); } catch {}
     this._applyRunMode();
     // Sync to server for cross-device persistence. Not for a non-admin in multi-user mode,
     // where settings.json is server-wide and its PUT admin-only: the mode is kept as their own
@@ -824,7 +824,7 @@ Object.assign(CodemanApp.prototype, {
     // perfectly installed while no pane-capable profile exists, because DeepSeek
     // ships no terminal front door. In that state the honest offer is "add one",
     // not a hidden entry with no explanation anywhere.
-    const avail = window.__codemanCliAvailable || {};
+    const avail = window.__conclaveCliAvailable || {};
     const dsInstall = menu.querySelector('#runModeDeepSeekInstall');
     if (dsInstall) {
       dsInstall.style.display = !avail.deepseek && avail.deepseekBinary ? 'flex' : 'none';
@@ -864,7 +864,7 @@ Object.assign(CodemanApp.prototype, {
       // normal state before the first session (the launch chain creates and
       // starts it), so reporting it as a fault hid every agent mode on a freshly
       // linked Docker case behind "start it yourself first", for a container
-      // Codeman was about to create.
+      // Conclave was about to create.
       if (this._dockerCaseProbeError?.[caseName]) return false;
       // Prefer a LIVE probe over the value stored at attach time: a container's
       // CLIs can be installed or removed long after the case was linked, and a
@@ -905,7 +905,7 @@ Object.assign(CodemanApp.prototype, {
    * feature is off, no endpoint has a usable default model, or the active case is
    * remote/docker (the apply route refuses both — see session-routes.ts).
    *
-   * `window.__codemanCustomModelClis` is server-injected at render time from the
+   * `window.__conclaveCustomModelClis` is server-injected at render time from the
    * CLI registry's own `capabilities.customModelInjection` (never a hardcoded id
    * list here), so a CLI gaining or losing the capability shows up with no
    * frontend change.
@@ -925,7 +925,7 @@ Object.assign(CodemanApp.prototype, {
     // Matches _refreshRunModeAvailability's own gate: a stock entry for an
     // uninstalled CLI is hidden, so a generated one must be too, or a box with
     // no codex still offers "Codex (llama.cpp)" and fails at launch.
-    const capableClis = (window.__codemanCustomModelClis || []).filter((cli) => this.isCliAvailable(cli.id));
+    const capableClis = (window.__conclaveCustomModelClis || []).filter((cli) => this.isCliAvailable(cli.id));
     if (!settings.customModelEndpointsEnabled || capableClis.length === 0) return hide();
 
     const caseName = document.getElementById('quickStartCase')?.value;
@@ -999,9 +999,9 @@ Object.assign(CodemanApp.prototype, {
     await this._openCustomModelPickModal(mode, host);
   },
 
-  /** localStorage key for the last model launched on a given (harness, endpoint) pair — per-device by design, like every other `codeman:*` UI preference, never synced. */
+  /** localStorage key for the last model launched on a given (harness, endpoint) pair — per-device by design, like every other `conclave:*` UI preference, never synced. */
   _customModelLastUsedKey(mode, endpointId) {
-    return `codeman:customModelLastUsed:${mode}:${endpointId}`;
+    return `conclave:customModelLastUsed:${mode}:${endpointId}`;
   },
 
   /** Reads the last model chosen for this (harness, endpoint) pair, or null. Never throws — a blocked/full localStorage just means no promotion, not a broken picker. */
@@ -1036,7 +1036,7 @@ Object.assign(CodemanApp.prototype, {
    * the route answers for EVERY failure it catches (a server without a `/running`
    * route, a refused or unresolvable endpoint, a 401 from a wrong key): safe to
    * explain in the UI as long as the wording also fits an endpoint that is down; and
-   * `null`, only when Codeman's own request to the route failed or the client-side
+   * `null`, only when Conclave's own request to the route failed or the client-side
    * bound below won the race, which stays silent, since the endpoint may merely have
    * been asleep. Never throws: a failed probe should
    * just skip promotion, not break the picker.
@@ -1078,10 +1078,10 @@ Object.assign(CodemanApp.prototype, {
    * The model a LIVE session of this instance is pointed at on `host`, or null. It is the
    * fallback for every endpoint that cannot answer "what is loaded?" about itself.
    * A session already running on the endpoint is first-hand evidence of a model in use
-   * there: Codeman itself injected that endpoint and model into it, so it earns the same
+   * there: Conclave itself injected that endpoint and model into it, so it earns the same
    * promotion llama-swap's own answer gets, under its own honest tag.
    *
-   * ⚠️ Reads ONLY `customModel` (what Codeman injected), never `displayModel`: that field
+   * ⚠️ Reads ONLY `customModel` (what Conclave injected), never `displayModel`: that field
    * is display text scraped off a CLI's footer or statusline for a session header (pane
    * derived, `source: 'screen'`), and promoting a row because a terminal printed a
    * similar string is worse than showing nothing.
@@ -1130,7 +1130,7 @@ Object.assign(CodemanApp.prototype, {
 
     // Three kinds of knowledge, best first: what llama-swap says it has loaded right
     // now (zero wait to attach to), what a live session of this instance is pointed at
-    // on that endpoint (the endpoint itself cannot say, but Codeman put it there), and
+    // on that endpoint (the endpoint itself cannot say, but Conclave put it there), and
     // only then this device's memory of the last launch. One wins, and it never reorders
     // anything else: every other row keeps its discovery order.
     const runningStatus = await this._getCustomModelRunningStatus(host);
@@ -1146,7 +1146,7 @@ Object.assign(CodemanApp.prototype, {
     }
 
     this._pendingCustomModelPick = { mode, endpointId: host.id };
-    const cliLabel = (window.__codemanCustomModelClis || []).find((c) => c.id === mode)?.label || mode;
+    const cliLabel = (window.__conclaveCustomModelClis || []).find((c) => c.id === mode)?.label || mode;
     // A static title (translatable by i18n.js's exact-string walker) plus a
     // dynamic hint carrying the specifics — same split webviewModalTitle uses,
     // since the walker cannot i18n a string a variable is already spliced into.
@@ -1159,7 +1159,7 @@ Object.assign(CodemanApp.prototype, {
     // every failure it catches: a server that cannot report AND a down or refused one
     // alike (`getLlamaSwapStatus`, custom-model-routes.ts), so the line's wording
     // promises only that nothing was reported, which stays true either way. A probe
-    // that never got an answer at all (`runningStatus === null`: Codeman's own request
+    // that never got an answer at all (`runningStatus === null`: Conclave's own request
     // failed or the 800ms bound won) keeps the line hidden, the box may merely be
     // asleep.
     // A remembered id that has since vanished from host.models is no promotion: count
@@ -1311,7 +1311,7 @@ Object.assign(CodemanApp.prototype, {
         (known ? `only ${contextLength.toLocaleString()} tokens of` : 'an unknown (too small)') +
         ` context, but this CLI needs roughly ${minSafeContextTokens.toLocaleString()}+ tokens just for its own ` +
         `system prompt and tools — before any conversation history. Its very first message will fail outright, ` +
-        `no matter what context size Codeman tells it to expect.\n\n` +
+        `no matter what context size Conclave tells it to expect.\n\n` +
         `To fix this, reconfigure llama-swap to give this model (or a smaller one) an explicit larger context ` +
         `instead of relying on auto-fit (--fit-ctx), which optimizes for the biggest MODEL that fits, not the ` +
         `biggest CONTEXT — e.g. add "-c 65536" (or as large a --ctx-size as your hardware holds) to its llama-swap ` +
@@ -1775,18 +1775,18 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /**
-   * Start the DeepSeek Harness browser UI and open it as a Codeman web tab.
+   * Start the DeepSeek Harness browser UI and open it as a Conclave web tab.
    *
    * The server is a background child process owned by
    * `deepseek-web-server.ts`, NOT a shell session. It was a shell session first,
-   * on the reasoning that Codeman already supervises those, and that version
+   * on the reasoning that Conclave already supervises those, and that version
    * worked - it just put a terminal tab on screen beside the web tab the user
    * actually asked for, on every click. Opening a dashboard should open one tab.
    *
    * `--trusted-host` is the load-bearing flag: dsh fences its `/api` behind a
-   * browser-trust check on the request authority, and a Codeman web tab reaches
-   * it through Codeman's own origin via the webview proxy, not directly. Without
-   * passing Codeman's authority the page renders and every API call fails.
+   * browser-trust check on the request authority, and a Conclave web tab reaches
+   * it through Conclave's own origin via the webview proxy, not directly. Without
+   * passing Conclave's authority the page renders and every API call fails.
    *
    * The tab is saved `trusted: true`, and that is REQUIRED rather than a
    * convenience: an untrusted webview is sandboxed without `allow-same-origin`,
@@ -1798,9 +1798,9 @@ Object.assign(CodemanApp.prototype, {
    * only means anything once the frame actually carries that origin.
    *
    * The trade this makes is real and worth stating: a trusted proxied frame is
-   * same-origin with Codeman and can therefore reach Codeman's own API. It is
+   * same-origin with Conclave and can therefore reach Conclave's own API. It is
    * defensible only because of what this specific dashboard already is - an
-   * agent harness Codeman just started itself, on loopback, which can run code
+   * agent harness Conclave just started itself, on loopback, which can run code
    * as the user regardless. It is not a precedent for trusting third-party
    * dashboards generally, which is why it is set here rather than defaulted.
    */
@@ -1817,7 +1817,7 @@ Object.assign(CodemanApp.prototype, {
       //
       // `authority` is what dsh fences its own `/api` behind (`--trusted-host`),
       // so it must be the origin this page is loaded from rather than anything
-      // the server could guess: a Codeman reachable at both loopback and a
+      // the server could guess: a Conclave reachable at both loopback and a
       // tailnet name has two, and only the browser knows which one is in play.
       const startRes = await fetch('/api/deepseek/web', {
         method: 'POST',
@@ -1889,7 +1889,7 @@ Object.assign(CodemanApp.prototype, {
       });
       const data = await res.json();
       if (!data.success) throw new Error(data.error || 'Failed to install the profile');
-      window.__codemanCliAvailable = { ...(window.__codemanCliAvailable || {}), deepseek: !!data.data.runnable };
+      window.__conclaveCliAvailable = { ...(window.__conclaveCliAvailable || {}), deepseek: !!data.data.runnable };
       this._appendSessionLaunchStatus(ownsLaunchTerminal, `Installed ${data.data.package} into profile "${data.data.profile}".`);
       this.showToast?.(`DeepSeek profile "${data.data.profile}" installed`, 'success');
       const menu = document.getElementById('runModeMenu');
@@ -2088,7 +2088,7 @@ Object.assign(CodemanApp.prototype, {
   _initRunMode() {
     this.renderRegistryRunOptions();
     let savedMode = 'claude';
-    try { savedMode = localStorage.getItem('codeman_runMode') || 'claude'; } catch { /* localStorage unavailable */ }
+    try { savedMode = localStorage.getItem('conclave_runMode') || 'claude'; } catch { /* localStorage unavailable */ }
     // Go through the setter so a CLI disabled after the previous visit, or a
     // removed custom CLI, cannot survive in localStorage as a runnable mode.
     this.runMode = savedMode;
@@ -2226,7 +2226,7 @@ Object.assign(CodemanApp.prototype, {
       // through /api/quick-start, which resolves the remote case + launches via ssh.
       if (caseData.location === 'remote' || caseData.location === 'docker') {
         // Name remote/docker tabs with the same w<n>-<case> convention as local
-        // sessions (quick-start would otherwise auto-generate codeman-<id>).
+        // sessions (quick-start would otherwise auto-generate conclave-<id>).
         const startNumber = this._nextCaseSessionStartNumber(caseName);
         // Docker (NOT remote): the App Settings Claude Model choice applies — the
         // workspace is a real host dir, so quick-start writes it to the case's
@@ -2695,7 +2695,7 @@ Object.assign(CodemanApp.prototype, {
   _tabDetachOverrides() {
     if (this._tabDetachOverrideMap === undefined) {
       try {
-        this._tabDetachOverrideMap = JSON.parse(localStorage.getItem('codeman:tab-detach-overrides') || '{}') || {};
+        this._tabDetachOverrideMap = JSON.parse(localStorage.getItem('conclave:tab-detach-overrides') || '{}') || {};
       } catch (_e) {
         this._tabDetachOverrideMap = {};
       }
@@ -2718,7 +2718,7 @@ Object.assign(CodemanApp.prototype, {
       if (key !== id && this.sessions && !this.sessions.has(key)) delete map[key];
     }
     try {
-      localStorage.setItem('codeman:tab-detach-overrides', JSON.stringify(map));
+      localStorage.setItem('conclave:tab-detach-overrides', JSON.stringify(map));
     } catch (_e) {
       /* storage full/blocked: the in-memory map still applies this page load */
     }
@@ -2834,7 +2834,7 @@ Object.assign(CodemanApp.prototype, {
       document.getElementById('modalSessionName').placeholder = 'Auto (directory name)';
     }
 
-    // Working folder: the path the CLI was launched in on the Codeman host
+    // Working folder: the path the CLI was launched in on the Conclave host
     // (an adopted session's is the neutral wrapper folder, so the row shows where the pane was)
     const _pathEl = document.getElementById('modalSessionPath');
     const _shownPath = session.adopt?.paneCurrentPath || session.workingDir || '';
@@ -2844,12 +2844,12 @@ Object.assign(CodemanApp.prototype, {
     // A remote session's workingDir is the REMOTE path; a docker session's is the
     // host bind-mount source the container sees.
     document.getElementById('modalSessionPathDesc').textContent = session.adopt
-      ? 'Where the tmux session was when it was opened here. It was started outside Codeman and keeps running if this tab closes.'
+      ? 'Where the tmux session was when it was opened here. It was started outside Conclave and keeps running if this tab closes.'
       : session.remote
         ? "Where this session's CLI runs, on the remote host it reaches over SSH, not on this machine."
         : session.docker
-          ? "On the machine hosting Codeman, mounted into the Docker container this session's CLI runs in."
-          : "Where this session's CLI runs, on the machine hosting Codeman.";
+          ? "On the machine hosting Conclave, mounted into the Docker container this session's CLI runs in."
+          : "Where this session's CLI runs, on the machine hosting Conclave.";
 
     // Initialize color picker with current session color
     const currentColor = session.color || 'default';
@@ -3092,14 +3092,14 @@ Object.assign(CodemanApp.prototype, {
   /**
    * Session Options → Respawn → "Prompt cache": the main conversation's cache state as
    * Claude Code reports it on the statusline (`session.promptCache`, v2.1.251+), worded by
-   * the pure `CodemanPromptCache.format` (constants.js). Refreshed on open and on the
+   * the pure `ConclavePromptCache.format` (constants.js). Refreshed on open and on the
    * `session:promptCache` SSE event while the modal shows that session.
    */
   updatePromptCacheStatus(sessionId) {
     const el = document.getElementById('promptCacheStatus');
     if (!el || this.editingSessionId !== sessionId) return;
     const session = this.sessions.get(sessionId);
-    el.textContent = window.CodemanPromptCache.format(session?.promptCache, Date.now(), session?.statusLineExporter);
+    el.textContent = window.ConclavePromptCache.format(session?.promptCache, Date.now(), session?.statusLineExporter);
   },
 
   _onSessionPromptCache(data) {
@@ -3112,7 +3112,7 @@ Object.assign(CodemanApp.prototype, {
 
   /**
    * Session Options → Respawn → Prompt cache: the keep-warm line on the Status row (what the
-   * keep-warm service is doing, `session.keepWarm`, worded by `CodemanPromptCache.formatKeepWarm`,
+   * keep-warm service is doing, `session.keepWarm`, worded by `ConclavePromptCache.formatKeepWarm`,
    * hidden when it has nothing to say) and the state of the "Keep the cache warm while idle" switch.
    */
   updateKeepWarmStatus(sessionId) {
@@ -3120,7 +3120,7 @@ Object.assign(CodemanApp.prototype, {
     if (!el || this.editingSessionId !== sessionId) return;
     const session = this.sessions.get(sessionId);
     const status = session?.keepWarm;
-    const text = window.CodemanPromptCache.formatKeepWarm(status, Date.now(), session?.statusLineExporter);
+    const text = window.ConclavePromptCache.formatKeepWarm(status, Date.now(), session?.statusLineExporter);
     el.textContent = text;
     el.hidden = !text;
     // A launch without cache reports can never keep warm: grey the row and refuse to switch it on,
@@ -3128,7 +3128,7 @@ Object.assign(CodemanApp.prototype, {
     // pattern as the context switch in settings-ui.js _applyModelSelection().
     const box = document.getElementById('modalKeepWarmEnabled');
     if (!box) return;
-    const inert = window.CodemanPromptCache.keepWarmUnavailable(session?.statusLineExporter);
+    const inert = window.ConclavePromptCache.keepWarmUnavailable(session?.statusLineExporter);
     box.closest('.set-row')?.classList.toggle('set-row-disabled', inert);
     box.disabled = inert && !box.checked;
   },
@@ -3915,7 +3915,7 @@ Object.assign(CodemanApp.prototype, {
     if (customToggle) customToggle.checked = false;
     const customPath = document.getElementById('newCasePath');
     if (customPath) customPath.value = '';
-    const me = window.__codemanUser || {};
+    const me = window.__conclaveUser || {};
     const customRow = document.getElementById('newCaseCustomPathToggleRow');
     if (customRow) customRow.style.display = me.multiUser && me.role !== 'admin' ? 'none' : '';
     this.toggleNewCaseCustomPath();
@@ -4097,18 +4097,18 @@ Object.assign(CodemanApp.prototype, {
     const row = document.getElementById('newCaseCustomPathRow');
     if (!custom || !row) return;
     row.style.display = custom.checked ? '' : 'none';
-    // The "under ~/codeman-cases" wording is wrong while a custom folder is picked.
+    // The "under ~/conclave-cases" wording is wrong while a custom folder is picked.
     const blurb = document.getElementById('newCaseBlurb');
     if (blurb) {
       blurb.textContent = custom.checked
         ? 'A fresh workspace in a folder you choose, scaffolded with its own CLAUDE.md.'
-        : 'A fresh workspace under ~/codeman-cases, scaffolded with its own CLAUDE.md.';
+        : 'A fresh workspace under ~/conclave-cases, scaffolded with its own CLAUDE.md.';
     }
     const nameHint = document.getElementById('newCaseNameHint');
     if (nameHint) {
       nameHint.textContent = custom.checked
         ? 'Letters, numbers, hyphens, underscores only. Created inside the parent folder below.'
-        : 'Letters, numbers, hyphens, underscores only. Created in ~/codeman-cases/';
+        : 'Letters, numbers, hyphens, underscores only. Created in ~/conclave-cases/';
     }
     custom.disabled = !!docker?.checked;
     custom.title = docker?.checked ? 'Not available for a Docker case' : '';
@@ -4317,7 +4317,7 @@ Object.assign(CodemanApp.prototype, {
     const customToggle = document.getElementById('cloneCustomPathToggle');
     if (customToggle) customToggle.checked = false;
     const customRow = document.getElementById('cloneCustomPathToggleRow');
-    const me = window.__codemanUser || {};
+    const me = window.__conclaveUser || {};
     if (customRow) customRow.style.display = me.multiUser && me.role !== 'admin' ? 'none' : '';
     this.toggleCloneCustomPath();
     const shallow = document.getElementById('cloneShallow');
@@ -4333,7 +4333,7 @@ Object.assign(CodemanApp.prototype, {
     clearTimeout(this._clonePreflightTimer);
     this._clonePreflightAbort?.abort();
     this._clonePreflightAbort = null;
-    this._setCloneStatus('Public repositories only: Codeman clones with no credentials.', '');
+    this._setCloneStatus('Public repositories only: Conclave clones with no credentials.', '');
     // The brain picker mirrors the toolbar run menu: never offer a CLI this box
     // lacks (#201's rule), and preselect whatever Run is currently pointing at.
     const brain = document.getElementById('cloneCaseBrain');
@@ -4357,7 +4357,7 @@ Object.assign(CodemanApp.prototype, {
     if (hint) {
       hint.textContent = custom.checked
         ? 'Filled in from the URL. Names the case and the subfolder of the chosen folder the repository is cloned into.'
-        : 'Filled in from the URL. Cloned into ~/codeman-cases/<name>, so deleting the case deletes this working tree.';
+        : 'Filled in from the URL. Cloned into ~/conclave-cases/<name>, so deleting the case deletes this working tree.';
     }
     this.updateCloneCasePathPreview();
   },
@@ -4443,11 +4443,11 @@ Object.assign(CodemanApp.prototype, {
     this._clonePreflightAbort?.abort();
     this._clonePreflightAbort = null;
     if (!url) {
-      this._setCloneStatus('Public repositories only: Codeman clones with no credentials.', '');
+      this._setCloneStatus('Public repositories only: Conclave clones with no credentials.', '');
       return;
     }
     if (this.isCliAvailable('git') === false) {
-      this._setCloneStatus('git is not installed on the Codeman host, so cloning is unavailable.', 'err');
+      this._setCloneStatus('git is not installed on the Conclave host, so cloning is unavailable.', 'err');
       return;
     }
     this._setCloneStatus('Checking the repository…', '');
@@ -4479,7 +4479,7 @@ Object.assign(CodemanApp.prototype, {
       this._applyClonePreflight(env.data, url);
     } catch (err) {
       if (err.name === 'AbortError') return;
-      this._setCloneStatus('Could not reach Codeman to check that URL.', 'err');
+      this._setCloneStatus('Could not reach Conclave to check that URL.', 'err');
     }
   },
 
@@ -4498,7 +4498,7 @@ Object.assign(CodemanApp.prototype, {
 
     const where = parse.owner ? `${parse.provider} ${parse.owner}/${parse.repo}` : `${parse.provider} ${parse.repo}`;
     if (data.gitAvailable === false) {
-      this._setCloneStatus(`${where}: git is not installed on the Codeman host.`, 'err');
+      this._setCloneStatus(`${where}: git is not installed on the Conclave host.`, 'err');
       return;
     }
     const remote = data.remote;
@@ -4975,7 +4975,7 @@ Object.assign(CodemanApp.prototype, {
     const adopting = !!document.getElementById('dockerAdoptExisting')?.checked;
     const container = document.getElementById('dockerContainerName')?.value.trim() || '';
     const adoptWorkdir = document.getElementById('dockerAdoptWorkdir')?.value.trim() || '';
-    const image = document.getElementById('dockerImage').value.trim() || 'codeman/agent:base';
+    const image = document.getElementById('dockerImage').value.trim() || 'conclave/agent:base';
     const network = document.getElementById('dockerNetwork').value;
     const memory = document.getElementById('dockerMemory').value.trim();
     const cpus = document.getElementById('dockerCpus').value.trim();
@@ -5102,7 +5102,7 @@ Object.assign(CodemanApp.prototype, {
           return `<div class="case-manage-item" style="display:flex; align-items:center; gap:8px; justify-content:space-between;">
             <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${nm}">${nm} <span class="form-hint">(${mb} MB)</span></span>
             <span style="flex-shrink:0;">
-              <a class="btn-toolbar" href="${CodemanBase.url(`/api/docker-exports/${encodeURIComponent(e.name)}`)}" download>Download</a>
+              <a class="btn-toolbar" href="${ConclaveBase.url(`/api/docker-exports/${encodeURIComponent(e.name)}`)}" download>Download</a>
               <button class="btn-toolbar" onclick="app.importDockerBundle('${nm.replace(/'/g, "\\'")}')">Import</button>
               <button class="btn-toolbar" onclick="app.deleteDockerExport('${nm.replace(/'/g, "\\'")}')">Delete</button>
             </span>
@@ -5215,7 +5215,7 @@ Object.assign(CodemanApp.prototype, {
 
   /**
    * Explicit Discover action (Decision A — never auto-runs on host select).
-   * Saves the host config (idempotent), then queries the host for `codeman-*`
+   * Saves the host config (idempotent), then queries the host for `conclave-*`
    * tmux sessions it didn't create and renders an Attach action per session.
    */
   async discoverRemoteSessions() {
@@ -5260,7 +5260,7 @@ Object.assign(CodemanApp.prototype, {
     const results = document.getElementById('remoteDiscoverResults');
     if (!results) return;
     if (!sessions.length) {
-      results.innerHTML = '<div class="form-hint">No <code>codeman-*</code> sessions running on this host (or it is unreachable).</div>';
+      results.innerHTML = '<div class="form-hint">No <code>conclave-*</code> sessions running on this host (or it is unreachable).</div>';
       return;
     }
     const now = Math.floor(Date.now() / 1000);
@@ -5894,7 +5894,7 @@ Object.assign(CodemanApp.prototype, {
   /** A JSON call that keeps the server's error text, which `_apiJson()` drops. */
   async _worktreeRequest(path, opts = {}) {
     const res = await this._api(path, opts);
-    if (!res) return { ok: false, error: 'Codeman did not answer.' };
+    if (!res) return { ok: false, error: 'Conclave did not answer.' };
     let body = null;
     try {
       body = await res.json();
@@ -6003,7 +6003,7 @@ Object.assign(CodemanApp.prototype, {
     if (wt.branch) badge(wt.branch, 'worktree-badge-branch', true);
     else if (wt.detached) badge('detached HEAD', 'worktree-badge-branch');
     if (wt.main) badge('main checkout');
-    else if (!wt.managed) badge('not created by Codeman', 'worktree-badge-dim');
+    else if (!wt.managed) badge('not created by Conclave', 'worktree-badge-dim');
     if (wt.locked) badge('locked', 'worktree-badge-warn');
     if (wt.prunable) badge('missing', 'worktree-badge-warn');
     if (wt.sessionCount > 0) {
@@ -6054,7 +6054,7 @@ Object.assign(CodemanApp.prototype, {
     note.className = 'worktree-remove-note';
     note.textContent = wt.prunable
       ? 'Its folder is gone. Removing it clears the record git keeps of it, so the name can be used again.'
-      : 'git worktree remove refuses while the worktree has uncommitted or untracked files. Codeman never forces it.';
+      : 'git worktree remove refuses while the worktree has uncommitted or untracked files. Conclave never forces it.';
     box.appendChild(note);
 
     let checkbox = null;
@@ -6209,7 +6209,7 @@ Object.assign(CodemanApp.prototype, {
     await this.run({ count: 1, ...runOptions, ...(mode ? { mode } : {}) });
   },
 
-  /** The Codeman-managed worktree a session runs in, or null (see managedWorktreeOfDir). */
+  /** The Conclave-managed worktree a session runs in, or null (see managedWorktreeOfDir). */
   _managedWorktreeOfSession(session) {
     if (!session || session.remote || session.docker || session.adopt) return null;
     return managedWorktreeOfDir(session.workingDir, this.cases);
@@ -6232,7 +6232,7 @@ Object.assign(CodemanApp.prototype, {
   },
 });
 
-Object.defineProperty(CodemanApp.prototype, 'runMode', {
+Object.defineProperty(ConclaveApp.prototype, 'runMode', {
   configurable: true,
   enumerable: true,
   get() {

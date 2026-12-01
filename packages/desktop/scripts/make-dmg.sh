@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Put Codeman.app in a compressed disk image next to a link to /Applications,
+# Put Conclave.app in a compressed disk image next to a link to /Applications,
 # so opening the image shows the app and the folder to drag it into.
 #
-#   packages/desktop/scripts/make-dmg.sh <Codeman.app> <out.dmg>
+#   packages/desktop/scripts/make-dmg.sh <Conclave.app> <out.dmg>
 #
 # bundle-macos.sh (--dmg) and sign-macos.sh both call it, so a local test DMG
 # and the release DMG are laid out the same way. It signs nothing.
 set -euo pipefail
 
 [ "$(uname -s)" = Darwin ] || { echo "make-dmg.sh runs on macOS only" >&2; exit 1; }
-[ $# -eq 2 ] || { echo "usage: $0 <Codeman.app> <out.dmg>" >&2; exit 2; }
+[ $# -eq 2 ] || { echo "usage: $0 <Conclave.app> <out.dmg>" >&2; exit 2; }
 
 APP=$1
 DMG=$2
@@ -29,7 +29,7 @@ ln -s /Applications "$STAGE/Applications"
 # same command a few seconds later passes.
 rm -f "$DMG"
 tries=1
-until hdiutil create -quiet -volname Codeman -srcfolder "$STAGE" -ov -format UDZO "$DMG"; do
+until hdiutil create -quiet -volname Conclave -srcfolder "$STAGE" -ov -format UDZO "$DMG"; do
   if [ "$tries" -ge 3 ]; then
     echo "hdiutil create failed $tries times" >&2
     exit 1

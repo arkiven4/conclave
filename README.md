@@ -300,7 +300,7 @@ yourself; the wizard shows the install command for anything missing.
 | [GitHub Copilot CLI](https://github.com/github/copilot-cli) | `copilot` | |
 | [Antigravity](https://antigravity.google) | `agy` | |
 | [Gemini CLI](https://github.com/google-gemini/gemini-cli) | `gemini` | |
-| Pi, Grok, DeepSeek, OMP, jcode | various | Supported by the underlying Codeman engine; less tested with Conclave agents |
+| Pi, Grok, DeepSeek, OMP, jcode | various | Supported by the underlying Conclave engine; less tested with Conclave agents |
 
 ---
 
@@ -340,7 +340,7 @@ node dist/index.js service uninstall
 
 Do this on the hub and on every member. On Linux it also turns on "lingering", so Conclave starts at boot even
 before anyone logs in. If you use `--no-multiuser` with `CONCLAVE_PASSWORD`, add the password to the service
-yourself (`systemctl --user edit codeman-web`); it is deliberately not copied into the unit file.
+yourself (`systemctl --user edit conclave-web`); it is deliberately not copied into the unit file.
 
 **Update to a new version:**
 
@@ -371,7 +371,7 @@ Most settings are in the web page. On the command line:
 | `--base-url <path>` | `CONCLAVE_BASE_URL` | `/` | Run under a sub-path behind a reverse proxy |
 | `--no-multiuser` | `CONCLAVE_MULTIUSER=0` | accounts on | Single-user mode: one password (`CONCLAVE_PASSWORD`) instead of accounts |
 | | `CONCLAVE_INSTANCE` | | Run a second, separate Conclave (own data folder and own sessions), e.g. for testing |
-| | `CONCLAVE_CASES_PATH` | `~/codeman-cases` | Where new project folders are created |
+| | `CONCLAVE_CASES_PATH` | `~/conclave-cases` | Where new project folders are created |
 
 Data lives in `~/.conclave/` (or `~/.conclave-<instance>/`).
 
@@ -381,7 +381,7 @@ Data lives in `~/.conclave/` (or `~/.conclave-<instance>/`).
 
 Every agent runs in a real terminal session. Click an agent's tile, or open **Classic view** (top right), to see
 all sessions as tabs, watch them live and type into them. The classic view is the full
-[Codeman](https://github.com/Ark0N/Codeman) dashboard, with split panes, a tile grid, file browser and more.
+[Conclave](https://github.com/arkiven4/conclave) dashboard, with split panes, a tile grid, file browser and more.
 
 Some keyboard shortcuts there (Ctrl also accepts Cmd on macOS):
 
@@ -454,7 +454,7 @@ Done: agents with memory, skills and reviews; org chart and delegation (also acr
 switching between coding agents; workspaces with chat; meetings; free mode.
 
 Next: Android app with chat and meetings, more meeting polish (sharing a terminal on stage), voice, optional
-vector memory. Design notes live in [`docs/agentmeet/`](docs/agentmeet/).
+vector memory. Design notes live in [`docs/conclave/`](docs/conclave/).
 
 ---
 

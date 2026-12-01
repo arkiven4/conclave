@@ -1,11 +1,11 @@
 /**
- * @fileoverview AgentMeet usage monitor (BRAINSTORM.md P3 §7b, human decision 2026-11-29): reads every
+ * @fileoverview Conclave usage monitor (BRAINSTORM.md P3 §7b, human decision 2026-11-29): reads every
  * quota source every 10 minutes, so the auto-router knows what is left BEFORE a limit is hit, and benches
  * a source when a worker hits one anyway.
  *
  * A source is a CLI id (subscription CLIs) or a custom-endpoint id (OpenRouter free models, a local model).
  * Readers:
- * - claude / codex / copilot: Codeman's own plan-usage feed (statusline, rateLimits poll, Copilot quota);
+ * - claude / codex / copilot: Conclave's own plan-usage feed (statusline, rateLimits poll, Copilot quota);
  * - antigravity / cursor (no API): a short probe session typing `/usage`, its screen parsed for "N% used|left";
  * - an OpenRouter endpoint: GET https://openrouter.ai/api/v1/key (`free_model_daily_requests`), with the
  *   endpoint's own key, sent only to openrouter.ai;
@@ -72,7 +72,7 @@ function fromWindows(part: PlanPart): Pick<UsageReading, 'remainingPct' | 'reset
   return { remainingPct: Math.max(0, 100 - tight.usedPercentage!), resetsAt: tight.resetAt };
 }
 
-/** Pure: readings from Codeman's plan-usage snapshot (claude top level, `codex`, `copilot`). */
+/** Pure: readings from Conclave's plan-usage snapshot (claude top level, `codex`, `copilot`). */
 export function readingsFromPlanUsage(latest: Record<string, unknown> | null, now: number): UsageReading[] {
   if (!latest) return [];
   const out: UsageReading[] = [];

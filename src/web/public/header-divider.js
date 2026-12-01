@@ -7,10 +7,10 @@
  * positioned inside #headerRight, so it takes no layout room and is simply hidden where the tabs are not in
  * the header (sidebar, vertical rail, phones).
  *
- * @loadorder after app.js; self-contained, no CodemanApp dependency.
+ * @loadorder after app.js; self-contained, no ConclaveApp dependency.
  */
 (function () {
-  const STORAGE_KEY = 'codeman-header-right-width';
+  const STORAGE_KEY = 'conclave-header-right-width';
   const MIN_WIDTH = 160;
   const MIN_TABS_ROOM = 240;
   const KEY_STEP = 16;
@@ -203,7 +203,7 @@
     settle();
   }
 
-  window.CodemanHeaderDivider = { clampWidth, densityFor, MIN_WIDTH, MIN_TABS_ROOM };
+  window.ConclaveHeaderDivider = { clampWidth, densityFor, MIN_WIDTH, MIN_TABS_ROOM };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

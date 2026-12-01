@@ -1,6 +1,6 @@
 /**
  * @fileoverview Agent skills: `<agent>/skills/<name>/SKILL.md` (and `agents/_shared/skills/<name>/`),
- * the Hermes SKILL.md format: a small YAML-ish frontmatter (name, description, status, version,
+ * The reference agent SKILL.md format: a small YAML-ish frontmatter (name, description, status, version,
  * related_skills, pinned) and a markdown body.
  *
  * Status: `active` (in the snapshot's skill index), `draft` (not injected; waiting for approval or
@@ -8,7 +8,7 @@
  * Decision (BRAINSTORM P2): auto-approve on create when `permissions.autoApproveSkills`, EXCEPT a
  * skill that fails the injection scan, which stays a draft with the reason.
  * Every write keeps the previous text in `.versions/<n>.md` (history + revert). A PINNED skill is changed
- * by a human only (Hermes curator invariant). Support files live under `references/` (markdown only).
+ * by a human only (the reference agent curator invariant). Support files live under `references/` (markdown only).
  * Every non-human save is appended to the "What agents learned" feed (`agents/_learned.jsonl`) and
  * announced through `onSkillLearned` (the server turns it into an SSE event + push).
  */

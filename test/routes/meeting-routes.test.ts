@@ -39,7 +39,7 @@ const say = (sid: string, body: object) =>
   app.inject({
     method: 'POST',
     url: '/api/agents/self/meeting/say',
-    headers: { 'x-codeman-parent-session': sid },
+    headers: { 'x-conclave-parent-session': sid },
     payload: body,
   });
 
@@ -72,7 +72,7 @@ describe('meeting routes', () => {
     const r = await app.inject({
       method: 'POST',
       url: `/api/meetings/${id}/end`,
-      headers: { 'x-codeman-parent-session': 'sess-ann-00001' },
+      headers: { 'x-conclave-parent-session': 'sess-ann-00001' },
     });
     expect(r.statusCode).toBe(403);
     expect((await app.inject({ method: 'POST', url: `/api/meetings/${id}/end` })).json().data.state).toBe('ended');

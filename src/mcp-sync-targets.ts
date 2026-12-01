@@ -1,9 +1,9 @@
 /**
- * @fileoverview MCP sync targets that are not Codeman run modes.
+ * @fileoverview MCP sync targets that are not Conclave run modes.
  *
  * `mcpSyncTargets()` (routes/mcp-sync-routes.ts) takes the registry's enabled CLIs that declare an
  * `mcpConfig`. Some tools read an MCP server list worth keeping in step with the others but are not
- * something Codeman launches, so they have no registry entry (and no id to branch on): GitHub
+ * something Conclave launches, so they have no registry entry (and no id to branch on): GitHub
  * Copilot CLI is the first. It is also a run mode that declares its own `mcpConfig`, so while that
  * entry is enabled this row is skipped (`mcpSyncOnlyTargets` drops ids the registry already
  * supplies); it applies when the run mode is disabled but the tool is still on the machine. They are

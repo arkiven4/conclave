@@ -22,7 +22,7 @@
  *    collide on git's ref lock, the bound is ONE limiter shared with the scheduler's tick rather than a bound
  *    each run gets for itself, and the trigger a join reports is the joined run's, not the joiner's.
  *
- * Port: N/A (no Codeman server). The process-group test listens on its own loopback socket, on a port the OS
+ * Port: N/A (no Conclave server). The process-group test listens on its own loopback socket, on a port the OS
  * picks, because the point of that test is a remote that never answers.
  */
 
@@ -160,7 +160,7 @@ describe('gitFetchStatusFrom', () => {
     const report: GitFetchReport = {
       state: 'ok',
       repos: [
-        { name: 'Codeman', path: '.', ok: true },
+        { name: 'Conclave', path: '.', ok: true },
         { name: 'api', path: 'api', ok: false, failure: { code: 'NO_REMOTE', message: 'no remote', stderr: '' } },
       ],
       reposTruncated: false,

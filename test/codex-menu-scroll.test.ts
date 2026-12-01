@@ -1,6 +1,6 @@
 /**
  * Codex's selection menus (the "Implement this plan?" prompt, the /model, /permissions and /review pickers,
- * approvals, questions, the trust prompt) take PageUp and PageDown as "move the selection". Codeman turns
+ * approvals, questions, the trust prompt) take PageUp and PageDown as "move the selection". Conclave turns
  * the wheel into those keys for a Codex pane that does not track the mouse (codex-cli 0.162 and 0.164 never
  * do), so a wheel notch walked the cursor through the options: one notch down landed on "No, stay in Plan
  * mode", one up on "Yes, implement this plan". The pane must consume the wheel there and send nothing.
@@ -40,11 +40,11 @@ function terminalShowing(text: string, rows = 40) {
 }
 
 function load() {
-  const CodemanApp = function CodemanApp(this: any) {};
-  const windowRef: Record<string, any> = { __codemanTranscriptPageKeys: PAGE_KEY_MODES };
+  const ConclaveApp = function ConclaveApp(this: any) {};
+  const windowRef: Record<string, any> = { __conclaveTranscriptPageKeys: PAGE_KEY_MODES };
   const context = vm.createContext({
     window: windowRef,
-    CodemanApp,
+    ConclaveApp,
     console: { warn: vi.fn(), log: vi.fn() },
     _crashDiag: { log: vi.fn() },
     performance: { now: () => 1_000 },
@@ -62,7 +62,7 @@ function load() {
     TERMINAL_CHUNK_SIZE: 32 * 1024,
   });
   vm.runInContext(readFileSync(resolve(publicDir, 'terminal-ui.js'), 'utf8'), context, { filename: 'terminal-ui.js' });
-  return { app: new (CodemanApp as any)(), windowRef };
+  return { app: new (ConclaveApp as any)(), windowRef };
 }
 
 /** Every dialog or menu a Codex pane can be sitting in, and the screens where PageUp must still page. */
@@ -105,7 +105,7 @@ const NOT_MENUS = [
 
 describe('isCodexSelectionMenu on live captures', () => {
   const { windowRef } = load();
-  const isMenu = (name: string) => windowRef.CodemanTerminalInput.isCodexSelectionMenu(terminalShowing(fixture(name)));
+  const isMenu = (name: string) => windowRef.ConclaveTerminalInput.isCodexSelectionMenu(terminalShowing(fixture(name)));
 
   it.each(MENUS)('reads %s as a menu', (name) => {
     expect(isMenu(name), name).toBe(true);
@@ -124,12 +124,12 @@ describe('isCodexSelectionMenu on live captures', () => {
     expect(at).toBeGreaterThan(-1);
     rows.splice(at + 1, 0, ...Array.from({ length: 12 }, (_, i) => `      wrapped description row ${i + 1}`));
     const terminal = terminalShowing(rows.join('\n'), 60);
-    expect(windowRef.CodemanTerminalInput.isCodexSelectionMenu(terminal)).toBe(true);
+    expect(windowRef.ConclaveTerminalInput.isCodexSelectionMenu(terminal)).toBe(true);
   });
 
   it('is false for a terminal it cannot read', () => {
-    expect(windowRef.CodemanTerminalInput.isCodexSelectionMenu(undefined)).toBe(false);
-    expect(windowRef.CodemanTerminalInput.isCodexSelectionMenu({ rows: 10, buffer: { active: { baseY: 0 } } })).toBe(
+    expect(windowRef.ConclaveTerminalInput.isCodexSelectionMenu(undefined)).toBe(false);
+    expect(windowRef.ConclaveTerminalInput.isCodexSelectionMenu({ rows: 10, buffer: { active: { baseY: 0 } } })).toBe(
       false
     );
   });

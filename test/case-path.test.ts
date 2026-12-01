@@ -14,7 +14,7 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'case-path-')));
   home = join(root, 'home');
   mkdirSync(join(home, 'code'), { recursive: true });
-  ctx = { home, dataDir: join(home, '.codeman') };
+  ctx = { home, dataDir: join(home, '.conclave') };
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -28,7 +28,7 @@ describe('expandHome', () => {
 });
 
 describe('blockedReason', () => {
-  const c = { home: '/home/u', dataDir: '/home/u/.codeman' };
+  const c = { home: '/home/u', dataDir: '/home/u/.conclave' };
   it.each([
     ['/', /root/],
     ['/etc', /system directory/],
@@ -40,8 +40,8 @@ describe('blockedReason', () => {
     ['/home/u/.ssh/proj', /credentials/],
     ['/home/u/.aws/x', /credentials/],
     ['/home/u/.claude/skills/x', /configuration/],
-    ['/home/u/.codeman/cases/x', /data folder/],
-    ['/home/u/.codeman-beta/x', /data folder/],
+    ['/home/u/.conclave/cases/x', /data folder/],
+    ['/home/u/.conclave-beta/x', /data folder/],
   ])('refuses %s', (p, why) => expect(blockedReason(p, c)).toMatch(why));
 
   it.each(['/home/u/code/app', '/home/u/.config/app', '/srv/projects/x', '/opt/work', '/tmp/x', '/home/u/etc/app'])(
@@ -55,21 +55,21 @@ describe('blockedReason', () => {
   });
 
   it('refuses a cases directory and its direct children, when given', () => {
-    const withCases = { ...c, casesDirs: ['/home/u/codeman-cases'] };
-    expect(blockedReason('/home/u/codeman-cases', withCases)).toMatch(/plain Create New/);
-    expect(blockedReason('/home/u/codeman-cases/foo', withCases)).toMatch(/plain Create New/);
-    expect(blockedReason('/home/u/codeman-cases/foo', withCases)).toContain('/home/u/codeman-cases');
+    const withCases = { ...c, casesDirs: ['/home/u/conclave-cases'] };
+    expect(blockedReason('/home/u/conclave-cases', withCases)).toMatch(/plain Create New/);
+    expect(blockedReason('/home/u/conclave-cases/foo', withCases)).toMatch(/plain Create New/);
+    expect(blockedReason('/home/u/conclave-cases/foo', withCases)).toContain('/home/u/conclave-cases');
     // Two messages: the cases folder is not "in" itself, and a child that does not exist yet is not
     // "already" listed.
-    expect(blockedReason('/home/u/codeman-cases', withCases)).toMatch(/cases folder itself/);
-    expect(blockedReason('/home/u/codeman-cases/foo', withCases)).toMatch(/directly in the cases folder/);
-    expect(blockedReason('/home/u/codeman-cases/foo', withCases)).not.toMatch(/already/);
-    expect(blockedReason('/home/u/codeman-cases-old/foo', withCases)).toBeNull();
-    expect(blockedReason('/home/u/codeman-cases/foo', c)).toBeNull();
+    expect(blockedReason('/home/u/conclave-cases', withCases)).toMatch(/cases folder itself/);
+    expect(blockedReason('/home/u/conclave-cases/foo', withCases)).toMatch(/directly in the cases folder/);
+    expect(blockedReason('/home/u/conclave-cases/foo', withCases)).not.toMatch(/already/);
+    expect(blockedReason('/home/u/conclave-cases-old/foo', withCases)).toBeNull();
+    expect(blockedReason('/home/u/conclave-cases/foo', c)).toBeNull();
   });
 
   it('allows a folder deeper than a direct child of the cases directory (it is not listed as a local case)', () => {
-    // CODEMAN_CASES_PATH can be a broad root such as /mnt/user/Scripts; GET /api/cases lists only its
+    // CONCLAVE_CASES_PATH can be a broad root such as /mnt/user/Scripts; GET /api/cases lists only its
     // direct children, so a folder further down can be linked without appearing twice.
     const broad = { ...c, casesDirs: ['/mnt/user/Scripts'] };
     expect(blockedReason('/mnt/user/Scripts/GitHub', broad)).toMatch(/plain Create New/);
@@ -120,13 +120,13 @@ describe('prepareNewCasePath', () => {
     expect(await prepareNewCasePath(raw, ctx)).toMatchObject({ ok: false, code: 'INVALID' });
   });
 
-  it('refuses system, home, credential and Codeman folders as BLOCKED', async () => {
+  it('refuses system, home, credential and Conclave folders as BLOCKED', async () => {
     for (const raw of [
       '/etc/proj',
       '/usr/src/x',
       home,
       join(home, '.ssh', 'x'),
-      join(home, '.codeman', 'cases', 'x'),
+      join(home, '.conclave', 'cases', 'x'),
     ]) {
       expect(await prepareNewCasePath(raw, ctx), raw).toMatchObject({ ok: false, code: 'BLOCKED' });
     }
@@ -148,14 +148,14 @@ describe('prepareNewCasePath', () => {
     symlinkSync(realHome, linkHome);
     // Typed, this reads as <link home>/code/innocent/x; resolved, it is <real home>/.ssh/x.
     symlinkSync(join(realHome, '.ssh'), join(realHome, 'code', 'innocent'));
-    const viaLink = { home: linkHome, dataDir: join(linkHome, '.codeman') };
+    const viaLink = { home: linkHome, dataDir: join(linkHome, '.conclave') };
     expect(await prepareNewCasePath(join(linkHome, 'code', 'innocent', 'x'), viaLink)).toMatchObject({
       ok: false,
       code: 'BLOCKED',
     });
-    // The same for Codeman's data dir given through the link.
-    mkdirSync(join(realHome, '.codeman'));
-    symlinkSync(join(realHome, '.codeman'), join(realHome, 'code', 'state'));
+    // The same for Conclave's data dir given through the link.
+    mkdirSync(join(realHome, '.conclave'));
+    symlinkSync(join(realHome, '.conclave'), join(realHome, 'code', 'state'));
     expect(await prepareNewCasePath(join(linkHome, 'code', 'state', 'x'), viaLink)).toMatchObject({
       ok: false,
       code: 'BLOCKED',
@@ -163,7 +163,7 @@ describe('prepareNewCasePath', () => {
   });
 
   it('refuses a link into a cases directory, judged on its resolved form', async () => {
-    const cases = join(home, 'codeman-cases');
+    const cases = join(home, 'conclave-cases');
     mkdirSync(cases);
     symlinkSync(cases, join(home, 'code', 'shortcut'));
     const r = await prepareNewCasePath(join(home, 'code', 'shortcut', 'app'), { ...ctx, casesDirs: [cases] });

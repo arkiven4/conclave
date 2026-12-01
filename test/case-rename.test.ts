@@ -160,7 +160,7 @@ describe('moveCaseFolder', () => {
 
 describe('Claude history', () => {
   it('names a project directory the way Claude Code does', () => {
-    expect(claudeProjectDirName('/home/devvyn/codeman-cases/my_case')).toBe('-home-devvyn-codeman-cases-my-case');
+    expect(claudeProjectDirName('/home/devvyn/conclave-cases/my_case')).toBe('-home-devvyn-conclave-cases-my-case');
     expect(claudeProjectDirName('/home/devvyn/.dotcase')).toBe('-home-devvyn--dotcase');
   });
 

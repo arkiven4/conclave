@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const ORIGINAL_HOME = process.env.HOME;
-const TEST_HOME = mkdtempSync(join(tmpdir(), 'codeman-quick-start-'));
-const CASES_DIR = join(TEST_HOME, 'codeman-cases');
+const TEST_HOME = mkdtempSync(join(tmpdir(), 'conclave-quick-start-'));
+const CASES_DIR = join(TEST_HOME, 'conclave-cases');
 let webServerModule: Promise<typeof import('../src/web/server.js')> | undefined;
 
 process.env.HOME = TEST_HOME;
@@ -358,7 +358,7 @@ describe('Agent skill injection (agentSkillEnabled)', () => {
 
   // The tests below run in order against one server and one settings.json: absent key
   // (on), a partial PUT that omits it (still on), then an explicit false (off).
-  const skillDirOf = (caseName: string) => join(CASES_DIR, caseName, '.claude', 'skills', 'codeman');
+  const skillDirOf = (caseName: string) => join(CASES_DIR, caseName, '.claude', 'skills', 'conclave');
 
   async function quickStart(prefix: string, mode?: string): Promise<string> {
     const caseName = `${prefix}-${Date.now()}`;
@@ -399,8 +399,8 @@ describe('Agent skill injection (agentSkillEnabled)', () => {
 
     const { readFileSync } = await import('node:fs');
     const skillMd = readFileSync(join(skillDirOf(caseName), 'SKILL.md'), 'utf-8');
-    expect(skillMd.startsWith('---\nname: codeman')).toBe(true);
-    expect(skillMd).toContain('<!-- codeman-managed-agent-skill');
+    expect(skillMd.startsWith('---\nname: conclave')).toBe(true);
+    expect(skillMd).toContain('<!-- conclave-managed-agent-skill');
     expect(existsSync(join(skillDirOf(caseName), 'reference', 'endpoints.md'))).toBe(true);
     expect(existsSync(join(skillDirOf(caseName), 'reference', 'recipes.md'))).toBe(true);
     // The copy ignores itself in git, so the default leaves a repository's status clean.
@@ -425,7 +425,7 @@ describe('Agent skill injection (agentSkillEnabled)', () => {
     });
     const data = await response.json();
     expect(data.success).toBe(true);
-    expect(existsSync(join(CASES_DIR, shellCase, '.claude', 'skills', 'codeman'))).toBe(false);
+    expect(existsSync(join(CASES_DIR, shellCase, '.claude', 'skills', 'conclave'))).toBe(false);
   });
 
   it('an explicit false turns it off, and a later partial PUT leaves it off', async () => {

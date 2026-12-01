@@ -37,7 +37,7 @@ function resp(body: unknown, ok = true) {
 }
 
 /**
- * Boots a minimal CodemanApp instance with constants.js + session-ui.js
+ * Boots a minimal ConclaveApp instance with constants.js + session-ui.js
  * evaluated against a real JSDOM window, so escapeHtml and the picker's own
  * innerHTML-building code run exactly as they do in the browser.
  */
@@ -82,16 +82,16 @@ function bootApp(
   );
   const win = dom.window as unknown as Window &
     typeof globalThis & {
-      CodemanApp: new () => any;
-      __codemanCustomModelClis?: Array<{ id: string; label: string }>;
+      ConclaveApp: new () => any;
+      __conclaveCustomModelClis?: Array<{ id: string; label: string }>;
     };
-  (win as unknown as { eval: (s: string) => void }).eval('window.CodemanApp = function CodemanApp() {};');
+  (win as unknown as { eval: (s: string) => void }).eval('window.ConclaveApp = function ConclaveApp() {};');
   (win as unknown as { eval: (s: string) => void }).eval(CONSTANTS_JS);
   (win as unknown as { eval: (s: string) => void }).eval(SESSION_UI_JS);
 
-  win.__codemanCustomModelClis = options.customModelClis ?? [{ id: 'claude', label: 'Claude Code' }];
+  win.__conclaveCustomModelClis = options.customModelClis ?? [{ id: 'claude', label: 'Claude Code' }];
 
-  const app = new win.CodemanApp();
+  const app = new win.ConclaveApp();
   app.cases = options.activeCase ? [{ name: 'testcase', ...options.activeCase }] : [{ name: 'testcase' }];
   app.loadAppSettingsFromStorage = () => ({ customModelEndpointsEnabled: options.settingsEnabled ?? true });
   app.isCliAvailable = options.cliAvailable ?? (() => true);
@@ -126,18 +126,18 @@ function bootApp(
  */
 function bootAppWithRealCenterStatus() {
   const dom = new JSDOM('<!doctype html><body></body>', { url: 'http://localhost/', runScripts: 'dangerously' });
-  const win = dom.window as unknown as Window & typeof globalThis & { CodemanApp: new () => any };
+  const win = dom.window as unknown as Window & typeof globalThis & { ConclaveApp: new () => any };
   // jsdom doesn't polyfill requestAnimationFrame, and _showCenterStatus calls it to add
   // the 'show' class — run it synchronously, which is all a non-visual test needs.
   (win as unknown as { requestAnimationFrame: (cb: () => void) => number }).requestAnimationFrame = (cb) => {
     cb();
     return 0;
   };
-  (win as unknown as { eval: (s: string) => void }).eval('window.CodemanApp = function CodemanApp() {};');
+  (win as unknown as { eval: (s: string) => void }).eval('window.ConclaveApp = function ConclaveApp() {};');
   (win as unknown as { eval: (s: string) => void }).eval(CONSTANTS_JS);
   (win as unknown as { eval: (s: string) => void }).eval(SESSION_UI_JS);
   (win as unknown as { eval: (s: string) => void }).eval(PANELS_UI_JS);
-  const app = new win.CodemanApp();
+  const app = new win.ConclaveApp();
   return { win, app };
 }
 
@@ -323,7 +323,7 @@ describe('Custom Model Endpoint Profiles: the "which model" picker', () => {
       return origApiJson(path);
     };
     // Simulate a prior launch on this exact (harness, endpoint) pair having picked llama3.
-    win.localStorage.setItem('codeman:customModelLastUsed:claude:llama-box', 'llama3');
+    win.localStorage.setItem('conclave:customModelLastUsed:claude:llama-box', 'llama3');
 
     await app.selectCustomModelEntry('claude', 'llama-box');
 
@@ -343,7 +343,7 @@ describe('Custom Model Endpoint Profiles: the "which model" picker', () => {
       return origApiJson(path);
     };
     // The remembered model was deleted from this endpoint since the last launch.
-    win.localStorage.setItem('codeman:customModelLastUsed:claude:llama-box', 'gone-model');
+    win.localStorage.setItem('conclave:customModelLastUsed:claude:llama-box', 'gone-model');
 
     await app.selectCustomModelEntry('claude', 'llama-box');
 
@@ -365,7 +365,7 @@ describe('Custom Model Endpoint Profiles: the "which model" picker', () => {
       }
       return origApiJson(path);
     };
-    win.localStorage.setItem('codeman:customModelLastUsed:claude:llama-box', 'llama3');
+    win.localStorage.setItem('conclave:customModelLastUsed:claude:llama-box', 'llama3');
 
     await app.selectCustomModelEntry('claude', 'llama-box');
 
@@ -425,7 +425,7 @@ describe('Custom Model Endpoint Profiles: the "which model" picker', () => {
       if (path === '/api/model-endpoints/llama-box/running-status') return { isLlamaSwap: false, running: [] };
       return origApiJson(path);
     };
-    win.localStorage.setItem('codeman:customModelLastUsed:claude:llama-box', 'llama3');
+    win.localStorage.setItem('conclave:customModelLastUsed:claude:llama-box', 'llama3');
 
     await app.selectCustomModelEntry('claude', 'llama-box');
 
@@ -473,7 +473,7 @@ describe('Custom Model Endpoint Profiles: the "which model" picker', () => {
 
     await app.runCustomModelEntry('claude', 'llama-box', 'qwen3');
 
-    expect(win.localStorage.getItem('codeman:customModelLastUsed:claude:llama-box')).toBe('qwen3');
+    expect(win.localStorage.getItem('conclave:customModelLastUsed:claude:llama-box')).toBe('qwen3');
   });
 
   it('a slower currently-loaded probe for an earlier pick must never clobber a faster, later pick for a different endpoint', async () => {
@@ -796,7 +796,7 @@ describe('Custom Model Endpoint Profiles: gateways without /running fall back to
 
   it('a live session outranks this device’s "last used" memory, and both rank above nothing', async () => {
     const { win, app } = gatewayApp([live('llama-swap/zeta-70b')]);
-    win.localStorage.setItem('codeman:customModelLastUsed:opencode:bifrost', 'llama-swap/alpha-3b');
+    win.localStorage.setItem('conclave:customModelLastUsed:opencode:bifrost', 'llama-swap/alpha-3b');
 
     await app._openCustomModelPickModal('opencode', GATEWAY);
 
@@ -869,7 +869,7 @@ describe('Custom Model Endpoint Profiles: gateways without /running fall back to
     await marked.app._openCustomModelPickModal('opencode', GATEWAY);
     expect(marked.win.document.getElementById('customModelPickUnknown')!.hasAttribute('hidden')).toBe(true);
 
-    // `null` (no answer at all) only happens when Codeman's OWN request to the route
+    // `null` (no answer at all) only happens when Conclave's OWN request to the route
     // failed or the client-side bound won the race. The route itself never answers this
     // way for an unreachable endpoint: every fetch failure arrives as `isLlamaSwap:
     // false`, pinned by the test above. The box may merely be asleep, so stay silent.
@@ -904,7 +904,12 @@ describe('Custom Model Endpoint Profiles: gateways without /running fall back to
 
   it('never trusts displayModel: a session whose terminal merely printed a model marks nothing', async () => {
     const booted = gatewayApp([
-      { name: 'w9-Other', status: 'busy', createdAt: 1, displayModel: { model: 'llama-swap/zeta-70b', source: 'screen' } },
+      {
+        name: 'w9-Other',
+        status: 'busy',
+        createdAt: 1,
+        displayModel: { model: 'llama-swap/zeta-70b', source: 'screen' },
+      },
     ]);
 
     await booted.app._openCustomModelPickModal('opencode', GATEWAY);
@@ -930,7 +935,7 @@ describe('Custom Model Endpoint Profiles: _getCustomModelRunningStatus is client
 
     const status = await app._getCustomModelRunningStatus({ id: 'llama-box', models: ['qwen3'] }, 5);
 
-    // `null` means "no answer at all" (Codeman's own request failed or the client-side
+    // `null` means "no answer at all" (Conclave's own request failed or the client-side
     // bound won): the picker keeps its "Nothing is marked" line hidden for exactly this
     // case (pinned in the gateway describe above). An endpoint that is merely down is
     // NOT here: the route turns every fetch failure into `isLlamaSwap: false`.
@@ -1670,7 +1675,7 @@ describe("Custom Model Endpoint Profiles: requiresContextWarning (this CLI's own
       { endpointId: 'llama-box', modelId: 'qwen3' },
       { endpointId: 'llama-box', modelId: 'qwen3', confirmedContext: true },
     ]);
-    expect(win.localStorage.getItem('codeman:customModelLastUsed:claude:llama-box')).toBe('qwen3');
+    expect(win.localStorage.getItem('conclave:customModelLastUsed:claude:llama-box')).toBe('qwen3');
   });
 
   it('forwards the slot count from the apply response into the modal', async () => {
@@ -1710,7 +1715,7 @@ describe("Custom Model Endpoint Profiles: requiresContextWarning (this CLI's own
 
     expect(applyBodies).toHaveLength(1); // no second (confirmed) call
     expect(toastMessage).toMatch(/context window too small/i);
-    expect(win.localStorage.getItem('codeman:customModelLastUsed:claude:llama-box')).toBeNull();
+    expect(win.localStorage.getItem('conclave:customModelLastUsed:claude:llama-box')).toBeNull();
   });
 });
 

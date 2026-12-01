@@ -40,7 +40,7 @@ import {
 import { TmuxManager } from '../src/tmux-manager.js';
 import type { MuxSession, SessionMode } from '../src/types.js';
 
-const workingDir = join(homedir(), 'codeman-cases', 'custom-model-restart');
+const workingDir = join(homedir(), 'conclave-cases', 'custom-model-restart');
 const projectsDir = join(homedir(), '.claude', 'projects', '-custom-model-restart');
 const sessions: Session[] = [];
 
@@ -69,7 +69,7 @@ function liveSession(mode: SessionMode, extra: Record<string, unknown> = {}) {
   const mux = new TmuxManager();
   const muxSession: MuxSession = {
     sessionId: 'placeholder',
-    muxName: 'codeman-cafe0001',
+    muxName: 'conclave-cafe0001',
     pid: 1,
     createdAt: Date.now(),
     workingDir,
@@ -267,12 +267,12 @@ describe('launchModel reaches the CLI through its own launch param', () => {
         modelId: 'qwen3',
         envKeys: ['GROK_HOME'],
         configDir: '/tmp/cfg',
-        launchModel: 'codeman-custom',
+        launchModel: 'conclave-custom',
       },
       { GROK_HOME: '/tmp/cfg' }
     );
     await session.restartCli();
-    expect(respawn.mock.calls[0][0].grokConfig).toEqual({ model: 'codeman-custom' });
+    expect(respawn.mock.calls[0][0].grokConfig).toEqual({ model: 'conclave-custom' });
   });
 
   it('claude: a selection without a launchModel leaves the model param untouched', async () => {
@@ -313,11 +313,11 @@ describe('a value the session set itself comes back with the selection gone', ()
   const DSH_SELECTION = {
     endpointId: 'ep',
     modelId: 'q',
-    envKeys: ['DSH_HOME', 'CODEMAN_CUSTOM_MODEL_API_KEY'],
+    envKeys: ['DSH_HOME', 'CONCLAVE_CUSTOM_MODEL_API_KEY'],
     configDir: '/isolated/dsh',
     homeEnvVar: 'DSH_HOME',
   };
-  const DSH_ENV = { DSH_HOME: '/isolated/dsh', CODEMAN_CUSTOM_MODEL_API_KEY: 'k' };
+  const DSH_ENV = { DSH_HOME: '/isolated/dsh', CONCLAVE_CUSTOM_MODEL_API_KEY: 'k' };
 
   it('puts an own DSH_HOME back on clear and sets it rather than unsetting it', async () => {
     const { session, respawn } = liveSession('deepseek', { envOverrides: { DSH_HOME: '/home/u/my-dsh' } });
@@ -331,7 +331,7 @@ describe('a value the session set itself comes back with the selection gone', ()
     await session.restartCli();
     const options = respawn.mock.calls[0][0];
     expect(options.envOverrides).toEqual({ DSH_HOME: '/home/u/my-dsh' });
-    expect(options.unsetEnvKeys).toEqual(['CODEMAN_CUSTOM_MODEL_API_KEY']);
+    expect(options.unsetEnvKeys).toEqual(['CONCLAVE_CUSTOM_MODEL_API_KEY']);
   });
 
   it('carries it across a switch between endpoints', () => {
@@ -420,8 +420,8 @@ describe('a value the session set itself comes back with the selection gone', ()
     session.setCustomModel(DSH_SELECTION, DSH_ENV);
     expect(session.ownEnvValue('DSH_HOME')).toBe('/home/u/my-dsh');
     // An injected key the session never set has no own value, whatever the map holds now.
-    expect(session.envOverrideValue('CODEMAN_CUSTOM_MODEL_API_KEY')).toBe('k');
-    expect(session.ownEnvValue('CODEMAN_CUSTOM_MODEL_API_KEY')).toBeUndefined();
+    expect(session.envOverrideValue('CONCLAVE_CUSTOM_MODEL_API_KEY')).toBe('k');
+    expect(session.ownEnvValue('CONCLAVE_CUSTOM_MODEL_API_KEY')).toBeUndefined();
   });
 
   it('persists nothing extra for a recipe with no home variable', () => {

@@ -777,13 +777,13 @@ describe('the endpoint the local model install manages', () => {
     });
     expect(res.json()).toEqual({
       success: false,
-      error: 'This endpoint id is reserved for the model Codeman runs on this Mac. Pick another id.',
+      error: 'This endpoint id is reserved for the model Conclave runs on this Mac. Pick another id.',
       errorCode: 'INVALID_INPUT',
     });
     expect(await readCustomModelHosts(getDataDir())).toEqual([]);
   });
 
-  it('while it is managed it is not edited: its port stays the runtime Codeman supervises', async () => {
+  it('while it is managed it is not edited: its port stays the runtime Conclave supervises', async () => {
     markManaged();
     const { app } = await setup();
     const res = await app.inject({
@@ -794,7 +794,7 @@ describe('the endpoint the local model install manages', () => {
     expect(res.json()).toEqual({
       success: false,
       error:
-        'This endpoint belongs to the model Codeman runs on this Mac. Change or remove it in the local model window.',
+        'This endpoint belongs to the model Conclave runs on this Mac. Change or remove it in the local model window.',
       errorCode: 'INVALID_INPUT',
     });
     expect(await readCustomModelHosts(getDataDir())).toEqual([RECORD]);
@@ -858,7 +858,7 @@ describe('the endpoint the local model install manages', () => {
   });
 });
 
-describe('free-only endpoints (AgentMeet: OpenRouter for free models only)', () => {
+describe('free-only endpoints (Conclave: OpenRouter for free models only)', () => {
   it('a PUT keeps the flag when the editor omits it and drops paid model ids', async () => {
     const { app } = await setup();
     await app.inject({

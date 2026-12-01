@@ -274,8 +274,8 @@ describe('empty API POST parser', () => {
   });
 
   it('preserves Host/Origin guards and authentication before parsing', async () => {
-    vi.stubEnv('CODEMAN_USERNAME', 'bodyless-test-user');
-    vi.stubEnv('CODEMAN_PASSWORD', 'isolated-test-password');
+    vi.stubEnv('CONCLAVE_USERNAME', 'bodyless-test-user');
+    vi.stubEnv('CONCLAVE_PASSWORD', 'isolated-test-password');
     const app = createApp();
     await app.register(fastifyCookie);
     registerHostGuard(app, () => ({ bindHost: '127.0.0.1', allowedHosts: [], tunnelHost: null }));

@@ -395,11 +395,11 @@ describe('terminal link provider with spaced paths', () => {
     const noop = () => {};
     const context = vm.createContext({
       console: { ...console, debug: noop, log: noop },
-      CodemanApp: class CodemanApp {},
+      ConclaveApp: class ConclaveApp {},
       document: { addEventListener: noop, getElementById: noop, documentElement: { dataset: {} } },
       window: { addEventListener: noop, removeEventListener: noop, document: { documentElement: { dataset: {} } } },
     });
-    vm.runInContext(`${SOURCE}\n${TERMINAL_UI}\nglobalThis.__proto = CodemanApp.prototype;`, context);
+    vm.runInContext(`${SOURCE}\n${TERMINAL_UI}\nglobalThis.__proto = ConclaveApp.prototype;`, context);
     const proto = (context as unknown as { __proto: Record<string, (...args: unknown[]) => unknown> }).__proto;
     let provider: { provideLinks: (row: number, cb: (links?: Link[]) => void) => void } | undefined;
     const opened: string[] = [];

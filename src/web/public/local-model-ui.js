@@ -108,14 +108,14 @@
  *    i18n.js. `{name}` is the translator's own slot (the display name) and is never used here.
  *  - The word "Recommended" is not in this file. Which headline a Mac gets is the server's call.
  *
- * @mixin Extends CodemanApp.prototype via Object.assign
- * @dependency app.js (CodemanApp)
+ * @mixin Extends ConclaveApp.prototype via Object.assign
+ * @dependency app.js (ConclaveApp)
  * @dependency api-client.js (_api)
  * @dependency keyboard-accessory.js (FocusTrap, optional)
  * @dependency session-ui.js (selectCustomModelEntry, for "Start a session")
  * @dependency settings-ui.js (loadAppSettingsFromServer, loadCliListForSettings, optional)
- * @dependency constants.js (CodemanBase, optional)
- * @dependency i18n.js (codemanT, optional)
+ * @dependency constants.js (ConclaveBase, optional)
+ * @dependency i18n.js (conclaveT, optional)
  * @loadorder 12.59 of 16, after edit-history-ui.js, before entrance-animations.js
  */
 
@@ -129,7 +129,7 @@ const LOCAL_MODEL_POLL_MS = 1000;
 const LOCAL_MODEL_STORE_KEY = 'the store';
 
 /** Where this device remembers the coding agent last chosen for a session (a CLI id, as data). */
-const LOCAL_MODEL_AGENT_STORAGE_KEY = 'codeman-local-model-agent';
+const LOCAL_MODEL_AGENT_STORAGE_KEY = 'conclave-local-model-agent';
 
 /** The tag kinds of the server's pick (`CandidateTagKind`): the ones drawn in the accent colour. */
 const LOCAL_MODEL_ACCENT_TAGS = ['tested', 'best', 'best-tight'];
@@ -137,13 +137,13 @@ const LOCAL_MODEL_ACCENT_TAGS = ['tested', 'best', 'best-tight'];
 /** i18n.js's translator with the `{placeholder}` slots filled, or the English source filled the same way. */
 function localModelT(source, vars) {
   const values = vars && typeof vars === 'object' ? vars : {};
-  if (typeof codemanT === 'function') return codemanT(source, values);
+  if (typeof conclaveT === 'function') return conclaveT(source, values);
   return String(source).replace(/\{([a-zA-Z]\w*)\}/g, (_match, key) => String(values[key] ?? ''));
 }
 
 /** The route, under the reverse-proxy base path when there is one. */
 function localModelUrl(path) {
-  return typeof CodemanBase !== 'undefined' && CodemanBase ? CodemanBase.url(path) : path;
+  return typeof ConclaveBase !== 'undefined' && ConclaveBase ? ConclaveBase.url(path) : path;
 }
 
 function localModelEl(tag, className, text) {
@@ -172,7 +172,7 @@ function localModelSpeed(value) {
 
 /** Whether the page already knows the routes will refuse it (a non-admin in multi-user mode). */
 function localModelNotAdmin() {
-  const me = (typeof window !== 'undefined' && window.__codemanUser) || {};
+  const me = (typeof window !== 'undefined' && window.__conclaveUser) || {};
   return !!(me.multiUser && me.role !== 'admin');
 }
 
@@ -494,7 +494,7 @@ function localModelSizeRow(label, { gb, note, command, strong = false } = {}) {
   return row;
 }
 
-Object.assign(CodemanApp.prototype, {
+Object.assign(ConclaveApp.prototype, {
   // ═══════════════════════════════════════════════════════════════
   // Data
   // ═══════════════════════════════════════════════════════════════
@@ -1027,7 +1027,7 @@ Object.assign(CodemanApp.prototype, {
     const slot = document.getElementById('welcomeLocalModelLabel') || button;
     slot.textContent = label;
     // The page can be open on another laptop or a tablet: "this Mac" is the server's.
-    button.title = localModelT('The Mac that Codeman runs on, which is not always the device you are reading on.');
+    button.title = localModelT('The Mac that Conclave runs on, which is not always the device you are reading on.');
   },
 
   /** The state in a few words, for the Settings row. */
@@ -1373,7 +1373,7 @@ Object.assign(CodemanApp.prototype, {
     });
     runs.appendChild(select);
     const hints = [];
-    if (harness.installed === false) hints.push(localModelT('Not on this Mac yet. Codeman installs it for you.'));
+    if (harness.installed === false) hints.push(localModelT('Not on this Mac yet. Conclave installs it for you.'));
     if (harness.slowFirstTurn === true) hints.push(localModelT('The first answer can take minutes.'));
     if (hints.length) runs.appendChild(localModelEl('span', 'lm-runs-hint', hints.join(' ')));
     parts.push(runs);
@@ -1653,7 +1653,7 @@ Object.assign(CodemanApp.prototype, {
       const lead =
         chosen.status === 'installing'
           ? localModelT('Installing {cli}. You can start a session with another agent meanwhile.', { cli: name })
-          : localModelT('{cli} is not on this Mac yet. Codeman installs it with this command:', { cli: name });
+          : localModelT('{cli} is not on this Mac yet. Conclave installs it with this command:', { cli: name });
       about.appendChild(localModelEl('p', 'lm-aside', lead));
       if (chosen.installCommand) about.appendChild(localModelEl('code', 'lm-command', String(chosen.installCommand)));
     } else if (chosen.status === 'setup-needed') {
@@ -1958,11 +1958,11 @@ Object.assign(CodemanApp.prototype, {
         ? localModelT('The download waits until you continue.')
         : localModelT('The install waits until you continue.');
     } else if (switching) {
-      note = localModelT('You can close this window. The switch continues while Codeman is running.');
+      note = localModelT('You can close this window. The switch continues while Conclave is running.');
     } else {
       note = downloading
-        ? localModelT('You can close this window. The download continues while Codeman is running.')
-        : localModelT('You can close this window. The install continues while Codeman is running.');
+        ? localModelT('You can close this window. The download continues while Conclave is running.')
+        : localModelT('You can close this window. The install continues while Conclave is running.');
     }
     parts.push(localModelEl('p', 'lm-aside', note));
     // A paused job that has a checked model beside it: the way back to that model.
@@ -2316,6 +2316,6 @@ Object.assign(CodemanApp.prototype, {
     }
     // The real role can arrive after the first render (admin-ui.js fetches /api/me): a non-admin
     // loses the button and the group, and an admin the page had taken for one is asked for at last.
-    document.addEventListener?.('codeman:me', () => void this.loadLocalModel());
+    document.addEventListener?.('conclave:me', () => void this.loadLocalModel());
   },
 });

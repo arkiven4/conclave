@@ -71,7 +71,7 @@ function loadManager(
   }) as typeof requestAnimationFrame;
 
   if (saved) {
-    win.localStorage.setItem('codeman-notification-prefs', JSON.stringify(saved));
+    win.localStorage.setItem('conclave-notification-prefs', JSON.stringify(saved));
   }
 
   win.eval(`
@@ -155,7 +155,7 @@ describe('notification noise defaults', () => {
     });
 
     expect(manager.preferences.enabled).toBe(false);
-    expect(manager.getStorageKey()).toBe('codeman-notification-prefs-mobile');
+    expect(manager.getStorageKey()).toBe('conclave-notification-prefs-mobile');
   });
 });
 

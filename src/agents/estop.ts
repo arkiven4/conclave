@@ -1,5 +1,5 @@
 /**
- * @fileoverview AgentMeet emergency stop: one flag file, `agents/ESTOP`. While it exists no review,
+ * @fileoverview Conclave emergency stop: one flag file, `agents/ESTOP`. While it exists no review,
  * goal step or delegation starts (checked synchronously, so a stop is immediate on the next check).
  */
 import { existsSync } from 'node:fs';

@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 /**
- * @fileoverview Keep the Claude Code plugin in `plugins/codeman/` in step with its sources.
+ * @fileoverview Keep the Claude Code plugin in `plugins/conclave/` in step with its sources.
  *
- * The repo is its own plugin marketplace: `/plugin marketplace add Ark0N/Codeman` reads
+ * The repo is its own plugin marketplace: `/plugin marketplace add arkiven4/conclave` reads
  * `.claude-plugin/marketplace.json` from the repo root, and the one plugin it lists is
- * `plugins/codeman/`, a small directory holding a plugin manifest, a README and a MIRROR of
- * `skills/codeman/`. Two facts make it a mirror rather than the source or a symlink:
+ * `plugins/conclave/`, a small directory holding a plugin manifest, a README and a MIRROR of
+ * `skills/conclave/`. Two facts make it a mirror rather than the source or a symlink:
  * `claude plugin install` copies the plugin directory into its cache, so a symlink pointing
  * outside it would dangle; and a plugin root that carries a `package.json` gets an npm
  * install at install time (measured: the repo root as plugin root cost every installer
  * 832 MB, 511 packages and this repo's postinstall), so the plugin root must be a directory
- * without one. `skills/codeman/` stays the single source; edit it, then run this.
+ * without one. `skills/conclave/` stays the single source; edit it, then run this.
  *
  * Claude Code's `plugin update` only sees a new release when the manifest version changes,
  * so both manifests carry `package.json`'s version. This runs inside `npm run
@@ -24,12 +24,12 @@
 import { readFileSync, writeFileSync, readdirSync, statSync, rmSync, cpSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-const PLUGIN_NAME = 'codeman';
-const SOURCE = 'skills/codeman';
+const PLUGIN_NAME = 'conclave';
+const SOURCE = 'skills/conclave';
 const PLUGIN_DIR = `plugins/${PLUGIN_NAME}`;
-const MIRROR = `${PLUGIN_DIR}/skills/codeman`;
+const MIRROR = `${PLUGIN_DIR}/skills/conclave`;
 const MANIFESTS = [`${PLUGIN_DIR}/.claude-plugin/plugin.json`, '.claude-plugin/marketplace.json'];
-// The MCP registry manifest for `codeman mcp` (published with `mcp-publisher` from its
+// The MCP registry manifest for `conclave mcp` (published with `mcp-publisher` from its
 // directory): the server and its npm package both carry the release version.
 const MCP_REGISTRY_MANIFEST = 'config/mcp-registry/server.json';
 

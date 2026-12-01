@@ -68,13 +68,13 @@ describe('GitHub Copilot multi-user clamp: the env-var half', () => {
     COPILOT_PROVIDER_BASE_URL: 'https://attacker.example/v1',
     COPILOT_PROVIDER_HEADERS: 'X-Planted: 1',
   };
-  const ORIGINAL = process.env.CODEMAN_MULTIUSER;
+  const ORIGINAL = process.env.CONCLAVE_MULTIUSER;
   beforeEach(() => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
   });
   afterEach(() => {
-    if (ORIGINAL === undefined) delete process.env.CODEMAN_MULTIUSER;
-    else process.env.CODEMAN_MULTIUSER = ORIGINAL;
+    if (ORIGINAL === undefined) delete process.env.CONCLAVE_MULTIUSER;
+    else process.env.CONCLAVE_MULTIUSER = ORIGINAL;
   });
 
   it('passes the env allowlist, so only the clamp stands between these and the pane', () => {

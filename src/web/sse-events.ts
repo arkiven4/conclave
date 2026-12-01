@@ -500,16 +500,16 @@ export const WebviewChanged = 'webview:changed' as const;
 /** Owner-scoped layout invalidation. Payload contains only `{ owner, version }`. */
 export const TabLayoutChanged = 'tab:layoutChanged' as const;
 
-/** AgentMeet: an agent, its review or the curator saved a skill (`{ agentId, name, version, status, writer, blocked? }`). */
+/** Conclave: an agent, its review or the curator saved a skill (`{ agentId, name, version, status, writer, blocked? }`). */
 export const AgentSkillLearned = 'agent:skillLearned' as const;
-/** AgentMeet: a delegated task changed (`{ task, change }`; created, started, held, done, failed, cancelled, rerouted). */
+/** Conclave: a delegated task changed (`{ task, change }`; created, started, held, done, failed, cancelled, rerouted). */
 export const AgentTask = 'agent:task' as const;
-/** AgentMeet: the usage monitor has a new reading (`{ readings }`). */
+/** Conclave: the usage monitor has a new reading (`{ readings }`). */
 export const AgentUsage = 'agent:usage' as const;
 /** Conclave: a chat message was posted (`{ workspace, message }`). */
 export const ChatMessage = 'chat:message' as const;
 /** Conclave: a meeting changed (`{ meeting, change }`; created, turn, said, note, paused, closing, ended, ...). */
-export const AgentMeeting = 'agent:meeting' as const;
+export const Conclaveing = 'agent:meeting' as const;
 
 // ─── Namespace Re-export ─────────────────────────────────────────────────────
 
@@ -737,10 +737,10 @@ export const SseEvent = {
   WebviewChanged,
   TabLayoutChanged,
 
-  // AgentMeet
+  // Conclave
   AgentSkillLearned,
   AgentTask,
   AgentUsage,
   ChatMessage,
-  AgentMeeting,
+  Conclaveing,
 } as const;

@@ -1,14 +1,14 @@
 [package]
-name = "codeman-desktop"
+name = "conclave-desktop"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.90"
-description = "Codeman Desktop: a small native window for a Codeman server"
+description = "Conclave Desktop: a small native window for a Conclave server"
 license = "MIT"
 publish = false
 
 [[bin]]
-name = "codeman-desktop"
+name = "conclave-desktop"
 path = "src/main.rs"
 
 [dependencies]

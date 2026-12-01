@@ -2,7 +2,7 @@
  * @fileoverview Git worktrees of a local case (src/git-worktrees.ts holds the rules):
  *
  *   GET    /api/cases/:name/worktrees             the case repository's worktrees, which of them
- *                                                 Codeman manages, and the live sessions in each
+ *                                                 Conclave manages, and the live sessions in each
  *   POST   /api/cases/:name/worktrees             create `<case>/.claude/worktrees/<name>` on a
  *                                                 new branch (`{ name, branch?, base? }`)
  *   DELETE /api/cases/:name/worktrees/:worktree   `git worktree remove` WITHOUT --force, refused
@@ -68,7 +68,7 @@ const defaultDockerWorkspaces = async (): Promise<string[]> =>
   (await readDockerCases(getDataDir()).catch(() => [])).map((c) => c.hostWorkspacePath).filter(Boolean);
 
 /**
- * Every workspace skills folder a session of some registry CLI gets Codeman's agent skill in
+ * Every workspace skills folder a session of some registry CLI gets Conclave's agent skill in
  * (`capabilities.agentSkillDir`), read from the registry at call time as data, never by CLI id.
  */
 const registryAgentSkillDirs = (): string[] => {
@@ -97,7 +97,7 @@ export interface CaseWorktreeInfo extends CaseWorktree {
 export interface CaseWorktreeList {
   caseName: string;
   repoRoot: string;
-  /** `<repo>/.claude/worktrees`, where Codeman creates and removes worktrees. */
+  /** `<repo>/.claude/worktrees`, where Conclave creates and removes worktrees. */
   worktreesDir: string;
   worktrees: CaseWorktreeInfo[];
   truncated: boolean;

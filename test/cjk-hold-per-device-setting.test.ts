@@ -73,9 +73,9 @@ describe('a held draft survives a reload of the same session', () => {
       MobileDetection: { isTouchDevice: () => true, isHandheldDevice: () => true, getDeviceType: () => 'mobile' },
       CjkInput: { holdUntilEnter: hold, clear, stashDraft },
     });
-    vm.runInContext(`${read('constants.js')}\n${read('app.js')}\nglobalThis.__CodemanApp = CodemanApp;`, context);
-    const CodemanApp = (context as unknown as { __CodemanApp: { prototype: object } }).__CodemanApp;
-    const app = Object.create(CodemanApp.prototype) as Record<string, unknown> & {
+    vm.runInContext(`${read('constants.js')}\n${read('app.js')}\nglobalThis.__ConclaveApp = ConclaveApp;`, context);
+    const ConclaveApp = (context as unknown as { __ConclaveApp: { prototype: object } }).__ConclaveApp;
+    const app = Object.create(ConclaveApp.prototype) as Record<string, unknown> & {
       _cleanupPreviousSession(id: string, opts?: { keepCjkDraft?: boolean }): void;
     };
     app.activeSessionId = outgoing;
@@ -190,11 +190,11 @@ describe('Send on Enter field layout and strings', () => {
       const submit = vi.fn();
       const field = { classList: { contains: (name: string) => visible && name === 'cjk-input-visible' } };
       const context = vm.createContext({
-        CodemanApp: function CodemanApp() {},
+        ConclaveApp: function ConclaveApp() {},
         CjkInput: { submit },
         document: { getElementById: (id: string) => (id === 'cjkInput' ? field : null) },
       });
-      vm.runInContext(`${read('session-ui.js')}\nglobalThis.__mixin = CodemanApp.prototype;`, context);
+      vm.runInContext(`${read('session-ui.js')}\nglobalThis.__mixin = ConclaveApp.prototype;`, context);
       const mixin = (context as unknown as { __mixin: { sendEnterKey(this: object): void } }).__mixin;
       const submitFromToolbar = vi.fn();
       mixin.sendEnterKey.call({ submitFromToolbar });

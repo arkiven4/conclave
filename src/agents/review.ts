@@ -1,6 +1,6 @@
 /**
  * @fileoverview Learning review + verification guard for sessions running as an agent
- * (BRAINSTORM.md P2 step 5; Hermes `background_review.py`, `verification_stop.py`).
+ * (BRAINSTORM.md P2 step 5; the reference agent `background_review.py`, `verification_stop.py`).
  *
  * WHEN (`profile.review.timing`): `perTurn` every N user prompts, `sessionEnd` after 15 min idle,
  * `off`. HOW, best first (`profile.review.method`, `auto` picks):
@@ -50,8 +50,8 @@ const MAX_STDOUT = 256 * 1024;
 const ONE_SHOT_TRANSCRIPT_CHARS = 30_000;
 
 export const REVIEW_PROMPT =
-  'AgentMeet learning review. Look back over this session and save what a FUTURE session of you should know. ' +
-  'Use the agentmeet MCP tools:\n' +
+  'Conclave learning review. Look back over this session and save what a FUTURE session of you should know. ' +
+  'Use the conclave MCP tools:\n' +
   '1. memory_add / memory_replace / memory_remove: durable facts about the user (target user), the project ' +
   '(target project) or yourself (target memory). Short entries; replace or merge instead of piling up; never task progress.\n' +
   '2. skill_create / skill_patch: a reusable, class-level procedure that emerged (steps, commands, pitfalls). ' +
@@ -63,7 +63,7 @@ export const REVIEW_PROMPT =
 
 export function verifyPrompt(recipe?: string): string {
   return (
-    'AgentMeet verification guard: you changed files in this turn but no test, build or check command ran after the ' +
+    'Conclave verification guard: you changed files in this turn but no test, build or check command ran after the ' +
     `last change. ${recipe ? `This project's verify recipe is: ${recipe}. ` : ''}` +
     'Run the relevant check now and report its result, or say plainly why it cannot be run. Do not claim it works without evidence.'
   );
@@ -87,7 +87,7 @@ const state = (sid: string): TurnState => {
   return t;
 };
 
-/** Minimal view of a Codeman session the review needs. */
+/** Minimal view of a Conclave session the review needs. */
 export interface ReviewSession {
   id: string;
   mode: string;
@@ -166,7 +166,7 @@ export function runHeadless(
 
 function reviewEnv(sessionId: string): NodeJS.ProcessEnv {
   // The MCP server inside the fork addresses the agent through this session id (write gate).
-  return { ...process.env, CODEMAN_MUX: '1', CODEMAN_SESSION_ID: sessionId };
+  return { ...process.env, CONCLAVE_MUX: '1', CONCLAVE_SESSION_ID: sessionId };
 }
 
 /** A path from hook data must be a claude transcript, never anything else on disk. */

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Codeman</title>
+<title>Conclave</title>
 <style>
   :root {
     color-scheme: dark;
@@ -124,7 +124,7 @@
   @media (prefers-reduced-motion: reduce) { .dot.busy { animation: none; } }
   #local-title { font-weight: 600; }
   .sub { color: var(--muted); font-size: 12px; margin-top: 3px; -webkit-user-select: text; user-select: text; overflow-wrap: anywhere; }
-  /* The Codeman servers found on this Mac: a row each, in the look of a choice
+  /* The Conclave servers found on this Mac: a row each, in the look of a choice
      in the install, with the row's own Connect button. */
   #local-found-note { margin: 8px 0 0; }
   #local-also, #elsewhere { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -239,12 +239,12 @@
 <main>
   <header>
     <img src="icon.png" alt="">
-    <h1>Codeman</h1>
-    <p>Run Codeman on this Mac, or connect to another machine</p>
+    <h1>Conclave</h1>
+    <p>Run Conclave on this Mac, or connect to another machine</p>
   </header>
 
   <div class="card">
-    <div class="tabs" role="tablist" aria-label="Where Codeman runs">
+    <div class="tabs" role="tablist" aria-label="Where Conclave runs">
       <button type="button" role="tab" id="tab-local" aria-controls="pane-local" aria-selected="true">This Mac</button>
       <button type="button" role="tab" id="tab-remote" aria-controls="form" aria-selected="false" tabindex="-1">Another machine</button>
     </div>
@@ -288,22 +288,22 @@
       <button class="wiz-link" id="wiz-terminal" type="button" hidden>Install in Terminal instead (asks for your Mac password)</button>
     </section>
 
-    <p id="webkit" role="alert" hidden>Codeman needs a newer WebKit than this Mac has: macOS 13.3 or later, or Safari 16.4 or later on macOS 11 and 12.</p>
+    <p id="webkit" role="alert" hidden>Conclave needs a newer WebKit than this Mac has: macOS 13.3 or later, or Safari 16.4 or later on macOS 11 and 12.</p>
 
     <section id="pane-local" role="tabpanel" aria-labelledby="tab-local">
       <div class="local">
         <span class="dot busy" id="local-dot"></span>
         <div role="status">
-          <div id="local-title">Looking for Codeman on this Mac…</div>
+          <div id="local-title">Looking for Conclave on this Mac…</div>
           <div class="sub" id="local-detail"></div>
         </div>
       </div>
       <div id="local-found" role="list" aria-labelledby="local-title" hidden></div>
       <p class="sub" id="local-found-note" hidden>Starting another server here would take over its sessions.</p>
       <div class="actions">
-        <button class="primary" id="local-open" type="button" hidden>Open Codeman</button>
-        <button class="primary" id="local-start" type="button" hidden>Start Codeman</button>
-        <button class="primary" id="local-install" type="button" hidden>Install Codeman on this Mac</button>
+        <button class="primary" id="local-open" type="button" hidden>Open Conclave</button>
+        <button class="primary" id="local-start" type="button" hidden>Start Conclave</button>
+        <button class="primary" id="local-install" type="button" hidden>Install Conclave on this Mac</button>
         <button class="secondary" id="local-stop" type="button" hidden>Stop waiting</button>
         <button class="secondary" id="local-check" type="button" hidden>Check again</button>
       </div>
@@ -337,7 +337,7 @@
 
     <div class="actions">
       <button class="primary" id="connect" type="submit">Connect</button>
-      <button class="secondary" id="start" type="button" hidden>Start Codeman on this Mac</button>
+      <button class="secondary" id="start" type="button" hidden>Start Conclave on this Mac</button>
     </div>
 
   </form>
@@ -349,15 +349,15 @@
     <button class="secondary" id="suggest" type="button" hidden></button>
 
     <details id="elsewhere" hidden>
-      <summary>Codeman is not installed there yet?</summary>
+      <summary>Conclave is not installed there yet?</summary>
       <label class="field" for="ssh">Install it over SSH</label>
       <div class="inline">
         <!-- 300 is what setup.rs takes for a login, and at most 900 bytes: under the cap of a message the app accepts. -->
         <input id="ssh" type="text" maxlength="300" spellcheck="false" autocapitalize="off" placeholder="you@machine, or a name from ~/.ssh/config">
         <button class="secondary" id="ssh-install" type="button">Install</button>
       </div>
-      <p class="sub">Terminal opens, connects with ssh and runs Codeman’s installer there. Or run this in a terminal on that machine:</p>
-      <div class="oneliner"><code id="oneliner">curl -fsSL https://getcodeman.com/install | bash</code><button class="secondary" id="copy" type="button">Copy</button></div>
+      <p class="sub">Terminal opens, connects with ssh and runs Conclave’s installer there. Or run this in a terminal on that machine:</p>
+      <div class="oneliner"><code id="oneliner">curl -fsSL https://raw.githubusercontent.com/arkiven4/conclave/main/install.sh | bash</code><button class="secondary" id="copy" type="button">Copy</button></div>
     </details>
 
     <div class="prefs">
@@ -367,25 +367,25 @@
   </div>
 
   <footer>
-    <span id="version">Codeman Desktop</span> &middot;
+    <span id="version">Conclave Desktop</span> &middot;
     <a href="#" id="docs">Help</a>
   </footer>
 </main>
 
 <script>
-  // Codeman's terminal (xterm 6) uses class static blocks, which WebKit parses
+  // Conclave's terminal (xterm 6) uses class static blocks, which WebKit parses
   // from Safari 16.4 on. An older WebKit rejects this whole script, so the flag
   // stays unset. This is its own script because the page's CSP has no
   // 'unsafe-eval', so new Function cannot run the test.
-  void class { static { window.__codemanStaticBlocks = true; } };
+  void class { static { window.__conclaveStaticBlocks = true; } };
 </script>
 <script>
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  // Codeman would not load in this web view: say so, never connect, and keep
+  // Conclave would not load in this web view: say so, never connect, and keep
   // Connect disabled. The page still answers the app (ready, preferences).
-  var tooOld = window.__codemanStaticBlocks !== true;
+  var tooOld = window.__conclaveStaticBlocks !== true;
   var els = {
     form: $('form'), url: $('url'), list: $('recent-list'), recent: $('recent'),
     login: $('login'), username: $('username'), password: $('password'), remember: $('remember'),
@@ -408,7 +408,7 @@
     elsewhere: $('elsewhere'), ssh: $('ssh'), sshInstall: $('ssh-install'), copy: $('copy')
   };
   var manual = /[?&]manual=1/.test(location.search);
-  // startUrl: the address the user asked to start Codeman for ('' when this
+  // startUrl: the address the user asked to start Conclave for ('' when this
   // page did not ask, e.g. it was reloaded while a start was running).
   // suggestion: the address the suggest button connects to.
   // tab: 'local' (This Mac) or 'remote' (Another machine). askedFrom: the tab
@@ -496,7 +496,7 @@
     });
   }
 
-  // Nothing to suggest when this WebKit cannot open Codeman at any address.
+  // Nothing to suggest when this WebKit cannot open Conclave at any address.
   function suggest(url) {
     if (tooOld) return;
     state.suggestion = url;
@@ -593,7 +593,7 @@
   function connect(found) {
     if (state.busy || tooOld) return;
     var url = els.url.value.trim();
-    if (!url) { setStatus('bad', 'Enter the address of your Codeman server.'); els.url.focus(); return; }
+    if (!url) { setStatus('bad', 'Enter the address of your Conclave server.'); els.url.focus(); return; }
     var username = els.login.hidden ? '' : els.username.value.trim();
     var password = els.login.hidden ? '' : els.password.value;
     if (tooLong(url, MAX_URL)) { setStatus('bad', 'That address is too long.'); els.url.focus(); return; }
@@ -622,27 +622,27 @@
     try { return new URL(url).hostname.toLowerCase(); } catch (e) { return ''; }
   }
 
-  var LOCAL_NETWORK = 'On macOS 15 and later the app may also need Local Network access: System Settings > Privacy & Security > Local Network, then turn on Codeman.';
+  var LOCAL_NETWORK = 'On macOS 15 and later the app may also need Local Network access: System Settings > Privacy & Security > Local Network, then turn on Conclave.';
 
   var explain = {
-    needsLogin: ['warn', 'This server asks for a login.', 'Codeman’s default username is admin; the password is CODEMAN_PASSWORD on the server.'],
-    badCredentials: ['bad', 'Wrong username or password.', 'After 10 failed attempts Codeman locks logins from this address for 15 minutes.'],
-    rateLimited: ['bad', 'Too many failed logins from this address.', 'If you know the password, enter it and connect: a single-user Codeman accepts the right password even now. Otherwise, or on a multi-user server, wait up to 15 minutes and try again.'],
-    hostNotAllowed: ['bad', 'Codeman refused this host name.', 'Codeman only answers names it knows. Add this one to CODEMAN_ALLOWED_HOSTS on the server, or use its tailnet name or 127.0.0.1.'],
+    needsLogin: ['warn', 'This server asks for a login.', 'Conclave’s default username is admin; the password is CONCLAVE_PASSWORD on the server.'],
+    badCredentials: ['bad', 'Wrong username or password.', 'After 10 failed attempts Conclave locks logins from this address for 15 minutes.'],
+    rateLimited: ['bad', 'Too many failed logins from this address.', 'If you know the password, enter it and connect: a single-user Conclave accepts the right password even now. Otherwise, or on a multi-user server, wait up to 15 minutes and try again.'],
+    hostNotAllowed: ['bad', 'Conclave refused this host name.', 'Conclave only answers names it knows. Add this one to CONCLAVE_ALLOWED_HOSTS on the server, or use its tailnet name or 127.0.0.1.'],
     refused: ['bad', 'Nothing is answering at this address.', ''],
     timeout: ['bad', 'The server did not answer within 5 seconds.', 'Check that the machine is awake and reachable (Tailscale connected, same network).'],
     unreachable: ['bad', 'This Mac cannot reach that address.', 'Check that the machine is on and on the same network (or that Tailscale is connected). ' + LOCAL_NETWORK],
     unresolvable: ['bad', 'That host name could not be found.', 'Check the spelling, or that Tailscale is connected for a .ts.net name.'],
-    maybeHttps: ['bad', 'The server closed the connection without answering.', 'The port may be serving HTTPS: a Codeman started with --https only answers https://. Try the https:// address, or your tailnet name (https://….ts.net). Codeman’s own self-signed certificate names only localhost and 127.0.0.1, so the app cannot accept it at this address: serve Codeman through tailscale serve (a real ts.net certificate) or a reverse proxy with a real certificate.'],
-    tlsUntrusted: ['bad', 'The server’s HTTPS certificate is not trusted.', 'This is usually Codeman’s self-signed certificate (codeman web --https). It names only localhost and 127.0.0.1, so the app cannot accept it at this address. Serve Codeman through tailscale serve (a real https://….ts.net certificate) or a reverse proxy with a real certificate. For a server on this Mac, run Codeman without --https and use http://127.0.0.1:PORT.']
+    maybeHttps: ['bad', 'The server closed the connection without answering.', 'The port may be serving HTTPS: a Conclave started with --https only answers https://. Try the https:// address, or your tailnet name (https://….ts.net). Conclave’s own self-signed certificate names only localhost and 127.0.0.1, so the app cannot accept it at this address: serve Conclave through tailscale serve (a real ts.net certificate) or a reverse proxy with a real certificate.'],
+    tlsUntrusted: ['bad', 'The server’s HTTPS certificate is not trusted.', 'This is usually Conclave’s self-signed certificate (conclave web --https). It names only localhost and 127.0.0.1, so the app cannot accept it at this address. Serve Conclave through tailscale serve (a real https://….ts.net certificate) or a reverse proxy with a real certificate. For a server on this Mac, run Conclave without --https and use http://127.0.0.1:PORT.']
   };
 
-  // The same two at localhost or 127.0.0.1, the only names Codeman's
+  // The same two at localhost or 127.0.0.1, the only names Conclave's
   // self-signed certificate carries, so the only ones where trusting it in
   // Keychain Access can help.
   var explainLoopback = {
-    maybeHttps: 'The port may be serving HTTPS: a Codeman started with --https only answers https://. Try the https:// address. The app’s web view refuses Codeman’s self-signed certificate, though: marking it as trusted in Keychain Access may work, or run Codeman without --https.',
-    tlsUntrusted: 'This is usually Codeman’s self-signed certificate (codeman web --https), which the app’s web view refuses. Run Codeman without --https and use http://127.0.0.1:PORT instead. Marking the certificate as trusted in Keychain Access may also work.'
+    maybeHttps: 'The port may be serving HTTPS: a Conclave started with --https only answers https://. Try the https:// address. The app’s web view refuses Conclave’s self-signed certificate, though: marking it as trusted in Keychain Access may work, or run Conclave without --https.',
+    tlsUntrusted: 'This is usually Conclave’s self-signed certificate (conclave web --https), which the app’s web view refuses. Run Conclave without --https and use http://127.0.0.1:PORT instead. Marking the certificate as trusted in Keychain Access may also work.'
   };
 
   function loopbackName(url) {
@@ -663,7 +663,7 @@
       selectTab('remote');
       showLogin();
     } else if (asked === 'local') {
-      // Opening the Codeman on this Mac failed: look at it again. Opening it
+      // Opening the Conclave on this Mac failed: look at it again. Opening it
       // once it is up is for the one the tab's first line shows (openLocal),
       // never for a found server's row, which may be another server.
       state.reopen = o.kind === 'refused' && !state.askedFound;
@@ -673,21 +673,21 @@
     } else {
       selectTab('remote');
     }
-    if (o.kind === 'notCodeman') {
-      setStatus('bad', 'Something answered, but it is not a Codeman server (HTTP ' + o.status + ').', 'Check the port and, behind a proxy, the path Codeman is mounted under.');
+    if (o.kind === 'notConclave') {
+      setStatus('bad', 'Something answered, but it is not a Conclave server (HTTP ' + o.status + ').', 'Check the port and, behind a proxy, the path Conclave is mounted under.');
     } else if (o.kind === 'redirect') {
       var where = o.location ? 'It points to ' + o.location + '.' : '';
       if (o.suggested) {
-        setStatus('warn', 'This address redirects to another one.', where + '\nCodeman seems to answer at ' + o.suggested + '.');
+        setStatus('warn', 'This address redirects to another one.', where + '\nConclave seems to answer at ' + o.suggested + '.');
         suggest(o.suggested);
       } else {
-        setStatus('bad', 'This address redirects somewhere else.', where + '\nThe app connects only to the address Codeman itself answers on. Check the address and, behind a proxy, the path Codeman is mounted under.');
+        setStatus('bad', 'This address redirects somewhere else.', where + '\nThe app connects only to the address Conclave itself answers on. Check the address and, behind a proxy, the path Conclave is mounted under.');
       }
     } else if (o.kind === 'failed') {
       setStatus('bad', 'Could not connect.', o.detail || '');
     } else if (e) {
       var detail = e[2];
-      if (o.kind === 'refused' && msg.canStart) detail = 'Codeman is not running on this Mac. Start it here, or check the port.';
+      if (o.kind === 'refused' && msg.canStart) detail = 'Conclave is not running on this Mac. Start it here, or check the port.';
       if (o.kind === 'rateLimited' && o.sentCredentials) detail = 'The saved or typed password may be wrong. ' + detail;
       if (o.kind === 'unresolvable' && /\.local\.?$/.test(hostName(msg.url))) {
         detail = 'Check the spelling, and that the machine is on and on the same network. ' + LOCAL_NETWORK;
@@ -711,8 +711,8 @@
     // mid-start, only to the one the address field shows.
     var asked = state.startUrl || els.url.value;
     state.startUrl = '';
-    if (!msg.ok) { setStatus('bad', 'Codeman did not start.', msg.output || ''); return; }
-    setStatus('ok', 'Codeman started.', msg.output || '');
+    if (!msg.ok) { setStatus('bad', 'Conclave did not start.', msg.output || ''); return; }
+    setStatus('ok', 'Conclave started.', msg.output || '');
     if (!msg.url || !sameServer(msg.url, asked)) return;
     if (!sameServer(msg.url, els.url.value)) { els.url.value = msg.url; matchSaved(); }
     connect();
@@ -773,16 +773,16 @@
     });
   }
 
-  // A Codeman on this Mac that serves HTTPS, stopped or running.
-  var HTTPS_REFUSED = 'It is set up with HTTPS (codeman web --https), whose self-signed certificate this app refuses. Run it without --https to open it here.';
+  // A Conclave on this Mac that serves HTTPS, stopped or running.
+  var HTTPS_REFUSED = 'It is set up with HTTPS (conclave web --https), whose self-signed certificate this app refuses. Run it without --https to open it here.';
 
-  // The Codeman servers the app found on this Mac (setup.rs, inspect), other
+  // The Conclave servers the app found on this Mac (setup.rs, inspect), other
   // than the one the tab's first line is about.
   function otherServers(s) {
     return (s.found || []).filter(function (f) { return f && f.url !== s.url; });
   }
 
-  // Codeman answers there, with or without a login, so the app can connect
+  // Conclave answers there, with or without a login, so the app can connect
   // to it. Read the same way for a found server's row and for the This Mac
   // status.
   function answers(s) {
@@ -845,27 +845,27 @@
     var also = [];
     if (state.wait) {
       dot = 'busy';
-      title = 'Installing Codeman in Terminal…';
-      detail = 'Answer the installer’s questions there. This window opens Codeman when it is done.';
+      title = 'Installing Conclave in Terminal…';
+      detail = 'Answer the installer’s questions there. This window opens Conclave when it is done.';
       show.stop = true;
     } else if (!s) {
       dot = 'busy';
-      title = 'Looking for Codeman on this Mac…';
+      title = 'Looking for Conclave on this Mac…';
     } else if (s.installRunning && !answers(s)) {
       dot = 'busy';
-      title = 'Codeman is being installed in Terminal.';
+      title = 'Conclave is being installed in Terminal.';
       detail = 'Finish the installer there, then Check again.';
       show.check = true;
     } else if (s.state === 'starting') {
       dot = 'busy';
-      title = 'Codeman is starting on this Mac…';
+      title = 'Conclave is starting on this Mac…';
       detail = 'It will answer at ' + s.url + ' in a moment.';
       show.check = true;
     } else if (s.state === 'runningElsewhere') {
       // Not at the address the app opens by default: each one gets a row.
       main = (s.found || []).filter(Boolean);
       dot = main.some(answers) ? 'ok' : 'warn';
-      title = 'Codeman is already running on this Mac.';
+      title = 'Conclave is already running on this Mac.';
       // No row: the app found the server's process, but no address to try.
       if (!main.length) {
         detail = 'The app could not find the address it listens at: connect to it under Another machine. ' +
@@ -874,16 +874,16 @@
       show.check = true;
     } else if (answers(s)) {
       dot = 'ok';
-      title = 'Codeman is running on this Mac.';
+      title = 'Conclave is running on this Mac.';
       detail = s.state === 'needsLogin'
         ? s.url + ' asks for a login: Open asks for the password.'
         : s.url + (s.version ? '  ·  version ' + s.version : '');
       show.open = true;
       also = otherServers(s);
     } else if (s.state === 'stopped') {
-      title = 'Codeman is installed on this Mac, but not running.';
+      title = 'Conclave is installed on this Mac, but not running.';
       if (s.daemon) {
-        detail = 'A system LaunchDaemon runs it, which an administrator starts: sudo launchctl kickstart -k system/com.codeman.web';
+        detail = 'A system LaunchDaemon runs it, which an administrator starts: sudo launchctl kickstart -k system/com.conclave.web';
       } else if (/^https:/i.test(s.url)) {
         detail = HTTPS_REFUSED;
       } else {
@@ -894,30 +894,30 @@
       }
       show.check = true;
     } else if (s.state === 'notInstalled') {
-      title = 'Codeman is not installed on this Mac.';
+      title = 'Conclave is not installed on this Mac.';
       detail = 'Install sets it up here in a few minutes, with no password and no Terminal. ' +
-        'Codeman then runs in the background and starts when you log in, so your sessions keep running when this app is closed.';
+        'Conclave then runs in the background and starts when you log in, so your sessions keep running when this app is closed.';
       show.install = true;
       show.check = true;
     } else if (!s.installed) {
-      // Something else holds Codeman's port; a fresh install takes the next free one.
+      // Something else holds Conclave's port; a fresh install takes the next free one.
       var other = s.outcome || {};
-      title = 'Codeman is not installed on this Mac.';
-      detail = 'Something else answers at ' + s.url + (other.kind === 'notCodeman' ? ' (HTTP ' + other.status + ')' : '') +
-        ', so Install sets Codeman up on the next free port: a few minutes, with no password and no Terminal.';
+      title = 'Conclave is not installed on this Mac.';
+      detail = 'Something else answers at ' + s.url + (other.kind === 'notConclave' ? ' (HTTP ' + other.status + ')' : '') +
+        ', so Install sets Conclave up on the next free port: a few minutes, with no password and no Terminal.';
       show.install = true;
       show.check = true;
     } else {
       var o = s.outcome || {};
       dot = 'warn';
       also = otherServers(s);
-      if (o.kind === 'notCodeman') {
+      if (o.kind === 'notConclave') {
         title = 'Something else answers at ' + s.url;
-        detail = 'It is not Codeman (HTTP ' + o.status + '). Stop what runs on that port, or connect to ' +
-          (also.some(answers) ? 'the Codeman listed below.' : 'Codeman’s real address under Another machine.');
+        detail = 'It is not Conclave (HTTP ' + o.status + '). Stop what runs on that port, or connect to ' +
+          (also.some(answers) ? 'the Conclave listed below.' : 'Conclave’s real address under Another machine.');
       } else {
         var e = explain[o.kind];
-        title = e ? e[1] : 'Could not reach Codeman on this Mac.';
+        title = e ? e[1] : 'Could not reach Conclave on this Mac.';
         detail = (explainLoopback[o.kind]) || (e ? e[2] : (o.detail || ''));
       }
       show.check = true;
@@ -937,7 +937,7 @@
     els.localFoundNote.hidden = !main.length;
     renderFound(els.localAlsoList, also, false);
     els.localAlso.hidden = !also.length;
-    // Codeman is here, in whatever state: adding an agent asks nothing of it.
+    // Conclave is here, in whatever state: adding an agent asks nothing of it.
     els.localAgents.hidden = !s || !s.installed || !!state.wait || state.localChecking || (s.installRunning && !show.open);
     syncLocalButtons();
   }
@@ -973,7 +973,7 @@
     else if (state.gui && state.gui.step === 'added') renderWizard();
   }
 
-  // A Codeman that is still starting (its process runs, but listens nowhere
+  // A Conclave that is still starting (its process runs, but listens nowhere
   // yet: the first seconds after login, a restart): look again every second
   // for a while. Once it is up, open it if a connect to this Mac was refused
   // on the way here, which is what the user had asked for. True when it opened.
@@ -1051,8 +1051,8 @@
     post(msg);
   }
 
-  // mode 'install': Codeman itself. mode 'agent': one coding agent for a Mac
-  // that has Codeman, on the same screens, with no question about Codeman.
+  // mode 'install': Conclave itself. mode 'agent': one coding agent for a Mac
+  // that has Conclave, on the same screens, with no question about Conclave.
   function newWizard(step, mode) {
     return {
       step: step, mode: mode || 'install', plan: null, agent: '', reach: 'local', port: 3000, message: '', phase: '',
@@ -1080,7 +1080,7 @@
   }
 
   // The menu's way in. It can arrive before the first look at this Mac, and a
-  // Mac with no Codeman gets This Mac's Install instead.
+  // Mac with no Conclave gets This Mac's Install instead.
   function addAgent() {
     selectTab('local');
     if (state.gui) return;
@@ -1139,7 +1139,7 @@
     if (!g || g.step !== 'preparing') return;
     g.plan = plan;
     if (g.mode === 'agent') {
-      // `blocker` says why Codeman cannot be installed, which is not the question.
+      // `blocker` says why Conclave cannot be installed, which is not the question.
       if (!agentById(g.agent)) g.agent = offeredAgents().length ? offeredAgents()[0].id : '';
       g.step = 'agent';
     } else if (plan.blocker) {
@@ -1220,10 +1220,10 @@
     } else if (chosen) {
       lines.push({ text: 'Installs ' + chosen.label });
     } else {
-      lines.push({ text: 'No coding agent yet: Codeman opens, but sessions need one to run', warn: true });
+      lines.push({ text: 'No coding agent yet: Conclave opens, but sessions need one to run', warn: true });
     }
     lines.push({ text: 'Runs in the background and starts when you log in' });
-    if (plan.needs.git) lines.push({ text: 'This Mac has no git, so you update Codeman by running this install again' });
+    if (plan.needs.git) lines.push({ text: 'This Mac has no git, so you update Conclave by running this install again' });
     els.wizSummary.textContent = '';
     lines.forEach(function (line) {
       var li = document.createElement('li');
@@ -1245,10 +1245,10 @@
       var label = {
         runtime: 'Getting Node.js and tmux',
         agent: 'Installing ' + agentName(),
-        source: 'Downloading Codeman',
+        source: 'Downloading Conclave',
         packages: 'Installing packages',
-        build: 'Building Codeman',
-        service: 'Starting Codeman'
+        build: 'Building Conclave',
+        service: 'Starting Conclave'
       }[id];
       if (id === 'runtime' && plan) {
         if (!plan.needs.node && !plan.needs.tmux) return;
@@ -1332,9 +1332,9 @@
       g.ok = true;
       g.step = g.mode === 'agent' ? 'added' : 'finishing';
       renderWizard();
-      // An install gets the same watch as a Terminal install: it opens Codeman
+      // An install gets the same watch as a Terminal install: it opens Conclave
       // at the first answer, and offers Start when none comes. An added agent
-      // only asks whether there is a Codeman to open from here.
+      // only asks whether there is a Conclave to open from here.
       if (g.mode !== 'agent') state.wait = newWait(g.port);
       checkLocal('quick');
       return;
@@ -1355,7 +1355,7 @@
   }
 
   // Each screen of the graphical install and of adding an agent, drawn from
-  // state.gui (and state.local for Open Codeman).
+  // state.gui (and state.local for Open Conclave).
   function renderWizard() {
     var g = state.gui;
     els.card.classList.toggle('wizard-on', !!g);
@@ -1368,24 +1368,24 @@
       preparing: ['Looking at this Mac', 'Getting the list of coding agents and checking which ones are here.'],
       prepareFailed: ['Could not get the list of coding agents', ''],
       agent: ['Add a coding agent', offeredAgents().length
-        ? 'Pick one to install on this Mac. It needs no password, and Codeman keeps running.'
+        ? 'Pick one to install on this Mac. It needs no password, and Conclave keeps running.'
         : installedAgents().length
           ? 'Every coding agent this app can install is already on this Mac.'
           : 'This app cannot install a coding agent on this Mac.'],
       installing: ['Installing ' + name, installingLead],
       added: [name === 'a coding agent' ? 'The coding agent is installed' : name + ' is installed',
-        'If Codeman does not list it yet, reload it, or give it a few minutes. You sign in the first time you start it.'],
+        'If Conclave does not list it yet, reload it, or give it a few minutes. You sign in the first time you start it.'],
       failed: ['The install stopped', 'Its output is below. Try again, or follow the instructions on the agent’s own site.']
     }[step] : {
       preparing: ['Looking at this Mac', 'Getting the installer and checking what is already here.'],
       blocked: ['This Mac needs something first', ''],
       prepareFailed: ['Could not get the installer', ''],
-      agent: ['Choose a coding agent', 'Codeman runs coding agents, and this Mac has none yet. Pick one to install with Codeman. You can add more later.'],
-      reach: ['Who can reach Codeman?', ''],
-      installing: ['Installing Codeman', installingLead],
-      finishing: ['Starting Codeman', 'Codeman opens here as soon as it answers.'],
-      ready: ['Codeman is ready', 'It has no coding agent yet, and sessions need one to run. You can add one now, or later from the Codeman menu.'],
-      failed: ['The install stopped', 'Its full log is in ~/.codeman/install.log. Try again picks up where it stopped.']
+      agent: ['Choose a coding agent', 'Conclave runs coding agents, and this Mac has none yet. Pick one to install with Conclave. You can add more later.'],
+      reach: ['Who can reach Conclave?', ''],
+      installing: ['Installing Conclave', installingLead],
+      finishing: ['Starting Conclave', 'Conclave opens here as soon as it answers.'],
+      ready: ['Conclave is ready', 'It has no coding agent yet, and sessions need one to run. You can add one now, or later from the Conclave menu.'],
+      failed: ['The install stopped', 'Its full log is in ~/.conclave/install.log. Try again picks up where it stopped.']
     }[step];
     els.wizSpinner.hidden = !(step === 'preparing' || step === 'finishing');
     els.wizTitle.textContent = copy[0];
@@ -1434,8 +1434,8 @@
     var chosen = agentById(g.agent);
     var next = {
       agent: agentMode ? (chosen ? 'Install ' + chosen.label : '') : 'Continue',
-      reach: 'Install Codeman', failed: 'Try again', prepareFailed: 'Try again', blocked: 'Install in Terminal',
-      ready: 'Open Codeman', added: state.local && answers(state.local) ? 'Open Codeman' : ''
+      reach: 'Install Conclave', failed: 'Try again', prepareFailed: 'Try again', blocked: 'Install in Terminal',
+      ready: 'Open Conclave', added: state.local && answers(state.local) ? 'Open Conclave' : ''
     }[step];
     els.wizNext.hidden = !next;
     els.wizNext.textContent = next || '';
@@ -1482,7 +1482,7 @@
     if (!installedAgents().length && agentById(g.agent)) msg.aiCli = g.agent;
     els.wizPw.value = '';
     els.wizPw2.value = '';
-    // Skipped: the first thing to say once Codeman answers.
+    // Skipped: the first thing to say once Conclave answers.
     g.noAgent = needsAgent() && !msg.aiCli;
     beginRun();
     post(msg);
@@ -1587,7 +1587,7 @@
       return;
     }
     if (ours && s.state === 'other') {
-      // Something answers that is not a working Codeman: say what.
+      // Something answers that is not a working Conclave: say what.
       endWait();
       renderLocal();
       return;
@@ -1598,7 +1598,7 @@
       } else if (now - w.finishedAt > WAIT_START_GRACE_MS) {
         endWait();
         renderLocal();
-        setStatus('warn', 'The install finished, but Codeman is not answering.', 'Start runs it now. If the installer reported a problem, its log is ~/.codeman/install.log.');
+        setStatus('warn', 'The install finished, but Conclave is not answering.', 'Start runs it now. If the installer reported a problem, its log is ~/.conclave/install.log.');
         return;
       }
     }
@@ -1615,14 +1615,14 @@
     if (state.busy || state.opening) return;
     var target = els.ssh.value.trim();
     if (!target) {
-      setStatus('bad', 'Enter the machine to install Codeman on, as user@host.');
+      setStatus('bad', 'Enter the machine to install Conclave on, as user@host.');
       els.ssh.focus();
       return;
     }
     openTerminal({ cmd: 'installRemote', target: target });
   }
 
-  window.__codemanDesktop = {
+  window.__conclaveDesktop = {
     onNative: function (msg) {
       switch (msg.type) {
         case 'init':
@@ -1634,7 +1634,7 @@
           els.start.hidden = true;
           els.auto.checked = !!msg.autoConnect;
           els.fullscreen.checked = !!msg.startFullscreen;
-          els.version.textContent = 'Codeman Desktop ' + (msg.version || '');
+          els.version.textContent = 'Conclave Desktop ' + (msg.version || '');
           renderRecent();
           // A server tab opened again at launch names its server (target), and
           // connects to it by itself when connectNow says so; any other tab
@@ -1646,13 +1646,13 @@
           var auto = !!(msg.autoConnect && !manual && !tooOld && !msg.starting && !msg.notice && state.servers[0]);
           if (targeted) auto = !!(msg.connectNow && !tooOld && !msg.starting && !msg.notice);
           // The tab of that server; This Mac on a first run. An automatic
-          // connect opens Codeman without looking at this Mac first: that look
+          // connect opens Conclave without looking at this Mac first: that look
           // runs a few processes and asks the server once more, and it is only
           // needed when the connect fails, which then asks for it.
           selectTab(shown && !isLocalUrl(shown.url) ? 'remote' : 'local', auto);
           if (msg.starting) {
             setBusy(true, false);
-            setStatus('busy', 'Starting Codeman on this Mac…', msg.notice || '');
+            setStatus('busy', 'Starting Conclave on this Mac…', msg.notice || '');
           } else if (msg.notice) {
             setStatus('warn', msg.notice);
           }
@@ -1675,9 +1675,9 @@
         case 'opening':
           // Still busy: Cancel abandons the load and brings this page back.
           if (msg.passwordChange) {
-            setStatus('ok', 'Opening Codeman…', 'Codeman will ask you for a new password for this account. Connect with the new password next time.');
+            setStatus('ok', 'Opening Conclave…', 'Conclave will ask you for a new password for this account. Connect with the new password next time.');
           } else {
-            setStatus('ok', msg.version ? 'Opening Codeman ' + msg.version + '…' : 'Opening Codeman…');
+            setStatus('ok', msg.version ? 'Opening Conclave ' + msg.version + '…' : 'Opening Conclave…');
           }
           // The server page is still loading: this is not a finished state.
           els.spinner.hidden = false;
@@ -1694,7 +1694,7 @@
           break;
         case 'serverStarting':
           setBusy(true, false);
-          setStatus('busy', 'Starting Codeman on this Mac…');
+          setStatus('busy', 'Starting Conclave on this Mac…');
           break;
         case 'serverStartResult':
           onStartResult(msg);
@@ -1744,8 +1744,8 @@
           syncLocalButtons();
           selectTab('remote');
           useAddress(msg.url);
-          setStatus('ok', 'Terminal is installing Codeman on ' + msg.host + '.',
-            'Answer the installer’s questions there. At the end it prints the address of Codeman on that machine: enter it above and connect (' + msg.url + ' is the usual one).');
+          setStatus('ok', 'Terminal is installing Conclave on ' + msg.host + '.',
+            'Answer the installer’s questions there. At the end it prints the address of Conclave on that machine: enter it above and connect (' + msg.url + ' is the usual one).');
           break;
         case 'installFailed':
           state.opening = false;
@@ -1806,7 +1806,7 @@
       (next === 'local' ? els.tabLocal : els.tabRemote).focus();
     });
   });
-  // Return opens or starts the Codeman on this Mac, or connects to the one
+  // Return opens or starts the Conclave on this Mac, or connects to the one
   // found here when that is the tab's main action, and Esc cancels a connect,
   // as in a Mac dialog. Install is left to a click: a stray Return must not
   // start an installer.
@@ -1859,7 +1859,7 @@
     if (ev.key === 'Enter') { ev.preventDefault(); installRemote(); }
   });
   els.copy.addEventListener('click', function () { post({ cmd: 'copyInstallCommand' }); });
-  $('docs').addEventListener('click', function (ev) { ev.preventDefault(); post({ cmd: 'openExternal', url: 'https://github.com/Ark0N/Codeman/wiki' }); });
+  $('docs').addEventListener('click', function (ev) { ev.preventDefault(); post({ cmd: 'openExternal', url: 'https://github.com/arkiven4/conclave/wiki' }); });
 
   if (tooOld) {
     els.webkit.hidden = false;

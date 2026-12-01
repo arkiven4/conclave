@@ -40,7 +40,7 @@ const mockedProbePaths = vi.mocked(remoteProbePaths);
 const mockedReadFile = vi.mocked(remoteReadFile);
 
 // The local twin of the remote workspace: same absolute path, different file.
-const TWIN = join(homedir(), '.codeman-test-ralph-remote-twin');
+const TWIN = join(homedir(), '.conclave-test-ralph-remote-twin');
 const LOCAL_PLAN = '# Fix Plan\n\n- [ ] LOCAL task\n';
 const REMOTE_PLAN = '# Fix Plan\n\n- [ ] REMOTE task\n';
 const remote: SessionRemote = {

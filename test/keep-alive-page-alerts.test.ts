@@ -1,6 +1,6 @@
 // Port: none (handlers sliced out of the shipped frontend files and run against stubs).
 //
-// The prompt-cache keep-alive turn (prompt-cache-keepwarm.ts) is Codeman's, not the user's, so
+// The prompt-cache keep-alive turn (prompt-cache-keepwarm.ts) is Conclave's, not the user's, so
 // on the page it must spend nothing: an idle alert still pending stays (only a human spends
 // one), no "Response Complete" is raised, and the stuck-detection timer neither restarts nor
 // re-arms ("Session Idle 10+ minutes" would otherwise follow every nudge). The server marks the

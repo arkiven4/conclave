@@ -64,13 +64,13 @@ const small = new JSDOM('<!doctype html><html><body></body></html>', {
   url: 'http://localhost/',
 });
 vm.runInContext(I18N, small.getInternalVMContext(), { filename: 'i18n.js' });
-const api = (small.window as unknown as { CodemanI18n: Api }).CodemanI18n;
+const api = (small.window as unknown as { ConclaveI18n: Api }).ConclaveI18n;
 api.configure({ language: 'zh-CN' });
 
 /** The real page, translated once, for the strings that live in index.html. */
 const page = new JSDOM(INDEX, { runScripts: 'outside-only', url: 'http://localhost/' });
 vm.runInContext(I18N, page.getInternalVMContext(), { filename: 'i18n.js' });
-const pageApi = (page.window as unknown as { CodemanI18n: Api }).CodemanI18n;
+const pageApi = (page.window as unknown as { ConclaveI18n: Api }).ConclaveI18n;
 pageApi.start();
 pageApi.configure({ language: 'zh-CN' });
 
@@ -101,7 +101,7 @@ const LONG_DASH = new RegExp(`[${String.fromCharCode(0x2013, 0x2014, 0x2015)}]`)
  * coding agent calls, the GPU and an API key).
  */
 const leftover = (text: string) =>
-  text.replace(/\b(Codeman|macOS|Mac|GB|MB|Apple|Intel|Token|Ollama|GPU|API|git|Python)\b/g, '').match(/[A-Za-z]+/g) ??
+  text.replace(/\b(Conclave|macOS|Mac|GB|MB|Apple|Intel|Token|Ollama|GPU|API|git|Python)\b/g, '').match(/[A-Za-z]+/g) ??
   [];
 
 describe('the local model strings in zh-CN', () => {
@@ -112,7 +112,7 @@ describe('the local model strings in zh-CN', () => {
     expect(FROM_MODULE).toContain('Install on this Mac');
     expect(FROM_MODULE).toContain('Download and install');
     expect(FROM_MODULE).toContain('{speed} MB per second, {left}');
-    expect(FROM_MODULE).toContain('You can close this window. The download continues while Codeman is running.');
+    expect(FROM_MODULE).toContain('You can close this window. The download continues while Conclave is running.');
     expect(FROM_MODULE).toContain('Start a session');
     expect(FROM_MODULE).toContain('{model} is ready on this Mac.');
     expect(FROM_MODULE.length).toBeGreaterThanOrEqual(70);
@@ -181,13 +181,13 @@ describe('the local model strings in zh-CN', () => {
   it('keeps the product name a slot, so a custom display name reaches the Chinese text', () => {
     api.configure({ language: 'zh-CN', displayName: 'Acme' });
     try {
-      for (const text of ALL.filter((candidate) => candidate.includes('Codeman'))) {
+      for (const text of ALL.filter((candidate) => candidate.includes('Conclave'))) {
         const chinese = api.t(text);
         expect(chinese, text).toContain('Acme');
-        expect(chinese, text).not.toContain('Codeman');
+        expect(chinese, text).not.toContain('Conclave');
       }
     } finally {
-      api.configure({ language: 'zh-CN', displayName: 'Codeman' });
+      api.configure({ language: 'zh-CN', displayName: 'Conclave' });
     }
   });
 

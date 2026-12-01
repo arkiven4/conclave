@@ -135,7 +135,7 @@ function conflict(data: LocalModelConflict): ApiResponse {
 }
 
 /**
- * The real markup with the real module in it. `CodemanApp` is the only stand-in: app.js defines
+ * The real markup with the real module in it. `ConclaveApp` is the only stand-in: app.js defines
  * it as a classic-script global, and the module mixes into its prototype. Timers are a queue the
  * test runs by hand (`tick`), so the once-a-second poll is counted, never waited for.
  */
@@ -152,8 +152,8 @@ function mount(options: { i18n?: boolean; visible?: boolean } = {}) {
   const win = dom.window as unknown as {
     setTimeout: (fn: () => void, ms: number) => number;
     clearTimeout: (id: number) => void;
-    CodemanI18n: I18nApi;
-    __codemanUser?: { multiUser: boolean; role: string };
+    ConclaveI18n: I18nApi;
+    __conclaveUser?: { multiUser: boolean; role: string };
   };
   win.setTimeout = (fn, ms) => {
     timers.push({ id: nextTimer, fn, ms });
@@ -164,11 +164,11 @@ function mount(options: { i18n?: boolean; visible?: boolean } = {}) {
     if (at >= 0) timers.splice(at, 1);
   };
   if (options.i18n) vm.runInContext(I18N, context, { filename: 'i18n.js' });
-  vm.runInContext('function CodemanApp() {}', context);
+  vm.runInContext('function ConclaveApp() {}', context);
   vm.runInContext(MODULE, context, { filename: 'local-model-ui.js' });
   const document = dom.window.document;
   const newApp = (handler?: ApiResponse | ApiHandler) => {
-    const app = vm.runInContext('new CodemanApp()', context) as App;
+    const app = vm.runInContext('new ConclaveApp()', context) as App;
     app._api = vi.fn(async (path: string, opts: ApiOptions = {}) =>
       typeof handler === 'function' ? handler(path, opts) : (handler ?? null)
     );
@@ -380,7 +380,7 @@ const RUNTIME_MISSING = {
   unpackedGb: '0.6',
 };
 const RUNTIME_THERE = { version: '0.40.15', installed: true, downloadBytes: 0, downloadGb: '0.0', unpackedGb: '0.6' };
-const FOLDER = '/Users/sam/.codeman/local-model';
+const FOLDER = '/Users/sam/.conclave/local-model';
 
 function install(over: Partial<LocalModelInstallView> = {}): LocalModelInstallView {
   return {
@@ -708,7 +708,7 @@ describe('a refused request (a non-admin in multi-user mode)', () => {
 
   it('does not ask at all when the page already knows the user is not an admin', async () => {
     const { win, newApp, button, group } = mount();
-    win.__codemanUser = { multiUser: true, role: 'user' };
+    win.__conclaveUser = { multiUser: true, role: 'user' };
     const app = newApp(ok(IDLE));
     await app.loadLocalModel();
     expect(app._api).not.toHaveBeenCalled();
@@ -720,7 +720,7 @@ describe('a refused request (a non-admin in multi-user mode)', () => {
     // The auth layer answers 403 PASSWORD_CHANGE_REQUIRED for every /api route until the
     // password is changed, and the dialog that changes it closes without a reload.
     const { dom, win, document, newApp, button, row, group } = mount();
-    win.__codemanUser = { multiUser: true, role: 'admin' };
+    win.__conclaveUser = { multiUser: true, role: 'admin' };
     const answers: ApiResponse[] = [refusal(403, 'PASSWORD_CHANGE_REQUIRED'), ok(IDLE)];
     const app = newApp(async () => answers.shift() ?? null);
     await app.loadLocalModel();
@@ -729,7 +729,7 @@ describe('a refused request (a non-admin in multi-user mode)', () => {
     expect(group.style.display).toBe('');
     expect(row.textContent).toBe('Could not reach the server.');
     // The password was changed: admin-ui.js announces the user again.
-    document.dispatchEvent(new dom.window.CustomEvent('codeman:me'));
+    document.dispatchEvent(new dom.window.CustomEvent('conclave:me'));
     await vi.waitFor(() => expect(button.hidden).toBe(false));
     expect(app._api).toHaveBeenCalledTimes(2);
   });
@@ -966,7 +966,7 @@ describe('the chooser', () => {
     expect(texts(page.body, '.lm-caption-label')).toEqual(['Models that fit this Mac']);
     expect(texts(page.body, '.lm-notes .lm-aside')).toEqual([
       'Qwen3.6 35B-A3B fits the memory of this Mac too, but its download needs about 0.4 GB more free disk space.',
-      'Codeman has not run this on a Mac like this yet.',
+      'Conclave has not run this on a Mac like this yet.',
     ]);
   });
 
@@ -979,7 +979,7 @@ describe('the chooser', () => {
     expect(body.querySelector('.lm-runs-label')!.getAttribute('for')).toBe(select().id);
     expect([...select().options].map((option) => option.textContent)).toEqual(['OpenCode', 'Claude Code']);
     expect(select().selectedOptions[0].textContent).toBe('OpenCode');
-    expect(texts(body, '.lm-runs-hint')).toEqual(['Not on this Mac yet. Codeman installs it for you.']);
+    expect(texts(body, '.lm-runs-hint')).toEqual(['Not on this Mac yet. Conclave installs it for you.']);
     // No value in the page is a CLI id: the choice is a position in the server's list.
     expect([...select().options].map((option) => option.value)).toEqual(['0', '1']);
 
@@ -1464,7 +1464,7 @@ describe('the progress screen', () => {
     ]);
     expect(steps.map((step) => step.getAttribute('aria-current'))).toEqual([null, 'step', null, null, null]);
     expect(texts(body, '.lm-aside')).toEqual([
-      'You can close this window. The download continues while Codeman is running.',
+      'You can close this window. The download continues while Conclave is running.',
     ]);
     expect(buttons(body)).toEqual(['Cancel']);
   });
@@ -1517,7 +1517,7 @@ describe('the progress screen', () => {
     expect(texts(page.body, '.lm-figure')).toEqual(['0 of 23.1 GB']);
     expect(page.body.querySelector('.lm-bar')!.getAttribute('aria-valuenow')).toBe('0');
     expect(texts(page.body, '.lm-aside')).toEqual([
-      'You can close this window. The download continues while Codeman is running.',
+      'You can close this window. The download continues while Conclave is running.',
     ]);
     // The steps after the download have no bar and no second headline: the list says where it stands.
     for (const [step, label] of [
@@ -1532,7 +1532,7 @@ describe('the progress screen', () => {
       expect(texts(page.body, '.lm-title')).toEqual(['Installing Qwen3.6 35B-A3B']);
       expect(texts(page.body, '.lm-step-now')).toEqual([label]);
       expect(texts(page.body, '.lm-aside')).toEqual([
-        'You can close this window. The install continues while Codeman is running.',
+        'You can close this window. The install continues while Conclave is running.',
       ]);
     }
   });
@@ -1776,7 +1776,7 @@ describe('an installed model', () => {
       'runtime-stopped' as const,
       {},
       ['start', 'remove'] as const,
-      'The runtime keeps stopping, so Codeman no longer restarts it.',
+      'The runtime keeps stopping, so Conclave no longer restarts it.',
       ['Remove', 'Start'],
       { action: 'start' },
     ],
@@ -2194,10 +2194,10 @@ describe('what the server sends is shown as text', () => {
 describe('in another language', () => {
   it('repaints the button, the row and the open window when the language changes', async () => {
     const page = mount({ i18n: true });
-    page.win.CodemanI18n.start();
+    page.win.ConclaveI18n.start();
     await opened(page, IDLE);
     expect(buttons(page.body)).toEqual(['Install on this Mac']);
-    page.win.CodemanI18n.configure({ language: 'zh-CN' });
+    page.win.ConclaveI18n.configure({ language: 'zh-CN' });
     await settle();
     expect(buttons(page.body)).toEqual(['安装到此 Mac']);
     expect(page.button.textContent!.trim()).toBe('运行本地模型');
@@ -2208,7 +2208,7 @@ describe('in another language', () => {
     expect(texts(page.body, '.lm-tag')[0]).toBe('已在同类 Mac 上测试');
     // The static title is the page translator's.
     expect(page.document.getElementById('localModelModalTitle')!.textContent).toBe('在此 Mac 上运行模型');
-    page.win.CodemanI18n.configure({ language: 'en' });
+    page.win.ConclaveI18n.configure({ language: 'en' });
     await settle();
     expect(buttons(page.body)).toEqual(['Install on this Mac']);
   });
@@ -2217,10 +2217,10 @@ describe('in another language', () => {
 describe('a repaint of everything', () => {
   it('reaches a progress screen whole when the language changes, not its bar alone', async () => {
     const page = mount({ i18n: true });
-    page.win.CodemanI18n.start();
+    page.win.ConclaveI18n.start();
     await opened(page, INSTALLING);
     expect(texts(page.body, '.lm-title')).toEqual(['Installing Qwen3.6 35B-A3B']);
-    page.win.CodemanI18n.configure({ language: 'zh-CN' });
+    page.win.ConclaveI18n.configure({ language: 'zh-CN' });
     await settle();
     // Title, figure, steps, note and button: every word of the screen, not the bar's line only.
     expect(texts(page.body, '.lm-title')).toEqual(['正在安装 Qwen3.6 35B-A3B']);
@@ -2235,7 +2235,7 @@ describe('a repaint of everything', () => {
     ]);
     expect(buttons(page.body)).toEqual(['取消']);
     expect(page.body.textContent).not.toMatch(/Installing|Cancel|You can close/);
-    page.win.CodemanI18n.configure({ language: 'en' });
+    page.win.ConclaveI18n.configure({ language: 'en' });
     await settle();
     expect(buttons(page.body)).toEqual(['Cancel']);
     expect(texts(page.body, 'ol.lm-steps > li')[0]).toBe('Getting the runtime');
@@ -2243,9 +2243,9 @@ describe('a repaint of everything', () => {
 
   it('follows a display name that changed while a download is on screen', async () => {
     const page = mount({ i18n: true });
-    page.win.CodemanI18n.start();
+    page.win.ConclaveI18n.start();
     await opened(page, INSTALLING);
-    page.win.CodemanI18n.configure({ language: 'en', displayName: 'Acme' });
+    page.win.ConclaveI18n.configure({ language: 'en', displayName: 'Acme' });
     await settle();
     expect(texts(page.body, '.lm-aside')).toEqual([
       'You can close this window. The download continues while Acme is running.',
@@ -2293,12 +2293,12 @@ describe('the module keeps to its rules', () => {
   it('asks the routes of the contract, under the base path', async () => {
     const page = mount();
     const context = page.dom.getInternalVMContext();
-    vm.runInContext('var CodemanBase = { url: (path) => "/codeman" + path };', context);
+    vm.runInContext('var ConclaveBase = { url: (path) => "/conclave" + path };', context);
     const { app } = await opened(page, INSTALLING, () => ok(PAUSED.install));
     press(page.body, 'Cancel');
     await settle();
-    expect(app._api.mock.calls[0][0]).toBe('/codeman/api/local-model');
-    expect(verbs(app)).toEqual([['POST', '/codeman/api/local-model/cancel', undefined]]);
+    expect(app._api.mock.calls[0][0]).toBe('/conclave/api/local-model');
+    expect(verbs(app)).toEqual([['POST', '/conclave/api/local-model/cancel', undefined]]);
   });
 });
 
@@ -2357,7 +2357,7 @@ describe('a refusal the server names', () => {
         data: { message: { text: LOCAL_MODEL_INSTALL_LABELS.refusedAgentNotInstallable, vars: { cli: 'OpenCode' } } },
       }),
     }));
-    page.win.CodemanI18n.configure({ language: 'zh-CN' });
+    page.win.ConclaveI18n.configure({ language: 'zh-CN' });
     await settle();
     press(page.body, '安装到此 Mac');
     press(page.body, '下载并安装');
@@ -2544,7 +2544,7 @@ describe('the models on this Mac', () => {
     expect(page.body.querySelector('.lm-meter')).toBeNull();
     expect(texts(page.body, '.lm-step-label')).toEqual(['Loading and checking', 'Connecting']);
     expect(texts(page.body, '.lm-aside')).toEqual([
-      'You can close this window. The switch continues while Codeman is running.',
+      'You can close this window. The switch continues while Conclave is running.',
     ]);
     expect(buttons(page.body)).toEqual(['Cancel']);
   });
@@ -2951,13 +2951,13 @@ describe('the coding agents of an installed model', () => {
     expect(texts(page.body, '.lm-agent-about .lm-aside')).toEqual(['The first answer can take minutes.']);
     expect(verbs(app)).toEqual([]);
     // Looking at a chip is not a choice yet.
-    expect(page.dom.window.localStorage.getItem('codeman-local-model-agent')).toBeNull();
+    expect(page.dom.window.localStorage.getItem('conclave-local-model-agent')).toBeNull();
     press(page.body, 'Start a session');
     await settle();
     expect(launch).toHaveBeenCalledWith('claude', 'local-ollama');
 
     // The window opened again later: the agent last started stands, not the default.
-    expect(page.dom.window.localStorage.getItem('codeman-local-model-agent')).toBe('claude');
+    expect(page.dom.window.localStorage.getItem('conclave-local-model-agent')).toBe('claude');
     const again = page.newApp(ok(WITH_AGENTS));
     await again.loadLocalModel();
     again.openLocalModelWindow();
@@ -2978,7 +2978,7 @@ describe('the coding agents of an installed model', () => {
     expect(buttons(page.body)).toEqual(['Remove', 'Stop', 'Start a session']);
 
     // And an agent that was started once and has since been uninstalled does not win either.
-    page.dom.window.localStorage.setItem('codeman-local-model-agent', 'pi');
+    page.dom.window.localStorage.setItem('conclave-local-model-agent', 'pi');
     app.closeLocalModelWindow();
     app.openLocalModelWindow();
     await settle();
@@ -2988,7 +2988,7 @@ describe('the coding agents of an installed model', () => {
 
   it('a remembered agent the server no longer lists falls back to the default', async () => {
     const page = mount();
-    page.dom.window.localStorage.setItem('codeman-local-model-agent', 'gone');
+    page.dom.window.localStorage.setItem('conclave-local-model-agent', 'gone');
     const { app } = await opened(page, WITH_AGENTS);
     expect(chosen(page)).toBe('OpenCode');
     const launch = launcher(app);
@@ -3007,7 +3007,7 @@ describe('the coding agents of an installed model', () => {
     );
     pick(page, 'Pi');
     expect(texts(page.body, '.lm-agent-about .lm-aside')).toEqual([
-      'Pi is not on this Mac yet. Codeman installs it with this command:',
+      'Pi is not on this Mac yet. Conclave installs it with this command:',
     ]);
     // The command the click consents to, as text, exactly as the server sent it.
     expect(texts(page.body, '.lm-agent-about .lm-command')).toEqual([
@@ -3221,14 +3221,14 @@ describe('the coding agents of an installed model', () => {
 
   it('in Chinese: the label, the tags, the line and the button', async () => {
     const page = mount({ i18n: true });
-    page.win.CodemanI18n.start();
-    page.win.CodemanI18n.configure({ language: 'zh-CN' });
+    page.win.ConclaveI18n.start();
+    page.win.ConclaveI18n.configure({ language: 'zh-CN' });
     await opened(page, WITH_AGENTS);
     expect(texts(page.body, '.lm-agents-label')).toEqual(['开始会话时使用']);
     expect(texts(page.body, '.lm-agent .lm-tag')).toEqual(['未安装', '需要设置']);
     pick(page, 'Pi');
     expect(texts(page.body, '.lm-agent-about .lm-aside')).toEqual([
-      '此 Mac 上尚未安装 Pi。Codeman 会用下面这条命令安装它：',
+      '此 Mac 上尚未安装 Pi。Conclave 会用下面这条命令安装它：',
     ]);
     expect(buttons(page.body)).toContain('安装 Pi');
   });
@@ -3312,9 +3312,9 @@ describe('the models on this Mac: text of someone else, another language, an unc
 
   it('is translated when the language changes, the names staying as sent', async () => {
     const page = mount({ i18n: true });
-    page.win.CodemanI18n.start();
+    page.win.ConclaveI18n.start();
     await opened(page, TWO);
-    page.win.CodemanI18n.configure({ language: 'zh-CN' });
+    page.win.ConclaveI18n.configure({ language: 'zh-CN' });
     await settle();
     expect(texts(page.body, '.lm-lib-caption-label')).toEqual(['此 Mac 上的模型']);
     expect(texts(page.body, '.lm-lib-tag .lm-tag')).toEqual(['使用中', '就绪']);

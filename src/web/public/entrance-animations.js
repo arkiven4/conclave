@@ -54,7 +54,7 @@
  * replay, a window and a line, and replays the tile grid in place, so styles
  * can be compared without spawning real sessions or agents.
  *
- * @mixin Extends CodemanApp.prototype via Object.assign
+ * @mixin Extends ConclaveApp.prototype via Object.assign
  * @dependency app.js (tab render pipeline), subagent-windows.js (window + line hooks),
  *   tile-grid.js (tile mount, reveal and still-copy hooks)
  * @dependency constants.js (escapeHtml)
@@ -178,7 +178,7 @@ const ANIM_SURFACES = ['tab', 'win', 'line', 'term'];
 
 /**
  * Defaults are the `legacy` theme: every entrance OFF, and agent windows on the
- * `fly` behaviour Codeman already had before this module existed. So a user who
+ * `fly` behaviour Conclave already had before this module existed. So a user who
  * never opens the picker sees exactly the pre-existing UI, and each mark/apply
  * hook short-circuits on its first line. Opt in via App Settings → Animations,
  * which persists to the localStorage keys below.
@@ -195,18 +195,18 @@ const TAB_ANIM_STAGGER_DEFAULT = 90;
 const TAB_ANIM_BATCH_WINDOW_MS = 600;
 
 const ANIM_KEYS = {
-  tab: 'codeman:tabAnim',
-  win: 'codeman:winAnim',
-  line: 'codeman:lineAnim',
-  term: 'codeman:termAnim',
-  tile: 'codeman:tileAnim',
-  tileOrder: 'codeman:tileAnimOrder',
-  termSwitch: 'codeman:termAnimOnSwitch',
-  stagger: 'codeman:tabAnimStagger',
-  speed: 'codeman:tabAnimSpeed',
+  tab: 'conclave:tabAnim',
+  win: 'conclave:winAnim',
+  line: 'conclave:lineAnim',
+  term: 'conclave:termAnim',
+  tile: 'conclave:tileAnim',
+  tileOrder: 'conclave:tileAnimOrder',
+  termSwitch: 'conclave:termAnimOnSwitch',
+  stagger: 'conclave:tabAnimStagger',
+  speed: 'conclave:tabAnimSpeed',
 };
 
-Object.assign(CodemanApp.prototype, {
+Object.assign(ConclaveApp.prototype, {
   // ── Setup ─────────────────────────────────────────────────────────────────
 
   /** Resolve every style/timing and stamp them on <html>. Called once at startup. */
@@ -830,7 +830,7 @@ Object.assign(CodemanApp.prototype, {
   playTileScreenEntrance(body) {
     if (!body || (this._termAnimStyle || TERM_ANIM_DEFAULT) === 'off') return;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
-    body._codemanScreenDone?.();
+    body._conclaveScreenDone?.();
     // Content that lands while the frame is still flying in waits (held at
     // its first keyframe, so hidden) until the frame has nearly landed: two
     // beats, frame then screen, rather than both at once.
@@ -849,9 +849,9 @@ Object.assign(CodemanApp.prototype, {
       body.removeEventListener('animationcancel', done);
       body.classList.remove('term-enter');
       body.style.removeProperty('--tile-screen-delay');
-      if (body._codemanScreenDone === done) body._codemanScreenDone = null;
+      if (body._conclaveScreenDone === done) body._conclaveScreenDone = null;
     };
-    body._codemanScreenDone = done;
+    body._conclaveScreenDone = done;
     body.addEventListener('animationend', done);
     body.addEventListener('animationcancel', done);
     // Backstop, as the main pane's: a backgrounded tab never fires animationend.

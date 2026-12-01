@@ -6,7 +6,7 @@
  * The pane fixtures are verbatim captures (`tmux capture-pane -p`, rows shortened to their
  * tail) and verbatim tmux CLIENT stream chunks, both from a live jcode v0.98.1 pane driven
  * through real turns on 2026-10-16: a plain reply, a bash tool call, and a streamed answer.
- * The client stream matters because that is what Codeman's PTY reads, and tmux redraws only
+ * The client stream matters because that is what Conclave's PTY reads, and tmux redraws only
  * the cells that changed, so the composer glyph has to survive that diffing.
  *
  * Port: none (pure functions plus a Session with a scripted fake pane).
@@ -28,8 +28,10 @@ const workDetect = jcode?.capabilities.workDetect;
 const workingLine = compileVersionRegex(workDetect?.workingLine ?? '');
 
 /** The composer and the status bar under it, as every capture ends (bar shortened). */
-const FOOTER_REST = '\n5>\n                     …/scratchpad/jwork  master ?1 17k/252k ▰▱▱▱▱▱▱▱▱▱ 7% qwen5090 qwen3.8 27b\n';
-const FOOTER_BUSY = '\n5…\n                     …/scratchpad/jwork  master ?1 17k/252k ▰▱▱▱▱▱▱▱▱▱ 7% qwen5090 qwen3.8 27b\n';
+const FOOTER_REST =
+  '\n5>\n                     …/scratchpad/jwork  master ?1 17k/252k ▰▱▱▱▱▱▱▱▱▱ 7% qwen5090 qwen3.8 27b\n';
+const FOOTER_BUSY =
+  '\n5…\n                     …/scratchpad/jwork  master ?1 17k/252k ▰▱▱▱▱▱▱▱▱▱ 7% qwen5090 qwen3.8 27b\n';
 const PROMPT_ROW = ' 4› Use your bash tool to run exactly: sleep 8; echo slept. Then write a 40 word paragraph.\n\n';
 
 /** One status row per phase a turn goes through, each verbatim from a capture. */
@@ -48,7 +50,7 @@ const atRest =
   `   21s · 199.6 tps · ↑17k ↓2k\n${FOOTER_REST}`;
 
 /**
- * The tmux client stream (what Codeman's PTY reads). Mid-turn it is the spinner cell being
+ * The tmux client stream (what Conclave's PTY reads). Mid-turn it is the spinner cell being
  * repainted on its own; the turn's end repaints the composer row, and the only cell there
  * that changes is `…` turning into `>` (the prompt number is not resent).
  */
@@ -159,9 +161,9 @@ describe("jcode's work-detection descriptor", () => {
   it('reads past a minute and an hour, a dropped network, and a centred layout', () => {
     expect(workingLine!.test(`${PROMPT_ROW}⠸ thinking… 1m 3s · https${FOOTER_BUSY}`)).toBe(true);
     expect(workingLine!.test(`${PROMPT_ROW}⠸ running bash · build · 1h 2m · Alt+B bg${FOOTER_BUSY}`)).toBe(true);
-    expect(
-      workingLine!.test(`${PROMPT_ROW}↻ network disconnected, waiting to retry · sse · 5s${FOOTER_BUSY}`)
-    ).toBe(true);
+    expect(workingLine!.test(`${PROMPT_ROW}↻ network disconnected, waiting to retry · sse · 5s${FOOTER_BUSY}`)).toBe(
+      true
+    );
     expect(workingLine!.test(`${PROMPT_ROW}                    ⠸ thinking… 4s${FOOTER_BUSY}`)).toBe(true);
   });
 
@@ -209,7 +211,7 @@ describe('jcode interactive idle detection', () => {
       workingDir: '/tmp',
       mode: 'jcode',
       mux,
-      muxSession: { muxName: 'codeman-test', sessionId: 'test', createdAt: Date.now() },
+      muxSession: { muxName: 'conclave-test', sessionId: 'test', createdAt: Date.now() },
     } as ConstructorParameters<typeof Session>[0]);
   }
 

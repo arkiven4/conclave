@@ -4,13 +4,13 @@ plugins {
 }
 
 android {
-    namespace = "dev.agentmeet"
+    namespace = "dev.conclave"
     compileSdk {
         version = release(37) { minorApiLevel = 2 } // Compose 1.13 needs 37.1+
     }
 
     defaultConfig {
-        applicationId = "dev.agentmeet"
+        applicationId = "dev.conclave"
         minSdk = 29 // MatePad T10s, Android 10, no Google services
         targetSdk = 37
         versionCode = 1

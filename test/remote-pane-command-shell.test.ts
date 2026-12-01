@@ -2,7 +2,7 @@
  * @fileoverview Which shell parses a remote pane command (#760).
  *
  * tmux runs a ONE-argument command through the remote default-shell, the user's login shell, and
- * bypasses it for two or more arguments. Codeman's own text carries `"${SHELL:-/bin/sh}"`, a parse
+ * bypasses it for two or more arguments. Conclave's own text carries `"${SHELL:-/bin/sh}"`, a parse
  * error in fish that kills the pane with status 127, so it must reach `/bin/sh -c` as separate
  * arguments. A per-host `commands.*` override is the user's text for their own shell: `source` and
  * `[[` work in bash and zsh and die under a dash `/bin/sh`, so it must stay one argument.
@@ -57,7 +57,7 @@ const launches: Array<[string, Parameters<typeof buildRemoteLaunchCommand>[0]]> 
 ];
 
 describe('the shell that parses a remote pane command', () => {
-  it.each(launches)('%s: Codeman text goes to /bin/sh, never the default-shell', (_name, options) => {
+  it.each(launches)('%s: Conclave text goes to /bin/sh, never the default-shell', (_name, options) => {
     const argv = paneArgv(buildRemoteLaunchCommand(options));
     expect(argv.slice(0, 2)).toEqual(['/bin/sh', '-c']);
     expect(argv).toHaveLength(3);
@@ -78,8 +78,8 @@ describe('the shell that parses a remote pane command', () => {
 
   it('keeps the rest of the tmux chain behind the longer pane command', () => {
     const sent = sshArgument(buildRemoteLaunchCommand({ mode: 'shell', remote, sessionId: SESSION_ID }));
-    expect(sent).toContain(String.raw` \; set -t codeman-ssh-abcd1234 status off \; `);
-    expect(sent).toMatch(/set -t codeman-ssh-abcd1234 remain-on-exit failed$/);
+    expect(sent).toContain(String.raw` \; set -t conclave-ssh-abcd1234 status off \; `);
+    expect(sent).toMatch(/set -t conclave-ssh-abcd1234 remain-on-exit failed$/);
   });
 });
 

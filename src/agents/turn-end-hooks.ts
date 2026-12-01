@@ -1,9 +1,9 @@
 /**
- * @fileoverview AgentMeet turn-end hooks written into an agent session's workspace, for CLIs that read
+ * @fileoverview Conclave turn-end hooks written into an agent session's workspace, for CLIs that read
  * hooks only from files (`capabilities.agentStopHook`: 'agy-hooks-json', 'opencode-plugin'). Owner decision
  * 2026-11-29: project files, never the user's global config. Both are ADD-ONLY: a file that does not parse,
- * a symlink on the way, or a file Codeman did not write is left alone (that session simply keeps the
- * screen-based idle). Outside a Codeman pane the hook finds no CODEMAN_API_URL and does nothing.
+ * a symlink on the way, or a file Conclave did not write is left alone (that session simply keeps the
+ * screen-based idle). Outside a Conclave pane the hook finds no CONCLAVE_API_URL and does nothing.
  */
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -11,9 +11,9 @@ import { getCli } from '../config/cli-registry/index.js';
 import { agentStopHookCommand } from '../hooks-config.js';
 import { writeFileAtomic } from './agent-store.js';
 
-export const AGY_HOOK_NAME = 'agentmeet-turn-end';
-export const OPENCODE_PLUGIN_FILE = 'agentmeet-turn-end.js';
-const PLUGIN_MARKER = '// agentmeet-turn-end (written by Codeman AgentMeet; safe to delete)';
+export const AGY_HOOK_NAME = 'conclave-turn-end';
+export const OPENCODE_PLUGIN_FILE = 'conclave-turn-end.js';
+const PLUGIN_MARKER = '// conclave-turn-end (written by Conclave Conclave; safe to delete)';
 
 /** lstat every component below `root`: false when any existing one is not a plain directory. */
 async function plainDirs(root: string, parts: string[]): Promise<boolean> {
@@ -29,9 +29,9 @@ export function opencodePluginSource(): string {
   return `${PLUGIN_MARKER}
 import { spawn } from "node:child_process";
 const CMD = ${JSON.stringify(agentStopHookCommand())};
-export const AgentMeetTurnEnd = async () => ({
+export const ConclaveTurnEnd = async () => ({
   event: async ({ event }) => {
-    if (event.type !== "session.idle" || !process.env.CODEMAN_SESSION_ID) return;
+    if (event.type !== "session.idle" || !process.env.CONCLAVE_SESSION_ID) return;
     const p = spawn("sh", ["-c", CMD], { stdio: ["pipe", "ignore", "ignore"] });
     p.stdin.end("{}");
   },

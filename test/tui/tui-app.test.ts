@@ -1,5 +1,5 @@
 /**
- * @fileoverview Unit tests for the decisions `codeman tui` makes, without a
+ * @fileoverview Unit tests for the decisions `conclave tui` makes, without a
  * terminal.
  *
  * Everything the app does that can be stated as a function of its inputs is
@@ -50,7 +50,7 @@ const GLYPHS = glyphsFor('unicode');
 
 function tmuxSession(overrides: Partial<TuiTmuxSession> & { muxName: string }): TuiTmuxSession {
   return {
-    sessionIdPrefix: overrides.muxName.replace(/^codeman-/, ''),
+    sessionIdPrefix: overrides.muxName.replace(/^conclave-/, ''),
     attached: false,
     ...overrides,
   };
@@ -63,8 +63,8 @@ function row(state: TuiRow['state'], sessionId = 'abcdef0123'): TuiRow {
 
 describe('tmuxSocketFromEnv', () => {
   it('reads the socket name out of a $TMUX value', () => {
-    expect(tmuxSocketFromEnv('/tmp/tmux-1000/codeman,31415,0')).toBe('codeman');
-    expect(tmuxSocketFromEnv('/tmp/tmux-1000/codeman-beta,7,2')).toBe('codeman-beta');
+    expect(tmuxSocketFromEnv('/tmp/tmux-1000/conclave,31415,0')).toBe('conclave');
+    expect(tmuxSocketFromEnv('/tmp/tmux-1000/conclave-beta,7,2')).toBe('conclave-beta');
     // A bare default socket is still the name a `-L` comparison needs.
     expect(tmuxSocketFromEnv('/tmp/tmux-1000/default,7,2')).toBe('default');
   });
@@ -78,35 +78,35 @@ describe('tmuxSocketFromEnv', () => {
 
 describe('planAttach', () => {
   it('attaches with the instance socket when the terminal is not inside tmux', () => {
-    const plan = planAttach('codeman-abcdef01', { socket: 'codeman' });
+    const plan = planAttach('conclave-abcdef01', { socket: 'conclave' });
     expect(plan).toEqual({
       kind: 'attach',
       file: 'tmux',
-      args: ['-L', 'codeman', 'attach-session', '-t', 'codeman-abcdef01'],
+      args: ['-L', 'conclave', 'attach-session', '-t', 'conclave-abcdef01'],
     });
   });
 
   it('switches the current client when already inside tmux on the same socket', () => {
-    const plan = planAttach('codeman-abcdef01', { socket: 'codeman', tmux: '/tmp/tmux-1000/codeman,31415,0' });
+    const plan = planAttach('conclave-abcdef01', { socket: 'conclave', tmux: '/tmp/tmux-1000/conclave,31415,0' });
     expect(plan).toEqual({
       kind: 'switch',
       file: 'tmux',
-      args: ['-L', 'codeman', 'switch-client', '-t', 'codeman-abcdef01'],
+      args: ['-L', 'conclave', 'switch-client', '-t', 'conclave-abcdef01'],
     });
   });
 
   it('refuses to nest when the surrounding tmux is a different server', () => {
-    const plan = planAttach('codeman-abcdef01', { socket: 'codeman', tmux: '/tmp/tmux-1000/default,31415,0' });
+    const plan = planAttach('conclave-abcdef01', { socket: 'conclave', tmux: '/tmp/tmux-1000/default,31415,0' });
     expect(plan.kind).toBe('refuse');
     if (plan.kind !== 'refuse') throw new Error('expected a refusal');
     expect(plan.reason).toBe('nested-foreign-socket');
     expect(plan.message).toContain('default');
-    expect(plan.message).toContain('codeman');
+    expect(plan.message).toContain('conclave');
   });
 
   it('refuses a row with no tmux session behind it', () => {
     for (const name of [undefined, '', '   ']) {
-      const plan = planAttach(name, { socket: 'codeman' });
+      const plan = planAttach(name, { socket: 'conclave' });
       expect(plan.kind).toBe('refuse');
       if (plan.kind !== 'refuse') throw new Error('expected a refusal');
       expect(plan.reason).toBe('no-mux-name');
@@ -114,7 +114,7 @@ describe('planAttach', () => {
   });
 
   it('never builds a shell string: every field is its own argv entry', () => {
-    const plan = planAttach('codeman-abcdef01', { socket: 'codeman' });
+    const plan = planAttach('conclave-abcdef01', { socket: 'conclave' });
     if (plan.kind !== 'attach') throw new Error('expected an attach');
     expect(plan.args.some((arg) => arg.includes(' '))).toBe(false);
   });
@@ -124,15 +124,15 @@ describe('isSelfSession', () => {
   const id = 'abcdef01-2345-6789-abcd-ef0123456789';
 
   it('recognizes the session the TUI runs in, however the id was truncated', () => {
-    expect(isSelfSession(id, { CODEMAN_SESSION_ID: id })).toBe(true);
-    expect(isSelfSession(id, { CODEMAN_SESSION_ID: 'abcdef01' })).toBe(true);
-    expect(isSelfSession('abcdef01', { CODEMAN_SESSION_ID: id })).toBe(true);
+    expect(isSelfSession(id, { CONCLAVE_SESSION_ID: id })).toBe(true);
+    expect(isSelfSession(id, { CONCLAVE_SESSION_ID: 'abcdef01' })).toBe(true);
+    expect(isSelfSession('abcdef01', { CONCLAVE_SESSION_ID: id })).toBe(true);
   });
 
   it('is false for another session, and for env that identifies nothing', () => {
-    expect(isSelfSession(id, { CODEMAN_SESSION_ID: 'ffffffff' })).toBe(false);
+    expect(isSelfSession(id, { CONCLAVE_SESSION_ID: 'ffffffff' })).toBe(false);
     expect(isSelfSession(id, {})).toBe(false);
-    expect(isSelfSession(id, { CODEMAN_SESSION_ID: 'abc' })).toBe(false);
+    expect(isSelfSession(id, { CONCLAVE_SESSION_ID: 'abc' })).toBe(false);
   });
 });
 
@@ -311,21 +311,21 @@ describe('the repaint test', () => {
 
 describe('degraded-mode rows', () => {
   const sessions: TuiTmuxSession[] = [
-    tmuxSession({ muxName: 'codeman-abcdef01', sessionId: 'abcdef01-2345', name: 'w4-api', workingDir: '/dev/api' }),
-    tmuxSession({ muxName: 'codeman-99887766', createdAt: 1_000_000 }),
+    tmuxSession({ muxName: 'conclave-abcdef01', sessionId: 'abcdef01-2345', name: 'w4-api', workingDir: '/dev/api' }),
+    tmuxSession({ muxName: 'conclave-99887766', createdAt: 1_000_000 }),
   ];
 
   it('keeps the tmux name and falls back to it as the row key', () => {
     const rows = tmuxRowsToSessions(sessions);
     expect(rows[0]).toMatchObject({
       sessionId: 'abcdef01-2345',
-      muxName: 'codeman-abcdef01',
+      muxName: 'conclave-abcdef01',
       name: 'w4-api',
       workingDir: '/dev/api',
     });
     // No state.json entry: the mux name is the only identity there is.
-    expect(rows[1].sessionId).toBe('codeman-99887766');
-    expect(rows[1].muxName).toBe('codeman-99887766');
+    expect(rows[1].sessionId).toBe('conclave-99887766');
+    expect(rows[1].muxName).toBe('conclave-99887766');
   });
 
   it('classifies a running pane as IDLE rather than history', () => {
@@ -340,8 +340,8 @@ describe('degraded-mode rows', () => {
 
 describe('applyMuxNames', () => {
   const tmux: TuiTmuxSession[] = [
-    tmuxSession({ muxName: 'codeman-abcdef01', sessionId: 'abcdef01-2345-6789' }),
-    tmuxSession({ muxName: 'codeman-99887766' }),
+    tmuxSession({ muxName: 'conclave-abcdef01', sessionId: 'abcdef01-2345-6789' }),
+    tmuxSession({ muxName: 'conclave-99887766' }),
   ];
 
   it('joins on the 8-character prefix a mux name carries', () => {
@@ -353,8 +353,8 @@ describe('applyMuxNames', () => {
       ],
       tmux
     );
-    expect(rows[0].muxName).toBe('codeman-abcdef01');
-    expect(rows[1].muxName).toBe('codeman-99887766');
+    expect(rows[0].muxName).toBe('conclave-abcdef01');
+    expect(rows[1].muxName).toBe('conclave-99887766');
     // Nothing in tmux backs it, so attach has to refuse rather than guess.
     expect(rows[2].muxName).toBeUndefined();
   });
@@ -477,7 +477,7 @@ describe('the one-key way out', () => {
     // is the bug this whole series started with.
     const withSwitch = buildAttachBanner({ oneKey: 'F1', switchKeys: true, cols: 150 })['status-format[0]'];
     expect(withSwitch).toContain('alt+1-9 switch');
-    expect(withSwitch).toContain('back to the codeman dashboard');
+    expect(withSwitch).toContain('back to the conclave dashboard');
     expect(buildAttachBanner({ oneKey: 'F1', cols: 150 })['status-format[0]']).not.toContain('alt+1-9');
   });
 
@@ -496,14 +496,14 @@ describe('the one-key way out', () => {
       const visible = bar.replace(/#\[[^\]]*\]/g, '');
       expect({ cols, fits: visible.length <= cols }).toEqual({ cols, fits: true });
       expect(visible).toContain('alt+1-9 switch');
-      expect(visible).toContain('back to the codeman dashboard');
+      expect(visible).toContain('back to the conclave dashboard');
     }
   });
 
   it('puts ONE instruction on the bar, not a menu of ways out', () => {
     const banner = buildAttachBanner({ prefix: 'C-b', detachKey: 'd', heldAlias: 'C-d', oneKey: 'F1' });
     const bar = banner['status-format[0]'];
-    expect(bar).toContain('#[bold]F1#[nobold] back to the codeman dashboard');
+    expect(bar).toContain('#[bold]F1#[nobold] back to the conclave dashboard');
     // Even though both fallbacks still work, the bar must not offer them: a bar
     // listing three ways to leave is what the tester called way too complicated.
     expect(bar).not.toContain('Ctrl+B');
@@ -601,7 +601,7 @@ describe('the held-Ctrl detach alias', () => {
 });
 
 describe('the way out when F1 is taken, on a socket with no detach key', () => {
-  // Codeman keeps only `<prefix> send-prefix` in its socket's prefix table
+  // Conclave keeps only `<prefix> send-prefix` in its socket's prefix table
   // (src/tmux-prefix-table.ts), so tmux's stock `Ctrl+B then d` does nothing there.
   it('names the held-Ctrl chord on the bar instead of the stock d', () => {
     const bar = buildAttachBanner({ prefix: 'C-b', heldAlias: 'C-d' })['status-format[0]'];
@@ -629,7 +629,7 @@ describe('the way out when F1 is taken, on a socket with no detach key', () => {
       restoreWindowSizing: async () => true,
     } as unknown as TuiClient;
 
-    const handoff = await beginAttachHandoff(client, 'codeman-abc12345', 'w1-case', [], undefined, undefined, null);
+    const handoff = await beginAttachHandoff(client, 'conclave-abc12345', 'w1-case', [], undefined, undefined, null);
 
     expect(handoff.chord).toBe('Ctrl+B then Ctrl+D');
   });
@@ -684,12 +684,12 @@ describe('attach switch keys stay on the TUI client', () => {
     } as unknown as TuiClient;
 
     const tabs = [
-      { index: 1, label: 'w1', active: true, muxName: 'codeman-aaaa1111' },
-      { index: 2, label: 'w2', active: false, muxName: 'codeman-bbbb2222' },
+      { index: 1, label: 'w1', active: true, muxName: 'conclave-aaaa1111' },
+      { index: 2, label: 'w2', active: false, muxName: 'conclave-bbbb2222' },
     ];
     const handoff = await beginAttachHandoff(
       client,
-      'codeman-aaaa1111',
+      'conclave-aaaa1111',
       'w1',
       tabs,
       undefined,
@@ -702,8 +702,8 @@ describe('attach switch keys stay on the TUI client', () => {
     // browser tab's attach on a reused pty would fire.
     expect(order).toEqual(['bind', 'bind', 'dress', 'follow', 'dress', 'arm']);
     expect(binds).toEqual([
-      { key: 'M-1', target: 'codeman-aaaa1111', tty: '/dev/pts/4' },
-      { key: 'M-2', target: 'codeman-bbbb2222', tty: '/dev/pts/4' },
+      { key: 'M-1', target: 'conclave-aaaa1111', tty: '/dev/pts/4' },
+      { key: 'M-2', target: 'conclave-bbbb2222', tty: '/dev/pts/4' },
     ]);
     // Takeover clears M-1..M-9 before claiming, so a killed TUI's leftovers go.
     expect(unbinds.filter((entry) => entry.owner === undefined).map((entry) => entry.key)).toEqual([
@@ -724,7 +724,7 @@ describe('attach switch keys stay on the TUI client', () => {
 
     binds.length = 0;
     armed = null;
-    await beginAttachHandoff(client, 'codeman-aaaa1111', 'w1', tabs, undefined, undefined, null);
+    await beginAttachHandoff(client, 'conclave-aaaa1111', 'w1', tabs, undefined, undefined, null);
     expect(armed).toBeNull();
     expect(binds).toEqual([]);
   });
@@ -772,20 +772,20 @@ describe('attach takes the window back from a browser when the terminal is used'
   }
 
   const tabs = [
-    { index: 1, label: 'w1', active: true, muxName: 'codeman-aaaa1111' },
-    { index: 2, label: 'w2', active: false, muxName: 'codeman-bbbb2222' },
+    { index: 1, label: 'w1', active: true, muxName: 'conclave-aaaa1111' },
+    { index: 2, label: 'w2', active: false, muxName: 'conclave-bbbb2222' },
   ];
 
   it('arms the hook on every session the strip can reach, and drops it before the size is put back', async () => {
     const { client, calls } = sizingFake();
-    const handoff = await beginAttachHandoff(client, 'codeman-aaaa1111', 'w1', tabs, 200, 50, '/dev/pts/4');
+    const handoff = await beginAttachHandoff(client, 'conclave-aaaa1111', 'w1', tabs, 200, 50, '/dev/pts/4');
     // Leaks first, so a killed TUI's hook cannot undo the presize. Then
     // Alt+2 lands in the second session, and a phone can pin that one too.
     expect(calls).toEqual([
       'sweep',
-      'follow codeman-aaaa1111',
-      'arm codeman-aaaa1111 /dev/pts/4',
-      'arm codeman-bbbb2222 /dev/pts/4',
+      'follow conclave-aaaa1111',
+      'arm conclave-aaaa1111 /dev/pts/4',
+      'arm conclave-bbbb2222 /dev/pts/4',
     ]);
 
     calls.length = 0;
@@ -793,21 +793,21 @@ describe('attach takes the window back from a browser when the terminal is used'
     // Disarmed first: the size restore re-pins the browser's authority, and
     // a hook still armed after it could hand the window back to a reused pty.
     expect(calls).toEqual([
-      'disarm codeman-aaaa1111 /dev/pts/4',
-      'disarm codeman-bbbb2222 /dev/pts/4',
-      'size codeman-aaaa1111',
-      'size codeman-bbbb2222',
+      'disarm conclave-aaaa1111 /dev/pts/4',
+      'disarm conclave-bbbb2222 /dev/pts/4',
+      'size conclave-aaaa1111',
+      'size conclave-bbbb2222',
     ]);
   });
 
   it('arms nothing without a tty to guard on, and disarms only what it armed', async () => {
     const bare = sizingFake();
-    await (await beginAttachHandoff(bare.client, 'codeman-aaaa1111', 'w1', tabs, 200, 50, null)).restore();
+    await (await beginAttachHandoff(bare.client, 'conclave-aaaa1111', 'w1', tabs, 200, 50, null)).restore();
     expect(bare.calls.filter((call) => call.startsWith('arm') || call.startsWith('disarm'))).toEqual([]);
 
     // A session whose hook slot is the user's (arm answered false) is not disarmed.
     const refused = sizingFake(false);
-    await (await beginAttachHandoff(refused.client, 'codeman-aaaa1111', 'w1', tabs, 200, 50, '/dev/pts/4')).restore();
+    await (await beginAttachHandoff(refused.client, 'conclave-aaaa1111', 'w1', tabs, 200, 50, '/dev/pts/4')).restore();
     expect(refused.calls.filter((call) => call.startsWith('disarm'))).toEqual([]);
   });
 });
@@ -815,12 +815,12 @@ describe('attach takes the window back from a browser when the terminal is used'
 describe('naming a session the TUI starts', () => {
   it("follows the web UI's w<n>-<case> convention", () => {
     expect(nextSessionName('mirofish', [])).toBe('w1-mirofish');
-    expect(nextSessionName('mirofish', ['w1-codeman', 'w2-codeman'])).toBe('w3-mirofish');
+    expect(nextSessionName('mirofish', ['w1-conclave', 'w2-conclave'])).toBe('w3-mirofish');
   });
 
   it('counts past names that are not w<n>- at all', () => {
     // A session named by hand, or by another surface, must not reset the run.
-    expect(nextSessionName('demo', ['tui-demo-agent', 'w4-codeman', ''])).toBe('w5-demo');
+    expect(nextSessionName('demo', ['tui-demo-agent', 'w4-conclave', ''])).toBe('w5-demo');
   });
 
   it('never returns an empty name, which is what caused the bad label', () => {
@@ -866,14 +866,14 @@ describe('the way out of an attach', () => {
   });
 
   it('builds ONE status-format option, so tmux draws no window list beside it', () => {
-    const banner = buildAttachBanner({ prefix: 'C-b', label: 'w3-codeman' });
+    const banner = buildAttachBanner({ prefix: 'C-b', label: 'w3-conclave' });
     expect(Object.keys(banner).sort()).toEqual(['status', 'status-format[0]', 'status-position', 'status-style']);
     expect(banner.status).toBe('on');
     // Top, where the web UI keeps its tabs.
     expect(banner['status-position']).toBe('top');
     expect(banner['status-format[0]']).toContain('#[bold]Ctrl+B then d#[nobold]');
     // With no strip to draw, the session's own name is the fallback.
-    expect(banner['status-format[0]']).toContain('w3-codeman');
+    expect(banner['status-format[0]']).toContain('w3-conclave');
   });
 
   it('sets status-style, or tmux paints its stock green bar under the bar', () => {
@@ -895,12 +895,12 @@ describe('the way out of an attach', () => {
   });
 
   it('truncates a long label instead of pushing the instruction off the bar', () => {
-    const banner = buildAttachBanner({ label: 'w12-codeman: a very long session label indeed' });
+    const banner = buildAttachBanner({ label: 'w12-conclave: a very long session label indeed' });
     const left = (banner['status-format[0]'].split('#[align=right]')[0] ?? '').replace('#[align=left]', '');
     // 28 characters of label plus the space either side.
     expect(left.length).toBeLessThanOrEqual(30);
     expect(left).toContain('…');
-    expect(banner['status-format[0]']).toContain('back to the codeman dashboard');
+    expect(banner['status-format[0]']).toContain('back to the conclave dashboard');
   });
 
   it('always keeps the way out on the bar, whatever else is on it', () => {
@@ -914,7 +914,7 @@ describe('the way out of an attach', () => {
         active: i === 9,
       })),
     });
-    expect(crowded['status-format[0]']).toContain('#[bold]F1#[nobold] back to the codeman dashboard');
+    expect(crowded['status-format[0]']).toContain('#[bold]F1#[nobold] back to the conclave dashboard');
   });
 
   it('fits the strip to the terminal, measuring VISIBLE columns not format bytes', () => {
@@ -922,7 +922,7 @@ describe('the way out of an attach', () => {
     // always was. tmux truncates what it cannot fit and drops the right-aligned
     // segment, so on a real terminal the hint vanished at every width tested
     // while that assertion stayed green.
-    const hint = ' F1 back to the codeman dashboard ';
+    const hint = ' F1 back to the conclave dashboard ';
     for (const cols of [80, 100, 120, 176]) {
       const bar = buildAttachBanner({
         oneKey: 'F1',
@@ -946,7 +946,7 @@ describe('the way out of an attach', () => {
       tabs: [{ index: 1, label: 'w1-case', active: true }],
     })['status-format[0]'];
     expect(bar).toContain('1 w1-case');
-    expect(bar).toContain('back to the codeman dashboard');
+    expect(bar).toContain('back to the conclave dashboard');
   });
 
   it("tells the help overlay how to get back, in the socket's own prefix", () => {
@@ -954,7 +954,7 @@ describe('the way out of an attach', () => {
     const detach = keys.find(([key]) => key === 'Ctrl+A then d');
     expect(detach?.[1]).toContain('detach');
     // Degraded mode still attaches, so it still needs the way out. Before the first
-    // attach that is F1: Codeman's socket has no `d` in its prefix table to name.
+    // attach that is F1: Conclave's socket has no `d` in its prefix table to name.
     const before = helpKeysFor(GLYPHS, { server: false }).map(([key]) => key);
     expect(before).toContain(ONE_KEY_DETACH);
     expect(before).not.toContain('Ctrl+B then d');
@@ -968,19 +968,19 @@ describe('planResume', () => {
     const plan = planResume({
       ...base,
       claudeSessionId: 'bbbbbbbb-5555-6666-7777-888888888888',
-      workingDir: '/home/dev/codeman',
-      name: 'w7-codeman',
+      workingDir: '/home/dev/conclave',
+      name: 'w7-conclave',
     });
     expect(plan).toEqual({
       kind: 'resume',
-      workingDir: '/home/dev/codeman',
+      workingDir: '/home/dev/conclave',
       resumeSessionId: 'bbbbbbbb-5555-6666-7777-888888888888',
-      sessionName: 'w7-codeman',
+      sessionName: 'w7-conclave',
     });
   });
 
   it('falls back to the row id when the row IS the transcript', () => {
-    const plan = planResume({ ...base, workingDir: '/home/dev/codeman' });
+    const plan = planResume({ ...base, workingDir: '/home/dev/conclave' });
     expect(plan).toMatchObject({ kind: 'resume', resumeSessionId: base.sessionId });
     // No name to keep: the server names it rather than the TUI inventing one.
     expect(plan).not.toHaveProperty('sessionName');
@@ -991,20 +991,20 @@ describe('planResume', () => {
   });
 
   it('refuses a non-claude row, since resume is a Claude Code feature', () => {
-    const plan = planResume({ ...base, workingDir: '/home/dev/codeman', mode: 'codex' });
+    const plan = planResume({ ...base, workingDir: '/home/dev/conclave', mode: 'codex' });
     expect(plan.kind).toBe('refuse');
     if (plan.kind === 'refuse') expect(plan.message).toContain('codex');
   });
 
   it('refuses an id the server would reject anyway', () => {
     // The route validates `/^[a-f0-9-]+$/`; a mux-derived row id is not that.
-    expect(planResume({ ...base, sessionId: 'codeman-w1', workingDir: '/home/dev' })).toMatchObject({
+    expect(planResume({ ...base, sessionId: 'conclave-w1', workingDir: '/home/dev' })).toMatchObject({
       kind: 'refuse',
     });
   });
 });
 
-describe('resolveAttachTarget (codeman tui <session>)', () => {
+describe('resolveAttachTarget (conclave tui <session>)', () => {
   function named(name: string, group: TuiRow['group'], sessionId: string): TuiRow {
     return {
       session: { sessionId, sources: ['live'], name },
@@ -1049,12 +1049,12 @@ describe('resolveAttachTarget (codeman tui <session>)', () => {
 
   it('words each refusal for a human and points at --list', () => {
     expect(attachTargetError({ kind: 'ambiguous', positions: [3, 4] }, 'twin')).toMatch(
-      /2 live sessions are named twin \(3, 4 in the list\)[\s\S]*codeman tui 3/
+      /2 live sessions are named twin \(3, 4 in the list\)[\s\S]*conclave tui 3/
     );
     expect(attachTargetError({ kind: 'finished' }, 'old')).toContain('no live session named old');
     expect(attachTargetError({ kind: 'none' }, 'nope')).toContain('there is no session named nope');
     expect(attachTargetError({ kind: 'none' }, 9)).toContain('there is no session 9');
     for (const kind of ['finished', 'none'] as const)
-      expect(attachTargetError({ kind }, 'x')).toContain('codeman tui --list');
+      expect(attachTargetError({ kind }, 'x')).toContain('conclave tui --list');
   });
 });

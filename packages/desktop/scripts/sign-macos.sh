@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Sign Codeman.app with a Developer ID, have Apple notarize it and staple the
-# ticket to it, then build Codeman.dmg around the stapled app and do the same
+# Sign Conclave.app with a Developer ID, have Apple notarize it and staple the
+# ticket to it, then build Conclave.dmg around the stapled app and do the same
 # for the DMG. On macOS.
 #
-#   packages/desktop/scripts/sign-macos.sh <Codeman.app> <out-dir>
+#   packages/desktop/scripts/sign-macos.sh <Conclave.app> <out-dir>
 #   packages/desktop/scripts/sign-macos.sh --check   # only check the environment below
 #
-# <Codeman.app> is re-signed and stapled in place. <out-dir> receives
-# Codeman.dmg and Codeman.dmg.sha256, the latter with the bare file name in it,
-# so `shasum -a 256 -c Codeman.dmg.sha256` works next to a downloaded copy. Both
+# <Conclave.app> is re-signed and stapled in place. <out-dir> receives
+# Conclave.dmg and Conclave.dmg.sha256, the latter with the bare file name in it,
+# so `shasum -a 256 -c Conclave.dmg.sha256` works next to a downloaded copy. Both
 # appear only once every check passed; a failed run leaves neither, not even an
 # older pair, so nothing half-done can be uploaded by mistake.
 #
@@ -24,8 +24,8 @@
 #   APPLE_ID, APPLE_APP_PASSWORD (an app-specific password), APPLE_TEAM_ID
 #
 # By hand, on a Mac with the certificate in the login keychain:
-#   SIGN_IDENTITY="Developer ID Application: ..." NOTARY_PROFILE=codeman-notary \
-#     packages/desktop/scripts/sign-macos.sh packages/desktop/dist/Codeman.app packages/desktop/dist
+#   SIGN_IDENTITY="Developer ID Application: ..." NOTARY_PROFILE=conclave-notary \
+#     packages/desktop/scripts/sign-macos.sh packages/desktop/dist/Conclave.app packages/desktop/dist
 #
 # The release workflow (.github/workflows/desktop-dmg.yml) runs it in a job that
 # builds nothing: the job that runs cargo, and with it the build script of every
@@ -60,7 +60,7 @@ if [ "${1:-}" = --check ] && [ $# -eq 1 ]; then
   check_env
   exit 0
 fi
-[ $# -eq 2 ] || { echo "usage: $0 <Codeman.app> <out-dir> | --check" >&2; exit 2; }
+[ $# -eq 2 ] || { echo "usage: $0 <Conclave.app> <out-dir> | --check" >&2; exit 2; }
 check_env
 
 APP=$1
@@ -68,7 +68,7 @@ OUT=$2
 [ -d "$APP/Contents/MacOS" ] || { echo "$APP is not an app bundle" >&2; exit 2; }
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
-rm -f "$OUT/Codeman.dmg" "$OUT/Codeman.dmg.sha256"
+rm -f "$OUT/Conclave.dmg" "$OUT/Conclave.dmg.sha256"
 NAME=$(basename "$APP" .app)
 
 if [ -n "${NOTARY_PROFILE:-}" ]; then
@@ -129,7 +129,7 @@ spctl --assess --type execute --verbose=2 "$APP"
 
 # The DMG around the stapled app, signed and notarized in its own right, so the
 # image opens without a warning and the app inside opens offline.
-DMG="$WORK/Codeman.dmg"
+DMG="$WORK/Conclave.dmg"
 "$DESKTOP/scripts/make-dmg.sh" "$APP" "$DMG"
 codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG"
 codesign --verify --strict --verbose=2 "$DMG"
@@ -138,7 +138,7 @@ xcrun stapler staple "$DMG"
 xcrun stapler validate "$DMG"
 spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
 
-(cd "$WORK" && shasum -a 256 Codeman.dmg > Codeman.dmg.sha256)
-mv "$DMG" "$WORK/Codeman.dmg.sha256" "$OUT/"
+(cd "$WORK" && shasum -a 256 Conclave.dmg > Conclave.dmg.sha256)
+mv "$DMG" "$WORK/Conclave.dmg.sha256" "$OUT/"
 echo "Signed and notarized $APP"
-echo "Built $OUT/Codeman.dmg ($(du -h "$OUT/Codeman.dmg" | cut -f1)), sha256 $(cut -d' ' -f1 "$OUT/Codeman.dmg.sha256")"
+echo "Built $OUT/Conclave.dmg ($(du -h "$OUT/Conclave.dmg" | cut -f1)), sha256 $(cut -d' ' -f1 "$OUT/Conclave.dmg.sha256")"

@@ -9,8 +9,8 @@
  * skips only the dotenv entries (`allowDotenv`).
  *
  * This is intentionally a BLOCKLIST, not a workspace-confinement check:
- * cross-workspace attachment is a supported feature (codeman-publish skill +
- * the automated review-card loop attaching files under ~/.codeman/), so a
+ * cross-workspace attachment is a supported feature (conclave-publish skill +
+ * the automated review-card loop attaching files under ~/.conclave/), so a
  * strict session-workspace boundary would break legitimate use. The blocklist
  * rejects well-known secret locations (system password files, SSH keys, cloud
  * credentials, dotenv files) while leaving ordinary cross-workspace files
@@ -24,7 +24,7 @@
  * so every credential location below has to be named. Adding a new browse
  * surface means re-reading this file, not assuming it already covers you.
  *
- * ⚠️ Deliberately NOT whole-tree blocks: `~/.codeman/` (the publish skill
+ * ⚠️ Deliberately NOT whole-tree blocks: `~/.conclave/` (the publish skill
  * attaches from it) and `~/.claude/` (transcripts and team state are ordinary
  * files worth attaching). Only their secret-bearing members are named.
  *
@@ -77,63 +77,63 @@ const SENSITIVE_PATTERNS: RegExp[] = [
   /\/\.pgpass$/,
   /\/\.my\.cnf$/,
 
-  // Agent CLI credentials, including Codeman's own hook secret and user table.
+  // Agent CLI credentials, including Conclave's own hook secret and user table.
   // Named individually so the surrounding trees stay attachable (see above).
   /\/\.claude\/\.credentials\.json$/,
-  /\/\.(?:codeman|conclave)[^/]*\/hook-secret$/,
-  /\/\.(?:codeman|conclave)[^/]*\/users\.json$/,
-  // The data dir's `.env` is the CODEMAN_USERNAME/PASSWORD fallback `codeman attach`
+  /\/\.conclave[^/]*\/hook-secret$/,
+  /\/\.conclave[^/]*\/users\.json$/,
+  // The data dir's `.env` is the CONCLAVE_USERNAME/PASSWORD fallback `conclave attach`
   // reads. Named here as well as in DOTENV_PATTERNS so `allowDotenv` (the File
   // Viewer editor) cannot reach it from a session whose workspace is $HOME.
   // Case-insensitive, unlike its neighbours: the editor's name rule lowercases
-  // (`isEditableFileName`), so `.codeman/.ENV` passes it, and on a case-insensitive
+  // (`isEditableFileName`), so `.conclave/.ENV` passes it, and on a case-insensitive
   // filesystem (the macOS default) that IS this file.
-  /\/\.(?:codeman|conclave)[^/]*\/\.env$/i,
-  // Codeman's own state files. Named once `.json` became previewable outside
+  /\/\.conclave[^/]*\/\.env$/i,
+  // Conclave's own state files. Named once `.json` became previewable outside
   // the workspace: `SessionState.envOverrides` persists whatever the user set
   // for a session, and the env allowlist admits key-shaped names
   // (`GEMINI_API_KEY`, `CLAUDE_CODE_*`), so state can hold a live credential.
   // `state[^/]*` rather than `state`: siblings like state-inner.json carry the
   // same payload. Same reasoning as the two entries above, and it leaves the
-  // rest of ~/.codeman attachable.
-  /\/\.(?:codeman|conclave)[^/]*\/state[^/]*\.json$/,
+  // rest of ~/.conclave attachable.
+  /\/\.conclave[^/]*\/state[^/]*\.json$/,
   // settings.json holds a credential BY SCHEMA (`voiceSettings.apiKey`, the
   // Deepgram key); push-keys.json holds the VAPID PRIVATE key (enough to forge
   // push notifications to every subscribed device); intents.json is written
   // 0600 precisely because captured prompts can contain secrets, and is
   // deliberately kept out of /api/search — it must not be readable through a
   // different route instead.
-  /\/\.(?:codeman|conclave)[^/]*\/settings\.json$/,
-  /\/\.(?:codeman|conclave)[^/]*\/push-keys\.json$/,
-  /\/\.(?:codeman|conclave)[^/]*\/intents\.json$/,
+  /\/\.conclave[^/]*\/settings\.json$/,
+  /\/\.conclave[^/]*\/push-keys\.json$/,
+  /\/\.conclave[^/]*\/intents\.json$/,
   // Pending agent-inbox messages (opt-in snapshot): same text as prompts, same 0600.
-  /\/\.(?:codeman|conclave)[^/]*\/agent-inbox\.json$/,
+  /\/\.conclave[^/]*\/agent-inbox\.json$/,
   // The edit history panel's stores (edit-history-store.ts) hold every diff an
   // agent wrote, keys and .env contents included; written 0600 and kept out of
   // /api/search for the same reason as intents.json.
-  /\/\.(?:codeman|conclave)[^/]*\/edit-history\//,
+  /\/\.conclave[^/]*\/edit-history\//,
   // Credentials kept outside settings.json: the Discord bot token, the webhook URL
   // (a bearer secret), the custom endpoints' API keys, and the generated per-session
   // configs, some of which carry that key inline.
-  /\/\.(?:codeman|conclave)[^/]*\/discord\.json$/,
-  /\/\.(?:codeman|conclave)[^/]*\/webhook\.json$/,
-  /\/\.(?:codeman|conclave)[^/]*\/custom-model-hosts\.json$/,
-  /\/\.(?:codeman|conclave)[^/]*\/custom-model-configs\//,
+  /\/\.conclave[^/]*\/discord\.json$/,
+  /\/\.conclave[^/]*\/webhook\.json$/,
+  /\/\.conclave[^/]*\/custom-model-hosts\.json$/,
+  /\/\.conclave[^/]*\/custom-model-configs\//,
   // The local model runtime (src/local-model/) is started with a private HOME inside the data
   // dir and makes a key pair for itself there (`home/.ollama/id_ed25519`). A runtime the user
   // runs on their own keeps the same key under their real home.
-  /\/\.(?:codeman|conclave)[^/]*\/local-model\/home\//,
+  /\/\.conclave[^/]*\/local-model\/home\//,
   /\/\.ollama\/id_ed25519$/,
   // Config backups are dated COPIES of the files above (users.json and settings.json
   // included), which the name-anchored patterns do not match. A custom
   // `configBackupDir` is outside what a pattern here can name.
-  /\/\.(?:codeman|conclave)[^/]*\/backups\//,
+  /\/\.conclave[^/]*\/backups\//,
   // Conclave: the agent login key and its per-session tokens (conclave-auth.ts), a member
   // computer's hub token (member.json) and the hub's member records (token hashes).
-  /\/\.(?:codeman|conclave)[^/]*\/agent-key$/,
-  /\/\.(?:codeman|conclave)[^/]*\/agent-tokens\//,
-  /\/\.(?:codeman|conclave)[^/]*\/member\.json$/,
-  /\/\.(?:codeman|conclave)[^/]*\/hub-members\.json$/,
+  /\/\.conclave[^/]*\/agent-key$/,
+  /\/\.conclave[^/]*\/agent-tokens\//,
+  /\/\.conclave[^/]*\/member\.json$/,
+  /\/\.conclave[^/]*\/hub-members\.json$/,
 ];
 
 /**

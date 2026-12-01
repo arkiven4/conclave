@@ -30,7 +30,7 @@ function harness() {
   });
   const dir = resolve(import.meta.dirname, '../src/web/public');
   vm.runInContext(
-    `${readFileSync(resolve(dir, 'constants.js'), 'utf8')}\n${readFileSync(resolve(dir, 'app.js'), 'utf8')}\nglobalThis.App = CodemanApp;`,
+    `${readFileSync(resolve(dir, 'constants.js'), 'utf8')}\n${readFileSync(resolve(dir, 'app.js'), 'utf8')}\nglobalThis.App = ConclaveApp;`,
     context
   );
   vm.runInContext(readFileSync(resolve(dir, 'terminal-ui.js'), 'utf8'), context);
@@ -962,8 +962,8 @@ describe('native main transactions and boundaries', () => {
       ),
     };
     const recovery = { create: vi.fn() };
-    context.window.CodemanIosNativeInput = native;
-    context.window.CodemanKeyCode229Recovery = recovery;
+    context.window.ConclaveIosNativeInput = native;
+    context.window.ConclaveKeyCode229Recovery = recovery;
     app._mobileImePreview = { nativeTransaction: vi.fn() };
     const unsubscribe = vi.fn();
     app._localEchoOverlay.onLayout = vi.fn(() => unsubscribe);
@@ -994,7 +994,7 @@ describe('native main transactions and boundaries', () => {
     const { app, wire, context } = harness();
     const recovery = { destroy: vi.fn() };
     const create = vi.fn((_options: { emitRecovered: (data: string) => void }) => recovery);
-    context.window.CodemanKeyCode229Recovery = { create };
+    context.window.ConclaveKeyCode229Recovery = { create };
     app._localEchoEnabled = false;
     app._initTerminalInputOwner();
     create.mock.calls[0][0].emitRecovered('recovered');
@@ -1007,8 +1007,8 @@ describe('native main transactions and boundaries', () => {
     const { app, wire, context } = harness();
     const native = { isSupported: () => true, create: vi.fn(() => null), attachCaretMarker: vi.fn() };
     const create = vi.fn((_options: { emitRecovered: (data: string) => void }) => ({ destroy: vi.fn() }));
-    context.window.CodemanIosNativeInput = native;
-    context.window.CodemanKeyCode229Recovery = { create };
+    context.window.ConclaveIosNativeInput = native;
+    context.window.ConclaveKeyCode229Recovery = { create };
     app._localEchoEnabled = false;
     app._initTerminalInputOwner();
     expect(native.create).toHaveBeenCalledOnce();

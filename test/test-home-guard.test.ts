@@ -27,8 +27,8 @@ const made: string[] = [];
 function fakeRealHome(): string {
   const dir = mkdtempSync(join(tmpdir(), 'not-the-sandbox-'));
   made.push(dir);
-  mkdirSync(join(dir, '.codeman'));
-  writeFileSync(join(dir, '.codeman', 'linked-cases.json'), '{"keep":"/me"}');
+  mkdirSync(join(dir, '.conclave'));
+  writeFileSync(join(dir, '.conclave', 'linked-cases.json'), '{"keep":"/me"}');
   return dir;
 }
 
@@ -44,21 +44,21 @@ describe('test HOME guards', () => {
   });
 
   it('pins the prefix test/setup.ts creates', () => {
-    expect(TEST_HOME_PREFIX).toBe('codeman-vitest-');
+    expect(TEST_HOME_PREFIX).toBe('conclave-vitest-');
   });
 
   it('safeRmHomeTree does not delete anything under a real home', () => {
     const home = fakeRealHome();
     vi.stubEnv('HOME', home);
-    safeRmHomeTree(join(home, '.codeman'));
-    expect(existsSync(join(home, '.codeman', 'linked-cases.json'))).toBe(true);
+    safeRmHomeTree(join(home, '.conclave'));
+    expect(existsSync(join(home, '.conclave', 'linked-cases.json'))).toBe(true);
   });
 
   it('isUnderTestHome is false for a real home, even for a file inside it', () => {
     const home = fakeRealHome();
     vi.stubEnv('HOME', home);
     expect(isSandboxedHome()).toBe(false);
-    expect(isUnderTestHome(join(home, '.codeman', 'linked-cases.json'))).toBe(false);
+    expect(isUnderTestHome(join(home, '.conclave', 'linked-cases.json'))).toBe(false);
   });
 
   it('still deletes inside the real sandbox', () => {
@@ -73,6 +73,6 @@ describe('test HOME guards', () => {
     const home = fakeRealHome();
     vi.stubEnv('HOME', home);
     await expect(createRouteTestHarness(() => undefined)).rejects.toThrow(/temp HOME/);
-    expect(existsSync(join(home, '.codeman', 'linked-cases.json'))).toBe(true);
+    expect(existsSync(join(home, '.conclave', 'linked-cases.json'))).toBe(true);
   });
 });

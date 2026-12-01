@@ -3,12 +3,12 @@
  *
  * Claude Code stores its subscription OAuth tokens in
  * `$CLAUDE_CONFIG_DIR/.credentials.json` (default `~/.claude/.credentials.json`,
- * mode 0600) on Linux/Windows, and in the login keychain on macOS. Codeman reads
+ * mode 0600) on Linux/Windows, and in the login keychain on macOS. Conclave reads
  * the access token to authenticate the voice-dictation relay
  * (`src/web/voice-stream.ts`) against the same speech-to-text service the CLI's
  * own `/voice` mode uses.
  *
- * ⚠️ READ-ONLY, deliberately. Codeman never writes this file and never performs
+ * ⚠️ READ-ONLY, deliberately. Conclave never writes this file and never performs
  * an OAuth refresh: a refresh ROTATES the refresh token, so racing Claude Code's
  * own refresh could invalidate the user's CLI login. An expired access token is
  * reported as `expired` and the caller tells the user to run a Claude session

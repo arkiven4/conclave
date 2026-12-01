@@ -36,7 +36,7 @@ const post = async (path: string, body: unknown) => {
   return { status: res.status, json: (await res.json()) as Record<string, any> };
 };
 const localCase = (name: string) => {
-  const dir = join(homedir(), 'codeman-cases', name);
+  const dir = join(homedir(), 'conclave-cases', name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'CLAUDE.md'), name);
   made.push(dir);
@@ -56,7 +56,7 @@ afterAll(async () => {
 describe('renaming a case while a session is being created in it', () => {
   it('refuses the move until the session is registered, then lists it like any open session', async () => {
     const dir = localCase('race-alpha');
-    made.push(join(homedir(), 'codeman-cases', 'race-beta')); // only there if a rename got through
+    made.push(join(homedir(), 'conclave-cases', 'race-beta')); // only there if a rename got through
     const deps = (server as unknown as { tabLayouts: { deps: LayoutDeps } }).tabLayouts.deps;
     const original = deps.childrenFollowParent;
     let reached!: () => void;

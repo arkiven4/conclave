@@ -62,8 +62,8 @@ describe('file viewer edit mode (real fs)', () => {
     harness = await createRouteTestHarness(registerFileRoutes);
     // realpath: on some hosts tmpdir() contains a symlinked component, which
     // would make validateSessionFilePath's relative() check misfire.
-    workDir = realpathSync(mkdtempSync(join(tmpdir(), 'codeman-edit-ws-')));
-    outsideDir = realpathSync(mkdtempSync(join(tmpdir(), 'codeman-edit-out-')));
+    workDir = realpathSync(mkdtempSync(join(tmpdir(), 'conclave-edit-ws-')));
+    outsideDir = realpathSync(mkdtempSync(join(tmpdir(), 'conclave-edit-out-')));
     harness.ctx._session.workingDir = workDir;
   });
 
@@ -157,7 +157,7 @@ describe('file viewer edit mode (real fs)', () => {
       expect(body.data.size).toBe(Buffer.byteLength(updated));
 
       expect(readFileSync(join(workDir, 'notes.md'), 'utf8')).toBe(updated);
-      const leftovers = readdirSync(workDir).filter((n) => n.includes('codeman-tmp'));
+      const leftovers = readdirSync(workDir).filter((n) => n.includes('conclave-tmp'));
       expect(leftovers).toEqual([]);
     });
 
@@ -326,11 +326,11 @@ describe('file viewer edit mode (real fs)', () => {
     const editablePaths = ['.env', '.env.local', '.env.example', 'config.env', 'app/.env'];
     const forbiddenPaths = [
       '.ssh/.env',
-      '.codeman/.env',
-      '.codeman-dev/.env',
+      '.conclave/.env',
+      '.conclave-dev/.env',
       // Spelled in capitals: the same login file on a case-insensitive filesystem.
-      '.codeman/.ENV',
-      '.CODEMAN/.env',
+      '.conclave/.ENV',
+      '.CONCLAVE/.env',
       '.npmrc',
       'credentials.json',
     ];
@@ -493,8 +493,8 @@ describe('file viewer edit mode (real fs)', () => {
 
   describe('multi-user ownership', () => {
     it("404s a non-admin writing to a session they don't own", async () => {
-      const prev = process.env.CODEMAN_MULTIUSER;
-      process.env.CODEMAN_MULTIUSER = '1';
+      const prev = process.env.CONCLAVE_MULTIUSER;
+      process.env.CONCLAVE_MULTIUSER = '1';
       try {
         const scoped = await createRouteTestHarness(registerFileRoutes, {
           authUser: { username: 'mallory', role: 'user' },
@@ -511,8 +511,8 @@ describe('file viewer edit mode (real fs)', () => {
         expect(readFileSync(join(workDir, 'owned.md'), 'utf8')).toBe('admin file');
         await scoped.app.close();
       } finally {
-        if (prev === undefined) delete process.env.CODEMAN_MULTIUSER;
-        else process.env.CODEMAN_MULTIUSER = prev;
+        if (prev === undefined) delete process.env.CONCLAVE_MULTIUSER;
+        else process.env.CONCLAVE_MULTIUSER = prev;
       }
     });
   });

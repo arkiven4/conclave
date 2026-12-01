@@ -103,7 +103,7 @@ export function registerWebhookRoutes(app: FastifyInstance, deps: WebhookRouteDe
       reply.code(400);
       return createErrorResponse(ApiErrorCode.INVALID_INPUT, 'Save a webhook URL first');
     }
-    // 200 even when delivery failed: the request to Codeman worked, `data.ok` says whether the webhook did.
+    // 200 even when delivery failed: the request to Conclave worked, `data.ok` says whether the webhook did.
     return { success: true, data: await deps.notifier.sendTest(cfg, deps.hostTitle()) };
   });
 }

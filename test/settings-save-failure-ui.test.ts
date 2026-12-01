@@ -36,12 +36,12 @@ const SESSION_UI = read('session-ui.js');
 const RESPAWN_UI = read('respawn-ui.js');
 const API_CLIENT = read('api-client.js');
 
-const DESKTOP_KEY = 'codeman-app-settings';
+const DESKTOP_KEY = 'conclave-app-settings';
 type Settings = Record<string, unknown>;
 
 /** What settings-writer.ts answers (409 CONFLICT) when settings.json does not parse. */
 const TORN =
-  '/home/u/.codeman/settings.json is not a valid JSON object, so this change was not saved (saving would have replaced every other setting in it). Fix or delete the file, or restore it from a config backup, then try again.';
+  '/home/u/.conclave/settings.json is not a valid JSON object, so this change was not saved (saving would have replaced every other setting in it). Fix or delete the file, or restore it from a config backup, then try again.';
 const INVALID = 'Invalid settings: codexModel: Invalid string';
 
 /** A fetch answer: a JSON envelope, or a body that is not JSON (`body: null`). */
@@ -132,7 +132,7 @@ async function boot(
   const putAnswers = Array.isArray(put) ? [...put] : null;
   const dom = new JSDOM(INDEX, { url: 'http://localhost/', runScripts: 'outside-only' });
   const win = dom.window as unknown as Window &
-    typeof globalThis & { eval(src: string): void; __App: any; __codemanUser: Settings; fetch: unknown };
+    typeof globalThis & { eval(src: string): void; __App: any; __conclaveUser: Settings; fetch: unknown };
   windows.push(win);
   if (win.document.readyState !== 'complete') await new Promise((resolve) => win.addEventListener('load', resolve));
   win.setInterval = (() => 0) as unknown as typeof win.setInterval;
@@ -166,10 +166,10 @@ async function boot(
       read('app.js'),
       SETTINGS_UI,
       API_CLIENT,
-      'window.__App = CodemanApp;',
+      'window.__App = ConclaveApp;',
     ].join('\n')
   );
-  win.__codemanUser = { username: 'admin', role: 'admin', multiUser: false };
+  win.__conclaveUser = { username: 'admin', role: 'admin', multiUser: false };
   const target = Object.create(win.__App.prototype);
   target.sessions = new Map();
   target.sessionOrder = [];
@@ -374,14 +374,14 @@ function loadBackground(put: Answer) {
     runBtnLabel: { textContent: '' },
     welcomeTunnelBtn: { classList: { contains: (c: string) => c === 'active' }, disabled: false },
   };
-  const CodemanApp = function CodemanApp(this: any) {};
+  const ConclaveApp = function ConclaveApp(this: any) {};
   const fetchMock = vi.fn((url: string, opts: { method?: string } = {}) =>
     url === '/api/settings' && opts.method === 'PUT' ? respond(put) : respond(OK)
   );
   const context = vm.createContext({
-    CodemanApp,
+    ConclaveApp,
     VoiceInput: {},
-    window: { __codemanUser: { username: 'admin', role: 'admin', multiUser: false } },
+    window: { __conclaveUser: { username: 'admin', role: 'admin', multiUser: false } },
     localStorage: {
       getItem: (key: string) => storage.get(key) ?? null,
       setItem: (key: string, value: string) => storage.set(key, value),
@@ -398,7 +398,7 @@ function loadBackground(put: Answer) {
   ]) {
     vm.runInContext(src, context, { filename });
   }
-  const app = new (CodemanApp as any)();
+  const app = new (ConclaveApp as any)();
   app.showToast = vi.fn();
   app._dismissTunnelConnecting = vi.fn();
   app._updateWelcomeTunnelBtn = vi.fn();
@@ -427,7 +427,7 @@ describe('the run mode and respawn preset writes', () => {
       expect(b.app.showToast.mock.calls).toEqual([
         warning(`Run mode saved on this device, not on the server: ${reason}`),
       ]);
-      expect(b.storage.get('codeman_runMode')).toBe('codex');
+      expect(b.storage.get('conclave_runMode')).toBe('codex');
     });
 
     it(`${name}: respawn presets warn with the reason and stay on this device`, async () => {
@@ -440,7 +440,7 @@ describe('the run mode and respawn preset writes', () => {
       expect(b.app.showToast.mock.calls).toEqual([
         warning(`Respawn presets saved on this device, not on the server: ${reason}`),
       ]);
-      expect(JSON.parse(b.storage.get('codeman-respawn-presets')!)).toEqual([{ id: 'mine', name: 'mine' }]);
+      expect(JSON.parse(b.storage.get('conclave-respawn-presets')!)).toEqual([{ id: 'mine', name: 'mine' }]);
     });
   }
 
@@ -504,7 +504,7 @@ describe('the new toasts in zh-CN', () => {
     });
     windows.push(dom.window);
     vm.runInContext(I18N, dom.getInternalVMContext(), { filename: 'i18n.js' });
-    const api = (dom.window as unknown as { CodemanI18n: Api }).CodemanI18n;
+    const api = (dom.window as unknown as { ConclaveI18n: Api }).ConclaveI18n;
     api.configure({ language });
     return api;
   }

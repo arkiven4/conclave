@@ -2,7 +2,7 @@
  * WebServer.renderIndexHtml — server-side gating of the index shell:
  *  - multi-monitor button reveal (stable class-marker, not brittle copy match)
  *  - solo (/session/:id) global injection + escaping, and settings skipped
- *  - gesture overlay availability vs. enablement (CODEMAN_GESTURE + setting)
+ *  - gesture overlay availability vs. enablement (CONCLAVE_GESTURE + setting)
  *  - settings read FRESH so a post-save reload doesn't render stale state
  *
  * WebServer's constructor only assigns fields (no port bind), so we construct it
@@ -100,10 +100,10 @@ vi.mock('../src/config/cli-registry/registry.js', async (importOriginal) => {
 
 const TEMPLATE = [
   '<head>',
-  '<title>Codeman</title>',
+  '<title>Conclave</title>',
   '</head>',
   '<body>',
-  '<button class="btn-icon-header btn-multimonitor btn-multimonitor--hidden" aria-label="Open Codeman across all displays"></button>',
+  '<button class="btn-icon-header btn-multimonitor btn-multimonitor--hidden" aria-label="Open Conclave across all displays"></button>',
   '</body>',
 ].join('\n');
 
@@ -120,10 +120,10 @@ function makeServer(settings: Record<string, unknown> = {}) {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const render = (server: WebServer, solo?: string): Promise<string> => (server as any).renderIndexHtml(solo);
 
-const ORIG_GESTURE = process.env.CODEMAN_GESTURE;
+const ORIG_GESTURE = process.env.CONCLAVE_GESTURE;
 afterEach(() => {
-  if (ORIG_GESTURE === undefined) delete process.env.CODEMAN_GESTURE;
-  else process.env.CODEMAN_GESTURE = ORIG_GESTURE;
+  if (ORIG_GESTURE === undefined) delete process.env.CONCLAVE_GESTURE;
+  else process.env.CONCLAVE_GESTURE = ORIG_GESTURE;
 });
 
 describe('WebServer.renderIndexHtml', () => {
@@ -145,7 +145,7 @@ describe('WebServer.renderIndexHtml', () => {
   it('injects the solo global and skips settings for a /session/:id window', async () => {
     const { server, readSettings } = makeServer({ showMultiMonitorButton: true });
     const html = await render(server, 'sess-123');
-    expect(html).toContain('window.__CODEMAN_SOLO__="sess-123"');
+    expect(html).toContain('window.__CONCLAVE_SOLO__="sess-123"');
     expect(readSettings).not.toHaveBeenCalled();
     // Solo skips settings, so the button is NOT revealed even though the setting is on.
     expect(html).toContain('btn-multimonitor--hidden');
@@ -156,7 +156,7 @@ describe('WebServer.renderIndexHtml', () => {
     // terminal like the main page does, so it needs the widths the copy strip keys on.
     const { server } = makeServer();
     const html = await render(server, 'sess-123');
-    const match = html.match(/window\.__codemanTranscriptGutter=(\{[^<]*\});/);
+    const match = html.match(/window\.__conclaveTranscriptGutter=(\{[^<]*\});/);
     expect(match).not.toBeNull();
     const map = JSON.parse(match![1]) as Record<string, number>;
     expect(map.claude).toBe(2);
@@ -170,7 +170,7 @@ describe('WebServer.renderIndexHtml', () => {
     for (const solo of [undefined, 'sess-123']) {
       const { server } = makeServer();
       const html = await render(server, solo);
-      const match = html.match(/window\.__codemanTranscriptPageKeys=(\[[^<]*\]);/);
+      const match = html.match(/window\.__conclaveTranscriptPageKeys=(\[[^<]*\]);/);
       expect(match).not.toBeNull();
       const modes = JSON.parse(match![1]) as string[];
       expect(modes).toContain('claude');
@@ -237,7 +237,7 @@ describe('WebServer.renderIndexHtml', () => {
       for (const solo of [undefined, 'sess-123']) {
         const { server } = makeServer({});
         const html = await render(server, solo);
-        const match = html.match(/window\.__codemanWheelForward=(\{[^<]*\});/);
+        const match = html.match(/window\.__conclaveWheelForward=(\{[^<]*\});/);
         expect(match, String(solo)).not.toBeNull();
         expect(JSON.parse(match![1])).toEqual({
           claude: { mode: 'version-gated', minVersion: '2.1.187' },
@@ -257,7 +257,7 @@ describe('WebServer.renderIndexHtml', () => {
     for (const solo of [undefined, 'sess-123']) {
       const { server } = makeServer();
       const html = await render(server, solo);
-      const match = html.match(/window\.__codemanKeyboardHoldModes=(\[[^<]*\]);/);
+      const match = html.match(/window\.__conclaveKeyboardHoldModes=(\[[^<]*\]);/);
       expect(match).not.toBeNull();
       expect(JSON.parse(match![1])).toEqual(['claude']);
     }
@@ -271,16 +271,16 @@ describe('WebServer.renderIndexHtml', () => {
   });
 
   it('exposes gesture availability but injects the bundle only when enabled', async () => {
-    process.env.CODEMAN_GESTURE = '1';
+    process.env.CONCLAVE_GESTURE = '1';
     let { server } = makeServer({ gestureControlEnabled: false });
     let html = await render(server);
-    expect(html).toContain('window.__codemanGestureAvailable=true');
-    expect(html).not.toContain('gesture-codeman.js');
+    expect(html).toContain('window.__conclaveGestureAvailable=true');
+    expect(html).not.toContain('gesture-conclave.js');
 
     ({ server } = makeServer({ gestureControlEnabled: true }));
     html = await render(server);
-    expect(html).toContain('window.__codemanGestureAvailable=true');
-    expect(html).toContain('gesture-codeman.js');
+    expect(html).toContain('window.__conclaveGestureAvailable=true');
+    expect(html).toContain('gesture-conclave.js');
   });
 
   it('reports every tool the welcome buttons, run menu and Codex tab gate on', async () => {
@@ -299,7 +299,7 @@ describe('WebServer.renderIndexHtml', () => {
     vi.mocked(isGitAvailable).mockReturnValue(true);
     const { server } = makeServer({});
     const html = await render(server);
-    const flags = JSON.parse(html.match(/window\.__codemanCliAvailable=(\{.*?\});/)![1]);
+    const flags = JSON.parse(html.match(/window\.__conclaveCliAvailable=(\{.*?\});/)![1]);
     // Every key must be PRESENT, not merely truthy where installed: the client
     // treats a missing key as available, so a dropped key silently un-gates.
     expect(flags).toEqual({
@@ -326,7 +326,7 @@ describe('WebServer.renderIndexHtml', () => {
   it('reads as unavailable for a CLI disabled via the registry, even though it is installed', async () => {
     // The bug this guards: a CLI toggled off in Settings (docs/cli-enable-disable-plan.md)
     // still offered itself in the welcome screen / Run menu / mobile overview, because
-    // window.__codemanCliAvailable was built purely from each resolver's own PATH probe —
+    // window.__conclaveCliAvailable was built purely from each resolver's own PATH probe —
     // it never consulted the registry's `enabled` flag at all. Installed AND enabled must
     // both hold for `isCliAvailable()` (the client-side gate every one of those surfaces
     // reads) to read true.
@@ -339,7 +339,7 @@ describe('WebServer.renderIndexHtml', () => {
     try {
       const { server } = makeServer({});
       const html = await render(server);
-      const flags = JSON.parse(html.match(/window\.__codemanCliAvailable=(\{.*?\});/)![1]);
+      const flags = JSON.parse(html.match(/window\.__conclaveCliAvailable=(\{.*?\});/)![1]);
       expect(flags.codex).toBe(false); // installed, but disabled in the registry
       expect(flags.claude).toBe(true); // installed and enabled — unaffected by codex's override
     } finally {
@@ -351,7 +351,7 @@ describe('WebServer.renderIndexHtml', () => {
   it('injects the full registry catalog for every launch surface, including disabled entries', async () => {
     const { server } = makeServer({});
     const html = await render(server);
-    const catalog = JSON.parse(html.match(/window\.__codemanCliCatalog=(\[.*?\]);/)![1]) as Array<{
+    const catalog = JSON.parse(html.match(/window\.__conclaveCliCatalog=(\[.*?\]);/)![1]) as Array<{
       id: string;
       label: string;
       shortBadge: string;
@@ -386,8 +386,8 @@ describe('WebServer.renderIndexHtml', () => {
     // present, with no mock needed since this reads the real stock registry.
     const { server } = makeServer({});
     const html = await render(server);
-    expect(html).toContain('window.__codemanCustomModelClis=');
-    const clis = JSON.parse(html.match(/window\.__codemanCustomModelClis=(\[.*?\]);/)![1]) as Array<{
+    expect(html).toContain('window.__conclaveCustomModelClis=');
+    const clis = JSON.parse(html.match(/window\.__conclaveCustomModelClis=(\[.*?\]);/)![1]) as Array<{
       id: string;
       label: string;
     }>;
@@ -403,7 +403,7 @@ describe('WebServer.renderIndexHtml', () => {
 
   it('escapeScriptJson neutralizes a literal </script>, and still round-trips as a JS literal', () => {
     // CliEntry.label is a plain string a user's own clis.json can set (up to 60
-    // chars), unlike __codemanCliAvailable's booleans-only payload, so this is
+    // chars), unlike __conclaveCliAvailable's booleans-only payload, so this is
     // the one injection that needs it. Exported so this tests the pure
     // function directly rather than needing a real WebServer (which needs tmux).
     const dangerous = JSON.stringify([{ id: 'x', label: '</script><script>alert(1)</script>' }]);
@@ -429,7 +429,7 @@ describe('WebServer.renderIndexHtml', () => {
       const { server } = makeServer({});
       const html = await render(server);
       expect(html.match(/<body>/g)).toHaveLength(1);
-      const clis = JSON.parse(html.match(/window\.__codemanCustomModelClis=(\[.*?\]);/)![1]);
+      const clis = JSON.parse(html.match(/window\.__conclaveCustomModelClis=(\[.*?\]);/)![1]);
       expect(clis).toEqual([{ id: 'claude', label }]);
     } finally {
       vi.mocked(enabledClis).mockImplementation(real);
@@ -440,7 +440,7 @@ describe('WebServer.renderIndexHtml', () => {
     const { server } = makeServer({});
     const html = await render(server, "sess$'x");
     expect(html.match(/<body>/g)).toHaveLength(1);
-    expect(html).toContain(`window.__CODEMAN_SOLO__="sess$'x"`);
+    expect(html).toContain(`window.__CONCLAVE_SOLO__="sess$'x"`);
   });
 
   it('still emits the object when nothing at all is installed', async () => {
@@ -465,8 +465,8 @@ describe('WebServer.renderIndexHtml', () => {
     }
     const { server } = makeServer({});
     const html = await render(server);
-    expect(html).toContain('window.__codemanCliAvailable=');
-    const flags = JSON.parse(html.match(/window\.__codemanCliAvailable=(\{.*?\});/)![1]);
+    expect(html).toContain('window.__conclaveCliAvailable=');
+    const flags = JSON.parse(html.match(/window\.__conclaveCliAvailable=(\{.*?\});/)![1]);
     expect(Object.entries(flags).every(([key, value]) => key === 'shell' || value === false)).toBe(true);
   });
 
@@ -474,22 +474,22 @@ describe('WebServer.renderIndexHtml', () => {
     vi.mocked(isCodexAvailable).mockReturnValue(true);
     const { server } = makeServer({});
     const html = await render(server, 'sess-123');
-    expect(html).not.toContain('__codemanCliAvailable');
-    expect(html).not.toContain('__codemanCliCatalog');
-    expect(html).not.toContain('__codemanCustomModelClis');
+    expect(html).not.toContain('__conclaveCliAvailable');
+    expect(html).not.toContain('__conclaveCliCatalog');
+    expect(html).not.toContain('__conclaveCustomModelClis');
   });
 
-  it('does not expose gesture at all when CODEMAN_GESTURE is unset', async () => {
-    delete process.env.CODEMAN_GESTURE;
+  it('does not expose gesture at all when CONCLAVE_GESTURE is unset', async () => {
+    delete process.env.CONCLAVE_GESTURE;
     const { server } = makeServer({ gestureControlEnabled: true });
     const html = await render(server);
-    expect(html).not.toContain('__codemanGestureAvailable');
-    expect(html).not.toContain('gesture-codeman.js');
+    expect(html).not.toContain('__conclaveGestureAvailable');
+    expect(html).not.toContain('gesture-conclave.js');
   });
 });
 
 describe('WebServer.renderIndexHtml reverse-proxy base path', () => {
-  const BASE_TEMPLATE = ['<head>', '<base href="/">', '<title>Codeman</title>', '</head>', '<body></body>'].join('\n');
+  const BASE_TEMPLATE = ['<head>', '<base href="/">', '<title>Conclave</title>', '</head>', '<body></body>'].join('\n');
 
   function makeBaseServer(basePath: string) {
     // constructor: (port, https, testMode, host, titleHostname, allowUnauth, basePath)
@@ -505,24 +505,24 @@ describe('WebServer.renderIndexHtml reverse-proxy base path', () => {
     const server = makeBaseServer('');
     const html = await render(server);
     expect(html).toContain('<base href="/">');
-    // At root the frontend reads a MISSING __CODEMAN_BASE__ as root, so nothing is
+    // At root the frontend reads a MISSING __CONCLAVE_BASE__ as root, so nothing is
     // injected and the historical output is byte-identical.
-    expect(html).not.toContain('__CODEMAN_BASE__');
+    expect(html).not.toContain('__CONCLAVE_BASE__');
   });
 
   it('points the base tag and the base global at a sub-path mount', async () => {
-    const server = makeBaseServer('/codeman');
+    const server = makeBaseServer('/conclave');
     const html = await render(server);
-    expect(html).toContain('<base href="/codeman/">');
-    expect(html).toContain('window.__CODEMAN_BASE__="/codeman"');
+    expect(html).toContain('<base href="/conclave/">');
+    expect(html).toContain('window.__CONCLAVE_BASE__="/conclave"');
     // The global rides right after <base>, before any (deferred) script.
-    expect(html.indexOf('window.__CODEMAN_BASE__')).toBeLessThan(html.indexOf('</head>'));
+    expect(html.indexOf('window.__CONCLAVE_BASE__')).toBeLessThan(html.indexOf('</head>'));
   });
 
   it('normalizes a raw operator prefix passed to the constructor', async () => {
-    const server = makeBaseServer('codeman/');
+    const server = makeBaseServer('conclave/');
     const html = await render(server);
-    expect(html).toContain('<base href="/codeman/">');
-    expect(html).toContain('window.__CODEMAN_BASE__="/codeman"');
+    expect(html).toContain('<base href="/conclave/">');
+    expect(html).toContain('window.__CONCLAVE_BASE__="/conclave"');
   });
 });

@@ -1,17 +1,17 @@
 /**
- * @fileoverview AgentMeet Agents panel (BRAINSTORM.md P2 step 9) mixed into CodemanApp.prototype:
+ * @fileoverview Conclave Agents panel (BRAINSTORM.md P2 step 9) mixed into ConclaveApp.prototype:
  * agent list + create, start a session or a goal as an agent, memory (own + shared USER.md),
  * skills (approve / archive / pin / revert), /learn, seed, curator, insights, the "What agents
  * learned" feed and the emergency stop. Everything an agent or a user wrote is rendered through
  * escapeHtml or textContent; row buttons are bound by delegation from data attributes, never
  * inline handlers built from that text.
  *
- * @mixin Extends CodemanApp.prototype via Object.assign
+ * @mixin Extends ConclaveApp.prototype via Object.assign
  * @dependency app.js, api-client.js, constants.js (escapeHtml)
  * @loadorder after cron-ui.js
  */
 
-Object.assign(CodemanApp.prototype, {
+Object.assign(ConclaveApp.prototype, {
   _isAgentsOpen() {
     return !!document.getElementById('agentsModal')?.classList.contains('active');
   },
@@ -82,7 +82,7 @@ Object.assign(CodemanApp.prototype, {
         .map(
           (
             c
-          ) => `<label class="cron-job-meta" title="Adds one agentmeet entry to this CLI's own MCP config (backed up first), so its sessions can save memory and skills">
+          ) => `<label class="cron-job-meta" title="Adds one conclave entry to this CLI's own MCP config (backed up first), so its sessions can save memory and skills">
             <input type="checkbox" data-act="cli-mcp" data-cli="${escapeHtml(c.cli)}"${c.registered ? ' checked' : ''}>
             Memory tools for ${escapeHtml(c.name)}</label>`
         )

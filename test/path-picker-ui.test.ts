@@ -15,7 +15,7 @@ const sessionSource = readFileSync(resolve('src/web/public/session-ui.js'), 'utf
 const indexSource = readFileSync(resolve('src/web/public/index.html'), 'utf8');
 
 function loadTerminalMixin() {
-  const FakeCodemanApp = function () {} as unknown as { prototype: Record<string, (...args: unknown[]) => unknown> };
+  const FakeConclaveApp = function () {} as unknown as { prototype: Record<string, (...args: unknown[]) => unknown> };
   const cjkClear = vi.fn();
   const context = vm.createContext({
     console,
@@ -25,13 +25,13 @@ function loadTerminalMixin() {
     setInterval: vi.fn(),
     clearInterval: vi.fn(),
     requestAnimationFrame: vi.fn(),
-    CodemanApp: FakeCodemanApp,
+    ConclaveApp: FakeConclaveApp,
     CjkInput: { clear: cjkClear },
     window: { addEventListener: vi.fn(), removeEventListener: vi.fn() },
     document: { addEventListener: vi.fn() },
   });
   vm.runInContext(terminalSource, context, { filename: 'terminal-ui.js' });
-  return { mixin: FakeCodemanApp.prototype, cjkClear };
+  return { mixin: FakeConclaveApp.prototype, cjkClear };
 }
 
 const terminalHarness = loadTerminalMixin();
@@ -153,8 +153,8 @@ describe('accessory Tab key', () => {
 
 describe('toolbar Enter', () => {
   it('uses semantic submit instead of replaying native textarea data', () => {
-    const context = vm.createContext({ CodemanApp: function () {} });
-    vm.runInContext(`${sessionSource}\nglobalThis.__mixin = CodemanApp.prototype;`, context);
+    const context = vm.createContext({ ConclaveApp: function () {} });
+    vm.runInContext(`${sessionSource}\nglobalThis.__mixin = ConclaveApp.prototype;`, context);
     const submitFromToolbar = vi.fn();
     context.__mixin.sendEnterKey.call({ submitFromToolbar });
     expect(submitFromToolbar).toHaveBeenCalledOnce();

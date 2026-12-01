@@ -10,16 +10,16 @@
  * WHERE. `<repo>/.claude/worktrees/<name>` on a new branch `worktree-<name>` is Claude Code's own
  * `--worktree` layout (measured in Claude Code 2.1.296: path `<repo>/.claude/worktrees/<name>`,
  * branch `worktree-<name>`, names of letters, digits, `.`, `_`, `-`, at most 64 characters), and
- * Codeman already recognizes it (the worktree pill, `CLAUDE_WORKTREE_PATH` in session-routes.ts).
+ * Conclave already recognizes it (the worktree pill, `CLAUDE_WORKTREE_PATH` in session-routes.ts).
  * Names here are a strict subset of Claude's (one segment, starting with a letter or digit), so a
  * worktree made here is one `claude --worktree <name>` would also find. The main checkout must not
  * show the worktrees as untracked, so `/.claude/worktrees/` is appended to the repository's LOCAL
  * `info/exclude` (in the real common git dir, never a tracked `.gitignore`) when git does not
- * already ignore it. `/.claude/settings.local.json` gets the same treatment: Codeman installs its
+ * already ignore it. `/.claude/settings.local.json` gets the same treatment: Conclave installs its
  * hooks there for every claude session, and an untracked copy in a worktree makes
  * `git worktree remove` refuse forever (Claude Code itself ignores that file through the global
- * excludes file, which is not guaranteed to be set up on a given machine). The copy of Codeman's
- * agent skill (`<skills dir>/codeman/`, injected while `agentSkillEnabled` is on) is excluded for
+ * excludes file, which is not guaranteed to be set up on a given machine). The copy of Conclave's
+ * agent skill (`<skills dir>/conclave/`, injected while `agentSkillEnabled` is on) is excluded for
  * the same reason, for every skills folder the registry names (`WorktreeOptions.agentSkillDirs`).
  *
  * Split like the other git modules: a PURE half (name and branch validation, `worktree list`
@@ -90,20 +90,20 @@ export const MAX_WORKTREES_LISTED = 200;
 export const WORKTREES_DIR_SEGMENTS = ['.claude', 'worktrees'] as const;
 /** The `info/exclude` line that hides the managed worktrees from the main checkout. */
 export const WORKTREES_EXCLUDE_LINE = '/.claude/worktrees/';
-/** The `info/exclude` line for the hooks file Codeman writes into every claude workspace. */
+/** The `info/exclude` line for the hooks file Conclave writes into every claude workspace. */
 export const SETTINGS_LOCAL_EXCLUDE_LINE = '/.claude/settings.local.json';
 
 /** A workspace-relative skills folder (`.claude/skills`, `.agents/skills`): plain segments only. */
 const SKILLS_DIR_RE = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
 
 /**
- * The `info/exclude` line for the copy of Codeman's agent skill in `skillsDir` of a workspace
- * (`<skillsDir>/codeman/`, written into the folder a session runs in while `agentSkillEnabled`
+ * The `info/exclude` line for the copy of Conclave's agent skill in `skillsDir` of a workspace
+ * (`<skillsDir>/conclave/`, written into the folder a session runs in while `agentSkillEnabled`
  * is on), or null for a folder that is not a plain relative path.
  */
 export function agentSkillExcludeLine(skillsDir: string): string | null {
   if (!SKILLS_DIR_RE.test(skillsDir) || skillsDir.split('/').some((s) => s === '.' || s === '..')) return null;
-  return `/${skillsDir}/codeman/`;
+  return `/${skillsDir}/conclave/`;
 }
 
 // ─── Pure: names ─────────────────────────────────────────────────────────────
@@ -319,7 +319,7 @@ export function excludeAppendText(existing: string, lines: readonly string[]): {
   if (added.length === 0) return { text: '', added };
   const lead = existing.length > 0 && !existing.endsWith('\n') ? '\n' : '';
   return {
-    text: `${lead}# Added by Codeman: git worktrees and the files Codeman writes into each workspace stay local\n${added.join('\n')}\n`,
+    text: `${lead}# Added by Conclave: git worktrees and the files Conclave writes into each workspace stay local\n${added.join('\n')}\n`,
     added,
   };
 }
@@ -474,9 +474,9 @@ export interface WorktreeOptions {
   /** Overrides `os.homedir()` for the unrelated-ancestor rule (tests). */
   home?: string;
   /**
-   * Every workspace skills folder a session can get Codeman's agent skill in (the registry's
+   * Every workspace skills folder a session can get Conclave's agent skill in (the registry's
    * `capabilities.agentSkillDir` values, passed in as data by the caller). A create excludes
-   * `<dir>/codeman/` for each, like the hooks file: a session in a worktree gets an untracked
+   * `<dir>/conclave/` for each, like the hooks file: a session in a worktree gets an untracked
    * copy there, and `git worktree remove` would refuse that worktree forever.
    */
   agentSkillDirs?: readonly string[];
@@ -497,7 +497,7 @@ const DOCKER_WORKTREE_REFUSAL =
   'This worktree is, or holds, a Docker case workspace: git would run inside a folder a container can write, and removing it would delete that workspace. Remove the Docker case first.';
 
 /**
- * The repository a case folder IS, or why it is not one Codeman makes worktrees for. Never runs
+ * The repository a case folder IS, or why it is not one Conclave makes worktrees for. Never runs
  * git when the folder (or the repository's common git dir) is at or inside a Docker case workspace.
  */
 export async function resolveCaseRepository(
@@ -544,7 +544,7 @@ export interface CaseWorktree extends ParsedWorktree {
   main: boolean;
   /** The case folder itself (the main checkout, or a linked worktree linked as the case). */
   isCase: boolean;
-  /** Under `<repo>/.claude/worktrees/<valid-name>`: Codeman may start sessions in it and remove it. */
+  /** Under `<repo>/.claude/worktrees/<valid-name>`: Conclave may start sessions in it and remove it. */
   managed: boolean;
   /** The managed name, when `managed`. */
   name?: string;
@@ -602,7 +602,7 @@ async function prepareWorktreesDir(repoRoot: string): Promise<{ ok: true; dir: s
     if (state === 'symlink') {
       return fail(
         'INVALID_INPUT',
-        `${cur} is a symlink. Codeman will not create worktrees through a link that could point outside the repository.`
+        `${cur} is a symlink. Conclave will not create worktrees through a link that could point outside the repository.`
       );
     }
     if (state === 'other') return fail('INVALID_INPUT', `${cur} exists and is not a directory.`);
@@ -654,7 +654,7 @@ export async function resolveManagedWorktree(
       break;
     }
     if (state === 'symlink') {
-      return fail('INVALID_INPUT', `${cur} is a symlink. Codeman only manages worktrees that are real directories.`);
+      return fail('INVALID_INPUT', `${cur} is a symlink. Conclave only manages worktrees that are real directories.`);
     }
     if (state === 'other') return fail('INVALID_INPUT', `${cur} is not a directory.`);
   }
@@ -833,7 +833,7 @@ export async function createCaseWorktree(
     const skillProbes: Array<{ line: string; probe: string }> = [];
     for (const dir of new Set(opts.agentSkillDirs ?? [])) {
       const line = agentSkillExcludeLine(dir);
-      if (line) skillProbes.push({ line, probe: `${dir}/codeman` });
+      if (line) skillProbes.push({ line, probe: `${dir}/conclave` });
     }
     const excluded = await ensureExcluded(
       repo,
@@ -929,7 +929,7 @@ export async function removeCaseWorktree(
     if (removed.code !== 0 || removed.spawnError || removed.timedOut) {
       if (removed.timedOut || removed.spawnError) return gitFailure(removed, 'removing the worktree');
       const text = gitRefusalText(removed.stderr);
-      // git's own refusal (modified or untracked files, a lock): Codeman never forces, so this is
+      // git's own refusal (modified or untracked files, a lock): Conclave never forces, so this is
       // the answer, in git's words.
       return fail(
         'CONFLICT',

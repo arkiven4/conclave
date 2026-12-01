@@ -93,7 +93,7 @@ it('bounds strict attribution itself and refuses an incomplete inventory', async
   const id = '11111111-1111-4111-8111-111111111111';
   await writeFile(
     join(sessions, `rollout-${id}.jsonl`),
-    JSON.stringify({ type: 'session_meta', payload: { id, cwd: dir, originator: 'codeman_s' } }) + '\n'
+    JSON.stringify({ type: 'session_meta', payload: { id, cwd: dir, originator: 'conclave_s' } }) + '\n'
   );
   await writeFile(join(sessions, 'other.txt'), 'other');
   const options = { codexHome: home, sessionId: 's', workingDir: dir };
@@ -122,7 +122,7 @@ it('attributes a real-sized session_meta row rather than requiring a tiny header
     join(home, 'sessions', `rollout-${id}.jsonl`),
     JSON.stringify({
       type: 'session_meta',
-      payload: { id, cwd: dir, originator: 'codeman_s', instructions: 'x'.repeat(20000) },
+      payload: { id, cwd: dir, originator: 'conclave_s', instructions: 'x'.repeat(20000) },
     }) + '\n'
   );
   expect(

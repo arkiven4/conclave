@@ -1,5 +1,5 @@
 /**
- * @fileoverview AgentMeet delegated tasks (BRAINSTORM.md P3 §2): one JSON file per task under
+ * @fileoverview Conclave delegated tasks (BRAINSTORM.md P3 §2): one JSON file per task under
  * `agents/_tasks/`, changed only through the pure `reduceTask()` and the store's serialized writer.
  *
  * States: queued → running → done | failed | cancelled; failed/cancelled → queued again on retry.

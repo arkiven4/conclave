@@ -45,7 +45,7 @@ const agentPost = (sid: string, body: object) =>
   app.inject({
     method: 'POST',
     url: '/api/agents/self/post',
-    headers: { 'x-codeman-parent-session': sid },
+    headers: { 'x-conclave-parent-session': sid },
     payload: body,
   });
 
@@ -69,7 +69,7 @@ describe('chat routes', () => {
     const r = await app.inject({
       method: 'POST',
       url: '/api/workspaces/shop/channels/general/messages',
-      headers: { 'x-codeman-parent-session': 'sess-coder-0001' },
+      headers: { 'x-conclave-parent-session': 'sess-coder-0001' },
       payload: { text: 'x' },
     });
     expect(r.statusCode).toBe(403);

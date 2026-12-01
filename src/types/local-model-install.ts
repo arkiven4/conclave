@@ -63,7 +63,7 @@ import type { HardwareFacts, Recommendation } from './local-model.js';
 // ---------- The runtime pin ----------
 
 /**
- * The one runtime build Codeman downloads and runs. A compiled constant
+ * The one runtime build Conclave downloads and runs. A compiled constant
  * (`OLLAMA_RUNTIME_PIN` in src/local-model/runtime.ts): the hash is compared before anything
  * is unpacked, so the pin and the hash must come from the same reviewed source file.
  */
@@ -272,12 +272,12 @@ export const LOCAL_MODEL_INSTALL_LABELS = {
   errRuntimeDamaged: 'The runtime download was damaged and has been deleted. Try again.',
   errRuntimeUnpackFailed: 'The runtime could not be unpacked on this Mac.',
   errRuntimeStartFailed: 'The runtime did not start on this Mac.',
-  errRuntimeStopped: 'The runtime keeps stopping, so Codeman no longer restarts it.',
+  errRuntimeStopped: 'The runtime keeps stopping, so Conclave no longer restarts it.',
   errRuntimeNotRunning: 'The model on this Mac is not running. Start it first.',
   errPortInUse: 'Port {port} is in use by another program.',
   errDiskFull: 'The disk is full. Free up space, then try again.',
   errPullFailed: 'The download keeps stopping. The network may be damaging data. Try again or use another network.',
-  errModelNotFound: '{model} is no longer offered under this name. Update Codeman or pick another model.',
+  errModelNotFound: '{model} is no longer offered under this name. Update Conclave or pick another model.',
   errDoesNotFit: '{model} does not fit in the memory of this Mac after all.',
   errContextNotApplied: '{model} loaded with a context of {actual} tokens instead of {wanted}.',
   errLoadFailed: '{model} did not load on this Mac.',
@@ -286,7 +286,7 @@ export const LOCAL_MODEL_INSTALL_LABELS = {
   errHarnessFailed: '{cli} could not be installed.',
   errEndpointIdTaken:
     'A saved model connection named {id} already exists and was not created here. Rename or delete it in App Settings, then try again.',
-  errConnectFailed: 'Codeman could not save the connection to the model.',
+  errConnectFailed: 'Conclave could not save the connection to the model.',
   errModelChanged: 'The model on this Mac changed since it was installed. Remove it and install it again.',
   errJobUnfinished:
     'The model on this Mac is being changed and is not ready. Finish or undo that in the local model window first.',
@@ -306,8 +306,8 @@ export const LOCAL_MODEL_INSTALL_LABELS = {
   deleteFailed: '{model} could not be deleted from this Mac.',
   refusedAgentMissing: '{cli} is not installed on this Mac. Install a coding agent in the local model window first.',
   endpointManaged:
-    'This endpoint belongs to the model Codeman runs on this Mac. Change or remove it in the local model window.',
-  endpointIdReserved: 'This endpoint id is reserved for the model Codeman runs on this Mac. Pick another id.',
+    'This endpoint belongs to the model Conclave runs on this Mac. Change or remove it in the local model window.',
+  endpointIdReserved: 'This endpoint id is reserved for the model Conclave runs on this Mac. Pick another id.',
   developerToolsMissing:
     'Coding agents use git and Python. This Mac has no developer tools yet, so macOS will offer to install them the first time an agent needs one.',
 } as const;
@@ -489,7 +489,7 @@ export interface LocalModelInstallView {
   context?: number;
   /** The loopback port of the runtime. */
   port?: number;
-  /** The runtime child Codeman started is alive right now. */
+  /** The runtime child Conclave started is alive right now. */
   running: boolean;
   developerTools: LocalModelDeveloperTools;
   runtime: LocalModelRuntimeView;
@@ -499,7 +499,7 @@ export interface LocalModelInstallView {
   /** The id of the saved endpoint a session is started on. */
   endpointId?: string;
   /**
-   * The models on this Mac: every model Codeman checked (`LocalModelStateFile.library`), plus
+   * The models on this Mac: every model Conclave checked (`LocalModelStateFile.library`), plus
    * whatever else the running runtime lists. Empty in `idle` (no runtime is there to ask) and
    * before anything was downloaded. The model in use comes first.
    */
@@ -576,13 +576,13 @@ export interface LocalModelAgentError {
 
 /**
  * How a model of the library stands.
- *  - `ready`: checked by Codeman, and the runtime (when it was asked) still lists it with the
+ *  - `ready`: checked by Conclave, and the runtime (when it was asked) still lists it with the
  *    digest that was stored.
  *  - `changed`: checked, but the runtime now lists another digest under the name. It is never
  *    started: `use` would fail with `model-changed`.
  *  - `missing`: checked, but the runtime no longer lists it (something deleted it through the
  *    runtime's port).
- *  - `unverified`: the runtime lists it and Codeman never checked it: a model an earlier
+ *  - `unverified`: the runtime lists it and Conclave never checked it: a model an earlier
  *    Remove kept, the model of a job that has not passed its check yet, or one another program
  *    pulled through the runtime's port. Never startable.
  */
@@ -605,7 +605,7 @@ export interface LocalModelLibraryRow {
   sizeGb?: string;
   /** It is the model in use: the one of an `installed` state. */
   active: boolean;
-  /** Codeman checked it (`LocalModelStateFile.library` holds it). */
+  /** Conclave checked it (`LocalModelStateFile.library` holds it). */
   verified: boolean;
   status: LocalModelLibraryStatus;
   /** What the server accepts for this row right now. `delete` needs the running runtime. */
@@ -794,7 +794,7 @@ export interface LocalModelStateFile {
     /** The loopback port, chosen once by binding. */
     port: number;
     /**
-     * The pid of the child Codeman last started, stored the moment it is spawned. Used to
+     * The pid of the child Conclave last started, stored the moment it is spawned. Used to
      * tell our own runtime from another program: at boot, and before the folder is deleted.
      */
     pid?: number;
@@ -808,7 +808,7 @@ export interface LocalModelStateFile {
   /** What the runtime reported when the job checked the loaded model. */
   loaded?: { context: number; sizeBytes: number; sizeVramBytes: number };
   /**
-   * Every model that PASSED the check through Codeman and is believed to be in the store, the
+   * Every model that PASSED the check through Conclave and is believed to be in the store, the
    * model in use among them. An entry is written when the `verify` step passes and dropped
    * when the model is deleted; `remove` drops the whole list. An `installed` file an earlier
    * build wrote has none: its one model then counts as the library (`libraryOf()` in

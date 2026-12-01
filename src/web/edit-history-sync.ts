@@ -79,10 +79,10 @@ export interface EditHistorySession {
   mode: string;
   remote: SessionRemote | undefined;
   docker?: unknown;
-  /** Set on a wrapper around a foreign tmux session: Codeman holds no transcript id for what runs there. */
+  /** Set on a wrapper around a foreign tmux session: Conclave holds no transcript id for what runs there. */
   adopt?: unknown;
   claudeSessionId: string | null;
-  /** The session's own `CLAUDE_CONFIG_DIR` (Codeman env override), if it has one. */
+  /** The session's own `CLAUDE_CONFIG_DIR` (Conclave env override), if it has one. */
   claudeConfigDir?: string;
 }
 
@@ -118,7 +118,7 @@ export interface SyncOptions {
 /**
  * The conversation ids a REMOTE session's transcript lookup considers when its claude writes
  * none now; the most recently written of them wins (`buildRemoteClaudeTranscriptLocateCommand`).
- * The stored history's conversation must be among them: no hook tells Codeman of a remote
+ * The stored history's conversation must be among them: no hook tells Conclave of a remote
  * `/clear`, so `claudeSessionId` stays the launch id, and without the stored one the panel
  * would flip back to the cleared conversation as soon as the remote claude exits.
  */

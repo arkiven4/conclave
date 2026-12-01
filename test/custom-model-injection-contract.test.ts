@@ -14,7 +14,7 @@
  * binary actually reads that env var / config file the way its docs say —
  * that's still the job of `scripts/test-local-llm-harnesses.ts` against a
  * real endpoint and real binaries. This suite catches regressions in
- * Codeman's own injection logic; it cannot catch a CLI changing its env-var
+ * Conclave's own injection logic; it cannot catch a CLI changing its env-var
  * name in a future release.
  *
  * Port: N/A (mock server binds a random free port, not a fixed one)
@@ -99,12 +99,12 @@ describe('custom-model-injection contract (mock server)', () => {
     expect(model).toBe('qwen3');
     expect(toml).toContain('wire_api = "responses"');
     expect(toml).not.toContain('api_key ='); // never a literal TOML field
-    expect(envKeyName).toBe('CODEMAN_CUSTOM_MODEL_API_KEY');
-    expect(injection.extraEnv).toEqual({ CODEMAN_CUSTOM_MODEL_API_KEY: 'contract-test-key' });
+    expect(envKeyName).toBe('CONCLAVE_CUSTOM_MODEL_API_KEY');
+    expect(injection.extraEnv).toEqual({ CONCLAVE_CUSTOM_MODEL_API_KEY: 'contract-test-key' });
 
     // The real credential rides as an env var (env_key names it) — replay it, not a
     // value read from the file, since the file itself never carries the secret.
-    const apiKey = injection.extraEnv!.CODEMAN_CUSTOM_MODEL_API_KEY;
+    const apiKey = injection.extraEnv!.CONCLAVE_CUSTOM_MODEL_API_KEY;
     await fetch(`${baseUrl}/responses`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
@@ -194,12 +194,12 @@ describe('custom-model-injection contract (mock server)', () => {
     const injection = buildCustomModelInjection(entryOrThrow('deepseek'), endpointFor(mock), 'qwen3');
     if (injection.kind !== 'configDir') throw new Error('unreachable');
     expect(injection.dirEnvVar).toBe('DSH_HOME');
-    expect(Object.keys(injection.extraEnv ?? {})).toEqual(['CODEMAN_CUSTOM_MODEL_API_KEY']);
-    const provider = JSON.parse(injection.files[0].content)[0].config.providers['codeman-custom'];
+    expect(Object.keys(injection.extraEnv ?? {})).toEqual(['CONCLAVE_CUSTOM_MODEL_API_KEY']);
+    const provider = JSON.parse(injection.files[0].content)[0].config.providers['conclave-custom'];
     expect(provider.baseURL).toBe(`${mock.baseUrl}/v1`);
     expect(provider.models[0].id).toBe('qwen3');
 
-    await callOpenAiCompat(provider.baseURL, injection.extraEnv!.CODEMAN_CUSTOM_MODEL_API_KEY, 'qwen3');
+    await callOpenAiCompat(provider.baseURL, injection.extraEnv!.CONCLAVE_CUSTOM_MODEL_API_KEY, 'qwen3');
 
     expect(mock.requests[0].path).toBe('/v1/chat/completions');
     expect(mock.requests[0].headers.authorization).toBe('Bearer contract-test-key');

@@ -1,6 +1,6 @@
 # Terminal smart copy (Ctrl+C) plan
 
-Issue: [#211](https://github.com/Ark0N/Codeman/issues/211) "Terminal: Ctrl+C should copy when text is selected (interrupt otherwise)".
+Issue: [#211](https://github.com/arkiven4/conclave/issues/211) "Terminal: Ctrl+C should copy when text is selected (interrupt otherwise)".
 Origin: r/selfhosted feedback, "Biggest stumbling block is apparent lack of copy-paste in the terminal."
 
 Status: **implemented and shipped** on 2026-08-05 (this document is kept as the rationale record). It was first served as an isolated beta over Tailscale for manual sign-off, then landed. Section 2 is the research that shaped the design, sections 4 to 6 describe what was built.

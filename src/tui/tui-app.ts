@@ -1,5 +1,5 @@
 /**
- * @fileoverview `codeman tui`: the full-screen dashboard plus the two
+ * @fileoverview `conclave tui`: the full-screen dashboard plus the two
  * non-interactive fast paths (`--list`, `<n|name>`).
  *
  * This is the IO half of `src/tui/`: it owns the terminal, the timers, stdin
@@ -48,7 +48,7 @@ import { spawnSync } from 'node:child_process';
 import { hostname as osHostname } from 'node:os';
 import chalk from 'chalk';
 import { palette, table, tint, type Tone } from '../cli-style.js';
-import { CODEMAN_INSTANCE, resolveTmuxSocketName } from '../config/instance.js';
+import { CONCLAVE_INSTANCE, resolveTmuxSocketName } from '../config/instance.js';
 import { getErrorMessage } from '../types/api.js';
 import { dropSeveredEscape, foldPreviewGlyphs, toDisplayLines } from './tui-ansi.js';
 import { approvalAnswerForKey, newApprovalIds } from './tui-approvals.js';
@@ -243,8 +243,8 @@ export function planAttach(muxName: string | undefined, context: TuiAttachContex
     kind: 'refuse',
     reason: 'nested-foreign-socket',
     message:
-      `this terminal is already inside tmux on socket "${inside}", and Codeman's sessions live on "${context.socket}". ` +
-      'Detach first (Ctrl+B D), then run codeman tui again.',
+      `this terminal is already inside tmux on socket "${inside}", and Conclave's sessions live on "${context.socket}". ` +
+      'Detach first (Ctrl+B D), then run conclave tui again.',
   };
 }
 
@@ -323,7 +323,7 @@ export function detachChord(prefix?: string, key?: string): string {
  * The chord an attach advertises when it could not claim the one-key way out.
  *
  * With no key bound to `detach-client` in the prefix table there is no stock
- * `d` to name: Codeman keeps only `send-prefix` there (src/tmux-prefix-table.ts),
+ * `d` to name: Conclave keeps only `send-prefix` there (src/tmux-prefix-table.ts),
  * so the held-Ctrl alias the attach claimed is the chord that works.
  */
 export function fallbackDetachChord(prefix?: string, detachKey?: string, heldAlias?: string): string {
@@ -339,7 +339,7 @@ function escapeTmuxFormat(value: string): string {
 /**
  * The status line an attached session wears, as tmux option → value.
  *
- * Codeman turns the status bar OFF on every pane it owns (tmux-manager.ts): the
+ * Conclave turns the status bar OFF on every pane it owns (tmux-manager.ts): the
  * web UI carries that information around the terminal instead. A terminal
  * attach has no such frame, so the way out is invisible, and "how do I get out
  * of this?" is answered by exiting the agent (measured: a tester left a dead
@@ -493,7 +493,7 @@ export function nextSessionName(caseName: string, existing: readonly string[]): 
  *
  * Resuming is Claude Code's `--resume`, so it is claude-only, needs the
  * directory the conversation ran in, and needs the CONVERSATION's id
- * (`claudeSessionId`) rather than the Codeman row's: a `/clear`-respawned or
+ * (`claudeSessionId`) rather than the Conclave row's: a `/clear`-respawned or
  * re-attached session carries a different one, and the server's regex only
  * accepts the hex-and-dashes shape a real transcript id has.
  */
@@ -543,7 +543,7 @@ export interface TuiAttachHandoff {
  * Prepare a tmux window for a human terminal: let it follow the attaching
  * client's shape, and give it a status bar naming the way out. Both halves are
  * best-effort and both are put back by `restore()`, so a session that was
- * `window-size manual` with no status bar (what Codeman creates) is exactly
+ * `window-size manual` with no status bar (what Conclave creates) is exactly
  * that again after the detach.
  */
 export async function beginAttachHandoff(
@@ -564,7 +564,7 @@ export async function beginAttachHandoff(
   const prefix = (await client.readPrefixKey(muxName)) ?? undefined;
   // Read, not assumed: see detachChord() for the `d` vs `D` mix-up this closes.
   const detachKey = (await client.readDetachKey()) ?? undefined;
-  // Codeman pins its windows to the size the BROWSER dictates (`window-size
+  // Conclave pins its windows to the size the BROWSER dictates (`window-size
   // manual` + `resize-window`, tmux-manager.ts), so a terminal of any other
   // shape attaches to a window that does not fill it and tmux pads the gap with
   // dots. `latest` (not a one-off resize to our size) is also what makes a
@@ -645,14 +645,14 @@ export async function beginAttachHandoff(
   }
   // A follow hook a killed TUI left behind would undo the presize below, so
   // leaks go first. The dashboard also sweeps at startup; this covers
-  // `codeman tui <n>`, which has no dashboard.
+  // `conclave tui <n>`, which has no dashboard.
   await client.clearLeakedFollowTyping().catch(() => 0);
   for (const [target, targetLabel] of targets) {
     const snapshot = await client.readSessionOptions(target, Object.keys(banner));
     if (snapshot) dressed.push({ muxName: target, options: snapshot });
     await client.applySessionOptions(target, bannerFor(target, targetLabel));
     // ⚠️ Sizing for EVERY switchable session, not just the one being attached.
-    // Codeman pins each window `window-size manual` at the BROWSER's size, so a
+    // Conclave pins each window `window-size manual` at the BROWSER's size, so a
     // session switched into from inside a pane stays pinned and tmux pads the
     // gap with dots — the pane filled half the terminal and the rest was a dot
     // grid (reported from the beta, with a screenshot, after Alt+N switching
@@ -665,7 +665,7 @@ export async function beginAttachHandoff(
     if (cols && rows && rows > 1) await client.presizeWindow(target, cols, rows - 1);
     if (target === muxName) await client.followAttachingClient(target);
     // ⚠️ `latest` does not hold for the whole attach. A browser that opens or
-    // resizes this session mid-attach goes through Codeman's `resize-window`,
+    // resizes this session mid-attach goes through Conclave's `resize-window`,
     // which puts the window back on `manual` at the BROWSER's size: a phone
     // opening it left the terminal showing a phone-sized pane, and typing or
     // pasting here changed nothing until a detach and a fresh attach. The
@@ -704,13 +704,13 @@ export async function beginAttachHandoff(
 }
 
 /**
- * Is this the session the TUI itself runs in? Codeman exports
- * `CODEMAN_SESSION_ID` into every managed pane, and killing that one would take
+ * Is this the session the TUI itself runs in? Conclave exports
+ * `CONCLAVE_SESSION_ID` into every managed pane, and killing that one would take
  * the TUI down with it. Ids reach agents truncated, so either side may be the
  * prefix; anything shorter than 8 characters is not identification.
  */
-export function isSelfSession(sessionId: string, env: { CODEMAN_SESSION_ID?: string } = {}): boolean {
-  const self = (env.CODEMAN_SESSION_ID ?? '').trim();
+export function isSelfSession(sessionId: string, env: { CONCLAVE_SESSION_ID?: string } = {}): boolean {
+  const self = (env.CONCLAVE_SESSION_ID ?? '').trim();
   if (self.length < 8 || sessionId.length < 8) return false;
   return sessionId.startsWith(self) || self.startsWith(sessionId);
 }
@@ -984,7 +984,7 @@ export function tmuxRowsToSessions(sessions: readonly TuiTmuxSession[]): TuiSess
 
 /**
  * Stamp each row with the tmux session that backs it. The mux name carries only
- * the first 8 characters of the session id (`codeman-<prefix>`), so the join is
+ * the first 8 characters of the session id (`conclave-<prefix>`), so the join is
  * by prefix; a row that matches nothing keeps no mux name and cannot be
  * attached, which is exactly what the attach path then reports.
  */
@@ -1037,7 +1037,7 @@ const STATE_TONE: Record<TuiSessionState, Tone> = {
 };
 
 export interface TuiListLine {
-  /** 1-based position, the same number `codeman tui <n>` takes. */
+  /** 1-based position, the same number `conclave tui <n>` takes. */
   index: number;
   state: TuiSessionState;
   label: string;
@@ -1226,7 +1226,7 @@ class TuiApp {
   private readonly onSignal = (): void => this.quit(0);
   private readonly onFatal = (error: unknown): void => {
     this.screen.leave();
-    process.stderr.write(`codeman tui: ${getErrorMessage(error)}\n`);
+    process.stderr.write(`conclave tui: ${getErrorMessage(error)}\n`);
     if (error instanceof Error && error.stack) process.stderr.write(`${error.stack}\n`);
     process.exit(1);
   };
@@ -1247,9 +1247,9 @@ class TuiApp {
     if (server?.authRequired) {
       this.client.close();
       process.stderr.write(
-        `${palette.err('The Codeman server rejected these credentials.')}\n` +
-          `Set ${palette.info('CODEMAN_PASSWORD')} (and ${palette.info('CODEMAN_USERNAME')} if it is not "admin"), ` +
-          'or put them in ~/.conclave/.env, then run codeman tui again.\n'
+        `${palette.err('The Conclave server rejected these credentials.')}\n` +
+          `Set ${palette.info('CONCLAVE_PASSWORD')} (and ${palette.info('CONCLAVE_USERNAME')} if it is not "admin"), ` +
+          'or put them in ~/.conclave/.env, then run conclave tui again.\n'
       );
       return 1;
     }
@@ -1267,7 +1267,7 @@ class TuiApp {
       // No server to name the machine, and tmux is local by definition.
       this.model.setHeader({
         hostname: osHostname(),
-        ...(CODEMAN_INSTANCE ? { instance: CODEMAN_INSTANCE } : {}),
+        ...(CONCLAVE_INSTANCE ? { instance: CONCLAVE_INSTANCE } : {}),
       });
       this.startProbing();
     }
@@ -1388,7 +1388,7 @@ class TuiApp {
       // the rows on screen stay, the banner explains why they may be stale.
       this.model.setConnection('reconnecting');
       this.paint();
-      if (this.env.CODEMAN_TUI_DEBUG) process.stderr.write(`refresh failed: ${getErrorMessage(error)}\n`);
+      if (this.env.CONCLAVE_TUI_DEBUG) process.stderr.write(`refresh failed: ${getErrorMessage(error)}\n`);
     }
   }
 
@@ -1680,7 +1680,7 @@ class TuiApp {
    *
    * A SNAPSHOT taken at attach time and not refreshed: the TUI is blocked in
    * `spawnSync` for the whole attach, so there is no loop to update it from,
-   * and tmux's own format language cannot map a `codeman-<hex>` session name
+   * and tmux's own format language cannot map a `conclave-<hex>` session name
    * back to the label a human recognises. A strip that is a few minutes stale
    * about a session created elsewhere is worth far more than no strip.
    */
@@ -2239,7 +2239,7 @@ class TuiApp {
   /**
    * Wait for a just-created session's tmux pane to exist, by the same prefix
    * join `applyMuxNames()` uses. Enumeration is the only honest evidence the
-   * pane is really there; deriving `codeman-<prefix>` by hand would attach to a
+   * pane is really there; deriving `conclave-<prefix>` by hand would attach to a
    * name that may not exist yet.
    */
   private async awaitPane(sessionId: string, timeoutMs = RESUME_PANE_TIMEOUT_MS): Promise<string | null> {
@@ -2283,7 +2283,7 @@ class TuiApp {
       return;
     }
 
-    // A dead pane still LISTS, because Codeman keeps `remain-on-exit on`: the
+    // A dead pane still LISTS, because Conclave keeps `remain-on-exit on`: the
     // row looks ordinary and the server still calls it idle. Attaching to one
     // hands the terminal to a pane that reads nothing, which a beta tester
     // experienced as the TUI freezing with no way out.
@@ -2326,7 +2326,7 @@ class TuiApp {
       this.screen.leave();
       const result = spawnSync(plan.file, plan.args, { stdio: 'inherit' });
       if (result.error) {
-        process.stderr.write(`codeman tui: ${getErrorMessage(result.error)}\n`);
+        process.stderr.write(`conclave tui: ${getErrorMessage(result.error)}\n`);
         this.quit(1);
         return;
       }
@@ -2624,7 +2624,7 @@ type Snapshot = { kind: 'ok'; rows: TuiRow[]; degraded: boolean } | { kind: 'aut
 /**
  * One read of the world for the non-interactive paths. Same client, same
  * classification and same ordering as the dashboard, so `--list`'s numbers are
- * the numbers `codeman tui <n>` takes.
+ * the numbers `conclave tui <n>` takes.
  */
 async function snapshot(client: TuiClient): Promise<Snapshot> {
   const server = await client.connect();
@@ -2641,7 +2641,7 @@ async function snapshot(client: TuiClient): Promise<Snapshot> {
     client.fetchLiveSessionMetrics().catch(() => [] as TuiLiveSessionMetrics[]),
   ]);
   // Same merge as the dashboard, so `--list`'s numbers stay the numbers
-  // `codeman tui <n>` takes: the WORKING group's order depends on it.
+  // `conclave tui <n>` takes: the WORKING group's order depends on it.
   model.replaceSessions(applyLiveMetrics(applyMuxNames(sessions, tmux), metrics));
   model.setApprovals(approvals);
   return { kind: 'ok', rows: model.rows(), degraded: false };
@@ -2649,8 +2649,8 @@ async function snapshot(client: TuiClient): Promise<Snapshot> {
 
 function authHint(): string {
   return (
-    `${palette.err('The Codeman server rejected these credentials.')}\n` +
-    `Set ${palette.info('CODEMAN_PASSWORD')} (and ${palette.info('CODEMAN_USERNAME')} if it is not "admin"), ` +
+    `${palette.err('The Conclave server rejected these credentials.')}\n` +
+    `Set ${palette.info('CONCLAVE_PASSWORD')} (and ${palette.info('CONCLAVE_USERNAME')} if it is not "admin"), ` +
     'or put them in ~/.conclave/.env.\n'
   );
 }
@@ -2661,8 +2661,8 @@ export async function runTui(options: TuiRunOptions = {}): Promise<number> {
   const stdout = options.stdout ?? process.stdout;
   if (!stdout.isTTY || !stdin.isTTY) {
     process.stderr.write(
-      `${palette.err('codeman tui needs an interactive terminal.')}\n` +
-        `Use ${palette.info('codeman tui --list')} for a plain list, or ${palette.info('codeman tui <n|name>')} to attach.\n`
+      `${palette.err('conclave tui needs an interactive terminal.')}\n` +
+        `Use ${palette.info('conclave tui --list')} for a plain list, or ${palette.info('conclave tui <n|name>')} to attach.\n`
     );
     return 1;
   }
@@ -2670,7 +2670,7 @@ export async function runTui(options: TuiRunOptions = {}): Promise<number> {
 }
 
 /**
- * `codeman tui --list`: prints and exits, colored when the output is a terminal
+ * `conclave tui --list`: prints and exits, colored when the output is a terminal
  * and plain when it is piped (chalk's call, not ours), so it composes with
  * grep/awk.
  */
@@ -2708,7 +2708,7 @@ export async function runTuiList(options: TuiRunOptions = {}): Promise<number> {
   }
 }
 
-/** What `codeman tui <session>` points at, resolved against one snapshot of the list. */
+/** What `conclave tui <session>` points at, resolved against one snapshot of the list. */
 export type TuiAttachTarget =
   | { kind: 'row'; row: TuiRow }
   /** A number with no row, or a name nothing in the list carries. */
@@ -2719,12 +2719,12 @@ export type TuiAttachTarget =
   | { kind: 'finished' };
 
 /**
- * Resolve `codeman tui <session>` against the rows `--list` prints.
+ * Resolve `conclave tui <session>` against the rows `--list` prints.
  *
  * Digits only is a position, exactly as before names were accepted. Anything else
  * is a session name, matched exactly (case-sensitive) and only against the
  * session's name, never its folder or a prompt. Session names are not unique in
- * Codeman, so more than one LIVE match refuses rather than guessing; a RECENT row
+ * Conclave, so more than one LIVE match refuses rather than guessing; a RECENT row
  * is history with no pane, so it never counts as a live match.
  */
 export function resolveAttachTarget(rows: readonly TuiRow[], target: number | string): TuiAttachTarget {
@@ -2749,12 +2749,12 @@ export function attachTargetError(
   resolved: Exclude<TuiAttachTarget, { kind: 'row' }>,
   target: number | string
 ): string {
-  const list = palette.info('codeman tui --list');
+  const list = palette.info('conclave tui --list');
   switch (resolved.kind) {
     case 'ambiguous':
       return (
         `${palette.err(`${resolved.positions.length} live sessions are named ${target} (${resolved.positions.join(', ')} in the list)`)}\n` +
-        `Attach by number instead: ${palette.info(`codeman tui ${resolved.positions[0]}`)}, or run ${list}.\n`
+        `Attach by number instead: ${palette.info(`conclave tui ${resolved.positions[0]}`)}, or run ${list}.\n`
       );
     case 'finished':
       return `${palette.err(`there is no live session named ${target}, only a finished one`)}\nRun ${list} to see the live ones.\n`;
@@ -2766,7 +2766,7 @@ export function attachTargetError(
 }
 
 /**
- * `codeman tui <session>`: attach straight to a row of `--list`, by its number or
+ * `conclave tui <session>`: attach straight to a row of `--list`, by its number or
  * by its session name. No screen setup at all, so it is as fast as the API call
  * it makes. The target is resolved before the terminal check, so a script learns
  * that a name does not exist (or is ambiguous) without needing a TTY.

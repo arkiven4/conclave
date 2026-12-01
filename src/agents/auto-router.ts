@@ -1,5 +1,5 @@
 /**
- * @fileoverview AgentMeet auto-router (BRAINSTORM.md P3 §7b): which CLI an agent's task runs on.
+ * @fileoverview Conclave auto-router (BRAINSTORM.md P3 §7b): which CLI an agent's task runs on.
  * The agent stays; only its CLI changes, so memory and skills carry over. The chain is the agent's own
  * order (the human puts subscription first, then free, then local); a source is skipped while it is
  * benched, below its quota floor (usage monitor), or already tried for this task.

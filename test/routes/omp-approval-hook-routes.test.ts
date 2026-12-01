@@ -2,9 +2,9 @@
  * @fileoverview The omp approval hook module on BOTH session create paths.
  *
  * `POST /api/quick-start` is how the Run button, the agent skill's `spawn_worker` and
- * `codeman agent spawn` start omp, so installing only from `POST /api/sessions` left the
+ * `conclave agent spawn` start omp, so installing only from `POST /api/sessions` left the
  * usual omp launch silent. These tests pin, on disk:
- *  - both paths write `.claude/hooks/pre/codeman-approval.ts` into a local workspace;
+ *  - both paths write `.claude/hooks/pre/conclave-approval.ts` into a local workspace;
  *  - neither writes Claude's `.claude/settings.local.json` hook block for omp (only
  *    claude reads it) or, for a Docker case, a CLAUDE.md;
  *  - `workspaceHooksEnabled: false` writes nothing;
@@ -85,7 +85,7 @@ describe('omp approval hook on the create paths', () => {
       app.inject({ method: 'POST', url: '/api/sessions', payload });
 
     beforeEach(async () => {
-      workingDir = await mkdtemp(join(tmpdir(), 'codeman-omp-create-'));
+      workingDir = await mkdtemp(join(tmpdir(), 'conclave-omp-create-'));
     });
 
     afterEach(async () => {
@@ -154,12 +154,12 @@ describe('omp approval hook on the create paths', () => {
     });
 
     it('writes neither the module nor a Claude block (or CLAUDE.md) into a Docker case', async () => {
-      const ws = await mkdtemp(join(tmpdir(), 'codeman-docker-omp-'));
+      const ws = await mkdtemp(join(tmpdir(), 'conclave-docker-omp-'));
       try {
         await mkdir(getDataDir(), { recursive: true });
         await writeFile(
           join(getDataDir(), 'docker-hosts.json'),
-          JSON.stringify([{ id: 'd1', label: 'box', image: 'codeman/agent:base' }])
+          JSON.stringify([{ id: 'd1', label: 'box', image: 'conclave/agent:base' }])
         );
         await writeFile(
           join(getDataDir(), 'docker-cases.json'),

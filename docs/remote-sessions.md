@@ -1,9 +1,9 @@
 # Remote Sessions (SSH)
 
-Codeman can run a session's agent on a **remote host over SSH** instead of the
+Conclave can run a session's agent on a **remote host over SSH** instead of the
 local machine. The agent (Claude, OpenCode, Codex, Antigravity, Gemini, Pi, Grok, or a plain shell)
 runs inside a `tmux` server **on the remote host**, so it survives the SSH
-connection dropping; Codeman attaches to it the same way it attaches to a local
+connection dropping; Conclave attaches to it the same way it attaches to a local
 managed session.
 
 This document covers the data model, the shell-safe SSH command construction
@@ -15,7 +15,7 @@ For the local session/mux machinery this builds on, see the **Mux** and
 
 A developer box (`AA-DESKTOP`) often needs to drive an agent on another machine —
 a NAS, a build server, a host reachable only through a jump box or a
-cloudflared SOCKS5 proxy. Rather than wrap `ssh` by hand per host, Codeman
+cloudflared SOCKS5 proxy. Rather than wrap `ssh` by hand per host, Conclave
 stores reusable **remote hosts** + **remote cases** and reproduces the exact
 connection the operator already uses (`ssh-aa-desktop`-style configs:
 custom port, identity file, `-J` jump host, `-o ProxyCommand`).
@@ -31,14 +31,14 @@ Types live in `src/types/session.ts`; persistence in `src/remote-hosts.ts`.
 | `RemoteCase` | A working directory on a host: `name`, `type: 'remote'`, `hostId`, `remotePath`. |
 | `SessionRemote` (extends `RemoteSshOptions`) | The resolved bundle stamped onto a live session: host coordinates + `remotePath` + `commands`, plus **`owned?`** and **`remoteSessionName?`** (COD-105 — see [Ownership](#ownership-launched-vs-discovered-and-attached-cod-105)). Built by `toSessionRemote(host, case)` (sets `owned: true`) for the launch path, or `toAttachedSessionRemote(host, name, path)` (sets `owned: false`) for the attach path. Both copy the advanced SSH options through so every connection is identical. |
 | `RemoteCommandMode` | `Extract<SessionMode, 'shell' \| 'claude' \| 'opencode' \| 'codex' \| 'gemini' \| 'antigravity' \| 'pi' \| 'grok' \| 'deepseek' \| 'omp' \| 'jcode'>` — the modes that can run remotely. |
-| `RemoteSessionInfo` (COD-105) | One discovered remote tmux session: `name` (always `codeman-*`), `attached` (a client is connected), `created` (epoch s), `windows`. Returned by `listRemoteCodemanSessions()`. |
+| `RemoteSessionInfo` (COD-105) | One discovered remote tmux session: `name` (always `conclave-*`), `attached` (a client is connected), `created` (epoch s), `windows`. Returned by `listRemoteConclaveSessions()`. |
 
 Persistence is two flat JSON arrays in the instance data dir:
 
-- `~/.codeman/remote-hosts.json` — `readRemoteHosts()` / `writeRemoteHosts()`
-- `~/.codeman/remote-cases.json` — `readRemoteCases()` / `writeRemoteCases()`
+- `~/.conclave/remote-hosts.json` — `readRemoteHosts()` / `writeRemoteHosts()`
+- `~/.conclave/remote-cases.json` — `readRemoteCases()` / `writeRemoteCases()`
 
-(Paths via `remoteHostsPath()` / `remoteCasesPath()`; both honor `CODEMAN_INSTANCE`
+(Paths via `remoteHostsPath()` / `remoteCasesPath()`; both honor `CONCLAVE_INSTANCE`
 because the config dir is the instance data dir.)
 
 On the live `Session`, the remote rides as `_remote?: SessionRemote`. When
@@ -91,13 +91,13 @@ builds the command that launches (or **reattaches** to) the remote session:
 
 ```
 ssh -o BatchMode=yes -t <connection-args> user@host \
-  'tmux -L codeman-remote new-session -A -s codeman-ssh-<id8> -c <remotePath> /bin/sh -c <pane-command> \; \
-     set -t codeman-ssh-<id8> status off \; set -t codeman-ssh-<id8> mouse off \; \
-     set -t codeman-ssh-<id8> prefix C-q \; set -s escape-time 0 \; \
-     set -t codeman-ssh-<id8> window-size latest \; \
+  'tmux -L conclave-remote new-session -A -s conclave-ssh-<id8> -c <remotePath> /bin/sh -c <pane-command> \; \
+     set -t conclave-ssh-<id8> status off \; set -t conclave-ssh-<id8> mouse off \; \
+     set -t conclave-ssh-<id8> prefix C-q \; set -s escape-time 0 \; \
+     set -t conclave-ssh-<id8> window-size latest \; \
      bind-key -T prefix C-q send-prefix \; unbind-key -a -T prefix \; \
      bind-key -T prefix C-q send-prefix \; \
-     set -t codeman-ssh-<id8> remain-on-exit failed'
+     set -t conclave-ssh-<id8> remain-on-exit failed'
 ```
 
 `<pane-command>` is `cd <remotePath> && exec <cli>`, shell-quoted as one token. With a
@@ -105,14 +105,14 @@ ssh -o BatchMode=yes -t <connection-args> user@host \
 
 Key points:
 
-- **`new-session -A -s codeman-ssh-<id8>`** = attach-if-exists-else-create, so a
-  reconnect (same deterministic `remoteTmuxSessionName(sessionId)` — `codeman-ssh-` +
+- **`new-session -A -s conclave-ssh-<id8>`** = attach-if-exists-else-create, so a
+  reconnect (same deterministic `remoteTmuxSessionName(sessionId)` — `conclave-ssh-` +
   the first 8 chars of the session id) lands back in
   the **same** remote session rather than spawning a duplicate. This is what makes
   the remote agent survive an SSH drop. The name deliberately fails
-  `SAFE_MUX_NAME_PATTERN` so a Codeman running ON the remote host never adopts it.
-- **`-L codeman-remote`** = a DEDICATED socket for sessions launched by remote
-  Codemans, NOT the canonical `-L codeman` socket the remote host's own Codeman
+  `SAFE_MUX_NAME_PATTERN` so a Conclave running ON the remote host never adopts it.
+- **`-L conclave-remote`** = a DEDICATED socket for sessions launched by remote
+  Conclaves, NOT the canonical `-L conclave` socket the remote host's own Conclave
   uses. Options are set per-session (`set -t`), never `-g`, so a shared remote
   tmux server's other sessions are untouched (#145 hardening). The prefix
   *table* is server-global, so the create chain reduces it to `C-q send-prefix`
@@ -121,10 +121,10 @@ Key points:
   `unbind-key -a` fails with "table prefix doesn't exist" and tmux drops every
   later command, including `remain-on-exit failed`. Without that reduction, Ctrl+Q then `)` moves
   the inner client onto a sibling session. A non-owned attach does not do this:
-  it joins the remote Codeman's own socket. Note the
-  asymmetry: **discovery/attach (COD-105) target the canonical `-L codeman`
-  socket** — they join sessions the remote's own Codeman manages, while owned
-  durable launches live on `-L codeman-remote`.
+  it joins the remote Conclave's own socket. Note the
+  asymmetry: **discovery/attach (COD-105) target the canonical `-L conclave`
+  socket** — they join sessions the remote's own Conclave manages, while owned
+  durable launches live on `-L conclave-remote`.
 - **`exec <cli>`** replaces the pane shell with the agent, so the pane PID *is*
   the agent. The per-mode command comes from `remote.commands?.[mode]` or
   `defaultRemoteCommandForMode(mode)` (`exec claude` / `exec opencode` /
@@ -146,7 +146,7 @@ Key points:
   in `extraCreateArgs`/`extraExecArgs` reaches `docker` the same way. Write those
   values out.
 - **tmux picks the shell by argument count** (measured on 3.4): one argument runs
-  through the remote `default-shell`, two or more are exec'd directly. Codeman's own
+  through the remote `default-shell`, two or more are exec'd directly. Conclave's own
   pane command is POSIX, so it goes to `/bin/sh -c` as separate arguments, and a fish
   login shell (or a `default-shell` set in the remote `~/.tmux.conf`) never parses it:
   fish refuses `${SHELL:-/bin/sh}` with status 127, which is a dead pane. A `commands.*`
@@ -204,9 +204,9 @@ skipped; command construction is still asserted by unit tests.
 
 ## Ownership: launched vs. discovered-and-attached (COD-105)
 
-COD-104 (above) was Phase 1 — Codeman *launches* a remote session and owns it.
-COD-105 is Phase 2 — Codeman can also **discover** `codeman-*` tmux sessions
-already running on a remote host (created by the remote's own Codeman or another
+COD-104 (above) was Phase 1 — Conclave *launches* a remote session and owns it.
+COD-105 is Phase 2 — Conclave can also **discover** `conclave-*` tmux sessions
+already running on a remote host (created by the remote's own Conclave or another
 instance) and **attach** to one it didn't launch. Ownership decides what happens
 when the tab closes.
 
@@ -214,21 +214,21 @@ when the tab closes.
 
 - **`owned: true`** (or absent — legacy/COD-104 sessions persisted before this
   field) — we launched it via `buildRemoteLaunchCommand` and may explicitly kill it.
-- **`owned: false`** — discovered + attached; another Codeman owns the remote
+- **`owned: false`** — discovered + attached; another Conclave owns the remote
   session. `remoteSessionName` holds its existing tmux name. Closing the tab
   **detaches**, never kills.
 
-⚠️ This covers `codeman-*` sessions on the `codeman-remote` socket, the ones another
-Codeman runs. A tmux session a HUMAN started on the host is a separate path:
+⚠️ This covers `conclave-*` sessions on the `conclave-remote` socket, the ones another
+Conclave runs. A tmux session a HUMAN started on the host is a separate path:
 `GET /api/mux/foreign?remote=1` finds it and `POST /api/sessions/adopt` wraps it, with
 the connection on `Session.adopt.remote` and `session.remote` undefined. Closing that tab
 detaches too. See `docs/architecture-invariants.md#adopted-foreign-tmux-sessions`.
 
 ### Discovery
 
-`listRemoteCodemanSessions(host)` lists the remote's `codeman-*` sessions:
+`listRemoteConclaveSessions(host)` lists the remote's `conclave-*` sessions:
 
-- `buildRemoteListSessionsCommand()` runs `tmux -L codeman list-sessions -F "…"`
+- `buildRemoteListSessionsCommand()` runs `tmux -L conclave list-sessions -F "…"`
   over SSH (connection args from the shared `buildSshConnectionArgs`, so discovery
   connects identically to launch/probe). `2>/dev/null` swallows tmux's "no server
   running" stderr.
@@ -236,13 +236,13 @@ detaches too. See `docs/architecture-invariants.md#adopted-foreign-tmux-sessions
   remote tmux's `-F "…\t…"` format emits the **literal two-character `\t`**, not a
   real tab (verified on tmux next-3.7), so the parser splits on `/\\t|\t/` (literal
   backslash-t **or** a real tab, for builds that do expand it). It keeps only
-  `codeman-*` names, coerces types, and skips malformed lines.
-- `listRemoteCodemanSessions()` **never throws** — unreachable host / no tmux / no
+  `conclave-*` names, coerces types, and skips malformed lines.
+- `listRemoteConclaveSessions()` **never throws** — unreachable host / no tmux / no
   sessions all map to `[]`. Like the prereq probe, it **no-ops to `[]` under
   `VITEST`** so a request path never opens a real ssh connection.
 
 Discovery is **explicit** — the UI has a "Discover existing sessions" button per
-host; Codeman never auto-discovers on host select.
+host; Conclave never auto-discovers on host select.
 
 ### Attach vs. launch selection
 
@@ -250,7 +250,7 @@ host; Codeman never auto-discovers on host select.
 remote command line by ownership:
 
 - **`owned === false`** → `buildRemoteAttachCommand(remote, name)` — emits
-  `ssh … -t … 'tmux -L codeman attach -t <remoteSessionName>'`. It uses **`attach`,
+  `ssh … -t … 'tmux -L conclave attach -t <remoteSessionName>'`. It uses **`attach`,
   NOT `new-session -A`**, so it only *joins* an existing session and never creates
   one.
 - **owned (default)** → `buildRemoteLaunchCommand` (the COD-104 path above).
@@ -258,7 +258,7 @@ remote command line by ownership:
 ### Detach-not-kill
 
 `TmuxManager.killSession()` has an **early return for non-owned remote sessions**:
-it tears down **only the LOCAL pane** holding the ssh client (`tmux -L codeman
+it tears down **only the LOCAL pane** holding the ssh client (`tmux -L conclave
 kill-session` on *this* host's socket). Killing the local ssh sends SIGHUP to the
 remote `tmux attach`, which **detaches** — the durable remote session survives.
 The early return is a structural guarantee that **no code path can ever issue a
@@ -300,8 +300,8 @@ reconnects with bounded backoff. It must **never** revive a session whose agent
 exited cleanly (Ctrl-C, Ctrl-D, `exit`) — that tears down the durable remote
 tmux session itself, and a transport-level `isPaneDead()` cannot tell that apart
 from a plain network drop. `remoteTmuxSessionAlive()` (#355) resolves this by
-probing the remote host directly: `tmux -L codeman-remote has-session -t
-codeman-ssh-<id8>` over the same `buildSshConnectionArgs` as launch, classified
+probing the remote host directly: `tmux -L conclave-remote has-session -t
+conclave-ssh-<id8>` over the same `buildSshConnectionArgs` as launch, classified
 by **exit status alone** (`classifyRemoteAliveExit`: `0` = alive, ssh's `255` or
 a timeout = unknown, anything else = gone) — `has-session` prints nothing on
 success, so reading stdout would misclassify every live session as gone. An
@@ -388,7 +388,7 @@ and it follows the same rule as the launch path: every ssh command line comes fr
 |---------|--------------|
 | `GET /api/sessions/:id/file-raw` | Streamed over `ssh` (`cat`, or `tail -c +N \| head -c L` for a `Range`); the same 200/206/416 contract as a local file, so `<video>`/`<audio>` seeking works |
 | `GET /api/sessions/:id/file-content` | `cat` into memory, capped by the existing text limit; `edit=1` answers `400` (see below) and `editable` is always `false` |
-| `PUT /api/sessions/:id/file-content` | `400` before any path is looked at: the guard sits AHEAD of the local path validation, because with a same-named directory on the Codeman host (an `sshfs` mount) the write would otherwise land on the local twin |
+| `PUT /api/sessions/:id/file-content` | `400` before any path is looked at: the guard sits AHEAD of the local path validation, because with a same-named directory on the Conclave host (an `sshfs` mount) the write would otherwise land on the local twin |
 | `GET /api/sessions/:id/file-preview` | Non-office files redirect to `file-raw` (which works remotely); docx/pptx answer `400` |
 | `GET /api/sessions/:id/file-thumbnail` | `400` for remote files |
 | `POST /api/sessions/:id/attachments` | Registers an absolute path that lives on the **remote** host (a clicked link pointing outside the case directory) by probing it there |
@@ -429,11 +429,11 @@ by the transport:
    meaningful); the remote branch neither drops a guard the local path has nor invents a
    stricter one. One entry of that blocklist is host-bound by construction: the three
    home-anchored members (`~/.claude.json`, `~/.claude/settings.json`,
-   `~/.claude/settings.local.json`) are compared against the **Codeman host's** home
+   `~/.claude/settings.local.json`) are compared against the **Conclave host's** home
    directory, so they do not match a remote home at a different path. Everything else in
    the list is depth-anchored (`/.ssh/`, `/.aws/credentials`, `/.claude/.credentials.json`,
    `/etc/shadow`, ...) and applies to a remote path unchanged.
-5. Size cap (`CODEMAN_MAX_DOWNLOAD_BYTES`) applied to the **remote** size, before the
+5. Size cap (`CONCLAVE_MAX_DOWNLOAD_BYTES`) applied to the **remote** size, before the
    body is requested.
 
 The path arrives from the browser (`?path=`) and is interpolated as a single
@@ -445,18 +445,18 @@ the first stderr line, the timeout, or the exit code; never Node's `Command fail
 message, which would carry the identity-file path and the probe script into the body.
 
 **Connections are bounded.** Every probe and buffered read runs through a small global
-semaphore (`src/remote-ssh-limiter.ts`, default 4, `CODEMAN_MAX_REMOTE_FILE_SSH`), the
+semaphore (`src/remote-ssh-limiter.ts`, default 4, `CONCLAVE_MAX_REMOTE_FILE_SSH`), the
 attachment-history list resolves its whole history in one batched probe instead of one
 handshake per entry, and probes are chunked at 40 paths per round trip. Terminal output
 in a remote session is written on the remote host, so a prompt-injected agent printing
-hundreds of `codeman://attach` links used to make the server fork one `ssh` per link,
+hundreds of `conclave://attach` links used to make the server fork one `ssh` per link,
 each holding a 20 s probe timeout, and a 100-entry history re-listed on every
 `attachment:detected` event tripped OpenSSH's default `MaxStartups 10:30:100`. Streams
 (`file-raw`, by-id `raw`) are not counted: one is held per browser request for the life
 of a playback, and each is gated behind a counted probe anyway.
 
 ⚠️ **There is deliberately NO local fallback.** A remote case reads the remote bytes or
-fails, even when a file with the same absolute name exists on the Codeman host — which
+fails, even when a file with the same absolute name exists on the Conclave host — which
 is the ordinary case for the documented stop-gap workaround, an `sshfs` mount of the
 remote tree at the identical path. Serving the local twin instead would silently hand
 back a DIFFERENT filesystem's bytes under a name the user believes is the remote file
@@ -520,7 +520,7 @@ changes for it, and `remote:hostWaking` is broadcast without a `sessionId` (the 
 
 Two wake paths, `wakeCommand` first because it is the explicit override:
 
-- **`wakeMac`** — Codeman builds the magic packet itself (`buildMagicPacket`, six `0xFF`
+- **`wakeMac`** — Conclave builds the magic packet itself (`buildMagicPacket`, six `0xFF`
   bytes then the MAC repeated 16×; the shape is asserted byte-for-byte) and broadcasts it
   over UDP port 9 (`sendWakePackets`). This is the normal case: no external script, and one
   MAC list per host instead of one per consumer.
@@ -528,7 +528,7 @@ Two wake paths, `wakeCommand` first because it is the explicit override:
   router/another machine to send the packet.
 
 **UI**: a banner (`#hostWakeBanner`, `host-wake-ui.js`) appears while the ACTIVE remote
-session's host is unreachable — amber, since the Codeman session is healthy and only the
+session's host is unreachable — amber, since the Conclave session is healthy and only the
 machine is asleep. With a wake target the action is **Wake** (`POST /api/sessions/:id/wake`);
 with none it is **Configure WoL** and opens `#wakeConfigModal`, a small form for that host's
 `wakeMac`/`wakeCommand` that saves with `PUT /api/remote-hosts/:id` (in multi-user mode that
@@ -536,7 +536,7 @@ GET is admin-only, so a non-admin is told the setting is admin-only instead of "
 found"). Reachability for the banner comes from `GET /api/sessions/:id/reachability`: once
 when the remote tab is activated (a user action), and every 30 s while the tab is visible
 **only for a host with a wake target** — each poll is a TCP connect to the host, and a timer
-that connects to a host Codeman could not wake anyway is exactly the timer-driven traffic
+that connects to a host Conclave could not wake anyway is exactly the timer-driven traffic
 the keepalive rule below rejects (it cannot wake a host, but it can keep an activity-based
 suspend timer from firing). A host the probe cannot reach (see the next section) is never
 polled. ⚠️ The button is pressed from the SAME
@@ -626,7 +626,7 @@ The invariants worth keeping:
   (`rehydrateRemoteHostFields` in `src/remote-hosts.ts` plus `RemoteWakeDeps.resolveRemote`).
   A session's `remote` block is persisted at launch time, so a field added to
   `remote-hosts.json` later would otherwise never reach an already-running session — not even
-  across a Codeman restart, and certainly not right after saving the banner's config dialog.
+  across a Conclave restart, and certainly not right after saving the banner's config dialog.
   Recovery rehydration covers restarts, the (throttled, cache-backed) resolver covers the live
   session; the host config is authoritative for both (removing the field disables the feature
   again). Other host-level fields deliberately stay as persisted, so neither path can
@@ -669,16 +669,16 @@ Routes are registered in `src/web/routes/case-routes.ts`:
 | `POST` | `/api/remote-hosts` | Create a host |
 | `PUT` | `/api/remote-hosts/:id` | Update a host |
 | `DELETE` | `/api/remote-hosts/:id` | Delete a host |
-| `GET` | `/api/remote-hosts/:hostId/sessions` | Discover `codeman-*` sessions on the host (COD-105; `listRemoteCodemanSessions`, never errors) |
+| `GET` | `/api/remote-hosts/:hostId/sessions` | Discover `conclave-*` sessions on the host (COD-105; `listRemoteConclaveSessions`, never errors) |
 | `POST` | `/api/cases/remote-link` | Link a case to a remote host (creates the `RemoteCase`) |
 
-`RemoteHost` accepts the optional `wakeMac` (magic packet, sent by Codeman) and `wakeCommand`
+`RemoteHost` accepts the optional `wakeMac` (magic packet, sent by Conclave) and `wakeCommand`
 (single executable path, run without a shell, takes precedence) — see **Wake-on-LAN from user
 input** above.
 
 Attaching to a discovered session is a **session-create** path, not a host route:
 `POST /api/sessions` accepts `attachRemoteSession: { hostId, remoteSessionName }`
-(schema in `schemas.ts`; `remoteSessionName` must match `^codeman-[a-zA-Z0-9._-]+$`),
+(schema in `schemas.ts`; `remoteSessionName` must match `^conclave-[a-zA-Z0-9._-]+$`),
 which `session-routes.ts` turns into a non-owned (`owned: false`) session.
 
 Frontend touchpoints: the remote-host management UI is in `session-ui.js` /
@@ -688,8 +688,8 @@ session-create flow, or via the per-host **"Discover existing sessions"** button
 
 ## Security notes
 
-- **`identityFile` is a path only — never key bytes.** Codeman stores the path and
-  passes it to `ssh -i`; the key never enters Codeman's state or the wire.
+- **`identityFile` is a path only — never key bytes.** Conclave stores the path and
+  passes it to `ssh -i`; the key never enters Conclave's state or the wire.
 - The injection surface is the SSH option fields. The single-source
   `buildSshConnectionArgs` + `shellescape` discipline (COD-107) is the control —
   audit any new code path that constructs an ssh command to route through it

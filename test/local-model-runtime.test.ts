@@ -7,7 +7,7 @@
  *  - The pin is the reviewed constant, and a test never reaches it: the default `fetch`
  *    refuses under vitest.
  *  - The budget parser reads the REAL log line of both test Macs and no other line.
- *  - The environment is an allowlist: no `CODEMAN_PASSWORD`, none of the user's own
+ *  - The environment is an allowlist: no `CONCLAVE_PASSWORD`, none of the user's own
  *    `OLLAMA_*`, nothing that is not named.
  *  - The download: a matching hash unpacks, a wrong hash deletes the file and unpacks
  *    NOTHING, a cut body is continued with `Range`, the retries are capped, a body longer
@@ -245,11 +245,11 @@ describe('runtimeEnv', () => {
     http_proxy: 'http://proxy-lower:3128',
     https_proxy: 'http://proxy-lower:3128',
     no_proxy: 'localhost',
-    // Codeman's own secrets and switches.
-    CODEMAN_PASSWORD: 'hunter2',
-    CODEMAN_USERNAME: 'admin',
-    CODEMAN_MUX: '1',
-    CODEMAN_API_URL: 'http://127.0.0.1:3000',
+    // Conclave's own secrets and switches.
+    CONCLAVE_PASSWORD: 'hunter2',
+    CONCLAVE_USERNAME: 'admin',
+    CONCLAVE_MUX: '1',
+    CONCLAVE_API_URL: 'http://127.0.0.1:3000',
     // The user's settings for their OWN runtime.
     OLLAMA_HOST: '0.0.0.0:11434',
     OLLAMA_ORIGINS: '*',
@@ -324,9 +324,9 @@ describe('runtimeEnv', () => {
     ]).toEqual(['q8_0', '1', '1024', '8']);
   });
 
-  it('lets no CODEMAN_ variable through, the password least of all', () => {
+  it('lets no CONCLAVE_ variable through, the password least of all', () => {
     const env = runtimeEnv(input(SERVER_ENV));
-    expect(Object.keys(env).filter((name) => name.startsWith('CODEMAN_'))).toEqual([]);
+    expect(Object.keys(env).filter((name) => name.startsWith('CONCLAVE_'))).toEqual([]);
     expect(JSON.stringify(env)).not.toContain('hunter2');
   });
 
@@ -423,20 +423,20 @@ describe('runtimeEnv', () => {
 // ---------- Whose process is it ----------
 
 describe('isOwnRuntimeCommand', () => {
-  const root = '/Users/arkon/.codeman/local-model/runtime';
+  const root = '/Users/arkon/.conclave/local-model/runtime';
 
   it('knows a runtime under our folder by its command line', () => {
     expect(isOwnRuntimeCommand(`${root}/ollama-0.40.15/ollama serve`, root)).toBe(true);
     expect(isOwnRuntimeCommand(`  ${root}/ollama-0.40.15/ollama serve\n`, root)).toBe(true);
     // Another version of ours, and a folder name with a space in it.
     expect(isOwnRuntimeCommand(`${root}/ollama-0.39.0/ollama serve`, root)).toBe(true);
-    const spaced = '/Users/Jane Doe/.codeman/local-model/runtime';
+    const spaced = '/Users/Jane Doe/.conclave/local-model/runtime';
     expect(isOwnRuntimeCommand(`${spaced}/ollama-0.40.15/ollama serve`, spaced)).toBe(true);
     expect(isOwnRuntimeCommand(`${root}/ollama-0.40.15/ollama serve`, `${root}/`)).toBe(true);
   });
 
   it('reads /private in front of a path as the same path', () => {
-    const temp = '/var/folders/xy/T/codeman/local-model/runtime';
+    const temp = '/var/folders/xy/T/conclave/local-model/runtime';
     expect(isOwnRuntimeCommand(`/private${temp}/ollama-0.40.15/ollama serve`, temp)).toBe(true);
     expect(isOwnRuntimeCommand(`${temp}/ollama-0.40.15/ollama serve`, `/private${temp}`)).toBe(true);
   });

@@ -1,5 +1,5 @@
 /**
- * @fileoverview End-to-end test for `codeman tui` in a real terminal.
+ * @fileoverview End-to-end test for `conclave tui` in a real terminal.
  *
  * The dashboard is spawned under node-pty against a fake API server, so this
  * covers everything the pure tests cannot: raw-mode key decoding, the frame
@@ -225,19 +225,19 @@ function pushEvent(event: string, data: unknown): void {
 function childEnv(): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
-  // The suite runs inside a Codeman-managed tmux pane, whose environment would
+  // The suite runs inside a Conclave-managed tmux pane, whose environment would
   // otherwise point the child at the LIVE server and make it think it is nested.
   delete env.TMUX;
   delete env.TMUX_PANE;
-  delete env.CODEMAN_SESSION_ID;
+  delete env.CONCLAVE_SESSION_ID;
   delete env.FORCE_COLOR;
-  delete env.CODEMAN_PORT;
+  delete env.CONCLAVE_PORT;
   return {
     ...env,
-    CODEMAN_API_URL: baseUrl,
-    CODEMAN_DATA_DIR: dataDir,
-    CODEMAN_TMUX_SOCKET: 'codeman-tui-e2e',
-    CODEMAN_TUI_GLYPHS: 'ascii',
+    CONCLAVE_API_URL: baseUrl,
+    CONCLAVE_DATA_DIR: dataDir,
+    CONCLAVE_TMUX_SOCKET: 'conclave-tui-e2e',
+    CONCLAVE_TUI_GLYPHS: 'ascii',
     NO_COLOR: '1',
     TERM: 'xterm-256color',
     LANG: 'C.UTF-8',
@@ -268,7 +268,7 @@ function readBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
 }
 
 beforeAll(async () => {
-  dataDir = mkdtempSync(join(tmpdir(), 'codeman-tui-e2e-'));
+  dataDir = mkdtempSync(join(tmpdir(), 'conclave-tui-e2e-'));
   resetSessions();
   server = http.createServer((req, res) => {
     const url = req.url ?? '';
@@ -409,7 +409,7 @@ async function waitFor(predicate: () => boolean, what: string, timeoutMs = 15_00
 // The dashboard
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('codeman tui (under a pty)', () => {
+describe('conclave tui (under a pty)', () => {
   let term: pty.IPty;
   let output = '';
   let exitCode: number | null = null;
@@ -478,7 +478,7 @@ describe('codeman tui (under a pty)', () => {
 
   it('shows the header facts and only the keys that work', () => {
     const lines = frameLines(output);
-    expect(lines[0]).toContain('codeman');
+    expect(lines[0]).toContain('conclave');
     expect(lines[0]).toContain('v9.9.9');
     // Two live rows; the history row is not a session you have open.
     expect(lines[0]).toContain('2 sessions');
@@ -559,7 +559,7 @@ describe('codeman tui (under a pty)', () => {
     await waitFor(() => frameLines(output).some((line) => line.includes('Keys')), 'the help overlay');
     expect(frameLines(output).join('\n')).toContain('kill (y to confirm)');
     // Nothing has been attached yet, so this is the dashboard's starting label:
-    // F1, what an attach claims, not tmux's stock chord, which Codeman's socket
+    // F1, what an attach claims, not tmux's stock chord, which Conclave's socket
     // does not bind (src/tmux-prefix-table.ts).
     const detachLine = frameLines(output).find((line) => line.includes('detach from an attached session'));
     expect(detachLine).toContain('F1');
@@ -764,7 +764,7 @@ function runPiped(args: string[]): Promise<RunResult> {
   });
 }
 
-describe('codeman tui --list', () => {
+describe('conclave tui --list', () => {
   it('prints the numbered list and exits 0 when piped', async () => {
     const result = await runPiped(['tui', '--list']);
     expect(result.code).toBe(0);
@@ -778,7 +778,7 @@ describe('codeman tui --list', () => {
   }, 30_000);
 });
 
-describe('codeman tui <session name>', () => {
+describe('conclave tui <session name>', () => {
   it('resolves an exact live name before asking for a terminal', async () => {
     const result = await runPiped(['tui', 'w1-alpha']);
     expect(result.code).toBe(1);
@@ -791,7 +791,7 @@ describe('codeman tui <session name>', () => {
     const result = await runPiped(['tui', 'w9-nope']);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('there is no session named w9-nope');
-    expect(result.stderr).toContain('codeman tui --list');
+    expect(result.stderr).toContain('conclave tui --list');
   }, 30_000);
 
   it('says a name only history carries is finished', async () => {
@@ -819,7 +819,7 @@ describe('codeman tui <session name>', () => {
   }, 30_000);
 });
 
-describe('codeman tui without a terminal', () => {
+describe('conclave tui without a terminal', () => {
   it('refuses to open the dashboard and points at the fast paths', async () => {
     const result = await runPiped(['tui']);
     expect(result.code).toBe(1);

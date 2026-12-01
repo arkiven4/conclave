@@ -23,7 +23,7 @@ type Api = { configure(o: Record<string, string>): void; start(): void };
 
 /** What may stay Latin: the product names, the API acronym and codex's own sandbox mode name. */
 const leftover = (text: string) =>
-  text.replace(/workspace-write|\b(Codex|Codeman|API)\b/g, '').match(/[A-Za-z]+/g) ?? [];
+  text.replace(/workspace-write|\b(Codex|Conclave|API)\b/g, '').match(/[A-Za-z]+/g) ?? [];
 
 function rowStrings(doc: Document): { label: string; description: string } {
   const row = doc.getElementById(ROW_INPUT)!.closest('.set-row')!;
@@ -36,7 +36,7 @@ function rowStrings(doc: Document): { label: string; description: string } {
 const source = new JSDOM(INDEX);
 const dom = new JSDOM(INDEX, { runScripts: 'outside-only', url: 'http://localhost/' });
 vm.runInContext(I18N, dom.getInternalVMContext(), { filename: 'i18n.js' });
-const api = (dom.window as unknown as { CodemanI18n: Api }).CodemanI18n;
+const api = (dom.window as unknown as { ConclaveI18n: Api }).ConclaveI18n;
 api.start();
 api.configure({ language: 'zh-CN' });
 

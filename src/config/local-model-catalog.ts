@@ -36,7 +36,7 @@
  * |                      | registry spells them `-q4_K_M`, and an id here is         | the lowercase id with the same       |
  * |                      | lowercase (`LOCAL_MODEL_ID_PATTERN`)                      | manifest. NOT checked: that the      |
  * |                      |                                                           | runtime lists the pulled model under |
- * |                      |                                                           | that name (Codeman compares exactly) |
+ * |                      |                                                           | that name (Conclave compares exactly) |
  * | `runner`             | the build the runtime 0.40.15 pulls on Apple silicon: the | [V] every row                        |
  * |                      | MLX child of a manifest list, else the one manifest       |                                      |
  * |                      | (`runnerPreferences()`: mlx, then llamacpp)               |                                      |
@@ -68,7 +68,7 @@
  * |                      | https://github.com/ggml-org/llama.cpp/discussions/4167    | file                                 |
  *
  * HARNESSES. What each harness row rests on. The runs of 2026-11-10 were made on Linux through
- * Codeman's own custom model launch, against a real model (Ollama 0.13.0, a 1.7B model on a CPU)
+ * Conclave's own custom model launch, against a real model (Ollama 0.13.0, a 1.7B model on a CPU)
  * where it says REAL, and against a scripted endpoint that replays that runtime's stream of a
  * tool call where it says SCRIPTED. A scripted run proves the harness's side of the protocol,
  * never what a model does with its prompt. None of them ran on a Mac or on the pinned runtime.
@@ -92,7 +92,7 @@
  * |            |                                   | reached the runtime, no turn finished  | `❯` too until it was finished once   |
  *
  * Every one of them sent the `name:tag` model id unchanged. `pi` was gated until 2026-11-10 for
- * two open questions, both answered by its run: the id (above), and the window, which Codeman
+ * two open questions, both answered by its run: the id (above), and the window, which Conclave
  * now passes to it (src/custom-model-injection.ts; without it pi takes an unknown model for a
  * 128,000-token one). `deepseek` is a LAUNCHER: its install command leaves it with nothing to
  * launch, so src/local-model/harness-facts.ts never reports it installable and a Mac is offered
@@ -100,8 +100,8 @@
  * one: gate the row again (`gated: true`) should a run on a Mac not finish a turn. Two things
  * about dsh-TUI 0.19.0 that a client of its `readyMark` must know: until a person has finished
  * its setup guide once, every session opens on that guide and the guide's cursor is the mark
- * (the codeman skill reads the pane after the mark for that reason), and its transcript file
- * was renamed, so Codeman's `last-response` is empty for it for now.
+ * (the conclave skill reads the pane after the mark for that reason), and its transcript file
+ * was renamed, so Conclave's `last-response` is empty for it for now.
  *
  * MEMORY. The need is `bytes + heldBytesPerToken x context + overheadBytes + peakExtraBytes`
  * (src/local-model/recommend.ts). The two runners spend memory differently, so a row's three
@@ -457,7 +457,7 @@ const MUSE_MLX_MEASURED_MEMORY = {
 } as const;
 
 /**
- * The catalogue that ships with Codeman. Never read directly outside this file and its test:
+ * The catalogue that ships with Conclave. Never read directly outside this file and its test:
  * callers use `getLocalModelCatalog()`, which validates it first.
  */
 export const STOCK_LOCAL_MODEL_CATALOG: LocalModelCatalog = {
@@ -543,7 +543,7 @@ export const STOCK_LOCAL_MODEL_CATALOG: LocalModelCatalog = {
     {
       // Cohere's model for agentic software engineering, 3 billion parameters active:
       // SWE-bench Verified 67.6 (vendor). Its card asks OpenCode for interleaved reasoning,
-      // which Codeman's OpenCode settings do not set.
+      // which Conclave's OpenCode settings do not set.
       id: 'north-mini-code-1.0:q4_k_m',
       label: 'North Mini Code 1.0',
       license: 'Apache-2.0',

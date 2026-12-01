@@ -104,8 +104,8 @@ describe('device tokens over HTTP (single-user)', () => {
 
   beforeAll(async () => {
     clearStore();
-    process.env.CODEMAN_PASSWORD = PASS;
-    process.env.CODEMAN_USERNAME = USER;
+    process.env.CONCLAVE_PASSWORD = PASS;
+    process.env.CONCLAVE_USERNAME = USER;
     server = new WebServer(0, false, true);
     await server.start();
     base = `http://localhost:${server.boundPort}`;
@@ -113,8 +113,8 @@ describe('device tokens over HTTP (single-user)', () => {
 
   afterAll(async () => {
     await server.stop();
-    delete process.env.CODEMAN_PASSWORD;
-    delete process.env.CODEMAN_USERNAME;
+    delete process.env.CONCLAVE_PASSWORD;
+    delete process.env.CONCLAVE_USERNAME;
   });
 
   const mint = (auth: string) =>

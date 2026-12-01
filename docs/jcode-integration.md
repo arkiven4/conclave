@@ -1,6 +1,6 @@
 # jcode sessions
 
-Codeman can drive [jcode](https://github.com/1jehuang/jcode) (1jehuang/jcode, MIT, a
+Conclave can drive [jcode](https://github.com/1jehuang/jcode) (1jehuang/jcode, MIT, a
 coding-agent TUI written in Rust) as a session backend, alongside Claude Code, OpenCode,
 Codex, Gemini, Antigravity, Pi, Grok, DeepSeek, OMP and GitHub Copilot. `jcode` is its own **run mode**:
 its own PTY, its own tmux session, its own tab identity (amber, `JC` badge, a plain ring
@@ -24,7 +24,7 @@ The installer downloads a checksummed release binary into
 resolves its own path and execs the `jcode-<os>-<arch>.bin` beside it, so the version
 directory is what matters, not the single file the link points at.
 
-Codeman resolves the binary through the generic registry resolver (there is no
+Conclave resolves the binary through the generic registry resolver (there is no
 jcode-specific resolver module): the server PATH, then `~/.local/bin`, `/usr/local/bin`
 and `~/bin`, then an interactive login shell. npm carries an unrelated package also called
 `jcode`, so a PATH hit is not trusted on its own: `jcode --version` must print
@@ -43,9 +43,9 @@ jcode keeps its own logins: OAuth accounts in `~/.jcode/auth.json`, API keys in
 Set them up with jcode itself (`jcode login`, `/login` inside the TUI, or
 `jcode provider add <name> --base-url ... --model ...` for an OpenAI-compatible server).
 jcode can also offer to reuse logins other CLIs left behind; it asks before reading any of
-them. Codeman forwards no credentials into a jcode pane.
+them. Conclave forwards no credentials into a jcode pane.
 
-## What Codeman wires up
+## What Conclave wires up
 
 `JcodeConfig` (per session, persisted in `state.json`, round-trips through respawn and
 server restart):
@@ -73,15 +73,15 @@ Every jcode TUI is a CLIENT of one shared per-user daemon (`jcode serve`). The f
 starts it, in its own session and process group (`setsid`), and every later client attaches
 to it. It stays the first client's CHILD by parent pid, though, which is what the
 [session kill](#closing-a-tab-never-takes-the-daemon-down) has to account for. The agent and its tools run in the DAEMON, with the daemon's
-environment. Measured: a second client started with `CODEMAN_PROBE=second-client` asked its
-bash tool to `echo "probe=[$CODEMAN_PROBE]"` and got `probe=[]`.
+environment. Measured: a second client started with `CONCLAVE_PROBE=second-client` asked its
+bash tool to `echo "probe=[$CONCLAVE_PROBE]"` and got `probe=[]`.
 
 Three things follow, and each one is a deliberate decision:
 
 - **The agent skill is not injected.** jcode does read `./.agents/skills` (and
   `./.jcode/skills`, `./.claude/skills`), but a jcode agent's tools see the
-  `CODEMAN_SESSION_ID`, `CODEMAN_API_URL` and `CODEMAN_MUX` of whichever session started
-  the daemon, or none at all if it was started outside Codeman. An injected skill would act
+  `CONCLAVE_SESSION_ID`, `CONCLAVE_API_URL` and `CONCLAVE_MUX` of whichever session started
+  the daemon, or none at all if it was started outside Conclave. An injected skill would act
   as THAT session: spawn children under the wrong parent, prompt another session's
   workers. A user-level copy of the skill (`~/.agents/skills`, which jcode also reads) has
   the same problem; this is the same trap as codex's shared `app-server`, only it is jcode's
@@ -91,13 +91,13 @@ Three things follow, and each one is a deliberate decision:
   start the daemon) it would reach every jcode session on the machine. The namespace
   includes variables that run code or redirect traffic: `JCODE_HOOK_*`, `JCODE_SPAWN_HOOK`,
   `JCODE_*_COMMAND`, `JCODE_*_API_BASE`. Configure jcode in `~/.jcode/config.toml`, or in
-  the Codeman server's own environment.
-- **Deleting a Codeman jcode session leaves the daemon running**, by design: the other
+  the Conclave server's own environment.
+- **Deleting a Conclave jcode session leaves the daemon running**, by design: the other
   sessions live there (next section). `jcode server stop --force` stops it by hand.
 
 ### Closing a tab never takes the daemon down
 
-Codeman's session kill signals every descendant of the pane (by parent pid), so it used to
+Conclave's session kill signals every descendant of the pane (by parent pid), so it used to
 kill the shared daemon whenever the closed tab happened to be the one that started it.
 Measured on a beta before the fix: two jcode sessions, the first one deleted, and the second
 one's client looped on `Connection lost - retrying (attempt 9) - server closed the
@@ -122,7 +122,7 @@ plain terminal too.
 jcode has no approval dialog. Its bash tool runs ungated apart from jcode's own model-side
 reflection gate on risky commands and a hard deny on catastrophic paths. So there is no
 bypass flag to clamp, nothing for the multi-user clamp to force off, and no dialog for
-Codeman to read as `blocked`. In multi-user mode a jcode session is like a pi session: an
+Conclave to read as `blocked`. In multi-user mode a jcode session is like a pi session: an
 agent that runs tools without asking, under the one OS account every session shares.
 
 ## Terminal behavior
@@ -136,10 +136,10 @@ Scrolling: jcode pages its own transcript on PageUp/PageDown and also scrolls on
 reports (both measured). It declares `transcriptPageKeys: true`, so over the hollow
 alt-screen buffer a wheel or a swipe becomes PageUp/PageDown instead of doing nothing.
 
-Input: a long prompt sent the way Codeman sends one (a bracketed paste, then a separate
+Input: a long prompt sent the way Conclave sends one (a bracketed paste, then a separate
 Enter) submits cleanly (measured with a 170-character prompt).
 
-### How Codeman reads a working pane
+### How Conclave reads a working pane
 
 At rest the composer row is `<n>> ` (the prompt number, then `>`); a submitted prompt is
 echoed into the transcript as `<n>› <text>`. While a turn runs the composer row reads
@@ -182,7 +182,7 @@ read a repainting alternate-screen stream (measured: it served jcode's welcome b
 which could adopt a Claude conversation from the same folder. Read a jcode worker's screen
 instead:
 
-- `codeman agent read <id> --tail 3000`
+- `conclave agent read <id> --tail 3000`
 - MCP `read_output` with `source: "terminal"`
 - `GET /api/sessions/:id/terminal?tail=3000`
 
@@ -194,17 +194,17 @@ markers, as with every hook-less CLI.
 A fresh jcode install opens an onboarding wizard ("Welcome to jcode onboarding / Log in to
 OpenAI?") instead of the composer, on every launch, until its launch counter passes 5 or
 10 sessions exist. A prompt typed into the wizard is lost (measured: it wedged that client).
-Before driving jcode from Codeman, run `jcode` once in a terminal and finish or skip the
-wizard, or press Esc in the Codeman pane.
+Before driving jcode from Conclave, run `jcode` once in a terminal and finish or skip the
+wizard, or press Esc in the Conclave pane.
 
-## jcode's own defaults Codeman does not change
+## jcode's own defaults Conclave does not change
 
 - **Telemetry** is on by default in jcode (install count, version, OS, session activity,
   tool counts; jcode's `TELEMETRY.md`). Opt out with `jcode telemetry disable`, or set
-  `JCODE_NO_TELEMETRY=1` in the Codeman SERVER's environment (it is not a per-session env
+  `JCODE_NO_TELEMETRY=1` in the Conclave SERVER's environment (it is not a per-session env
   override, see above).
 - **Auto-update** is on by default for release builds; `--no-update` is jcode's own flag and
-  Codeman does not pass it.
+  Conclave does not pass it.
 - **Self-dev mode**: jcode switches into it when started inside a checkout of jcode itself.
 
 ## Docker cases
@@ -236,7 +236,7 @@ ignored; a host whose `jcode` lives elsewhere takes the per-host `commands.jcode
 
 - **A transcript reader** (a real `last-response`, Response Viewer content). jcode writes
   sessions as `~/.jcode/sessions/session_<name>_<ms>_<hex>.json` plus a `.journal.jsonl`,
-  which is easy to parse, but pairing a Codeman pane with ITS session file is ambiguous: the
+  which is easy to parse, but pairing a Conclave pane with ITS session file is ambiguous: the
   session JSON's `last_pid` is the shared daemon's, not the pane's, so two jcode panes in
   one folder cannot be told apart from the files alone.
 - **Custom Model Endpoint Profiles** (`customModelInjection: unsupported`). jcode's provider
@@ -247,7 +247,7 @@ ignored; a host whose `jcode` lives elsewhere takes the per-host `commands.jcode
   measured enough to anchor a pattern on. A session shows its launch model, if any.
 - **Hook-based `stop`/`blocked` signals.** jcode has lifecycle hooks (`session_start`,
   `turn_start`, `turn_end`, `session_end`), but they run in the daemon too, with the
-  daemon's environment, so they cannot tell Codeman which session they belong to.
+  daemon's environment, so they cannot tell Conclave which session they belong to.
 - **Ralph, respawn heuristics, token/CLI-info parsing and the `❯` readiness probe are off**
   for jcode, as for every external CLI.
 
@@ -264,12 +264,12 @@ awareness, a few MB per extra session), so it was not done here.
   (an RTX 5090 serving Qwen 3.8 27B), so no subscription login was involved.
 - jcode run in a scratch tmux socket at 160x45; `tmux capture-pane -p` every 200 ms through
   real turns (a plain reply, a bash tool call, a streamed answer); `pipe-pane` at rest; and a
-  tmux CLIENT attached through a PTY to record exactly what Codeman's PTY reads.
+  tmux CLIENT attached through a PTY to record exactly what Conclave's PTY reads.
 - PageUp/PageDown sent with `send-keys`; SGR wheel reports (`\x1b[<64;40;10M`) pasted raw.
 - A second client with its own environment to prove where tools run.
 - The Docker step run in a throwaway `node:22-bookworm-slim` container.
-- End to end through an isolated beta Codeman built from this branch (its own
-  `CODEMAN_INSTANCE`, port and tmux socket): `POST /api/quick-start` with `mode: "jcode"`,
+- End to end through an isolated beta Conclave built from this branch (its own
+  `CONCLAVE_INSTANCE`, port and tmux socket): `POST /api/quick-start` with `mode: "jcode"`,
   `/api/jcode/status`, send-and-wait (`wait: "idle"` returned after the turn, 12.7 s for a
   turn with a 5 s tool call, not during it), two sessions with the first deleted, and a
   Playwright pass over the Run menu entry, the `Run JC` button and the rendered transcript.

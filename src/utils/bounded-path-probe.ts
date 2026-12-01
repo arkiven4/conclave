@@ -226,7 +226,7 @@ export function unknownPathReason(path: string, options: PathProbeOptions = {}):
 export function describeUnknownPath(label: string, path: string, options: PathProbeOptions = {}): string {
   return unknownPathReason(path, options) === 'refused'
     ? `${label} was not checked: folders on other unreachable mounts are still not answering, ` +
-        `so Codeman is not checking new folders until one does (see the server log): ${path}`
+        `so Conclave is not checking new folders until one does (see the server log): ${path}`
     : `${label} is not responding or not readable: ${path}`;
 }
 

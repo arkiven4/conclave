@@ -711,7 +711,7 @@ describe('the MacBook Pro (Mac17,13: Apple M5 Pro, 48 GB)', () => {
       tag: { kind: 'best-tight', label: 'Best fit, tight' },
     });
     expect(result.headline).toEqual({ text: 'Best fit for this Mac' });
-    expect(result.notes).toEqual([{ text: 'Codeman has not run this on a Mac like this yet.' }]);
+    expect(result.notes).toEqual([{ text: 'Conclave has not run this on a Mac like this yet.' }]);
     expect(stringsIn(result).join(' ')).not.toMatch(/recommended/i);
   });
 
@@ -1217,7 +1217,7 @@ describe('verdict none', () => {
       expectNone(
         result,
         'memory',
-        'Codeman could not read how much memory this Mac has, so it recommends no model here.'
+        'Conclave could not read how much memory this Mac has, so it recommends no model here.'
       );
       // No "0 GB of memory": a size that was never read is not a size.
       expect(result.headline.vars).toBeUndefined();
@@ -1227,7 +1227,7 @@ describe('verdict none', () => {
   });
 
   describe('no-harness', () => {
-    const headline = 'No coding agent that Codeman can connect to a local model is available on this Mac.';
+    const headline = 'No coding agent that Conclave can connect to a local model is available on this Mac.';
 
     it('answers so when the caller knows no catalogue harness', () => {
       const result = recommend(bigMac, RULES, []);
@@ -1319,7 +1319,7 @@ describe('verdict none', () => {
           text: '{model} fits the memory of this Mac too, but its download needs about {missing} GB more free disk space.',
           vars: { model: 'Qwen3.8 27B', missing: '7.0' },
         },
-        { text: 'Codeman has not run this on a Mac like this yet.' },
+        { text: 'Conclave has not run this on a Mac like this yet.' },
       ]);
     });
 
@@ -1449,7 +1449,7 @@ describe('verdict limited', () => {
     expect(result.headline).toEqual({
       text: 'This Mac can run a small model. It handles small edits and questions. It does not replace a cloud model.',
     });
-    expect(result.notes).toEqual([{ text: 'Codeman has not run this on a Mac like this yet.' }]);
+    expect(result.notes).toEqual([{ text: 'Conclave has not run this on a Mac like this yet.' }]);
   });
 
   it('holds when the pick is a tight fit too (32 GB with a fast chip)', () => {
@@ -1489,7 +1489,7 @@ describe('verdict limited', () => {
       {
         text: 'The best fit is a small model. It handles small edits and questions. It does not replace a cloud model.',
       },
-      { text: 'Codeman has not run this on a Mac like this yet.' },
+      { text: 'Conclave has not run this on a Mac like this yet.' },
     ]);
   });
 
@@ -1960,7 +1960,7 @@ describe('the tested flag and the word "Recommended"', () => {
       const result = recommend(hw, catalog, ALL_INSTALLED);
       expect(result.pick).toMatchObject({ modelId: 'qwen3.8:27b', cli: 'opencode', tested: false });
       expect(result.headline).toEqual({ text: 'Best fit for this Mac' });
-      expect(result.notes).toEqual([{ text: 'Codeman has not run this on a Mac like this yet.' }]);
+      expect(result.notes).toEqual([{ text: 'Conclave has not run this on a Mac like this yet.' }]);
     }
   });
 

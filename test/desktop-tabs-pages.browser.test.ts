@@ -1,10 +1,10 @@
 /**
- * @fileoverview The Codeman Desktop server-tab pages (packages/desktop/assets/tabs.html, the strip
+ * @fileoverview The Conclave Desktop server-tab pages (packages/desktop/assets/tabs.html, the strip
  * across the top of the window, and packages/desktop/assets/overview.html, "All servers"), driven
  * in a real browser.
  *
  * Both pages ask the native side for things with `window.ipc.postMessage(JSON)` and hear back
- * through `window.__codemanTabs.onNative(msg)` / `window.__codemanOverview.onNative(msg)`: here a
+ * through `window.__conclaveTabs.onNative(msg)` / `window.__conclaveOverview.onNative(msg)`: here a
  * stub records the first and the test plays the second. The pages are served with the
  * Content-Security-Policy the app serves them with, read out of packages/desktop/src/assets.rs, so
  * a script that policy would block fails here as it would in the app.
@@ -41,8 +41,8 @@ const IPC_STUB = `window.__posted = []; Object.defineProperty(window, 'ipc', { v
 declare global {
   interface Window {
     __posted: any[];
-    __codemanTabs: { onNative(msg: unknown): void };
-    __codemanOverview: { onNative(msg: unknown): void };
+    __conclaveTabs: { onNative(msg: unknown): void };
+    __conclaveOverview: { onNative(msg: unknown): void };
     ipc: { postMessage(message: string): void };
   }
 }
@@ -97,7 +97,7 @@ async function open(
   );
   await page.addInitScript(IPC_STUB);
   await page.goto('http://app.test/' + file);
-  const global = file === 'tabs.html' ? '__codemanTabs' : '__codemanOverview';
+  const global = file === 'tabs.html' ? '__conclaveTabs' : '__conclaveOverview';
   return {
     page,
     close: () => ctx.close(),
@@ -785,14 +785,14 @@ async function bothPages(browser: Browser) {
       (await strip.page.$eval('.spin', (e) => getComputedStyle(e).animationName)) === 'none'
   );
   const desc = await strip.page.evaluate(() => {
-    const d = Object.getOwnPropertyDescriptor(window, '__codemanTabs')!;
-    const before = window.__codemanTabs;
+    const d = Object.getOwnPropertyDescriptor(window, '__conclaveTabs')!;
+    const before = window.__conclaveTabs;
     try {
-      (window as any).__codemanTabs = null;
+      (window as any).__conclaveTabs = null;
     } catch {
       /* strict code would throw; the page's own is the point */
     }
-    return { writable: d.writable, configurable: d.configurable, kept: window.__codemanTabs === before };
+    return { writable: d.writable, configurable: d.configurable, kept: window.__conclaveTabs === before };
   });
   check('the strip global cannot be replaced', !desc.writable && !desc.configurable && desc.kept, desc);
   await strip.native('{"type":"state","tabs":[{"id":9,"name":"from a string"}]}');
@@ -814,7 +814,7 @@ async function bothPages(browser: Browser) {
       (await ov.page.$eval('.spin', (e) => getComputedStyle(e).animationName)) === 'none'
   );
   const odesc = await ov.page.evaluate(() => {
-    const d = Object.getOwnPropertyDescriptor(window, '__codemanOverview')!;
+    const d = Object.getOwnPropertyDescriptor(window, '__conclaveOverview')!;
     return { writable: d.writable, configurable: d.configurable };
   });
   check('the overview global cannot be replaced', !odesc.writable && !odesc.configurable, odesc);
@@ -822,7 +822,7 @@ async function bothPages(browser: Browser) {
   await ov.close();
 }
 
-describe('Codeman Desktop server tab pages', () => {
+describe('Conclave Desktop server tab pages', () => {
   let browser: Browser;
 
   beforeAll(async () => {

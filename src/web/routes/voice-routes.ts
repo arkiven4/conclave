@@ -99,7 +99,7 @@ export function registerVoiceRoutes(app: FastifyInstance, ctx: ConfigPort, getHo
     { websocket: true },
     async (socket: WebSocket, req) => {
       // Cross-site upgrade guard first: this socket spends the operator's Claude
-      // subscription, so it must be reachable only from Codeman's own origin.
+      // subscription, so it must be reachable only from Conclave's own origin.
       const policy = getHostPolicy();
       if (!isAllowedRequestHost(req.headers.host, policy) || !isAllowedRequestOrigin(req.headers.origin, policy)) {
         socket.close(4003, 'Forbidden');

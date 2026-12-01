@@ -1,6 +1,6 @@
 # GitHub Copilot CLI sessions
 
-Codeman can drive [GitHub Copilot CLI](https://github.com/github/copilot-cli) (`copilot`,
+Conclave can drive [GitHub Copilot CLI](https://github.com/github/copilot-cli) (`copilot`,
 npm `@github/copilot`) as a session backend, alongside Claude Code, OpenCode, Codex, Gemini,
 Antigravity, Pi, Grok, DeepSeek Harness and OMP. `copilot` is a run mode: its own PTY, its
 own tmux session, its own tab identity (purple, a drawn mark rather than GitHub's logo). It is
@@ -16,7 +16,7 @@ itself is registry data (`src/config/cli-registry/stock.ts`); see
 npm install -g @github/copilot
 ```
 
-CLI management (Settings → Agents & CLIs) can run exactly that for you. Codeman resolves the
+CLI management (Settings → Agents & CLIs) can run exactly that for you. Conclave resolves the
 binary from the server's PATH and the usual npm/nvm prefixes, then runs `copilot --version`
 and accepts it only if the output says `GitHub Copilot CLI <x.y.z>`. A bare `copilot` on PATH
 that answers anything else is ignored. Check what it resolved:
@@ -28,10 +28,10 @@ curl -s localhost:3000/api/copilot/status | jq
 
 ## Authenticate
 
-Codeman never logs Copilot in or stores its credentials.
+Conclave never logs Copilot in or stores its credentials.
 
 - **Interactive.** Run `copilot` once and use `/login` (or `copilot login`), or do it inside a
-  Codeman tab. The token goes to the OS keychain when one is available.
+  Conclave tab. The token goes to the OS keychain when one is available.
 - **Headless server.** There is no keychain on a service, so Copilot offers to keep the token
   as **plain text in `~/.copilot/config.json`** (`authTokens`). That is where it ends up when you
   accept. To keep a token out of a file, set `COPILOT_GITHUB_TOKEN` in the service environment;
@@ -42,7 +42,7 @@ Codeman never logs Copilot in or stores its credentials.
   make them settable on every session. Use `COPILOT_GITHUB_TOKEN`.
 - **No GitHub sign-in is needed** when a session points at your own endpoint (below).
 
-## What Codeman wires up
+## What Conclave wires up
 
 | Thing | Behaviour |
 | --- | --- |
@@ -55,7 +55,7 @@ Codeman never logs Copilot in or stores its credentials.
 | Name | A tab name **you set yourself** is passed as `--name <tab name>`, so Copilot's own session list reads like that tab. An automatic name (`w1-myapp`, or an auto-named title) is not pinned. Copilot refuses `--name` with `--resume`/`--continue`, so it is dropped there and a continued session keeps the name it had. |
 | Working / idle | The footer. A turn shows `◉ Working esc edit prompt` (the dot alternates `◉`/`◎`); the composer is the `❯` between two rules. A tool waiting for approval replaces the composer and reads as idle. |
 | Model detection | The right-hand field of the footer's last row, at rest and mid-turn. |
-| Status probe | `GET /api/copilot/status`, plus an entry in the CLI-installed probes and `codeman doctor`. |
+| Status probe | `GET /api/copilot/status`, plus an entry in the CLI-installed probes and `conclave doctor`. |
 | MCP | The entry declares `mcpConfig` (`~/.copilot/mcp-config.json`, dialect `copilot-json`, relocated by `COPILOT_HOME`), so [MCP server sync](./cli-registry.md) treats it as a target and a source. `copilot mcp disable` is honoured (read from `settings.json`, never written). |
 | Plan usage | The header chip's **Copilot** row: the monthly premium-request quota from `GET https://api.github.com/copilot_internal/user`, read at startup and every 10 minutes with Copilot's own sign-in token (`COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN`, else the plain-text token in `<COPILOT_HOME or ~/.copilot>/config.json`; a sign-in kept in the OS keychain shows no row). On by default, like the Codex usage poll: it rides Plan Usage Limits (`showPlanUsageLimits`), and turning that off stops the request. Read-only, redirects refused, the token never logged or stored; any failure leaves the row out. |
 | Docker | The agent image installs `@github/copilot`. No credential directory is seeded (see below). |
@@ -65,13 +65,13 @@ Codeman never logs Copilot in or stores its credentials.
 With custom model endpoints on, a saved endpoint is offered in the Run menu for Copilot and
 launches straight onto it (no restart; the env is applied before the process starts):
 
-| Codeman field | Variable |
+| Conclave field | Variable |
 | --- | --- |
 | base URL (+ `/v1`) | `COPILOT_PROVIDER_BASE_URL` |
 | key | `COPILOT_PROVIDER_API_KEY` |
 | model | `COPILOT_MODEL` |
 
-`COPILOT_PROVIDER_TYPE` is not set: it defaults to `openai`, which is what a Codeman custom
+`COPILOT_PROVIDER_TYPE` is not set: it defaults to `openai`, which is what a Conclave custom
 endpoint is (llama.cpp, vLLM, Ollama). All of these are privileged env keys.
 
 Checked at the CLI level against a local OpenAI-compatible endpoint (1.0.95): it posted to
@@ -91,7 +91,7 @@ decision, the same one OpenCode needed:
   (`cliMouseTracking` is published as the server strips).
 - **Wheel and touch.** Stripping the DECSETs also stops xterm encoding the wheel, so
   `_shouldForwardWheelToApp` forwards it by hand as SGR reports while Copilot is tracking the
-  mouse; a phone swipe goes through the same gate. Shift+wheel scrolls Codeman's local
+  mouse; a phone swipe goes through the same gate. Shift+wheel scrolls Conclave's local
   history. If the tracking flag is stale after a server restart, the gesture falls back to
   PageUp/PageDown rather than going dead (Copilot pages its own transcript on those keys: three
   PageUp moved a 140-line answer from lines 109-140 to 010-042).
@@ -102,10 +102,10 @@ decision, the same one OpenCode needed:
 - **Scrollbar.** Copilot draws a `┃` gutter at the right edge of every row; the response
   reader strips it.
 
-## `codeman agent` verbs
+## `conclave agent` verbs
 
-The three `CODEMAN_*` variables are exported into every pane, so the
-[session-to-session verbs](../README.md#codeman-agent--session-to-session-verbs-in-every-cli-mode)
+The three `CONCLAVE_*` variables are exported into every pane, so the
+[session-to-session verbs](../README.md#conclave-agent--session-to-session-verbs-in-every-cli-mode)
 work from inside a Copilot tab and against Copilot workers:
 
 - `spawn` waits for the composer. The ready mark is the footer hint `/ commands · ? help`, **not**
@@ -140,7 +140,7 @@ and are not sent there, so there is nothing for the privileged-param clamp to do
 needs its own `copilot` on its own PATH and its own sign-in. This path has unit coverage for the
 built command but was not exercised against a real remote host.
 
-## What Codeman deliberately does NOT wire up
+## What Conclave deliberately does NOT wire up
 
 - **No login or token storage.** See Authenticate.
 - **No bypass inferred.** `--yolo` is sent only by the Run button's `allowAll`, never

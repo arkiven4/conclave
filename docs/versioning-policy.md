@@ -1,6 +1,6 @@
 # Versioning & Stability Policy
 
-Codeman follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`),
+Conclave follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`),
 managed via `@changesets/cli` (see the COM workflow in `CLAUDE.md`).
 
 This document defines **what the version number actually promises** — i.e. which
@@ -17,21 +17,21 @@ incompatible client assumptions we would then be pressured to keep.
 A **MAJOR** bump is required to break any of these after 1.0:
 
 1. **The CLI.** Command names, documented flags, and their behavior for
-   `codeman <command>` (published to npm as `aicodeman`; invoked as `codeman`).
+   `conclave <command>` (published to npm as `conclave`; invoked as `conclave`).
    This is the package's actual public entry point (`bin`).
-   - The package is published to npm as `aicodeman` and installs **both** the
-     `aicodeman` and `codeman` commands (`bin` aliases); `codeman` is the
+   - The package is published to npm as `conclave` and installs **both** the
+     `conclave` and `conclave` commands (`bin` aliases); `conclave` is the
      canonical command used throughout the docs. Renaming either after 1.0 is a
      breaking change.
 2. **The published `xterm-zerolag-input` library**, but on **its own version
-   line** — it is versioned and released independently of the Codeman app. Its
-   1.0 status is a separate decision; the Codeman app reaching 1.0 does *not*
+   line** — it is versioned and released independently of the Conclave app. Its
+   1.0 status is a separate decision; the Conclave app reaching 1.0 does *not*
    imply `xterm-zerolag-input` is 1.0.
 3. **Documented environment variables** that configure deployment:
-   `CODEMAN_PASSWORD`, `CODEMAN_USERNAME`, `CODEMAN_HOST`, `CODEMAN_PORT`,
-   `CODEMAN_INSTANCE`, `CODEMAN_ALLOWED_HOSTS`, `CODEMAN_DATA_DIR`,
-   `CODEMAN_TMUX_SOCKET`, `CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK`,
-   `CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL`, and the `--host` / `--port` /
+   `CONCLAVE_PASSWORD`, `CONCLAVE_USERNAME`, `CONCLAVE_HOST`, `CONCLAVE_PORT`,
+   `CONCLAVE_INSTANCE`, `CONCLAVE_ALLOWED_HOSTS`, `CONCLAVE_DATA_DIR`,
+   `CONCLAVE_TMUX_SOCKET`, `CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK`,
+   `CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL`, and the `--host` / `--port` /
    `--https` / `--allow-unauthenticated-network` /
    `--allow-unauthenticated-tunnel` CLI flags. Removing or changing the meaning
    of one of these is breaking. The two acknowledgements are listed from 1.46.0,
@@ -48,13 +48,13 @@ A **MAJOR** bump is required to break any of these after 1.0:
 5. **The dashboard's `#session=<id>` link.** Opening the dashboard URL with a
    `#session=<id>` fragment selects that session if this client can see it. The
    fragment name and that meaning are stable; see
-   [Opening a session from your own page](extending-codeman.md#opening-a-session-from-your-own-page).
+   [Opening a session from your own page](extending-conclave.md#opening-a-session-from-your-own-page).
 
 ## What SemVer does NOT cover (internal surfaces — may change in any release)
 
 These may change in a **MINOR** (or even PATCH) release without a MAJOR bump:
 
-1. **The `~/.codeman/` state file formats** (`state.json`, `settings.json`,
+1. **The `~/.conclave/` state file formats** (`state.json`, `settings.json`,
    `mux-sessions.json`, etc.). We make a **best-effort** to migrate existing data
    forward (and have done so across renames), but the on-disk schema is not a
    stable contract — do not write tooling that depends on its exact shape.
@@ -63,13 +63,13 @@ These may change in a **MINOR** (or even PATCH) release without a MAJOR bump:
 3. **Experimental / opt-in features**, regardless of the app's version:
    Gesture Control (beta), Agent Teams
    (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`), the native-wrapper window bridge
-   (`window.CodemanHost.openWindow` / `closeWindow` / `focusWindow`), and
+   (`window.ConclaveHost.openWindow` / `closeWindow` / `focusWindow`), and
    anything labeled experimental in the UI or docs. These may change or be
    removed at any time.
 
 ### Experimental agent coordination
 
-`codeman agent inspect`, `codeman agent stage` and `codeman agent submit`, and
+`conclave agent inspect`, `conclave agent stage` and `conclave agent submit`, and
 the matching `GET /api/v1/sessions/:id/inspect`, `POST /api/v1/sessions/:id/stage`
 and `POST /api/v1/sessions/:id/submit` routes (with their `/api` aliases, since
 every `/api` route is also served under `/api/v1`), are labeled experimental, so
@@ -78,7 +78,7 @@ behavior may change or be removed in a MINOR or PATCH release. They are also
 opt-in: the routes answer `403 FORBIDDEN` with a message naming the synced
 `agentCoordinationEnabled` setting (default OFF) until it is turned on, so
 automation cannot come to depend on them without choosing to. Pin a compatible
-Codeman version when automating them. Existing authentication, ownership and
+Conclave version when automating them. Existing authentication, ownership and
 shared response-envelope rules still apply. The session behavior underneath them
 (input revision tracking in the session's write paths, the SubmitVerifier
 re-press going through the shared write boundary) runs for every session and is
@@ -118,7 +118,7 @@ When we need to change a covered surface:
 - A covered surface slated for removal is **deprecated first** — it keeps working
   for at least one MINOR release with a runtime warning and a `CHANGELOG.md` note
   pointing to the replacement — then removed in the next MAJOR.
-- Back-compat migration shims (e.g. the historical Claudeman→Codeman data/socket
+- Back-compat migration shims (e.g. the historical Claudeman→Conclave data/socket
   migration) are kept until a MAJOR boundary, then may be dropped.
 
 ## Pre-1.0 (`0.x`) caveat

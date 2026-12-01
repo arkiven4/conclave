@@ -175,7 +175,7 @@ export function registerGitStatusRoutes(
       console.warn(`[git fetch] Docker case list unreadable, nothing fetched: ${getErrorMessage(err)}`);
       const report = emptyReport('error', {
         error:
-          'Nothing was fetched: Codeman could not read its Docker case list (docker-cases.json), so it cannot tell which folders a container can write to.',
+          'Nothing was fetched: Conclave could not read its Docker case list (docker-cases.json), so it cannot tell which folders a container can write to.',
       });
       if (session.setGitFetchStatus(gitFetchStatusFrom(report, 'click'))) persistAndBroadcastSession(ctx, session);
       return { success: true, data: report };

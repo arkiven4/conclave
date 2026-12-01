@@ -2,8 +2,8 @@
  * @fileoverview Logins for callers that are not a person at a browser, in multi-user mode.
  *
  * 1. **Agent panes.** A local session's pane gets `CONCLAVE_AGENT_TOKEN_FILE`, a 0600 file in the
- *    data dir holding HMAC-SHA256(instance key, session id). Clients (`codeman mcp`, `codeman agent`)
- *    send it as `X-Conclave-Agent-Token` beside `X-Codeman-Parent-Session`; the server recomputes the
+ *    data dir holding HMAC-SHA256(instance key, session id). Clients (`conclave mcp`, `conclave agent`)
+ *    send it as `X-Conclave-Agent-Token` beside `X-Conclave-Parent-Session`; the server recomputes the
  *    HMAC, so nothing per session is stored and a restart changes nothing. The call is signed in as
  *    the session's owner, re-read live (a disabled user fails). The token is never on a command line
  *    (CLAUDE.md: secrets never ride the pane command).

@@ -7,20 +7,20 @@
 //! `session:idle` the server sent never reached it, its own watchdog reopened the
 //! stream 39 seconds later, and in another run a whole turn went unseen. A hidden
 //! window is the normal case for this question, so it is asked natively, of
-//! `api/sessions`, a stable route that works with any Codeman, and of
+//! `api/sessions`, a stable route that works with any Conclave, and of
 //! `api/approvals`, the list the page itself builds its red and yellow tabs from
 //! when it loads. A server from before that list has no such route, which reads
 //! as no alerts.
 //!
 //! A login has a price here that a single request does not show. A request with
-//! a good password and no session cookie makes Codeman create a login session,
+//! a good password and no session cookie makes Conclave create a login session,
 //! it keeps 100 of them, and the oldest goes first, so asking every two seconds
 //! with the password alone would log every browser out within minutes. So the
-//! cookie of the first answer goes along from then on, and Codeman reads the
+//! cookie of the first answer goes along from then on, and Conclave reads the
 //! cookie first: the password is only used when the cookie has lapsed (a server
 //! restart), and then it creates the one new session that replaces it. Sending
 //! both also means a stale cookie costs no failed login. A refused login ends
-//! the polling for good, since Codeman counts each one against the login rate
+//! the polling for good, since Conclave counts each one against the login rate
 //! limit (see `probe`).
 
 use serde::Deserialize;
@@ -33,7 +33,7 @@ pub const POLL_EVERY: Duration = Duration::from_secs(2);
 const TIMEOUT: Duration = Duration::from_secs(5);
 const SESSIONS_PATH: &str = "api/sessions";
 const APPROVALS_PATH: &str = "api/approvals";
-const COOKIE_NAME: &str = "codeman_session";
+const COOKIE_NAME: &str = "conclave_session";
 
 /// What the agents on a server are doing. Any number of these can be true.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -67,7 +67,7 @@ struct Session {
     mode: String,
 }
 
-/// Codeman wraps the list in its API envelope, and older servers sent it bare.
+/// Conclave wraps the list in its API envelope, and older servers sent it bare.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Sessions {
@@ -260,14 +260,14 @@ pub fn read_detail(sessions_body: &str, approvals_body: Option<&str>) -> Option<
     Some(Detail { sessions: rows })
 }
 
-/// `name=value` out of a `Set-Cookie` header, for Codeman's session cookie.
+/// `name=value` out of a `Set-Cookie` header, for Conclave's session cookie.
 fn session_cookie(header: &str) -> Option<&str> {
     let pair = header.split(';').next()?.trim();
     let (name, value) = pair.split_once('=')?;
     (name == COOKIE_NAME && !value.is_empty()).then_some(pair)
 }
 
-/// A refused login: Codeman counts each against the login rate limit, so the
+/// A refused login: Conclave counts each against the login rate limit, so the
 /// polling ends.
 fn refused(status: u16) -> bool {
     matches!(status, 401 | 403 | 429)
@@ -400,10 +400,10 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     /// The start of a real answer of `GET /api/sessions`, captured from a
-    /// server: other fields around the two that matter, in Codeman's envelope.
+    /// server: other fields around the two that matter, in Conclave's envelope.
     const REAL_ANSWER: &str = r#"{"success":true,"data":[{"id":"0f8d0215-661e-4a1c-bfad-d7f6fd2ed4b5",
-        "pid":61017,"status":"busy","workingDir":"/Users/lee/codeman-cases/testcase",
-        "paneCwd":"/Users/lee/codeman-cases/testcase","currentTaskId":null,"mode":"opencode"}]}"#;
+        "pid":61017,"status":"busy","workingDir":"/Users/lee/conclave-cases/testcase",
+        "paneCwd":"/Users/lee/conclave-cases/testcase","currentTaskId":null,"mode":"opencode"}]}"#;
 
     #[test]
     fn reads_the_answer_a_real_server_gives() {
@@ -457,14 +457,14 @@ mod tests {
     }
 
     #[test]
-    fn finds_codemans_cookie_in_a_set_cookie_header() {
+    fn finds_conclaves_cookie_in_a_set_cookie_header() {
         assert_eq!(
-            session_cookie("codeman_session=abc123; Max-Age=86400; Path=/; HttpOnly; SameSite=Lax"),
-            Some("codeman_session=abc123")
+            session_cookie("conclave_session=abc123; Max-Age=86400; Path=/; HttpOnly; SameSite=Lax"),
+            Some("conclave_session=abc123")
         );
-        assert_eq!(session_cookie("codeman_session=abc123"), Some("codeman_session=abc123"));
+        assert_eq!(session_cookie("conclave_session=abc123"), Some("conclave_session=abc123"));
         assert_eq!(session_cookie("other=1; Path=/"), None);
-        assert_eq!(session_cookie("codeman_session=; Max-Age=0"), None);
+        assert_eq!(session_cookie("conclave_session=; Max-Age=0"), None);
         assert_eq!(session_cookie(""), None);
     }
 
@@ -596,9 +596,9 @@ mod tests {
     fn keeps_one_login_session_across_polls() {
         let body = r#"{"success":true,"data":[{"status":"busy","mode":"claude"}]}"#;
         let (port, seen) = serve(vec![
-            ok("Set-Cookie: codeman_session=first; Max-Age=86400; Path=/\r\n", body),
-            ok("Set-Cookie: codeman_session=first; Max-Age=86400; Path=/\r\n", body),
-            ok("Set-Cookie: codeman_session=second; Max-Age=86400; Path=/\r\n", EMPTY),
+            ok("Set-Cookie: conclave_session=first; Max-Age=86400; Path=/\r\n", body),
+            ok("Set-Cookie: conclave_session=first; Max-Age=86400; Path=/\r\n", body),
+            ok("Set-Cookie: conclave_session=second; Max-Age=86400; Path=/\r\n", EMPTY),
             ok("", EMPTY),
         ]);
         let server = Url::parse(&format!("http://127.0.0.1:{port}/")).unwrap();
@@ -611,10 +611,10 @@ mod tests {
         let seen = seen.lock().unwrap();
         let cookie = |n: usize| seen[n].iter().find(|h| h.starts_with("cookie:")).cloned();
         assert_eq!(cookie(0), None);
-        assert_eq!(cookie(1).as_deref(), Some("cookie: codeman_session=first"));
-        assert_eq!(cookie(2).as_deref(), Some("cookie: codeman_session=first"));
+        assert_eq!(cookie(1).as_deref(), Some("cookie: conclave_session=first"));
+        assert_eq!(cookie(2).as_deref(), Some("cookie: conclave_session=first"));
         // A server restart hands out a new one; a response without one keeps it.
-        assert_eq!(cookie(3).as_deref(), Some("cookie: codeman_session=second"));
+        assert_eq!(cookie(3).as_deref(), Some("cookie: conclave_session=second"));
         assert!(seen.iter().all(|h| h.contains(&"authorization: basic abc".to_string())));
         assert!(seen[0][0].starts_with("get /api/sessions "), "{:?}", seen[0][0]);
     }
@@ -622,10 +622,10 @@ mod tests {
     #[test]
     fn asks_under_the_servers_base_path() {
         let (port, seen) = serve(vec![ok("", EMPTY)]);
-        let server = Url::parse(&format!("http://127.0.0.1:{port}/codeman/")).unwrap();
+        let server = Url::parse(&format!("http://127.0.0.1:{port}/conclave/")).unwrap();
         assert_eq!(Poller::new(&server, None, false).unwrap().poll(), plain(false));
         let seen = seen.lock().unwrap();
-        assert!(seen[0][0].starts_with("get /codeman/api/sessions "), "{:?}", seen[0][0]);
+        assert!(seen[0][0].starts_with("get /conclave/api/sessions "), "{:?}", seen[0][0]);
         assert!(!seen[0].iter().any(|h| h.starts_with("authorization:")));
     }
 

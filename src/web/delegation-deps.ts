@@ -1,9 +1,9 @@
 /**
- * @fileoverview The server side of AgentMeet delegation (src/agents/delegation.ts) and the usage monitor
+ * @fileoverview The server side of Conclave delegation (src/agents/delegation.ts) and the usage monitor
  * (src/agents/usage-monitor.ts). Worker and probe sessions start through the SAME routes a user would use
  * (worktree create, POST /api/quick-start, POST /api/sessions), in-process, so every check those routes
  * make still applies. A background start (the watcher) has no request to borrow credentials from, so it
- * presents the server's own login (env), as `codeman agent` does.
+ * presents the server's own login (env), as `conclave agent` does.
  */
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -44,19 +44,16 @@ interface Ctx {
 
 /** Basic credentials of this server, when it has a password (single-user mode). */
 export function internalAuthHeaders(): Record<string, string> {
-  const pass = process.env.CODEMAN_PASSWORD;
+  const pass = process.env.CONCLAVE_PASSWORD;
   // Multi-user mode has no shared password: this process signs its own calls (conclave-auth.ts).
   if (!pass) return internalHeader();
-  const user = process.env.CODEMAN_USERNAME || 'admin';
+  const user = process.env.CONCLAVE_USERNAME || 'admin';
   return { authorization: `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}` };
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export function createAgentMeetRuntime(
-  app: FastifyInstance,
-  ctx: Ctx
-): { deps: DelegationDeps; monitor: UsageMonitor } {
+export function createConclaveRuntime(app: FastifyInstance, ctx: Ctx): { deps: DelegationDeps; monitor: UsageMonitor } {
   // Fastify refuses an empty body under a JSON content-type, so a bodyless call (DELETE) must not send one.
   const headers = (body?: unknown) =>
     body === undefined ? internalAuthHeaders() : { 'content-type': 'application/json', ...internalAuthHeaders() };

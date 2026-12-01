@@ -151,7 +151,7 @@ describe('which dead sessions may be rebuilt', () => {
     expect(planRebootRestore(['d'], persisted, () => true).skipped[0].reason).toBe('remote-or-docker');
   });
 
-  it('refuses an adopted session: Codeman never started the process it wrapped', () => {
+  it('refuses an adopted session: Conclave never started the process it wrapped', () => {
     const persisted = {
       a: persistedSession({
         id: 'a',
@@ -335,7 +335,7 @@ describe('which conversation a rebuilt pane resumes', () => {
 });
 
 describe('the recovery construction path can create a resumed pane', () => {
-  const workingDir = join(homedir(), 'codeman-cases', 'reboot-restore-spike');
+  const workingDir = join(homedir(), 'conclave-cases', 'reboot-restore-spike');
   const sessions: Session[] = [];
 
   afterEach(() => {

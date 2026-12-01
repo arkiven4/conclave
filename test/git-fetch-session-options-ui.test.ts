@@ -31,7 +31,7 @@ type TestApp = Record<string, unknown> & {
 };
 
 let dom: JSDOM;
-let CodemanApp: { prototype: object };
+let ConclaveApp: { prototype: object };
 
 beforeAll(async () => {
   dom = new JSDOM(readFileSync(resolve(PUBLIC, 'index.html'), 'utf8'), {
@@ -49,7 +49,7 @@ beforeAll(async () => {
   for (const file of ['constants.js', 'app.js', 'session-ui.js']) {
     vm.runInContext(readFileSync(resolve(PUBLIC, file), 'utf8'), context, { filename: file });
   }
-  CodemanApp = vm.runInContext('CodemanApp', context);
+  ConclaveApp = vm.runInContext('ConclaveApp', context);
 });
 
 afterAll(() => dom.window.close());
@@ -62,7 +62,7 @@ const el = <T extends HTMLElement = HTMLInputElement>(id: string) => dom.window.
 
 /** An app with the Git tab open on SID and everything the update path draws besides it stubbed. */
 function openGitTab(): TestApp {
-  const app = Object.create(CodemanApp.prototype) as TestApp;
+  const app = Object.create(ConclaveApp.prototype) as TestApp;
   Object.assign(app, {
     sessions: new Map(),
     _closingSessions: new Set(),

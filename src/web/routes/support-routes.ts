@@ -1,7 +1,7 @@
 /**
  * @fileoverview Support agent routes (BRAINSTORM W, `src/agents/support.ts`). Admin only in multi-user
  * mode, like every agent route (`agentGate`), and for the user only: a call from inside an agent
- * session (`X-Codeman-Parent-Session`) is refused, so no agent can ask Support for a change or apply one.
+ * session (`X-Conclave-Parent-Session`) is refused, so no agent can ask Support for a change or apply one.
  *
  * - GET  /api/support                  { available, reason?, tickets }
  * - POST /api/support                  { text } start a request

@@ -1,6 +1,6 @@
 /**
- * @fileoverview AgentMeet insights and learning graph (BRAINSTORM.md P2 #5, #6). Read only: counters come
- * from Codeman's per-session counters (live sessions) or the copy saved on the agent's session entry when
+ * @fileoverview Conclave insights and learning graph (BRAINSTORM.md P2 #5, #6). Read only: counters come
+ * from Conclave's per-session counters (live sessions) or the copy saved on the agent's session entry when
  * a session closed; skill use from `skill-usage.json`; reviews from `review-state.json`.
  */
 import { taskCounts } from './task-store.js';
@@ -62,7 +62,7 @@ export async function agentInsights(agentId: string, live: (sessionId: string) =
     if (c) liveCount++;
     let u = c ?? s.usage;
     if (s.goal) goals++;
-    // The interactive CLI no longer prints tokens to the terminal, so Codeman's counters stay 0 there.
+    // The interactive CLI no longer prints tokens to the terminal, so Conclave's counters stay 0 there.
     if (s.workingDir && !(u?.inputTokens || u?.outputTokens)) {
       const t = await transcriptTokens(
         join(claudeProjectsDir(), claudeProjectDirName(s.workingDir), `${s.sessionId}.jsonl`)

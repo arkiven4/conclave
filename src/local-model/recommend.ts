@@ -121,7 +121,7 @@ export const MAX_ALTERNATIVES = 11;
 /** A memory size of at least this many GB (as sold) gets 3/4 of its memory as device limit, below it 2/3. */
 const LARGE_LIMIT_FROM_GB = 36;
 
-/** The memory the system, Codeman, a browser and the agent keep for themselves, by the size the Mac is sold as. */
+/** The memory the system, Conclave, a browser and the agent keep for themselves, by the size the Mac is sold as. */
 function reserveBytes(memClassGb: number): number {
   if (memClassGb <= 18) return 6 * GIB;
   if (memClassGb <= 48) return 8 * GIB;

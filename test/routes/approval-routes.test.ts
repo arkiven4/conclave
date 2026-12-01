@@ -687,13 +687,13 @@ describe('approval routes: multi-user scoping', () => {
   const saved: Record<string, string | undefined> = {};
 
   beforeEach(() => {
-    saved.CODEMAN_MULTIUSER = process.env.CODEMAN_MULTIUSER;
-    process.env.CODEMAN_MULTIUSER = '1';
+    saved.CONCLAVE_MULTIUSER = process.env.CONCLAVE_MULTIUSER;
+    process.env.CONCLAVE_MULTIUSER = '1';
   });
 
   afterEach(() => {
-    if (saved.CODEMAN_MULTIUSER === undefined) delete process.env.CODEMAN_MULTIUSER;
-    else process.env.CODEMAN_MULTIUSER = saved.CODEMAN_MULTIUSER;
+    if (saved.CONCLAVE_MULTIUSER === undefined) delete process.env.CONCLAVE_MULTIUSER;
+    else process.env.CONCLAVE_MULTIUSER = saved.CONCLAVE_MULTIUSER;
     for (const item of approvalInbox.listPending()) {
       approvalInbox.resolveForSession(item.sessionId, 'dismissed');
     }

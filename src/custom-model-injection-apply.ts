@@ -37,7 +37,7 @@ export function customModelConfigDir(sessionId: string): string {
  * `~/.pi`, etc.), it is just no longer the only directory touched.
  *
  * pi and omp embed the API key literally in the file, so the tree is written
- * 0700/0600 like every other secret-bearing file under `~/.codeman`; the chmod
+ * 0700/0600 like every other secret-bearing file under `~/.conclave`; the chmod
  * covers a re-apply onto a file that already exists (`mode` only applies at
  * creation).
  */
@@ -124,7 +124,7 @@ function linkRealHomeEntry(target: string, link: string, isDir: boolean): void {
 }
 
 /**
- * Real, shared Claude config directory Codeman's own host process runs under — honors
+ * Real, shared Claude config directory Conclave's own host process runs under — honors
  * `CLAUDE_CONFIG_DIR` the same way `claude-credentials.ts`'s `claudeCredentialsPath()`
  * does, so the symlink below points at wherever `~/.claude/projects` actually lives
  * rather than assuming the plain default.

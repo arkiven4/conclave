@@ -1,6 +1,6 @@
 /**
  * @fileoverview Offline reader for saved Codex conversations, behind
- * `codeman history read` (`cli-history.ts`). It reads rollout JSONL files from
+ * `conclave history read` (`cli-history.ts`). It reads rollout JSONL files from
  * disk directly: no HTTP route, no running server and no managed session.
  *
  * ## Selecting conversations

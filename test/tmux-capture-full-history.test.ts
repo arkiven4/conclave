@@ -320,7 +320,7 @@ describe('how many tmux calls one visible-frame capture makes', () => {
 
   it('makes ONE call when the combined output splits', () => {
     const tmux = new ScriptedTmux(() => '› hello\n  footer\n7 0 100 20 0 0\n');
-    expect(tmux.capturePaneBuffer('codeman-12345678')).toContain('hello');
+    expect(tmux.capturePaneBuffer('conclave-12345678')).toContain('hello');
     expect(tmux.calls).toEqual(['combined']);
   });
 
@@ -330,7 +330,7 @@ describe('how many tmux calls one visible-frame capture makes', () => {
       const tmux = new ScriptedTmux(() => {
         throw Object.assign(new Error('spawnSync /bin/sh ETIMEDOUT'), { code: 'ETIMEDOUT' });
       });
-      expect(tmux.capturePaneBuffer('codeman-12345678')).toBeNull();
+      expect(tmux.capturePaneBuffer('conclave-12345678')).toBeNull();
       expect(tmux.calls).toEqual(['combined']);
       expect(errors).toHaveBeenCalledTimes(1);
     } finally {
@@ -342,13 +342,13 @@ describe('how many tmux calls one visible-frame capture makes', () => {
     const tmux = new ScriptedTmux((cmd) =>
       cmd.includes(' \\; ') ? '› hello\n  footer\n' : cmd.includes('display-message') ? '7 0 100 20 0 0\n' : '› hello\n'
     );
-    expect(tmux.capturePaneBuffer('codeman-12345678')).toContain('hello');
+    expect(tmux.capturePaneBuffer('conclave-12345678')).toContain('hello');
     expect(tmux.calls).toEqual(['combined', 'capture', 'cursor']);
   });
 
   it('keeps the full-history path on its two calls', () => {
     const tmux = new ScriptedTmux((cmd) => (cmd.includes('display-message') ? '0 0 80 24 0 0\n' : 'row\n'));
-    tmux.capturePaneBuffer('codeman-12345678', undefined, { fullHistory: true });
+    tmux.capturePaneBuffer('conclave-12345678', undefined, { fullHistory: true });
     expect(tmux.calls).toEqual(['capture', 'cursor']);
   });
 });

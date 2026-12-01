@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Codeman Universal Installer
-# https://github.com/Ark0N/Codeman
+# Conclave Universal Installer
+# https://github.com/arkiven4/conclave
 #
-# Usage: curl -fsSL https://getcodeman.com/install | bash
-#        curl -fsSL https://getcodeman.com/install | bash -s -- [flags] [subcommand]
+# Usage: curl -fsSL https://raw.githubusercontent.com/arkiven4/conclave/main/install.sh | bash
+#        curl -fsSL https://raw.githubusercontent.com/arkiven4/conclave/main/install.sh | bash -s -- [flags] [subcommand]
 #
 # The flow: look at what is already on the machine, ask at most three
 # questions (how the dashboard is reached, optionally what to call this
-# machine on your tailnet, whether to run Codeman as a service), then do all
+# machine on your tailnet, whether to run Conclave as a service), then do all
 # the work unattended and end on the URL, with a QR code for your phone.
 #
 # Flags (each has an environment-variable twin, listed below):
@@ -15,8 +15,8 @@
 #   --name <n> | --no-rename        Rename this machine on the tailnet / never ask (question 2)
 #   --service | --run | --no-start  What to do at the end (question 3)
 #   --yes, -y                       Take every default; still waits on a Tailscale login URL
-#   --password <p>                  Dashboard password (visible in `ps`; prefer CODEMAN_PASSWORD)
-#   --port <n>                      Port Codeman listens on (default 3000)
+#   --password <p>                  Dashboard password (visible in `ps`; prefer CONCLAVE_PASSWORD)
+#   --port <n>                      Port Conclave listens on (default 3000)
 #   --no-admin                      Never use sudo or Homebrew: download Node.js and tmux into
 #                                   the home folder instead (chosen by itself when this account
 #                                   has no administrator rights)
@@ -27,40 +27,40 @@
 #   --help, -h                      Print this text
 #
 # Environment variables:
-#   CODEMAN_NONINTERACTIVE=1  - Skip all prompts and accept their defaults
+#   CONCLAVE_NONINTERACTIVE=1  - Skip all prompts and accept their defaults
 #                               (CI/automation). Required for headless runs
 #                               that need system changes (sudo package
 #                               installs, AI CLI download); without it those
 #                               steps abort instead of running silently.
 #                               Never installs Tailscale, never renames.
-#   CODEMAN_INSTALL_DIR       - Custom install directory (default: ~/.codeman/app)
-#   CODEMAN_SKIP_SYSTEMD=1    - Skip systemd/launchd service setup prompt
-#   CODEMAN_NODE_VERSION      - Node.js major version to install (default: 22)
-#   CODEMAN_REPO_URL          - Custom git repository URL (default: upstream Codeman)
-#   CODEMAN_BRANCH            - Git branch to install (default: master)
-#   CODEMAN_HOST              - Preset the network binding and skip the prompt
+#   CONCLAVE_INSTALL_DIR       - Custom install directory (default: ~/.conclave/app)
+#   CONCLAVE_SKIP_SYSTEMD=1    - Skip systemd/launchd service setup prompt
+#   CONCLAVE_NODE_VERSION      - Node.js major version to install (default: 22)
+#   CONCLAVE_REPO_URL          - Custom git repository URL (default: upstream Conclave)
+#   CONCLAVE_BRANCH            - Git branch to install (default: master)
+#   CONCLAVE_HOST              - Preset the network binding and skip the prompt
 #                               (0.0.0.0 for LAN access, 127.0.0.1 for local-only)
-#   CODEMAN_PASSWORD          - Preset the dashboard password
-#   CODEMAN_PORT              - Port Codeman listens on (default 3000); written
+#   CONCLAVE_PASSWORD          - Preset the dashboard password
+#   CONCLAVE_PORT              - Port Conclave listens on (default 3000); written
 #                               into the service and used as the serve target
-#   CODEMAN_TAILSCALE=1       - Preset the Tailscale choice: bind loopback and
+#   CONCLAVE_TAILSCALE=1       - Preset the Tailscale choice: bind loopback and
 #                               front it with `tailscale serve` HTTPS (never
 #                               installs Tailscale in non-interactive runs)
-#   CODEMAN_TAILSCALE_NAME    - Rename this machine on the tailnet (same as --name)
-#   CODEMAN_NO_ADMIN          - 1: install without administrator rights (same as
+#   CONCLAVE_TAILSCALE_NAME    - Rename this machine on the tailnet (same as --name)
+#   CONCLAVE_NO_ADMIN          - 1: install without administrator rights (same as
 #                               --no-admin); 0: always use system packages, even
 #                               when this account looks like it has no such rights
-#   CODEMAN_TARBALL_URL       - Source archive (.tar.gz) to install from when no
+#   CONCLAVE_TARBALL_URL       - Source archive (.tar.gz) to install from when no
 #                               working git is available (default: the GitHub
-#                               archive of CODEMAN_REPO_URL at CODEMAN_BRANCH)
-#   CODEMAN_AI_CLI            - Same as --ai-cli
-#   CODEMAN_PROGRESS=1        - Same as --progress
+#                               archive of CONCLAVE_REPO_URL at CONCLAVE_BRANCH)
+#   CONCLAVE_AI_CLI            - Same as --ai-cli
+#   CONCLAVE_PROGRESS=1        - Same as --progress
 #
 # Subcommands:
 #   install.sh update       - Update an existing install
 #   install.sh uninstall    - Remove services, symlinks and (optionally) data
 #   install.sh tailscale    - Set up (or repair) Tailscale HTTPS access for an existing install
-#   install.sh name [<n>]   - Rename this machine on your tailnet (default: codeman-<hostname>)
+#   install.sh name [<n>]   - Rename this machine on your tailnet (default: conclave-<hostname>)
 #   install.sh status       - Print the URLs, the QR code and how to manage the service
 #   install.sh cloudflared  - Install cloudflared for the in-app Cloudflare tunnel
 #   install.sh preflight    - Print what is on this machine as JSON; changes nothing
@@ -71,7 +71,7 @@ set -euo pipefail
 # Configuration
 # ============================================================================
 
-INSTALL_DIR="${CODEMAN_INSTALL_DIR:-$HOME/.codeman/app}"
+INSTALL_DIR="${CONCLAVE_INSTALL_DIR:-$HOME/.conclave/app}"
 # "$INSTALL_DIR.new" and ".old" must sit beside the install: with a trailing
 # slash they land inside it, and every archive update fails at the final swap.
 while [[ "$INSTALL_DIR" == */ && "$INSTALL_DIR" != "/" ]]; do
@@ -80,24 +80,24 @@ done
 # `docker run -u` gives a process no USER, and set -u turns every message that
 # prints it into a crash.
 USER="${USER:-$(id -un 2>/dev/null || true)}"
-REPO_URL="${CODEMAN_REPO_URL:-https://github.com/Ark0N/Codeman.git}"
-BRANCH="${CODEMAN_BRANCH:-master}"
+REPO_URL="${CONCLAVE_REPO_URL:-https://github.com/arkiven4/conclave.git}"
+BRANCH="${CONCLAVE_BRANCH:-master}"
 MIN_NODE_VERSION=18
-TARGET_NODE_VERSION="${CODEMAN_NODE_VERSION:-22}"
-NONINTERACTIVE="${CODEMAN_NONINTERACTIVE:-0}"
-SKIP_SYSTEMD="${CODEMAN_SKIP_SYSTEMD:-0}"
+TARGET_NODE_VERSION="${CONCLAVE_NODE_VERSION:-22}"
+NONINTERACTIVE="${CONCLAVE_NONINTERACTIVE:-0}"
+SKIP_SYSTEMD="${CONCLAVE_SKIP_SYSTEMD:-0}"
 
 # Install without administrator rights (see "No-admin route" below): 1 = on
 # (--no-admin), 0 = never, empty = decided from what this account may do
 # (resolve_admin_mode). NO_ADMIN_REASON is the one-line "why" shown to the user.
-NO_ADMIN="${CODEMAN_NO_ADMIN:-}"
+NO_ADMIN="${CONCLAVE_NO_ADMIN:-}"
 NO_ADMIN_REASON=""
 # The one reason that can be wrong, so the messages name a way back for it
 # (no_admin_override_hint).
 NO_ADMIN_UNCONFIRMED="could not confirm that this account may use sudo"
 # Where the no-admin route keeps what it downloads (Node.js, tmux). Inside the
-# data directory, so one folder holds everything Codeman put on the machine.
-RUNTIME_DIR="$HOME/.codeman/runtime"
+# data directory, so one folder holds everything Conclave put on the machine.
+RUNTIME_DIR="$HOME/.conclave/runtime"
 # The tmux project's own binaries (https://github.com/tmux/tmux-builds). It
 # publishes no checksum file, so the SHA-256 of every asset of this version is
 # pinned in tmux_build_sha256 and a download that does not match is refused.
@@ -139,14 +139,14 @@ TS_NEED_ROOT="0"
 # applied after the build (tailscale_apply). TS_READY=1 means preflight passed
 # (installed, logged in, HTTPS certs on) and a serve shape was chosen.
 # TS_SERVE_MODE: keep (our mapping already exists), root (https://<node>),
-# path (https://<node>/codeman, when :443 already belongs to another app),
+# path (https://<node>/conclave, when :443 already belongs to another app),
 # port (https://<node>:<TS_SERVE_PORT>), replace (take :443 over).
 TS_READY="0"
 TS_SERVE_MODE=""
-TS_SERVE_PATH="/codeman"
+TS_SERVE_PATH="/conclave"
 TS_SERVE_PORT="8443"
-# --name / CODEMAN_TAILSCALE_NAME, and --no-rename.
-TS_NAME="${CODEMAN_TAILSCALE_NAME:-}"
+# --name / CONCLAVE_TAILSCALE_NAME, and --no-rename.
+TS_NAME="${CONCLAVE_TAILSCALE_NAME:-}"
 TS_NO_RENAME="0"
 # Set to 1 when a rename took our serve mapping down (it is keyed by the old
 # name), so the caller knows to re-add it and never adds one that was not there.
@@ -155,9 +155,9 @@ TS_MAPPING_REMOVED_BY_RENAME="0"
 TS_HTTPS_POLL_INTERRUPTED="0"
 # Where a rename is recorded so uninstall can offer to undo it (tailscaled does
 # not remember previous names).
-TS_RENAME_RECORD="$HOME/.codeman/tailscale-rename"
+TS_RENAME_RECORD="$HOME/.conclave/tailscale-rename"
 
-# Sub-path Codeman is mounted under ('' for the root). Set by
+# Sub-path Conclave is mounted under ('' for the root). Set by
 # tailscale_choose_mapping (path mode) or read back from the service file.
 BIND_BASE_URL=""
 EXISTING_BASE_URL=""
@@ -167,18 +167,18 @@ EXISTING_VERSION=""
 # Answer presets from flags. LAUNCH_PRESET: 1 = run now, 2 = service, 3 = do
 # not start. ASSUME_YES=1 (--yes) takes every prompt's default but keeps the
 # terminal (a Tailscale login URL still waits for a human), unlike
-# CODEMAN_NONINTERACTIVE, which is the CI contract and never installs Tailscale.
+# CONCLAVE_NONINTERACTIVE, which is the CI contract and never installs Tailscale.
 LAUNCH_PRESET=""
 ASSUME_YES="0"
 # Set by parse_flags when a flag asks to change how an existing install is
 # reached or run, so a bare re-run takes the full flow instead of a quiet update.
 RECONFIGURE="0"
-# --ai-cli / CODEMAN_AI_CLI: answers the AI CLI menu, with a catalogue id or
+# --ai-cli / CONCLAVE_AI_CLI: answers the AI CLI menu, with a catalogue id or
 # "none". Empty means ask. Consent comes with the flag, so unlike the
-# CODEMAN_NONINTERACTIVE default it installs exactly what was named.
-AI_CLI_CHOICE="${CODEMAN_AI_CLI:-}"
-# --progress / CODEMAN_PROGRESS=1: see progress_phase.
-PROGRESS="${CODEMAN_PROGRESS:-0}"
+# CONCLAVE_NONINTERACTIVE default it installs exactly what was named.
+AI_CLI_CHOICE="${CONCLAVE_AI_CLI:-}"
+# --progress / CONCLAVE_PROGRESS=1: see progress_phase.
+PROGRESS="${CONCLAVE_PROGRESS:-0}"
 SUBCOMMAND=""
 SUBCOMMAND_ARG=""
 # Answers to question 3 (choose_launch_mode): LAUNCH_CHOICE 1/2/3 as above,
@@ -189,7 +189,7 @@ SERVICE_TYPE=""
 
 # Everything the unattended steps print goes here; the terminal gets one line
 # per step and the tail of this file on failure.
-LOG_FILE="$HOME/.codeman/install.log"
+LOG_FILE="$HOME/.conclave/install.log"
 SUDO_KEEPALIVE_PID=""
 SPINNER_PID=""
 # Set once the work phase (clone/build) has begun; gates the cleanup trap's
@@ -205,7 +205,7 @@ MISSING_PKGS=""
 TS_STATE="absent"
 
 # puppeteer is a devDependency used only by scripts/browser-comparison.mjs — its
-# ~150MB chrome-headless-shell download is never needed to build or run Codeman.
+# ~150MB chrome-headless-shell download is never needed to build or run Conclave.
 # Skipping it avoids a slow download and a fatal install failure when a prior
 # download left a corrupt cache (folder present, executable missing). Respect an
 # explicit caller override so contributors can still fetch the browser if needed.
@@ -287,21 +287,21 @@ warn() {
 error() {
     echo -e "${RED}Error:${NC} $1" >&2
     if [[ "$PROGRESS" == "1" ]]; then
-        printf '@@codeman error %s\n' "${1//$'\n'/ }" >&2
+        printf '@@conclave error %s\n' "${1//$'\n'/ }" >&2
     fi
 }
 
 # progress_phase <name>: tell the desktop app which part of the install has
-# begun. The protocol is one line, `@@codeman phase <name>`, for each of
+# begun. The protocol is one line, `@@conclave phase <name>`, for each of
 # runtime, agent, source, packages, build, service and done, always in that
-# order, and `@@codeman error <text>` for each error() above. A phase runs until
+# order, and `@@conclave error <text>` for each error() above. A phase runs until
 # the next one starts; a run that ends without `done` failed. A phase with
 # nothing to do may be skipped. The app ignores a name it does not know, so a
 # new phase needs no new app, but `done` must stay the last thing main() reports.
 # On stderr, because this can be reached inside a $( ) that captures stdout.
 progress_phase() {
     if [[ "$PROGRESS" == "1" ]]; then
-        printf '@@codeman phase %s\n' "$1" >&2
+        printf '@@conclave phase %s\n' "$1" >&2
     fi
     return 0
 }
@@ -326,12 +326,12 @@ print_security_notice() {
         echo ""
         echo -e "  Fix it by setting a password (takes 30 seconds):"
         echo -e "    ${CYAN}•${NC} re-run the installer and choose a password, or"
-        echo -e "    ${CYAN}•${NC} add ${CYAN}Environment=CODEMAN_PASSWORD=<yours>${NC} to the service"
-        echo -e "  Or switch back to local-only: ${CYAN}CODEMAN_HOST=127.0.0.1${NC}"
+        echo -e "    ${CYAN}•${NC} add ${CYAN}Environment=CONCLAVE_PASSWORD=<yours>${NC} to the service"
+        echo -e "  Or switch back to local-only: ${CYAN}CONCLAVE_HOST=127.0.0.1${NC}"
         echo -e "  ${DIM}Details: docs/security-architecture.md${NC}"
     elif [[ "$BIND_HOST" == "0.0.0.0" ]]; then
         echo -e "  ${YELLOW}${BOLD}Security:${NC}"
-        echo -e "    The dashboard is reachable from your network at port ${CODEMAN_PORT:-3000} and is"
+        echo -e "    The dashboard is reachable from your network at port ${CONCLAVE_PORT:-3000} and is"
         echo -e "    password-protected (user ${BOLD}admin${NC}). Keep that password strong:"
         echo -e "    whoever logs in can run commands through your agents."
         echo -e "    For access from OUTSIDE your network, prefer Tailscale or a tunnel."
@@ -346,20 +346,20 @@ print_security_notice() {
         fi
         if [[ -n "$notice_ts_url" ]]; then
             echo -e "  ${YELLOW}${BOLD}Security:${NC}"
-            echo -e "    Codeman binds ${BOLD}127.0.0.1${NC}, fronted by Tailscale serve:"
+            echo -e "    Conclave binds ${BOLD}127.0.0.1${NC}, fronted by Tailscale serve:"
             echo -e "    reachable at ${BOLD}$notice_ts_url${NC} (HTTPS, your tailnet only)."
-            echo -e "    Tailscale authenticates every device before traffic reaches Codeman."
+            echo -e "    Tailscale authenticates every device before traffic reaches Conclave."
             echo -e "    ${DIM}Details: docs/security-architecture.md${NC}"
         else
             echo -e "  ${YELLOW}${BOLD}Security:${NC}"
-            echo -e "    Codeman binds ${BOLD}127.0.0.1${NC} (this machine only) — no password needed by default."
+            echo -e "    Conclave binds ${BOLD}127.0.0.1${NC} (this machine only) — no password needed by default."
             echo -e "    To reach it from another device, do ONE of:"
             if check_tailscale; then
                 echo -e "      ${CYAN}•${NC} ${CYAN}bash $INSTALL_DIR/install.sh tailscale${NC}   ${DIM}(Tailscale is installed here; HTTPS, recommended)${NC}, or"
             else
                 echo -e "      ${CYAN}•${NC} tailscale serve / cloudflared tunnel   ${DIM}(recommended)${NC}, or"
             fi
-            echo -e "      ${CYAN}•${NC} ${CYAN}codeman web --host 0.0.0.0${NC}  AND set ${CYAN}CODEMAN_PASSWORD${NC}"
+            echo -e "      ${CYAN}•${NC} ${CYAN}conclave web --host 0.0.0.0${NC}  AND set ${CYAN}CONCLAVE_PASSWORD${NC}"
             echo -e "    A non-loopback bind without a password still starts, but warns loudly."
             echo -e "    ${DIM}Details: docs/security-architecture.md${NC}"
         fi
@@ -411,7 +411,7 @@ cleanup() {
     fi
     # A rename takes our serve mapping down in the question phase and the
     # after-the-build half puts it back; a failure in between leaves nothing
-    # fronting Codeman, and `install.sh tailscale` is what restores it.
+    # fronting Conclave, and `install.sh tailscale` is what restores it.
     if [[ $exit_code -ne 0 && "$TS_MAPPING_REMOVED_BY_RENAME" == "1" && -z "$TAILSCALE_SERVE_URL" ]]; then
         error "The Tailscale serve mapping was taken down for the rename and not re-added. Restore it with: bash $INSTALL_DIR/install.sh tailscale"
     fi
@@ -817,7 +817,7 @@ cli_catalog_print_install_hints() {
         elif [[ -n "${CLI_DOCS[$i]}" ]]; then
             echo -e "    ${CLI_LABELS[$i]}: see ${CYAN}${CLI_DOCS[$i]}${NC}"
             if [[ "${CLI_LAUNCHER_ONLY[$i]}" == "1" ]]; then
-                echo -e "      (installs a launcher only: it still needs a terminal profile, and Codeman's Run menu can add one)"
+                echo -e "      (installs a launcher only: it still needs a terminal profile, and Conclave's Run menu can add one)"
             fi
         fi
     done
@@ -850,7 +850,7 @@ cli_index() {
 # (vendor one-liners), others are `npm install -g …`, which never needed curl
 # at all. A wget-only host used to lose the WHOLE menu over this, including
 # every npm entry: the two literals this replaced went through
-# download_to_stdout and so honoured `wget`, and CODEMAN_NONINTERACTIVE=1
+# download_to_stdout and so honoured `wget`, and CONCLAVE_NONINTERACTIVE=1
 # silently stopped defaulting to Claude Code as documented. So this is decided
 # per entry: only a command that actually starts with `curl ` is curl-dependent.
 # Rewriting curl to wget inside a string about to be executed is the wrong
@@ -872,12 +872,12 @@ cli_offerable() {
     return 0
 }
 
-# Tell a running Codeman to look again: it remembers a missing CLI for up to 5
+# Tell a running Conclave to look again: it remembers a missing CLI for up to 5
 # minutes (cliResolveRetryDelayMs), and its Run button reads that memory. The name
 # is CLI_INSTALLED_MARKER in src/utils/cli-executable-resolver.ts. With no data
-# folder there is no Codeman to tell, which is why a failure here is not one.
+# folder there is no Conclave to tell, which is why a failure here is not one.
 mark_cli_installed() {
-    touch "$HOME/.codeman/cli-installed" 2>/dev/null || true
+    touch "$HOME/.conclave/cli-installed" 2>/dev/null || true
     return 0
 }
 
@@ -912,7 +912,7 @@ install_offered_cli() {
 }
 
 # Install one AI CLI and nothing else (`install.sh agent <id>`): how the desktop
-# app adds an agent once Codeman is here, also over a running server, which this
+# app adds an agent once Conclave is here, also over a running server, which this
 # never touches. It judges the run itself, because install_offered_cli cannot: its
 # gate is fatal only when NO CLI is left, and here another one usually is, so a
 # failed install would report success, and its message is about re-running the
@@ -963,7 +963,7 @@ agent_subcommand() {
 offer_ai_cli_install() {
     local i
     echo ""
-    warn "No AI CLI found. Codeman needs at least one: $(cli_catalog_names)."
+    warn "No AI CLI found. Conclave needs at least one: $(cli_catalog_names)."
     # --ai-cli is the consent the guard otherwise looks for at a terminal.
     if [[ -z "$AI_CLI_CHOICE" ]]; then
         headless_guard "install an AI CLI (curl | bash from its vendor)"
@@ -1003,9 +1003,9 @@ offer_ai_cli_install() {
                     return 0
                 fi
             done
-            warn "$AI_CLI_CHOICE cannot be installed automatically here. Codeman will run, but sessions need a CLI to drive."
+            warn "$AI_CLI_CHOICE cannot be installed automatically here. Conclave will run, but sessions need a CLI to drive."
         else
-            warn "Skipping AI CLI install. Codeman will run, but sessions need a CLI to drive."
+            warn "Skipping AI CLI install. Conclave will run, but sessions need a CLI to drive."
         fi
         cli_catalog_print_install_hints
         return 0
@@ -1016,7 +1016,7 @@ offer_ai_cli_install() {
     fi
 
     if [[ ${#offer_idx[@]} -eq 0 ]]; then
-        warn "No AI CLI can be installed automatically here. Codeman will run, but sessions need a CLI to drive."
+        warn "No AI CLI can be installed automatically here. Conclave will run, but sessions need a CLI to drive."
         cli_catalog_print_install_hints
     else
         echo -e "  ${BOLD}Which AI CLI would you like to install?${NC}"
@@ -1037,7 +1037,7 @@ offer_ai_cli_install() {
             # whichever npm-based entry sorts earliest (Codex today), not
             # Claude. Printed either way so the choice is never silent.
             cli_choice="1"
-            info "CODEMAN_NONINTERACTIVE=1: defaulting to ${CLI_LABELS[${offer_idx[0]}]}"
+            info "CONCLAVE_NONINTERACTIVE=1: defaulting to ${CLI_LABELS[${offer_idx[0]}]}"
         else
             while true; do
                 echo -en "${CYAN}Choose [1-${n}, or s to skip]:${NC} " >&2
@@ -1056,7 +1056,7 @@ offer_ai_cli_install() {
         fi
 
         if [[ "$cli_choice" == "s" ]] || [[ "$cli_choice" == "S" ]]; then
-            warn "Skipping AI CLI install. Codeman will run, but sessions need a CLI to drive."
+            warn "Skipping AI CLI install. Conclave will run, but sessions need a CLI to drive."
             cli_catalog_print_install_hints
         else
             install_offered_cli "${offer_idx[$((cli_choice - 1))]}"
@@ -1109,14 +1109,14 @@ user_in_admin_group() {
 
 # Decide once whether this run may ask for administrator rights, and switch to
 # the no-admin route (below) when it may not. An explicit --no-admin or
-# CODEMAN_NO_ADMIN=0/1 wins. Otherwise root has them; a Mac account outside the
+# CONCLAVE_NO_ADMIN=0/1 wins. Otherwise root has them; a Mac account outside the
 # admin group does not (unless a Homebrew it can write to is already there);
 # on Linux an account has none without sudo, or when it is outside the admin
 # groups AND sudo will not run without a password. That last one is a judgment,
 # not a fact: an account sudoers lists by name, with a password, lands there
 # too, because nothing can read sudoers without a probe that reports to the
 # administrator. So it says "could not confirm", and every message that ends or
-# sums up the route names CODEMAN_NO_ADMIN=0 for it.
+# sums up the route names CONCLAVE_NO_ADMIN=0 for it.
 #
 # Never decided by trying `sudo -v`: that asks for a password, and a wrong
 # answer from an account that may not use sudo is reported to the machine's
@@ -1160,7 +1160,7 @@ resolve_admin_mode() {
 # has no way back to offer.
 no_admin_override_hint() {
     if [[ "$NO_ADMIN_REASON" == "$NO_ADMIN_UNCONFIRMED" ]]; then
-        printf '%s' " If this account can use sudo, run this again with CODEMAN_NO_ADMIN=0 set (for the install line: curl -fsSL https://getcodeman.com/install | CODEMAN_NO_ADMIN=0 bash)."
+        printf '%s' " If this account can use sudo, run this again with CONCLAVE_NO_ADMIN=0 set (for the install line: curl -fsSL https://raw.githubusercontent.com/arkiven4/conclave/main/install.sh | CONCLAVE_NO_ADMIN=0 bash)."
     fi
     return 0
 }
@@ -1544,7 +1544,7 @@ install_cloudflared_suse() {
 # No-admin route: everything into the home folder, no administrator rights
 # ============================================================================
 #
-# What Codeman itself writes was always under $HOME: the app, the `codeman`
+# What Conclave itself writes was always under $HOME: the app, the `conclave`
 # symlink, the user-level service. Administrator rights were only ever spent on
 # what it needs first (system packages for Node.js, tmux and git; Homebrew on a
 # Mac). This route supplies those without them:
@@ -1682,9 +1682,9 @@ ensure_on_path() {
 }
 
 # link_into_local_bin <target> <name>: make ~/.local/bin/<name> point at
-# something this route unpacked, so it is found wherever `codeman` itself is.
-# That matters for node: the `codeman` launcher starts with
-# `#!/usr/bin/env node`, and a non-interactive shell (ssh host 'codeman ...',
+# something this route unpacked, so it is found wherever `conclave` itself is.
+# That matters for node: the `conclave` launcher starts with
+# `#!/usr/bin/env node`, and a non-interactive shell (ssh host 'conclave ...',
 # cron) never reads the PATH line this installer adds to an interactive
 # profile. Returns 1, changing nothing, when a file or link that is not ours
 # is already there.
@@ -1718,7 +1718,7 @@ adopt_userspace_runtime() {
 no_admin_blocker() {
     local os="$1" arch="$2" need_node="$3" need_tmux="$4"
     if [[ "$os" == "linux" ]] && ! check_build_tools; then
-        printf '%s' "Codeman's terminal module (node-pty) is compiled during the install on Linux, which needs make, a C++ compiler and python3. Missing here: $(missing_build_tools). Installing them takes an administrator (Debian/Ubuntu: apt-get install -y build-essential python3; Fedora/RHEL: dnf install -y gcc gcc-c++ make python3). Once they are there, re-run this installer: the rest needs no administrator rights."
+        printf '%s' "Conclave's terminal module (node-pty) is compiled during the install on Linux, which needs make, a C++ compiler and python3. Missing here: $(missing_build_tools). Installing them takes an administrator (Debian/Ubuntu: apt-get install -y build-essential python3; Fedora/RHEL: dnf install -y gcc gcc-c++ make python3). Once they are there, re-run this installer: the rest needs no administrator rights."
         return 0
     fi
     if [[ "$need_node" == "1" ]]; then
@@ -1775,7 +1775,7 @@ install_node_userspace() {
     version="${name#node-}"
     version="${version%%-*}"
 
-    tmp=$(mktemp -d "${TMPDIR:-/tmp}/codeman-node.XXXXXX") || die "Could not create a temporary folder."
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/conclave-node.XXXXXX") || die "Could not create a temporary folder."
     if ! run_step "Downloading Node.js $version" download "$base/$version/$name" "$tmp/$name"; then
         rm -rf "$tmp"
         exit 1
@@ -1833,7 +1833,7 @@ install_tmux_userspace() {
     # on the shared hosts this route is for, and the proof run below would then
     # call a working build one that does not run.
     mkdir -p "$bin_dir"
-    tmp=$(mktemp -d "$RUNTIME_DIR/codeman-tmux.XXXXXX") || die "Could not create a temporary folder."
+    tmp=$(mktemp -d "$RUNTIME_DIR/conclave-tmux.XXXXXX") || die "Could not create a temporary folder."
     if ! run_step "Downloading tmux $TMUX_BUILD_VERSION" download \
         "https://github.com/tmux/tmux-builds/releases/download/v$TMUX_BUILD_VERSION/$name" "$tmp/$name"; then
         rm -rf "$tmp"
@@ -1882,7 +1882,7 @@ install_cloudflared_userspace() {
     esac
     # Staged in the home folder for the reason in install_tmux_userspace.
     mkdir -p "$HOME/.local/bin"
-    tmp=$(mktemp -d "$HOME/.local/codeman-cloudflared.XXXXXX") || die "Could not create a temporary folder."
+    tmp=$(mktemp -d "$HOME/.local/conclave-cloudflared.XXXXXX") || die "Could not create a temporary folder."
     if ! run_step "Downloading cloudflared" download \
         "https://github.com/cloudflare/cloudflared/releases/latest/download/$asset" "$tmp/$asset"; then
         rm -rf "$tmp"
@@ -1928,13 +1928,13 @@ ask_dependencies_no_admin() {
             die "$INSTALL_DIR is a git checkout, and no working git is available here to update it. Ask an administrator for git, or remove that folder for a fresh install, then re-run."
         fi
         if ! source_tarball_url >/dev/null; then
-            die "No working git is available, and $REPO_URL is not a GitHub repository this installer can fetch as an archive. Set CODEMAN_TARBALL_URL to a .tar.gz of the source, then re-run."
+            die "No working git is available, and $REPO_URL is not a GitHub repository this installer can fetch as an archive. Set CONCLAVE_TARBALL_URL to a .tar.gz of the source, then re-run."
         fi
     fi
 
     info "Installing without administrator rights${NO_ADMIN_REASON:+ ($NO_ADMIN_REASON)}."
     if [[ "$need_git" == "1" ]]; then
-        info "No working git here: Codeman is installed from a source archive, and updates by re-running this installer."
+        info "No working git here: Conclave is installed from a source archive, and updates by re-running this installer."
     fi
     if [[ "$need_node" == "1" ]]; then
         what="Node.js $TARGET_NODE_VERSION (from nodejs.org)"
@@ -1945,7 +1945,7 @@ ask_dependencies_no_admin() {
     if [[ -n "$what" ]]; then
         headless_guard "download $what into $RUNTIME_DIR"
         if [[ "$consented" != "consented" ]] && ! prompt_yes_no "Download $what into your home folder ($RUNTIME_DIR)?" "y"; then
-            die "Codeman needs $what. Install them and re-run this installer.$(no_admin_override_hint)"
+            die "Conclave needs $what. Install them and re-run this installer.$(no_admin_override_hint)"
         fi
         if [[ "$need_node" == "1" ]]; then
             CURRENT_STEP="installing Node.js $TARGET_NODE_VERSION into $RUNTIME_DIR"
@@ -1970,11 +1970,11 @@ ask_dependencies_no_admin() {
 }
 
 # Where the source archive comes from when there is no git to clone with:
-# CODEMAN_TARBALL_URL, else GitHub's archive of the configured repository at
+# CONCLAVE_TARBALL_URL, else GitHub's archive of the configured repository at
 # the configured branch or tag. Fails for a repository that is not on GitHub.
 source_tarball_url() {
-    if [[ -n "${CODEMAN_TARBALL_URL:-}" ]]; then
-        printf '%s' "$CODEMAN_TARBALL_URL"
+    if [[ -n "${CONCLAVE_TARBALL_URL:-}" ]]; then
+        printf '%s' "$CONCLAVE_TARBALL_URL"
         return 0
     fi
     local base="${REPO_URL%/}"
@@ -1990,9 +1990,9 @@ source_tarball_url() {
 # through leaves something the next run recognises as its own and replaces.
 fetch_source_archive() {
     local dest="$1" url="" tmp=""
-    url=$(source_tarball_url) || die "No source archive is configured for $REPO_URL (set CODEMAN_TARBALL_URL)."
-    tmp=$(mktemp -d "${TMPDIR:-/tmp}/codeman-source.XXXXXX") || die "Could not create a temporary folder."
-    if ! run_step "Downloading Codeman" download "$url" "$tmp/source.tar.gz"; then
+    url=$(source_tarball_url) || die "No source archive is configured for $REPO_URL (set CONCLAVE_TARBALL_URL)."
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/conclave-source.XXXXXX") || die "Could not create a temporary folder."
+    if ! run_step "Downloading Conclave" download "$url" "$tmp/source.tar.gz"; then
         rm -rf "$tmp"
         exit 1
     fi
@@ -2000,11 +2000,11 @@ fetch_source_archive() {
     printf 'archive\n' > "$dest/$SOURCE_MARKER"
     if ! tar -xzf "$tmp/source.tar.gz" -C "$dest" --strip-components=1 < /dev/null; then
         rm -rf "$tmp"
-        die "Could not unpack the Codeman source archive from $url."
+        die "Could not unpack the Conclave source archive from $url."
     fi
     rm -rf "$tmp"
     if [[ ! -f "$dest/package.json" ]]; then
-        die "The archive at $url does not look like the Codeman source (no package.json at its top level)."
+        die "The archive at $url does not look like the Conclave source (no package.json at its top level)."
     fi
     return 0
 }
@@ -2045,7 +2045,7 @@ read_secret() {
 
 # headless_guard <action>: refuse consequential system changes (sudo package
 # installs, third-party curl | bash installers) when nobody can consent, i.e.
-# no terminal AND no explicit CODEMAN_NONINTERACTIVE=1 opt-in. Interactive
+# no terminal AND no explicit CONCLAVE_NONINTERACTIVE=1 opt-in. Interactive
 # runs fall through to their normal prompt; opted-in automation proceeds with
 # the prompt defaults as before.
 headless_guard() {
@@ -2054,7 +2054,7 @@ headless_guard() {
         return 0
     fi
     error "No interactive terminal, but the installer would need to: $action."
-    error "Re-run from a terminal to be prompted, or set CODEMAN_NONINTERACTIVE=1 to approve such steps in automation."
+    error "Re-run from a terminal to be prompted, or set CONCLAVE_NONINTERACTIVE=1 to approve such steps in automation."
     exit 1
 }
 
@@ -2265,21 +2265,21 @@ add_to_path() {
 
     if [[ "$shell_name" == "fish" ]]; then
         echo "" >> "$profile"
-        echo "# Added by Codeman installer" >> "$profile"
+        echo "# Added by Conclave installer" >> "$profile"
         echo "fish_add_path $bin_dir" >> "$profile"
     else
         echo "" >> "$profile"
-        echo "# Added by Codeman installer" >> "$profile"
+        echo "# Added by Conclave installer" >> "$profile"
         echo "export PATH=\"$bin_dir:\$PATH\"" >> "$profile"
     fi
 
-    # Also export for the current process so codeman works immediately
+    # Also export for the current process so conclave works immediately
     export PATH="$bin_dir:$PATH"
 
     success "Added to $profile"
 }
 
-# The `sc` bash chooser was retired in favour of `codeman tui`, which reaches
+# The `sc` bash chooser was retired in favour of `conclave tui`, which reaches
 # sessions 10+, carries the server's real states and leaves an attach with one
 # key. Older installers wrote this alias, so take it back out.
 #
@@ -2296,9 +2296,9 @@ remove_sc_alias() {
     local tmp
     tmp=$(mktemp 2>/dev/null) || return 0
     if sed -e "/^alias sc='tmux-chooser'\$/d" \
-           -e '/^# Codeman tmux session shortcut$/d' "$profile" > "$tmp" 2>/dev/null; then
+           -e '/^# Conclave tmux session shortcut$/d' "$profile" > "$tmp" 2>/dev/null; then
         cat "$tmp" > "$profile"
-        info "Removed the retired 'sc' alias from $profile (use: codeman tui)"
+        info "Removed the retired 'sc' alias from $profile (use: conclave tui)"
     fi
     rm -f "$tmp"
 }
@@ -2373,54 +2373,54 @@ read_systemd_environment() {
 }
 
 # Read the binding out of an already-installed service file, if any. A service
-# file WITHOUT our CODEMAN_HOST line is a pre-1.8 install, which effectively
+# file WITHOUT our CONCLAVE_HOST line is a pre-1.8 install, which effectively
 # ran loopback (the server default), so it reports 127.0.0.1. Also reads back
 # the service sub-path, port, multi-user mode, and installed version for the
 # preflight summary and the re-run defaults.
 read_existing_binding() {
     EXISTING_FOUND="0"; EXISTING_HOST=""; EXISTING_PASSWORD=""; EXISTING_ACK="0"; EXISTING_BASE_URL=""; EXISTING_MULTIUSER="0"
-    local unit="$HOME/.config/systemd/user/codeman-web.service"
-    local plist="$HOME/Library/LaunchAgents/com.codeman.web.plist"
+    local unit="$HOME/.config/systemd/user/conclave-web.service"
+    local plist="$HOME/Library/LaunchAgents/com.conclave.web.plist"
     local existing_port=""
 
     if [[ -f "$unit" ]]; then
         EXISTING_FOUND="1"
-        EXISTING_HOST=$(read_systemd_environment "$unit" CODEMAN_HOST)
+        EXISTING_HOST=$(read_systemd_environment "$unit" CONCLAVE_HOST)
         local pwline
-        pwline=$(read_systemd_environment "$unit" CODEMAN_PASSWORD)
+        pwline=$(read_systemd_environment "$unit" CONCLAVE_PASSWORD)
         [[ -n "$pwline" ]] && EXISTING_PASSWORD=$(systemd_env_unescape "$pwline")
-        [[ "$(read_systemd_environment "$unit" CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK)" == "1" ]] && EXISTING_ACK="1"
-        EXISTING_BASE_URL=$(read_systemd_environment "$unit" CODEMAN_BASE_URL)
-        case "$(read_systemd_environment "$unit" CODEMAN_MULTIUSER)" in
+        [[ "$(read_systemd_environment "$unit" CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK)" == "1" ]] && EXISTING_ACK="1"
+        EXISTING_BASE_URL=$(read_systemd_environment "$unit" CONCLAVE_BASE_URL)
+        case "$(read_systemd_environment "$unit" CONCLAVE_MULTIUSER)" in
             1|true) EXISTING_MULTIUSER="1" ;;
         esac
-        existing_port=$(read_systemd_environment "$unit" CODEMAN_PORT)
+        existing_port=$(read_systemd_environment "$unit" CONCLAVE_PORT)
     elif [[ -f "$plist" ]]; then
         EXISTING_FOUND="1"
-        EXISTING_HOST=$(awk '/<key>CODEMAN_HOST<\/key>/{getline; print}' "$plist" | sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p')
+        EXISTING_HOST=$(awk '/<key>CONCLAVE_HOST<\/key>/{getline; print}' "$plist" | sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p')
         local pwraw
-        pwraw=$(awk '/<key>CODEMAN_PASSWORD<\/key>/{getline; print}' "$plist" | sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p')
+        pwraw=$(awk '/<key>CONCLAVE_PASSWORD<\/key>/{getline; print}' "$plist" | sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p')
         [[ -n "$pwraw" ]] && EXISTING_PASSWORD=$(xml_unescape "$pwraw")
-        grep -q '<key>CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK</key>' "$plist" && EXISTING_ACK="1"
-        EXISTING_BASE_URL=$(awk '/<key>CODEMAN_BASE_URL<\/key>/{getline; print}' "$plist" | sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p')
-        if awk '/<key>CODEMAN_MULTIUSER<\/key>/ {
-            sub(/.*<key>CODEMAN_MULTIUSER<\/key>[[:space:]]*/, "")
+        grep -q '<key>CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK</key>' "$plist" && EXISTING_ACK="1"
+        EXISTING_BASE_URL=$(awk '/<key>CONCLAVE_BASE_URL<\/key>/{getline; print}' "$plist" | sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p')
+        if awk '/<key>CONCLAVE_MULTIUSER<\/key>/ {
+            sub(/.*<key>CONCLAVE_MULTIUSER<\/key>[[:space:]]*/, "")
             while ($0 ~ /^[[:space:]]*$/ && getline > 0) {}
             enabled = ($0 ~ /^[[:space:]]*<string>(1|true)<\/string>/)
         }
         END { exit !enabled }' "$plist"; then
             EXISTING_MULTIUSER="1"
         fi
-        existing_port=$(awk '/<key>CODEMAN_PORT<\/key>/{getline; print}' "$plist" | sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p')
+        existing_port=$(awk '/<key>CONCLAVE_PORT<\/key>/{getline; print}' "$plist" | sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p')
     fi
 
     if [[ "$EXISTING_FOUND" == "1" && -z "$EXISTING_HOST" ]]; then
         EXISTING_HOST="127.0.0.1"
     fi
     # The service's port is the port, unless the caller overrode it: every
-    # serve target and URL below reads ${CODEMAN_PORT:-3000}.
-    if [[ -z "${CODEMAN_PORT:-}" && -n "$existing_port" ]]; then
-        export CODEMAN_PORT="$existing_port"
+    # serve target and URL below reads ${CONCLAVE_PORT:-3000}.
+    if [[ -z "${CONCLAVE_PORT:-}" && -n "$existing_port" ]]; then
+        export CONCLAVE_PORT="$existing_port"
     fi
     EXISTING_VERSION=""
     if [[ -f "$INSTALL_DIR/package.json" ]]; then
@@ -2435,7 +2435,7 @@ read_existing_binding() {
 # afterwards is unattended. Interactive default is Tailscale when it is
 # already connected, else network access (0.0.0.0), with loopback as the safer
 # alternative. Non-interactive runs keep the safe loopback default unless
-# CODEMAN_HOST is preset. The server binary itself still defaults to 127.0.0.1
+# CONCLAVE_HOST is preset. The server binary itself still defaults to 127.0.0.1
 # either way.
 choose_network_binding() {
     # A previous install's choice is the baseline: re-installing must never
@@ -2443,34 +2443,34 @@ choose_network_binding() {
     # re-run (`--lan --service` on a unit that carried a password) used to
     # rewrite the unit without the password AND with the unauthenticated
     # ack, and `--tailscale` dropped the password the same way (found in
-    # review, 2026-09-21). The caller's own CODEMAN_PASSWORD still wins.
+    # review, 2026-09-21). The caller's own CONCLAVE_PASSWORD still wins.
     read_existing_binding
 
     # Preset via environment or flag: honor it and skip the prompt entirely.
-    # CODEMAN_TAILSCALE=1 composes with a loopback (or absent) CODEMAN_HOST.
-    if [[ -n "${CODEMAN_HOST:-}" ]]; then
-        BIND_HOST="$CODEMAN_HOST"
-        BIND_PASSWORD="${CODEMAN_PASSWORD:-$EXISTING_PASSWORD}"
+    # CONCLAVE_TAILSCALE=1 composes with a loopback (or absent) CONCLAVE_HOST.
+    if [[ -n "${CONCLAVE_HOST:-}" ]]; then
+        BIND_HOST="$CONCLAVE_HOST"
+        BIND_PASSWORD="${CONCLAVE_PASSWORD:-$EXISTING_PASSWORD}"
         if [[ "$BIND_HOST" != "127.0.0.1" && -z "$BIND_PASSWORD" ]]; then
             BIND_ACK="1"
         fi
-        if [[ -n "$EXISTING_PASSWORD" && -z "${CODEMAN_PASSWORD:-}" ]]; then
+        if [[ -n "$EXISTING_PASSWORD" && -z "${CONCLAVE_PASSWORD:-}" ]]; then
             info "Keeping the existing dashboard password"
         fi
         info "Network binding preset: $BIND_HOST"
-        if [[ "${CODEMAN_TAILSCALE:-0}" == "1" ]]; then
+        if [[ "${CONCLAVE_TAILSCALE:-0}" == "1" ]]; then
             if [[ "$BIND_HOST" == "127.0.0.1" ]]; then
                 tailscale_prepare || true
             else
-                warn "Tailscale preset ignored: CODEMAN_HOST=$BIND_HOST is not loopback."
+                warn "Tailscale preset ignored: CONCLAVE_HOST=$BIND_HOST is not loopback."
             fi
         fi
         return 0
     fi
-    if [[ "${CODEMAN_TAILSCALE:-0}" == "1" ]]; then
+    if [[ "${CONCLAVE_TAILSCALE:-0}" == "1" ]]; then
         BIND_HOST="127.0.0.1"
-        BIND_PASSWORD="${CODEMAN_PASSWORD:-$EXISTING_PASSWORD}"
-        if [[ -n "$EXISTING_PASSWORD" && -z "${CODEMAN_PASSWORD:-}" ]]; then
+        BIND_PASSWORD="${CONCLAVE_PASSWORD:-$EXISTING_PASSWORD}"
+        if [[ -n "$EXISTING_PASSWORD" && -z "${CONCLAVE_PASSWORD:-}" ]]; then
             info "Keeping the existing dashboard password"
         fi
         info "Tailscale access preset"
@@ -2487,7 +2487,7 @@ choose_network_binding() {
             info "Non-interactive install: preserving existing binding ($BIND_HOST)"
         else
             BIND_HOST="127.0.0.1"
-            info "Non-interactive install: binding 127.0.0.1 (preset CODEMAN_HOST=0.0.0.0 to override)"
+            info "Non-interactive install: binding 127.0.0.1 (preset CONCLAVE_HOST=0.0.0.0 to override)"
         fi
         return 0
     fi
@@ -2506,7 +2506,7 @@ choose_network_binding() {
             ts_preview="https://$(ts_dns_name)"
             ts_detected_url=$(detect_tailscale_serve_url) || ts_detected_url=""
             if [[ -n "$ts_detected_url" ]]; then
-                ts_hint="already serving Codeman"
+                ts_hint="already serving Conclave"
                 ts_preview="$ts_detected_url"
             fi
         fi
@@ -2527,7 +2527,7 @@ choose_network_binding() {
         default_choice="1"
     fi
 
-    echo -e "  ${BOLD}1/3  How should the Codeman dashboard be reachable?${NC}"
+    echo -e "  ${BOLD}1/3  How should the Conclave dashboard be reachable?${NC}"
     echo ""
     echo -e "    ${CYAN}1)${NC} ${BOLD}Tailscale${NC} ${DIM}($ts_hint)${NC}${ts_preview:+  $ts_preview}"
     echo -e "       Private VPN access from your phone or laptop, anywhere."
@@ -2574,9 +2574,9 @@ choose_network_binding() {
         if [[ -n "$EXISTING_PASSWORD" ]]; then
             BIND_PASSWORD="$EXISTING_PASSWORD"
             info "Keeping the existing dashboard password"
-        elif [[ -n "${CODEMAN_PASSWORD:-}" ]]; then
-            BIND_PASSWORD="$CODEMAN_PASSWORD"
-            info "Using CODEMAN_PASSWORD from the environment"
+        elif [[ -n "${CONCLAVE_PASSWORD:-}" ]]; then
+            BIND_PASSWORD="$CONCLAVE_PASSWORD"
+            info "Using CONCLAVE_PASSWORD from the environment"
         elif prompt_yes_no "Add a dashboard password too? (optional; your tailnet already authenticates your devices)" "n"; then
             local ts_pw="" ts_pw2=""
             while true; do
@@ -2607,9 +2607,9 @@ choose_network_binding() {
         BIND_HOST="0.0.0.0"
     fi
 
-    if [[ -n "${CODEMAN_PASSWORD:-}" ]]; then
-        BIND_PASSWORD="$CODEMAN_PASSWORD"
-        info "Using CODEMAN_PASSWORD from the environment"
+    if [[ -n "${CONCLAVE_PASSWORD:-}" ]]; then
+        BIND_PASSWORD="$CONCLAVE_PASSWORD"
+        info "Using CONCLAVE_PASSWORD from the environment"
         return 0
     fi
 
@@ -2652,7 +2652,7 @@ choose_network_binding() {
 # ============================================================================
 # Tailscale Access (loopback bind fronted by `tailscale serve` HTTPS)
 # ============================================================================
-# The recommended remote-access setup: Codeman stays on 127.0.0.1 and
+# The recommended remote-access setup: Conclave stays on 127.0.0.1 and
 # tailscaled fronts it with a real Let's Encrypt certificate for
 # https://<node>.<tailnet>.ts.net, reachable from the user's tailnet only.
 # The app side needs zero configuration (.ts.net is in the server's trusted
@@ -2729,7 +2729,7 @@ ts_status_field() {
 
 # Print the local port that the :443 root handler proxies to, empty when 443
 # has no "/" handler. Any scheme counts (http://, and https+insecure:// from
-# setups where Codeman itself runs --https), so legacy configs are recognized
+# setups where Conclave itself runs --https), so legacy configs are recognized
 # as ours.
 ts_serve_443_target_port() {
     ts_cmd_serve serve status --json 2>/dev/null | node -e '
@@ -2847,7 +2847,7 @@ ts_sanitize_name() {
     printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9-]/-/g' -e 's/--*/-/g' -e 's/^-//' -e 's/-$//' | cut -c1-63
 }
 
-# Print the URL tailscale serve already forwards to Codeman's port (any of the
+# Print the URL tailscale serve already forwards to Conclave's port (any of the
 # three shapes), or nothing. Safe to call anywhere (no sudo, no side effects);
 # used by the summary, the security notice, uninstall and the re-run default.
 detect_tailscale_serve_url() {
@@ -2855,16 +2855,16 @@ detect_tailscale_serve_url() {
     command -v node &>/dev/null || return 0
     [[ "$(ts_backend_state)" == "Running" ]] || return 0
     local mapping
-    mapping=$(ts_serve_find_port_mapping "${CODEMAN_PORT:-3000}")
+    mapping=$(ts_serve_find_port_mapping "${CONCLAVE_PORT:-3000}")
     [[ -n "$mapping" ]] || return 0
     echo "${mapping##*|}"
 }
 
-# The serve target for Codeman's port: the bare port (plain HTTP) normally,
+# The serve target for Conclave's port: the bare port (plain HTTP) normally,
 # https+insecure://localhost:<port> when a hand-run install answers HTTPS on
-# it (codeman web --https), which is the maintainer's own prod shape.
+# it (conclave web --https), which is the maintainer's own prod shape.
 ts_serve_target() {
-    local port="${CODEMAN_PORT:-3000}"
+    local port="${CONCLAVE_PORT:-3000}"
     if command -v curl &>/dev/null; then
         if ! curl -sm 3 -o /dev/null "http://127.0.0.1:$port/api/status" 2>/dev/null &&
             curl -skm 3 -o /dev/null "https://127.0.0.1:$port/api/status" 2>/dev/null; then
@@ -3126,12 +3126,12 @@ tailscale_preflight() {
 }
 
 # Question 2 of 3: optionally rename this machine on the tailnet so the URL
-# reads codeman-<hostname> instead of whatever the OS hostname is. Opt-in and
+# reads conclave-<hostname> instead of whatever the OS hostname is. Opt-in and
 # default NO, always: the tailnet name is what ssh and every other service on
 # this machine are reached by, so a rename is never something to slip past
 # someone. `--name <n>` answers it; `--no-rename`, `--yes` and non-interactive
 # runs skip it. With "force" (the `name` subcommand) the question is asked
-# even on a node already named codeman-*.
+# even on a node already named conclave-*.
 tailscale_choose_name() {
     local force="${1:-}"
     [[ "$TS_NO_RENAME" == "1" ]] && return 0
@@ -3141,19 +3141,19 @@ tailscale_choose_name() {
     if [[ -n "$TS_NAME" ]]; then
         target="$TS_NAME"
     else
-        if [[ -z "$force" ]] && [[ "$current" == "codeman" || "$current" == codeman-* ]]; then
+        if [[ -z "$force" ]] && [[ "$current" == "conclave" || "$current" == conclave-* ]]; then
             return 0
         fi
         if [[ "$NONINTERACTIVE" == "1" ]] || [[ "$ASSUME_YES" == "1" ]] || ! has_tty; then
             return 0
         fi
         local suggested
-        suggested="codeman-$(ts_sanitize_name "$(hostname -s 2>/dev/null || hostname)")"
+        suggested="conclave-$(ts_sanitize_name "$(hostname -s 2>/dev/null || hostname)")"
         [[ "$suggested" != "$current" ]] || return 0
         echo "" >&2
         echo -e "  ${BOLD}2/3  Name this machine on your tailnet?${NC}" >&2
         echo "" >&2
-        echo -e "  It is ${BOLD}$current${NC} today, so Codeman's URL will be ${BOLD}https://$(ts_dns_name)${NC}." >&2
+        echo -e "  It is ${BOLD}$current${NC} today, so Conclave's URL will be ${BOLD}https://$(ts_dns_name)${NC}." >&2
         echo -e "  It can be renamed to ${BOLD}$suggested${NC} instead. ${DIM}That renames it for ssh and${NC}" >&2
         echo -e "  ${DIM}everything else on your tailnet too, which is why the default is no.${NC}" >&2
         if ! prompt_yes_no "Rename this machine to $suggested?" "n"; then
@@ -3213,7 +3213,7 @@ tailscale_rename_node() {
 # `tailscale serve reset`: the other mappings on this node are not ours.
 tailscale_remove_our_mapping() {
     local mapping hostport path port
-    mapping=$(ts_serve_find_port_mapping "${CODEMAN_PORT:-3000}")
+    mapping=$(ts_serve_find_port_mapping "${CONCLAVE_PORT:-3000}")
     [[ -n "$mapping" ]] || return 0
     hostport="${mapping%%|*}"
     path="${mapping#*|}"
@@ -3230,7 +3230,7 @@ tailscale_remove_our_mapping() {
 # and the service run unattended and the service unit already carries a
 # sub-path when one is needed. Sets TS_SERVE_MODE and BIND_BASE_URL.
 tailscale_choose_mapping() {
-    local port="${CODEMAN_PORT:-3000}" dns existing_url existing_root
+    local port="${CONCLAVE_PORT:-3000}" dns existing_url existing_root
     dns=$(ts_dns_name)
     if [[ -z "$dns" ]]; then
         warn "Could not determine this machine's tailnet DNS name."
@@ -3263,9 +3263,9 @@ tailscale_choose_mapping() {
     TS_SERVE_PORT="$alt_port"
     echo "" >&2
     warn "tailscale serve already sends https://$dns to local port $existing_root."
-    echo -e "    ${CYAN}1)${NC} Add Codeman under a path:   ${BOLD}https://$dns$TS_SERVE_PATH${NC}   ${DIM}(default)${NC}" >&2
+    echo -e "    ${CYAN}1)${NC} Add Conclave under a path:   ${BOLD}https://$dns$TS_SERVE_PATH${NC}   ${DIM}(default)${NC}" >&2
     echo -e "    ${CYAN}2)${NC} Use another port:           ${BOLD}https://$dns:$TS_SERVE_PORT${NC}" >&2
-    echo -e "    ${CYAN}3)${NC} Replace that mapping with Codeman" >&2
+    echo -e "    ${CYAN}3)${NC} Replace that mapping with Conclave" >&2
     echo -e "    ${CYAN}4)${NC} Skip Tailscale for now" >&2
     local choice="1"
     if [[ "$NONINTERACTIVE" == "1" ]] || [[ "$ASSUME_YES" == "1" ]] || ! has_tty; then
@@ -3411,7 +3411,7 @@ sync_service_base_url() {
 }
 
 # A loopback install with Tailscale already connected but nothing fronting
-# Codeman is one command away from working remote access, and that is exactly
+# Conclave is one command away from working remote access, and that is exactly
 # where a user lands when the first install died BEFORE the network-access
 # prompt or when they finished a broken build by hand instead of re-running
 # the installer. Detect that state on re-run and offer the retrofit, rather
@@ -3425,11 +3425,11 @@ maybe_offer_tailscale_repair() {
     check_tailscale || return 0
     command -v node &>/dev/null || return 0
     [[ "$(ts_backend_state)" == "Running" ]] || return 0
-    # Already fronting Codeman: nothing to repair.
+    # Already fronting Conclave: nothing to repair.
     [[ -z "$(detect_tailscale_serve_url)" ]] || return 0
 
     echo ""
-    info "Tailscale is connected here, but no serve mapping fronts Codeman yet."
+    info "Tailscale is connected here, but no serve mapping fronts Conclave yet."
     if [[ "$NONINTERACTIVE" == "1" ]] || ! has_tty; then
         echo -e "  ${DIM}Enable HTTPS access from your tailnet with:${NC} ${CYAN}bash $INSTALL_DIR/install.sh tailscale${NC}"
         return 0
@@ -3445,9 +3445,9 @@ maybe_offer_tailscale_repair() {
     return 0
 }
 
-# Is Codeman answering on its port right now (HTTP or HTTPS)?
-codeman_answers_locally() {
-    local port="${CODEMAN_PORT:-3000}"
+# Is Conclave answering on its port right now (HTTP or HTTPS)?
+conclave_answers_locally() {
+    local port="${CONCLAVE_PORT:-3000}"
     command -v curl &>/dev/null || return 1
     curl -sm 5 -o /dev/null "http://127.0.0.1:$port/api/status" 2>/dev/null ||
         curl -skm 5 -o /dev/null "https://127.0.0.1:$port/api/status" 2>/dev/null
@@ -3458,7 +3458,7 @@ codeman_answers_locally() {
 setup_tailscale_subcommand() {
     print_banner
     if ! command -v node &>/dev/null; then
-        die "node is required. Install Codeman first (run the installer without arguments)."
+        die "node is required. Install Conclave first (run the installer without arguments)."
     fi
 
     read_existing_binding
@@ -3477,11 +3477,11 @@ setup_tailscale_subcommand() {
         exit 1
     fi
 
-    # Verify end-to-end only when Codeman is actually answering locally.
-    if codeman_answers_locally; then
+    # Verify end-to-end only when Conclave is actually answering locally.
+    if conclave_answers_locally; then
         verify_tailscale_access || true
     else
-        info "Codeman does not appear to be running on port ${CODEMAN_PORT:-3000} right now."
+        info "Conclave does not appear to be running on port ${CONCLAVE_PORT:-3000} right now."
         info "Once it is, open: $TAILSCALE_SERVE_URL"
     fi
 
@@ -3497,7 +3497,7 @@ setup_tailscale_subcommand() {
 setup_name_subcommand() {
     print_banner
     if ! command -v node &>/dev/null; then
-        die "node is required. Install Codeman first (run the installer without arguments)."
+        die "node is required. Install Conclave first (run the installer without arguments)."
     fi
     check_tailscale || die "Tailscale is not installed. Run: bash $INSTALL_DIR/install.sh tailscale"
     if [[ "$(ts_backend_state)" != "Running" ]]; then
@@ -3522,7 +3522,7 @@ setup_name_subcommand() {
             sync_service_base_url || true
             TS_READY="1"
             tailscale_apply || true
-            if codeman_answers_locally; then
+            if conclave_answers_locally; then
                 verify_tailscale_access || true
             fi
         fi
@@ -3577,15 +3577,15 @@ cloudflared_subcommand() {
         check_cloudflared || die "cloudflared installation failed. See https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/"
         success "cloudflared installed at $(get_cloudflared_path)"
     fi
-    if [[ "$os" == "linux" ]] && command -v systemctl &>/dev/null && [[ -f "$INSTALL_DIR/scripts/codeman-tunnel.service" ]]; then
-        if prompt_yes_no "Also install the Cloudflare tunnel service? (requires CODEMAN_PASSWORD)" "n"; then
+    if [[ "$os" == "linux" ]] && command -v systemctl &>/dev/null && [[ -f "$INSTALL_DIR/scripts/conclave-tunnel.service" ]]; then
+        if prompt_yes_no "Also install the Cloudflare tunnel service? (requires CONCLAVE_PASSWORD)" "n"; then
             setup_tunnel_service
         fi
     fi
     echo ""
     echo -e "  Turn the tunnel on in ${BOLD}App Settings -> System -> Remote access${NC}, or with:"
     echo -e "    ${CYAN}$INSTALL_DIR/scripts/tunnel.sh start${NC}"
-    echo -e "  ${YELLOW}A tunnel is a PUBLIC URL: set CODEMAN_PASSWORD first.${NC}"
+    echo -e "  ${YELLOW}A tunnel is a PUBLIC URL: set CONCLAVE_PASSWORD first.${NC}"
     echo ""
 }
 
@@ -3593,14 +3593,14 @@ cloudflared_subcommand() {
 # Service Setup (Linux systemd / macOS launchd)
 # ============================================================================
 
-# Wait briefly for codeman-web.service to report active. A bad node path or a
+# Wait briefly for conclave-web.service to report active. A bad node path or a
 # busy port makes the unit crash within the first seconds (then sit in
 # activating/auto-restart), so a blind "started!" message would be a lie.
 verify_systemd_active() {
     local attempt
     for attempt in 1 2 3; do
         sleep 2
-        if systemctl --user is-active --quiet codeman-web.service 2>/dev/null; then
+        if systemctl --user is-active --quiet conclave-web.service 2>/dev/null; then
             return 0
         fi
     done
@@ -3608,7 +3608,7 @@ verify_systemd_active() {
 }
 
 setup_launchd_service() {
-    local plist_label="com.codeman.web"
+    local plist_label="com.conclave.web"
     local agent_dir="$HOME/Library/LaunchAgents"
     local agent_plist="$agent_dir/$plist_label.plist"
     local daemon_plist="/Library/LaunchDaemons/$plist_label.plist"
@@ -3620,7 +3620,7 @@ setup_launchd_service() {
     # by hand. This installer never writes one, so any daemon here is theirs.
     # Leave it alone: an agent next to it would fight the daemon for the port.
     if [[ -f "$daemon_plist" ]]; then
-        warn "A system LaunchDaemon already supervises Codeman ($daemon_plist); leaving it in place."
+        warn "A system LaunchDaemon already supervises Conclave ($daemon_plist); leaving it in place."
         echo -e "  ${DIM}To switch to a LaunchAgent: sudo launchctl unload $daemon_plist && sudo rm $daemon_plist, then re-run.${NC}" >&2
         SERVICE_TYPE="launchd-daemon"
         return 0
@@ -3660,28 +3660,28 @@ setup_launchd_service() {
     # sub-path and the port when they differ from the defaults.
     local bind_plist=""
     if [[ -n "$BIND_HOST" ]]; then
-        bind_plist="    <key>CODEMAN_HOST</key>
+        bind_plist="    <key>CONCLAVE_HOST</key>
     <string>$BIND_HOST</string>"
         if [[ -n "$BIND_PASSWORD" ]]; then
-            bind_plist+=$'\n'"    <key>CODEMAN_PASSWORD</key>
+            bind_plist+=$'\n'"    <key>CONCLAVE_PASSWORD</key>
     <string>$(xml_escape "$BIND_PASSWORD")</string>"
         fi
         if [[ "$BIND_ACK" == "1" ]]; then
-            bind_plist+=$'\n'"    <key>CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK</key>
+            bind_plist+=$'\n'"    <key>CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK</key>
     <string>1</string>"
         fi
     fi
     if [[ -n "$BIND_BASE_URL" ]]; then
-        bind_plist+=$'\n'"    <key>CODEMAN_BASE_URL</key>
+        bind_plist+=$'\n'"    <key>CONCLAVE_BASE_URL</key>
     <string>$(xml_escape "$BIND_BASE_URL")</string>"
     fi
-    if [[ -n "${CODEMAN_PORT:-}" && "${CODEMAN_PORT}" != "3000" ]]; then
-        bind_plist+=$'\n'"    <key>CODEMAN_PORT</key>
-    <string>$(xml_escape "$CODEMAN_PORT")</string>"
+    if [[ -n "${CONCLAVE_PORT:-}" && "${CONCLAVE_PORT}" != "3000" ]]; then
+        bind_plist+=$'\n'"    <key>CONCLAVE_PORT</key>
+    <string>$(xml_escape "$CONCLAVE_PORT")</string>"
     fi
 
     if [[ "$EXISTING_MULTIUSER" == "1" ]]; then
-        bind_plist+=$'\n'"    <key>CODEMAN_MULTIUSER</key>
+        bind_plist+=$'\n'"    <key>CONCLAVE_MULTIUSER</key>
     <string>1</string>"
     fi
 
@@ -3717,9 +3717,9 @@ $bind_plist
   <key>ThrottleInterval</key>
   <integer>10</integer>
   <key>StandardOutPath</key>
-  <string>/tmp/codeman.log</string>
+  <string>/tmp/conclave.log</string>
   <key>StandardErrorPath</key>
-  <string>/tmp/codeman.log</string>
+  <string>/tmp/conclave.log</string>
 </dict>
 </plist>
 EOF
@@ -3733,13 +3733,13 @@ EOF
         return 0
     fi
     warn "LaunchAgent did not load."
-    warn "Inspect: launchctl list | grep codeman ; tail -20 /tmp/codeman.log"
+    warn "Inspect: launchctl list | grep conclave ; tail -20 /tmp/conclave.log"
     return 1
 }
 
 setup_systemd_service() {
     local service_dir="$HOME/.config/systemd/user"
-    local service_file="$service_dir/codeman-web.service"
+    local service_file="$service_dir/conclave-web.service"
 
     info "Setting up systemd user service..."
 
@@ -3753,29 +3753,29 @@ setup_systemd_service() {
     # sub-path and the port when they differ from the defaults.
     local bind_env=""
     if [[ -n "$BIND_HOST" ]]; then
-        bind_env="Environment=CODEMAN_HOST=$BIND_HOST"
+        bind_env="Environment=CONCLAVE_HOST=$BIND_HOST"
         if [[ -n "$BIND_PASSWORD" ]]; then
-            bind_env+=$'\n'"Environment=\"CODEMAN_PASSWORD=$(systemd_env_escape "$BIND_PASSWORD")\""
+            bind_env+=$'\n'"Environment=\"CONCLAVE_PASSWORD=$(systemd_env_escape "$BIND_PASSWORD")\""
         fi
         if [[ "$BIND_ACK" == "1" ]]; then
-            bind_env+=$'\n'"Environment=CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK=1"
+            bind_env+=$'\n'"Environment=CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK=1"
         fi
     fi
     if [[ -n "$BIND_BASE_URL" ]]; then
-        bind_env="${bind_env:+$bind_env$'\n'}Environment=CODEMAN_BASE_URL=$BIND_BASE_URL"
+        bind_env="${bind_env:+$bind_env$'\n'}Environment=CONCLAVE_BASE_URL=$BIND_BASE_URL"
     fi
-    if [[ -n "${CODEMAN_PORT:-}" && "${CODEMAN_PORT}" != "3000" ]]; then
-        bind_env="${bind_env:+$bind_env$'\n'}Environment=CODEMAN_PORT=$CODEMAN_PORT"
+    if [[ -n "${CONCLAVE_PORT:-}" && "${CONCLAVE_PORT}" != "3000" ]]; then
+        bind_env="${bind_env:+$bind_env$'\n'}Environment=CONCLAVE_PORT=$CONCLAVE_PORT"
     fi
 
     if [[ "$EXISTING_MULTIUSER" == "1" ]]; then
-        bind_env="${bind_env:+$bind_env$'\n'}Environment=CODEMAN_MULTIUSER=1"
+        bind_env="${bind_env:+$bind_env$'\n'}Environment=CONCLAVE_MULTIUSER=1"
     fi
 
     # Create service file
     cat > "$service_file" << EOF
 [Unit]
-Description=Codeman Web Server
+Description=Conclave Web Server
 After=network.target
 
 [Service]
@@ -3798,12 +3798,12 @@ EOF
     if ! systemctl --user daemon-reload 2>/dev/null; then
         warn "systemctl --user is unavailable (no user D-Bus session?); cannot manage user services here."
         warn "Unit written to $service_file. From a normal login shell, enable it with:"
-        warn "  systemctl --user daemon-reload && systemctl --user enable --now codeman-web"
+        warn "  systemctl --user daemon-reload && systemctl --user enable --now conclave-web"
         return 1
     fi
 
     # Enable service
-    systemctl --user enable codeman-web.service 2>/dev/null || true
+    systemctl --user enable conclave-web.service 2>/dev/null || true
 
     # Enable lingering (allows service to run after logout)
     if command -v loginctl &>/dev/null; then
@@ -3812,31 +3812,31 @@ EOF
 
     # (Re)start the service. restart, not start: on a re-run over an existing
     # running service, start would be a no-op and leave the OLD build running.
-    systemctl --user restart codeman-web.service 2>/dev/null || true
+    systemctl --user restart conclave-web.service 2>/dev/null || true
 
     if verify_systemd_active; then
         success "Systemd service installed and started"
         return 0
     fi
-    warn "codeman-web.service did not become active."
-    warn "Inspect: systemctl --user status codeman-web ; journalctl --user -u codeman-web -e"
+    warn "conclave-web.service did not become active."
+    warn "Inspect: systemctl --user status conclave-web ; journalctl --user -u conclave-web -e"
     return 1
 }
 
 setup_tunnel_service() {
     local service_dir="$HOME/.config/systemd/user"
-    local service_file="$service_dir/codeman-tunnel.service"
+    local service_file="$service_dir/conclave-tunnel.service"
 
     info "Setting up Cloudflare tunnel systemd service..."
 
     mkdir -p "$service_dir"
-    cp "$INSTALL_DIR/scripts/codeman-tunnel.service" "$service_file"
+    cp "$INSTALL_DIR/scripts/conclave-tunnel.service" "$service_file"
 
     systemctl --user daemon-reload
-    systemctl --user enable codeman-tunnel.service 2>/dev/null || true
+    systemctl --user enable conclave-tunnel.service 2>/dev/null || true
 
-    success "Tunnel service installed (start with: systemctl --user start codeman-tunnel)"
-    echo -e "  ${DIM}Note: Set CODEMAN_PASSWORD env var before starting the tunnel for security.${NC}"
+    success "Tunnel service installed (start with: systemctl --user start conclave-tunnel)"
+    echo -e "  ${DIM}Note: Set CONCLAVE_PASSWORD env var before starting the tunnel for security.${NC}"
 }
 
 # ============================================================================
@@ -3846,7 +3846,7 @@ setup_tunnel_service() {
 # npm install with an actionable message for the failure that actually happens
 # on a fresh Linux box: no toolchain, so node-pty cannot compile.
 #
-# CODEMAN_NO_AUTOSTART=1 is load-bearing: scripts/postinstall.js otherwise
+# CONCLAVE_NO_AUTOSTART=1 is load-bearing: scripts/postinstall.js otherwise
 # builds dist/ itself and starts a DETACHED `node dist/index.js web` on
 # 127.0.0.1:3000 (the npm-global-install convenience). Under this installer
 # that orphan outlived the step, the build ran a second time, and the service
@@ -3855,7 +3855,7 @@ setup_tunnel_service() {
 # 2026-09-20). The installer owns the build and the start; postinstall must
 # do neither here.
 npm_install_deps() {
-    if run_step "Installing dependencies" env CODEMAN_NO_AUTOSTART=1 npm install --no-fund --no-audit; then
+    if run_step "Installing dependencies" env CONCLAVE_NO_AUTOSTART=1 npm install --no-fund --no-audit; then
         return 0
     fi
 
@@ -3936,7 +3936,7 @@ main() {
     ask_dependencies "$os" "$distro"
 
     # AI CLI: needs a human choice AND node (installed just above), so it sits
-    # here rather than in preflight. Codeman drives one of the CLIs in the
+    # here rather than in preflight. Conclave drives one of the CLIs in the
     # generated catalogue; the menu, the detection and the closing reminder all
     # read that one block.
     CLI_DETECT_DONE=""
@@ -3955,14 +3955,14 @@ main() {
     # ========================================================================
     # Work: unattended from here on
     # ========================================================================
-    info "Installing Codeman to $INSTALL_DIR (a few minutes; you can leave this running)"
+    info "Installing Conclave to $INSTALL_DIR (a few minutes; you can leave this running)"
     INSTALL_STARTED="1"
     progress_phase source
     install_or_update_repo
     progress_phase packages
     npm_install_deps
     progress_phase build
-    run_step "Building Codeman" npm run build || exit 1
+    run_step "Building Conclave" npm run build || exit 1
     finish_source_swap
     install_symlink
 
@@ -4004,11 +4004,11 @@ main() {
         local profile
         profile=$(detect_shell_profile)
 
-        echo -e "  ${GREEN}${BOLD}Starting Codeman...${NC}"
+        echo -e "  ${GREEN}${BOLD}Starting Conclave...${NC}"
         echo -e "  ${DIM}Press Ctrl+C to stop${NC}"
         echo ""
 
-        # Source profile to pick up PATH changes, then exec codeman
+        # Source profile to pick up PATH changes, then exec conclave
         # shellcheck disable=SC1090
         source "$profile" 2>/dev/null || true
         export_bind_env
@@ -4067,7 +4067,7 @@ print_preflight_summary() {
         clis="${clis:+$clis, }${CLI_LABELS[$i]}"
     done
     case "$TS_STATE" in
-        serving)   ts_line="serving Codeman at $(detect_tailscale_serve_url)" ;;
+        serving)   ts_line="serving Conclave at $(detect_tailscale_serve_url)" ;;
         connected) ts_line="connected as $(ts_node_name) ($(ts_tailnet_suffix))" ;;
         installed) ts_line="installed, not logged in" ;;
         *)         ts_line="not installed" ;;
@@ -4112,7 +4112,7 @@ ask_dependencies() {
     fi
     headless_guard "install $MISSING_PKGS (system packages via sudo)"
     if ! prompt_yes_no "Install the missing pieces now ($MISSING_PKGS)?" "y"; then
-        die "Codeman needs $MISSING_PKGS. Install them and re-run this installer."
+        die "Conclave needs $MISSING_PKGS. Install them and re-run this installer."
     fi
     if [[ "$os" == "linux" ]]; then
         if ! sudo_session_try; then
@@ -4178,32 +4178,32 @@ choose_launch_mode() {
     if [[ -n "$LAUNCH_PRESET" ]]; then
         LAUNCH_CHOICE="$LAUNCH_PRESET"
         if [[ "$LAUNCH_CHOICE" == "2" && -z "$SERVICE_TYPE" ]]; then
-            warn "No service manager available here; Codeman will not be started (run: codeman web)."
+            warn "No service manager available here; Conclave will not be started (run: conclave web)."
             LAUNCH_CHOICE="3"
         fi
         return 0
     fi
     if [[ "$NONINTERACTIVE" == "1" ]] || ! has_tty; then
         LAUNCH_CHOICE="3"
-        info "No interactive terminal: not starting Codeman (run 'codeman web' when ready)"
+        info "No interactive terminal: not starting Conclave (run 'conclave web' when ready)"
         return 0
     fi
 
-    echo -e "  ${BOLD}3/3  Run Codeman in the background?${NC}"
+    echo -e "  ${BOLD}3/3  Run Conclave in the background?${NC}"
     echo ""
     if [[ -n "$SERVICE_TYPE" ]]; then
         local label="a systemd service"
         [[ "$SERVICE_TYPE" == "launchd" ]] && label="a LaunchAgent"
-        if prompt_yes_no "Run Codeman as $label that starts on boot?" "y"; then
+        if prompt_yes_no "Run Conclave as $label that starts on boot?" "y"; then
             LAUNCH_CHOICE="2"
             return 0
         fi
     fi
-    if prompt_yes_no "Start Codeman in this terminal when the install finishes? (Ctrl+C stops it)" "y"; then
+    if prompt_yes_no "Start Conclave in this terminal when the install finishes? (Ctrl+C stops it)" "y"; then
         LAUNCH_CHOICE="1"
     else
         LAUNCH_CHOICE="3"
-        info "Not starting. Later: codeman web"
+        info "Not starting. Later: conclave web"
     fi
     return 0
 }
@@ -4218,7 +4218,7 @@ choose_launch_mode() {
 fetch_source() {
     local dest="$1"
     if check_git; then
-        run_step "Cloning Codeman" git clone --quiet --depth 1 --branch "$BRANCH" "$REPO_URL" "$dest" || exit 1
+        run_step "Cloning Conclave" git clone --quiet --depth 1 --branch "$BRANCH" "$REPO_URL" "$dest" || exit 1
     else
         fetch_source_archive "$dest"
     fi
@@ -4257,13 +4257,13 @@ install_or_update_repo() {
         if ! git diff --quiet 2>/dev/null || ! git diff --staged --quiet 2>/dev/null; then
             warn "Local changes detected in $INSTALL_DIR"
             if prompt_yes_no "Discard local changes and update?" "n"; then
-                run_step "Fetching the latest Codeman" git fetch --quiet origin || exit 1
+                run_step "Fetching the latest Conclave" git fetch --quiet origin || exit 1
                 git reset --hard "origin/$BRANCH" --quiet
             else
                 info "Keeping existing installation, skipping update"
             fi
         else
-            run_step "Fetching the latest Codeman" git fetch --quiet origin || exit 1
+            run_step "Fetching the latest Conclave" git fetch --quiet origin || exit 1
             git reset --hard "origin/$BRANCH" --quiet
         fi
     elif [[ -f "$INSTALL_DIR/$SOURCE_MARKER" ]]; then
@@ -4280,7 +4280,7 @@ install_or_update_repo() {
         cd "$SOURCE_STAGING"
     else
         if [[ -e "$INSTALL_DIR" ]] && [[ -n "$(ls -A "$INSTALL_DIR" 2>/dev/null)" ]]; then
-            die "$INSTALL_DIR exists and is not a Codeman install. Move it away (or set CODEMAN_INSTALL_DIR), then re-run."
+            die "$INSTALL_DIR exists and is not a Conclave install. Move it away (or set CONCLAVE_INSTALL_DIR), then re-run."
         fi
         # Create parent directory
         mkdir -p "$(dirname "$INSTALL_DIR")"
@@ -4292,21 +4292,21 @@ install_or_update_repo() {
     return 0
 }
 
-# Create the `codeman` symlink in a common PATH location and make sure that
+# Create the `conclave` symlink in a common PATH location and make sure that
 # location is on PATH.
 install_symlink() {
     local symlink_dir="$HOME/.local/bin"
     mkdir -p "$symlink_dir" 2>/dev/null || true
     if [[ -d "$symlink_dir" ]]; then
-        ln -sf "$INSTALL_DIR/dist/index.js" "$symlink_dir/codeman"
-        info "Created symlink: $symlink_dir/codeman"
+        ln -sf "$INSTALL_DIR/dist/index.js" "$symlink_dir/conclave"
+        info "Created symlink: $symlink_dir/conclave"
 
-        # tmux-chooser/`sc` is retired; `codeman tui` replaces it. Sweep up what
+        # tmux-chooser/`sc` is retired; `conclave tui` replaces it. Sweep up what
         # an older installer left behind, so an update does not leave a symlink
         # pointing at a script this version no longer ships.
         if [[ -L "$symlink_dir/tmux-chooser" ]]; then
             rm -f "$symlink_dir/tmux-chooser"
-            info "Removed the retired tmux-chooser symlink (use: codeman tui)"
+            info "Removed the retired tmux-chooser symlink (use: conclave tui)"
         fi
         remove_sc_alias
 
@@ -4322,39 +4322,39 @@ install_symlink() {
 # Phase 3: done
 # ----------------------------------------------------------------------------
 
-# The environment a hand-started `codeman web` needs in order to match what
+# The environment a hand-started `conclave web` needs in order to match what
 # this run chose: every non-default value, composed in ONE place so the done
 # screen's Start line and the exec branch of main() cannot disagree (the Start
-# line used to print a bare `codeman web` under a URL that carried a sub-path
+# line used to print a bare `conclave web` under a URL that carried a sub-path
 # and a port). start_command_hint prints the line with a placeholder for the
 # password; export_bind_env exports the real values for the exec.
 start_command_hint() {
     local env=""
     if [[ -n "$BIND_HOST" && "$BIND_HOST" != "127.0.0.1" ]]; then
-        env="CODEMAN_HOST=$BIND_HOST"
-        [[ -n "$BIND_PASSWORD" ]] && env="$env CODEMAN_PASSWORD='<your-password>'"
-        [[ "$BIND_ACK" == "1" ]] && env="$env CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK=1"
+        env="CONCLAVE_HOST=$BIND_HOST"
+        [[ -n "$BIND_PASSWORD" ]] && env="$env CONCLAVE_PASSWORD='<your-password>'"
+        [[ "$BIND_ACK" == "1" ]] && env="$env CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK=1"
     fi
-    [[ -n "$BIND_BASE_URL" ]] && env="${env:+$env }CODEMAN_BASE_URL=$BIND_BASE_URL"
-    if [[ -n "${CODEMAN_PORT:-}" && "$CODEMAN_PORT" != "3000" ]]; then
-        env="${env:+$env }CODEMAN_PORT=$CODEMAN_PORT"
+    [[ -n "$BIND_BASE_URL" ]] && env="${env:+$env }CONCLAVE_BASE_URL=$BIND_BASE_URL"
+    if [[ -n "${CONCLAVE_PORT:-}" && "$CONCLAVE_PORT" != "3000" ]]; then
+        env="${env:+$env }CONCLAVE_PORT=$CONCLAVE_PORT"
     fi
-    printf '%s' "${env:+$env }codeman web"
+    printf '%s' "${env:+$env }conclave web"
 }
 
 export_bind_env() {
     if [[ -n "$BIND_HOST" ]]; then
-        export CODEMAN_HOST="$BIND_HOST"
-        [[ -n "$BIND_PASSWORD" ]] && export CODEMAN_PASSWORD="$BIND_PASSWORD"
-        [[ "$BIND_ACK" == "1" ]] && export CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK=1
+        export CONCLAVE_HOST="$BIND_HOST"
+        [[ -n "$BIND_PASSWORD" ]] && export CONCLAVE_PASSWORD="$BIND_PASSWORD"
+        [[ "$BIND_ACK" == "1" ]] && export CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK=1
     fi
-    [[ -n "$BIND_BASE_URL" ]] && export CODEMAN_BASE_URL="$BIND_BASE_URL"
-    [[ -n "${CODEMAN_PORT:-}" ]] && export CODEMAN_PORT
+    [[ -n "$BIND_BASE_URL" ]] && export CONCLAVE_BASE_URL="$BIND_BASE_URL"
+    [[ -n "${CONCLAVE_PORT:-}" ]] && export CONCLAVE_PORT
     return 0
 }
 
 # A QR code of the URL, for the phone in the user's hand. Uses the qrcode
-# package Codeman itself depends on, so nothing extra is installed; skipped on
+# package Conclave itself depends on, so nothing extra is installed; skipped on
 # a terminal without color support or too narrow to draw it.
 print_qr() {
     local url="$1" cols qr
@@ -4381,15 +4381,15 @@ print_qr() {
 # by this run), $2 whether the service setup succeeded.
 print_done_screen() {
     local launch="${1:-}" service_ok="${2:-}"
-    local port="${CODEMAN_PORT:-3000}" base="$BIND_BASE_URL" version="" running="0"
-    local unit="$HOME/.config/systemd/user/codeman-web.service"
-    local agent_plist="$HOME/Library/LaunchAgents/com.codeman.web.plist"
-    local daemon_plist="/Library/LaunchDaemons/com.codeman.web.plist"
+    local port="${CONCLAVE_PORT:-3000}" base="$BIND_BASE_URL" version="" running="0"
+    local unit="$HOME/.config/systemd/user/conclave-web.service"
+    local agent_plist="$HOME/Library/LaunchAgents/com.conclave.web.plist"
+    local daemon_plist="/Library/LaunchDaemons/com.conclave.web.plist"
 
     if [[ -f "$INSTALL_DIR/package.json" ]]; then
         version=$(sed -n 's/^  *"version": *"\([^"]*\)".*/\1/p' "$INSTALL_DIR/package.json" | head -1)
     fi
-    codeman_answers_locally && running="1"
+    conclave_answers_locally && running="1"
 
     # Which supervisor, when this run did not decide: whatever is on disk.
     local svc="$SERVICE_TYPE" this_run="$launch"
@@ -4414,11 +4414,11 @@ print_done_screen() {
     if [[ "$running" == "1" && -n "$this_run" && "$svc" == "launchd-daemon" ]]; then
         # This run built a new dist/ but left the daemon alone, so what answers
         # on the port is still the previous build.
-        echo -e "${GREEN}${BOLD}  Codeman${version:+ $version} is built${NC} ${DIM}(the LaunchDaemon still runs the previous build until restarted)${NC}"
+        echo -e "${GREEN}${BOLD}  Conclave${version:+ $version} is built${NC} ${DIM}(the LaunchDaemon still runs the previous build until restarted)${NC}"
     elif [[ "$running" == "1" ]]; then
-        echo -e "${GREEN}${BOLD}  Codeman${version:+ $version} is running${NC}"
+        echo -e "${GREEN}${BOLD}  Conclave${version:+ $version} is running${NC}"
     else
-        echo -e "${GREEN}${BOLD}  Codeman${version:+ $version} is installed${NC} ${DIM}(not running yet)${NC}"
+        echo -e "${GREEN}${BOLD}  Conclave${version:+ $version} is installed${NC} ${DIM}(not running yet)${NC}"
     fi
     echo -e "${GREEN}${BOLD}============================================================${NC}"
     echo ""
@@ -4443,17 +4443,17 @@ print_done_screen() {
     if [[ "$launch" == "2" && "$service_ok" == "true" ]]; then
         case "$svc" in
             launchd)
-                echo -e "    ${BOLD}Manage${NC}    ${CYAN}launchctl unload ~/Library/LaunchAgents/com.codeman.web.plist${NC}   # stop"
-                echo -e "              ${CYAN}launchctl load ~/Library/LaunchAgents/com.codeman.web.plist${NC}     # start"
-                echo -e "              ${CYAN}tail -f /tmp/codeman.log${NC}                                        # logs"
+                echo -e "    ${BOLD}Manage${NC}    ${CYAN}launchctl unload ~/Library/LaunchAgents/com.conclave.web.plist${NC}   # stop"
+                echo -e "              ${CYAN}launchctl load ~/Library/LaunchAgents/com.conclave.web.plist${NC}     # start"
+                echo -e "              ${CYAN}tail -f /tmp/conclave.log${NC}                                        # logs"
                 echo -e "    ${DIM}A LaunchAgent starts after you log in to this Mac. For a headless Mac see the wiki (Running As A Service).${NC}"
                 ;;
             launchd-daemon)
-                echo -e "    ${BOLD}Manage${NC}    ${CYAN}sudo launchctl kickstart -k system/com.codeman.web${NC}   # restart (picks up a new build)"
-                echo -e "              ${CYAN}sudo launchctl print system/com.codeman.web${NC}          # the LaunchDaemon that supervises it"
+                echo -e "    ${BOLD}Manage${NC}    ${CYAN}sudo launchctl kickstart -k system/com.conclave.web${NC}   # restart (picks up a new build)"
+                echo -e "              ${CYAN}sudo launchctl print system/com.conclave.web${NC}          # the LaunchDaemon that supervises it"
                 ;;
             *)
-                echo -e "    ${BOLD}Manage${NC}    ${CYAN}systemctl --user restart codeman-web${NC}   ${CYAN}journalctl --user -u codeman-web -f${NC}"
+                echo -e "    ${BOLD}Manage${NC}    ${CYAN}systemctl --user restart conclave-web${NC}   ${CYAN}journalctl --user -u conclave-web -f${NC}"
                 ;;
         esac
     elif [[ "$launch" == "2" ]]; then
@@ -4462,15 +4462,15 @@ print_done_screen() {
     elif [[ "$launch" == "3" ]]; then
         echo -e "    ${BOLD}Start${NC}     ${CYAN}$(start_command_hint)${NC}"
         if [[ "$BIND_HOST" == "0.0.0.0" ]]; then
-            echo -e "              ${DIM}(a bare 'codeman web' binds 127.0.0.1, this machine only)${NC}"
-        elif [[ "$(start_command_hint)" == "codeman web" ]]; then
-            echo -e "              ${DIM}(or: codeman web -d to detach; codeman service install for boot)${NC}"
+            echo -e "              ${DIM}(a bare 'conclave web' binds 127.0.0.1, this machine only)${NC}"
+        elif [[ "$(start_command_hint)" == "conclave web" ]]; then
+            echo -e "              ${DIM}(or: conclave web -d to detach; conclave service install for boot)${NC}"
         else
-            echo -e "              ${DIM}(the same variables apply to: codeman web -d)${NC}"
+            echo -e "              ${DIM}(the same variables apply to: conclave web -d)${NC}"
         fi
     fi
     if [[ "$EXISTING_MULTIUSER" != "1" ]]; then
-        echo -e "    ${BOLD}Users${NC}     Create the first admin with ${CYAN}codeman users add <name> --admin${NC} before enabling multi-user mode."
+        echo -e "    ${BOLD}Users${NC}     Create the first admin with ${CYAN}conclave users add <name> --admin${NC} before enabling multi-user mode."
         # Only where no service runs: next to a working service this line would start a
         # second server on the same data dir and tmux socket.
         if [[ "$launch" != "2" || "$service_ok" != "true" ]]; then
@@ -4480,16 +4480,16 @@ print_done_screen() {
             case "$svc" in
                 systemd)
                     if [[ -f "$unit" ]]; then
-                        echo -e "              In ${CYAN}~/.config/systemd/user/codeman-web.service${NC}, add ${CYAN}Environment=CODEMAN_MULTIUSER=1${NC} under [Service]."
-                        echo -e "              Then run ${CYAN}systemctl --user daemon-reload && systemctl --user restart codeman-web${NC}"
+                        echo -e "              In ${CYAN}~/.config/systemd/user/conclave-web.service${NC}, add ${CYAN}Environment=CONCLAVE_MULTIUSER=1${NC} under [Service]."
+                        echo -e "              Then run ${CYAN}systemctl --user daemon-reload && systemctl --user restart conclave-web${NC}"
                     fi
                     ;;
                 launchd)
                     if [[ -f "$agent_plist" ]]; then
-                        echo -e "              In ${CYAN}~/Library/LaunchAgents/com.codeman.web.plist${NC}, add this entry to EnvironmentVariables."
-                        echo -e "              ${CYAN}<key>CODEMAN_MULTIUSER</key><string>1</string>${NC}"
-                        echo -e "              Then run ${CYAN}launchctl unload ~/Library/LaunchAgents/com.codeman.web.plist${NC}"
-                        echo -e "              followed by ${CYAN}launchctl load ~/Library/LaunchAgents/com.codeman.web.plist${NC}"
+                        echo -e "              In ${CYAN}~/Library/LaunchAgents/com.conclave.web.plist${NC}, add this entry to EnvironmentVariables."
+                        echo -e "              ${CYAN}<key>CONCLAVE_MULTIUSER</key><string>1</string>${NC}"
+                        echo -e "              Then run ${CYAN}launchctl unload ~/Library/LaunchAgents/com.conclave.web.plist${NC}"
+                        echo -e "              followed by ${CYAN}launchctl load ~/Library/LaunchAgents/com.conclave.web.plist${NC}"
                     fi
                     ;;
             esac
@@ -4500,19 +4500,19 @@ print_done_screen() {
     else
         echo -e "    ${BOLD}Update${NC}    re-run the install line, or App Settings -> System -> Updates"
     fi
-    echo -e "    ${BOLD}Terminal${NC}  ${CYAN}codeman tui${NC}   ${DIM}(session dashboard over SSH, e.g. from Termius)${NC}"
-    echo -e "    ${BOLD}Docs${NC}      https://github.com/Ark0N/Codeman/wiki"
+    echo -e "    ${BOLD}Terminal${NC}  ${CYAN}conclave tui${NC}   ${DIM}(session dashboard over SSH, e.g. from Termius)${NC}"
+    echo -e "    ${BOLD}Docs${NC}      https://github.com/arkiven4/conclave/wiki"
     if [[ -z "$ts_url" ]] && [[ "$BIND_HOST" != "0.0.0.0" ]]; then
         echo -e "    ${BOLD}Phone${NC}     ${CYAN}bash $INSTALL_DIR/install.sh tailscale${NC}   ${DIM}(HTTPS on your tailnet, recommended)${NC}"
     fi
     if check_cloudflared; then
-        echo -e "    ${BOLD}Tunnel${NC}    ${CYAN}$INSTALL_DIR/scripts/tunnel.sh start${NC}   ${DIM}(Cloudflare, public URL: set CODEMAN_PASSWORD first)${NC}"
+        echo -e "    ${BOLD}Tunnel${NC}    ${CYAN}$INSTALL_DIR/scripts/tunnel.sh start${NC}   ${DIM}(Cloudflare, public URL: set CONCLAVE_PASSWORD first)${NC}"
     fi
     echo ""
 
     detect_all_clis
     if [[ "$CLI_FOUND_COUNT" -eq 0 ]]; then
-        echo -e "  ${YELLOW}${BOLD}Reminder:${NC} Install at least one AI CLI to start using Codeman:"
+        echo -e "  ${YELLOW}${BOLD}Reminder:${NC} Install at least one AI CLI to start using Conclave:"
         cli_catalog_print_install_hints
         echo ""
     fi
@@ -4521,10 +4521,10 @@ print_done_screen() {
 
 update() {
     if [[ ! -d "$INSTALL_DIR/.git" && ! -f "$INSTALL_DIR/$SOURCE_MARKER" ]]; then
-        die "Codeman is not installed at $INSTALL_DIR. Run the installer first."
+        die "Conclave is not installed at $INSTALL_DIR. Run the installer first."
     fi
 
-    info "Updating Codeman..."
+    info "Updating Conclave..."
     INSTALL_STARTED="1"
     if [[ -d "$INSTALL_DIR/.git" ]]; then
         check_git || die "$INSTALL_DIR is a git checkout, and no working git is available to update it. Install git, then re-run."
@@ -4537,7 +4537,7 @@ update() {
         if ! git diff --quiet 2>/dev/null || ! git diff --staged --quiet 2>/dev/null; then
             warn "Local changes detected in $INSTALL_DIR"
             if prompt_yes_no "Stash local changes and update? (recover with: git stash pop)"; then
-                git stash push --quiet -m "codeman-installer auto-stash $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+                git stash push --quiet -m "conclave-installer auto-stash $(date -u +%Y-%m-%dT%H:%M:%SZ)"
                 info "Local changes stashed (see 'git stash list' in $INSTALL_DIR)"
             else
                 info "Keeping local changes; update skipped."
@@ -4545,7 +4545,7 @@ update() {
             fi
         fi
 
-        run_step "Fetching the latest Codeman" git fetch --quiet origin || exit 1
+        run_step "Fetching the latest Conclave" git fetch --quiet origin || exit 1
         git reset --hard "origin/$BRANCH" --quiet
     else
         # Installed from a source archive (no git): a fresh tree is fetched and
@@ -4553,36 +4553,36 @@ update() {
         install_or_update_repo
     fi
     npm_install_deps
-    run_step "Building Codeman" npm run build || exit 1
+    run_step "Building Conclave" npm run build || exit 1
     finish_source_swap
     date -u +%Y-%m-%dT%H:%M:%SZ > "$INSTALL_DIR/.install-complete"
     success "Updated to $(node -e "console.log(require('./package.json').version)")"
     echo ""
 
     # Auto-restart service if running, otherwise tell the user
-    local agent_plist="$HOME/Library/LaunchAgents/com.codeman.web.plist"
-    if systemctl --user is-active codeman-web.service &>/dev/null 2>&1; then
-        info "Restarting codeman-web service..."
-        systemctl --user restart codeman-web.service 2>/dev/null || true
+    local agent_plist="$HOME/Library/LaunchAgents/com.conclave.web.plist"
+    if systemctl --user is-active conclave-web.service &>/dev/null 2>&1; then
+        info "Restarting conclave-web service..."
+        systemctl --user restart conclave-web.service 2>/dev/null || true
         if verify_systemd_active; then
-            success "codeman-web service restarted"
+            success "conclave-web service restarted"
         else
-            warn "codeman-web.service did not come back up."
-            warn "Inspect: systemctl --user status codeman-web ; journalctl --user -u codeman-web -e"
+            warn "conclave-web.service did not come back up."
+            warn "Inspect: systemctl --user status conclave-web ; journalctl --user -u conclave-web -e"
         fi
     elif [[ -f "$agent_plist" ]]; then
         info "Restarting LaunchAgent..."
         launchctl unload "$agent_plist" 2>/dev/null || true
         launchctl load "$agent_plist" 2>/dev/null || true
         success "LaunchAgent restarted"
-    elif [[ -f "/Library/LaunchDaemons/com.codeman.web.plist" ]]; then
+    elif [[ -f "/Library/LaunchDaemons/com.conclave.web.plist" ]]; then
         # Left alone on purpose (see setup_launchd_service); it keeps running
         # the previous build until its owner restarts it.
-        info "A system LaunchDaemon supervises Codeman; restart it to run the new build:"
-        echo -e "    ${CYAN}sudo launchctl kickstart -k system/com.codeman.web${NC}"
+        info "A system LaunchDaemon supervises Conclave; restart it to run the new build:"
+        echo -e "    ${CYAN}sudo launchctl kickstart -k system/com.conclave.web${NC}"
     else
-        echo -e "  ${DIM}Restart codeman web to use the new version:${NC}"
-        echo -e "    ${CYAN}codeman web --stop; codeman web -d${NC}"
+        echo -e "  ${DIM}Restart conclave web to use the new version:${NC}"
+        echo -e "    ${CYAN}conclave web --stop; conclave web -d${NC}"
     fi
     echo ""
 
@@ -4608,11 +4608,11 @@ update() {
 
 uninstall() {
     print_banner
-    info "Uninstalling Codeman..."
+    info "Uninstalling Conclave..."
     echo ""
 
     # Stop and remove systemd services (Linux)
-    for svc in codeman-web codeman-tunnel; do
+    for svc in conclave-web conclave-tunnel; do
         if systemctl --user is-active "${svc}.service" &>/dev/null 2>&1; then
             info "Stopping ${svc} service..."
             systemctl --user stop "${svc}.service"
@@ -4630,8 +4630,8 @@ uninstall() {
     systemctl --user daemon-reload 2>/dev/null || true
 
     # Stop and remove launchd services (macOS)
-    local agent_plist="$HOME/Library/LaunchAgents/com.codeman.web.plist"
-    local daemon_plist="/Library/LaunchDaemons/com.codeman.web.plist"
+    local agent_plist="$HOME/Library/LaunchAgents/com.conclave.web.plist"
+    local daemon_plist="/Library/LaunchDaemons/com.conclave.web.plist"
     if [[ -f "$agent_plist" ]]; then
         launchctl unload "$agent_plist" 2>/dev/null || true
         rm -f "$agent_plist"
@@ -4642,7 +4642,7 @@ uninstall() {
         # leaves one alone), so this one is the user's own headless-Mac setup:
         # ask before touching it. The default stays yes, because a daemon left
         # pointing at a removed install restarts into failure every 10 s.
-        warn "A system LaunchDaemon supervises Codeman ($daemon_plist); this installer did not write it."
+        warn "A system LaunchDaemon supervises Conclave ($daemon_plist); this installer did not write it."
         if prompt_yes_no "Remove that LaunchDaemon too (needs sudo)?" "y"; then
             sudo launchctl unload "$daemon_plist" 2>/dev/null || true
             sudo rm -f "$daemon_plist"
@@ -4657,7 +4657,7 @@ uninstall() {
     local ts_url=""
     ts_url=$(detect_tailscale_serve_url 2>/dev/null) || ts_url=""
     if [[ -n "$ts_url" ]]; then
-        if prompt_yes_no "Remove the Tailscale serve mapping for Codeman ($ts_url)?" "y"; then
+        if prompt_yes_no "Remove the Tailscale serve mapping for Conclave ($ts_url)?" "y"; then
             if tailscale_remove_our_mapping 2>/dev/null; then
                 success "Removed tailscale serve mapping"
             else
@@ -4689,9 +4689,9 @@ uninstall() {
 
     # Remove symlinks
     local symlink_dir="$HOME/.local/bin"
-    if [[ -L "$symlink_dir/codeman" ]]; then
-        rm -f "$symlink_dir/codeman"
-        success "Removed symlink: $symlink_dir/codeman"
+    if [[ -L "$symlink_dir/conclave" ]]; then
+        rm -f "$symlink_dir/conclave"
+        success "Removed symlink: $symlink_dir/conclave"
     fi
     if [[ -L "$symlink_dir/tmux-chooser" ]]; then
         rm -f "$symlink_dir/tmux-chooser"
@@ -4738,7 +4738,7 @@ uninstall() {
     fi
 
     # Ask about data directory
-    local data_dir="$HOME/.codeman"
+    local data_dir="$HOME/.conclave"
     if [[ -d "$data_dir" ]]; then
         warn "Data directory exists at $data_dir (contains sessions, settings, state)"
         # Still there means it was kept just above, and it lives in this folder.
@@ -4755,7 +4755,7 @@ uninstall() {
     fi
 
     echo ""
-    success "Codeman uninstalled."
+    success "Conclave uninstalled."
     echo ""
     echo -e "  ${DIM}Note: Shell profile entries (PATH, sc alias) were not removed.${NC}"
     echo -e "  ${DIM}You can remove them manually from $(detect_shell_profile)${NC}"
@@ -4823,18 +4823,18 @@ preflight_subcommand() {
 
 usage() {
     cat << 'EOF'
-Codeman installer
+Conclave installer
 
-  curl -fsSL https://getcodeman.com/install | bash
-  curl -fsSL https://getcodeman.com/install | bash -s -- [flags] [subcommand]
+  curl -fsSL https://raw.githubusercontent.com/arkiven4/conclave/main/install.sh | bash
+  curl -fsSL https://raw.githubusercontent.com/arkiven4/conclave/main/install.sh | bash -s -- [flags] [subcommand]
 
 Flags
   --tailscale | --lan | --local   How the dashboard is reached (question 1)
   --name <n> | --no-rename        Rename this machine on the tailnet / never ask (question 2)
   --service | --run | --no-start  What to do at the end (question 3)
   --yes, -y                       Take every default; still waits on a Tailscale login URL
-  --password <p>                  Dashboard password (visible in ps; prefer CODEMAN_PASSWORD)
-  --port <n>                      Port Codeman listens on (default 3000)
+  --password <p>                  Dashboard password (visible in ps; prefer CONCLAVE_PASSWORD)
+  --port <n>                      Port Conclave listens on (default 3000)
   --no-admin                      Never use sudo or Homebrew: Node.js and tmux go into the
                                   home folder (chosen by itself without administrator rights)
   --ai-cli <id>|none              Which AI CLI to install when none is found, without the menu
@@ -4845,16 +4845,16 @@ Subcommands
   update        Update an existing install
   uninstall     Remove services, symlinks and (optionally) data
   tailscale     Set up (or repair) Tailscale HTTPS access for an existing install
-  name [<n>]    Rename this machine on your tailnet (default: codeman-<hostname>)
+  name [<n>]    Rename this machine on your tailnet (default: conclave-<hostname>)
   status        Print the URLs, the QR code and how to manage the service
   cloudflared   Install cloudflared for the in-app Cloudflare tunnel
   preflight     Print what is on this machine as JSON; changes nothing
-  agent <id>    Install one AI CLI and nothing else, also next to a running Codeman
+  agent <id>    Install one AI CLI and nothing else, also next to a running Conclave
 
-Environment: CODEMAN_NONINTERACTIVE=1, CODEMAN_INSTALL_DIR, CODEMAN_HOST,
-CODEMAN_PASSWORD, CODEMAN_PORT, CODEMAN_TAILSCALE=1, CODEMAN_TAILSCALE_NAME,
-CODEMAN_SKIP_SYSTEMD=1, CODEMAN_NODE_VERSION, CODEMAN_REPO_URL, CODEMAN_BRANCH,
-CODEMAN_NO_ADMIN=1 or 0, CODEMAN_TARBALL_URL, CODEMAN_AI_CLI, CODEMAN_PROGRESS=1.
+Environment: CONCLAVE_NONINTERACTIVE=1, CONCLAVE_INSTALL_DIR, CONCLAVE_HOST,
+CONCLAVE_PASSWORD, CONCLAVE_PORT, CONCLAVE_TAILSCALE=1, CONCLAVE_TAILSCALE_NAME,
+CONCLAVE_SKIP_SYSTEMD=1, CONCLAVE_NODE_VERSION, CONCLAVE_REPO_URL, CONCLAVE_BRANCH,
+CONCLAVE_NO_ADMIN=1 or 0, CONCLAVE_TARBALL_URL, CONCLAVE_AI_CLI, CONCLAVE_PROGRESS=1.
 EOF
 }
 
@@ -4868,12 +4868,12 @@ EOF
 parse_flags() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
-            --tailscale)   CODEMAN_TAILSCALE=1; CODEMAN_HOST=""; RECONFIGURE="1" ;;
-            --lan)         CODEMAN_HOST="0.0.0.0"; CODEMAN_TAILSCALE=0; RECONFIGURE="1" ;;
-            --local)       CODEMAN_HOST="127.0.0.1"; CODEMAN_TAILSCALE=0; RECONFIGURE="1" ;;
+            --tailscale)   CONCLAVE_TAILSCALE=1; CONCLAVE_HOST=""; RECONFIGURE="1" ;;
+            --lan)         CONCLAVE_HOST="0.0.0.0"; CONCLAVE_TAILSCALE=0; RECONFIGURE="1" ;;
+            --local)       CONCLAVE_HOST="127.0.0.1"; CONCLAVE_TAILSCALE=0; RECONFIGURE="1" ;;
             --name)
                 shift
-                [[ $# -gt 0 ]] || die "--name needs a value (e.g. --name codeman-$(hostname -s 2>/dev/null || echo box))"
+                [[ $# -gt 0 ]] || die "--name needs a value (e.g. --name conclave-$(hostname -s 2>/dev/null || echo box))"
                 TS_NAME="$1"; RECONFIGURE="1" ;;
             --name=*)      TS_NAME="${1#--name=}"; RECONFIGURE="1" ;;
             --no-rename)   TS_NO_RENAME="1" ;;
@@ -4891,13 +4891,13 @@ parse_flags() {
             --password)
                 shift
                 [[ $# -gt 0 ]] || die "--password needs a value"
-                CODEMAN_PASSWORD="$1"; RECONFIGURE="1" ;;
-            --password=*)  CODEMAN_PASSWORD="${1#--password=}"; RECONFIGURE="1" ;;
+                CONCLAVE_PASSWORD="$1"; RECONFIGURE="1" ;;
+            --password=*)  CONCLAVE_PASSWORD="${1#--password=}"; RECONFIGURE="1" ;;
             --port)
                 shift
                 [[ $# -gt 0 ]] || die "--port needs a value"
-                CODEMAN_PORT="$1"; export CODEMAN_PORT; RECONFIGURE="1" ;;
-            --port=*)      CODEMAN_PORT="${1#--port=}"; export CODEMAN_PORT; RECONFIGURE="1" ;;
+                CONCLAVE_PORT="$1"; export CONCLAVE_PORT; RECONFIGURE="1" ;;
+            --port=*)      CONCLAVE_PORT="${1#--port=}"; export CONCLAVE_PORT; RECONFIGURE="1" ;;
             --help|-h)     usage; exit 0 ;;
             update|uninstall|tailscale|name|status|cloudflared|preflight|agent)
                 [[ -z "$SUBCOMMAND" ]] || die "Only one subcommand at a time ($SUBCOMMAND and $1 given)."
@@ -4914,8 +4914,8 @@ parse_flags() {
         esac
         shift
     done
-    if [[ -n "${CODEMAN_PORT:-}" ]] && ! [[ "$CODEMAN_PORT" =~ ^[0-9]+$ && "$CODEMAN_PORT" -ge 1 && "$CODEMAN_PORT" -le 65535 ]]; then
-        die "Invalid port: $CODEMAN_PORT"
+    if [[ -n "${CONCLAVE_PORT:-}" ]] && ! [[ "$CONCLAVE_PORT" =~ ^[0-9]+$ && "$CONCLAVE_PORT" -ge 1 && "$CONCLAVE_PORT" -le 65535 ]]; then
+        die "Invalid port: $CONCLAVE_PORT"
     fi
     if [[ -n "$AI_CLI_CHOICE" && "$AI_CLI_CHOICE" != "none" ]] && ! cli_index "$AI_CLI_CHOICE" >/dev/null; then
         die "Unknown AI CLI: $AI_CLI_CHOICE (use none, or one of: $(cli_catalog_ids))"
@@ -4926,7 +4926,7 @@ parse_flags() {
 # Sourcing guard: let the test harness load this file for its pure helpers
 # without running an install. bash 3.2 cannot be exercised any other way from
 # CI — see .github/workflows/ci.yml and test/install-sh-invariants.test.ts.
-if [[ -n "${CODEMAN_INSTALL_SH_LIB:-}" ]]; then return 0 2>/dev/null || exit 0; fi
+if [[ -n "${CONCLAVE_INSTALL_SH_LIB:-}" ]]; then return 0 2>/dev/null || exit 0; fi
 
 # Wrap in main to prevent partial execution on curl | bash
 parse_flags "$@"

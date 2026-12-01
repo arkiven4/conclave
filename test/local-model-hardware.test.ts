@@ -524,12 +524,12 @@ describe('the cache of readHardware', () => {
   });
 });
 
-// The scripts below are POSIX shell. Codeman's server does not run on Windows.
+// The scripts below are POSIX shell. Conclave's server does not run on Windows.
 describe.skipIf(process.platform === 'win32')('spawnSysctl, against a script of the test', () => {
   let folder: string;
 
   beforeEach(() => {
-    folder = mkdtempSync(join(tmpdir(), 'codeman-local-model-spawn-'));
+    folder = mkdtempSync(join(tmpdir(), 'conclave-local-model-spawn-'));
   });
 
   afterEach(() => {
@@ -594,7 +594,7 @@ describe.skipIf(process.platform === 'win32')('spawnSysctl, against a script of 
   });
 
   it("does not pass the server's environment to the program", async () => {
-    const name = 'CODEMAN_LOCAL_MODEL_TEST_SECRET';
+    const name = 'CONCLAVE_LOCAL_MODEL_TEST_SECRET';
     process.env[name] = 'hunter2';
     try {
       const output = await spawnSysctl(script(`echo "secret=\${${name}:-unset}"`));
@@ -609,7 +609,7 @@ describe('dataDirFreeBytes', () => {
   let folder: string;
 
   beforeEach(() => {
-    folder = mkdtempSync(join(tmpdir(), 'codeman-local-model-disk-'));
+    folder = mkdtempSync(join(tmpdir(), 'conclave-local-model-disk-'));
   });
 
   afterEach(() => {
@@ -720,7 +720,7 @@ describe('the real defaults', () => {
   let folder: string;
 
   beforeEach(() => {
-    folder = mkdtempSync(join(tmpdir(), 'codeman-local-model-hw-'));
+    folder = mkdtempSync(join(tmpdir(), 'conclave-local-model-hw-'));
   });
 
   afterEach(() => {

@@ -2,7 +2,7 @@
  * @fileoverview Frontend test for Clone Repo's custom folder (session-ui.js `cloneCase()` /
  * `_cloneTargetPath()`): the chosen folder is the PARENT, so the clone request carries
  * `<folder>/<case name>` exactly as Create New does, and without the checkbox no `path` is sent
- * (the server then clones to `~/codeman-cases/<name>`). The "Will clone into" line has to name the
+ * (the server then clones to `~/conclave-cases/<name>`). The "Will clone into" line has to name the
  * folder the request will really use, so it follows every way the name or the folder can change:
  * typing, the URL, the preflight's suggested name and the Browse picker. Runs against the real
  * index.html markup.
@@ -19,12 +19,12 @@ const SESSION_UI_JS = readFileSync(new URL('../src/web/public/session-ui.js', im
 
 function bootClone() {
   const dom = new JSDOM(INDEX_HTML, { url: 'http://localhost/', runScripts: 'outside-only' });
-  const win = dom.window as unknown as Window & typeof globalThis & { CodemanApp: new () => any };
+  const win = dom.window as unknown as Window & typeof globalThis & { ConclaveApp: new () => any };
   const run = (src: string) => (win as unknown as { eval: (s: string) => void }).eval(src);
-  run('window.CodemanApp = function CodemanApp() {};');
+  run('window.ConclaveApp = function ConclaveApp() {};');
   run(CONSTANTS_JS);
   run(SESSION_UI_JS);
-  const app = new win.CodemanApp();
+  const app = new win.ConclaveApp();
   app.showToast = () => {};
   app._setCloneStatus = () => {};
   app.closeCreateCaseModal = () => {};

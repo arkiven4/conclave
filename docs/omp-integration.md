@@ -1,6 +1,6 @@
 # OMP (Oh My Pi) sessions
 
-Codeman can drive [OMP](https://github.com/can1357/oh-my-pi) (`omp`, Oh My Pi) as a session
+Conclave can drive [OMP](https://github.com/can1357/oh-my-pi) (`omp`, Oh My Pi) as a session
 backend, alongside Claude Code, OpenCode, Codex, Gemini, Antigravity, Pi, Grok and
 DeepSeek Harness. `omp` is the ninth CLI backend (tenth `SessionMode`, counting
 `shell`): its own PTY, its own tmux session, its own tab identity. It is not a
@@ -14,7 +14,7 @@ curl -fsSL https://omp.sh/install | sh
 
 The installer places the binary in `~/.local/bin` (verified against a real
 `--no-cache` Docker build — see `docker/agent.Dockerfile`; an earlier guess of
-`~/.omp/bin` was wrong). Codeman resolves the binary via the server PATH and then
+`~/.omp/bin` was wrong). Conclave resolves the binary via the server PATH and then
 the usual install locations (`~/.local/bin` first, then `~/.omp/bin`,
 `/usr/local/bin`, `~/.bun/bin`, `~/.npm-global/bin`, `~/bin`).
 
@@ -30,11 +30,11 @@ curl -s localhost:3000/api/omp/status | jq
 ## Authenticate
 
 OMP owns its own auth and provider configuration entirely in `~/.omp` — there is
-no Codeman-side login flow, API key field, or bypass switch to configure. Run `omp`
-directly once outside Codeman to complete whatever onboarding the CLI itself asks
-for; every session started through Codeman afterward inherits that config.
+no Conclave-side login flow, API key field, or bypass switch to configure. Run `omp`
+directly once outside Conclave to complete whatever onboarding the CLI itself asks
+for; every session started through Conclave afterward inherits that config.
 
-## What Codeman wires up
+## What Conclave wires up
 
 `OmpConfig` (per session, persisted in `state.json`, round-trips through respawn):
 
@@ -52,17 +52,17 @@ permission flags are needed** — unlike every sibling CLI in this family, there
 bypass-permissions equivalent to wire up, so `buildOmpCommand()` only ever passes
 `--model`/`--resume`/`--continue`. ⚠️ That does NOT mean omp is unrestricted: its
 documented default `tools.approvalMode` is `yolo`, so an omp pane auto-approves exec
-with no flag from Codeman — the CLI's own config, not Codeman, is what would need to
+with no flag from Conclave — the CLI's own config, not Conclave, is what would need to
 change that.
 
 **Approval alerts.** When a session is created (`POST /api/sessions` or
 `POST /api/quick-start`, local workspaces only, and only while `workspaceHooksEnabled`
-is on), Codeman writes a hook module, `.claude/hooks/pre/codeman-approval.ts`, into the
+is on), Conclave writes a hook module, `.claude/hooks/pre/conclave-approval.ts`, into the
 workspace; omp loads project hooks from that folder. It forwards omp's
 `tool_approval_requested` / `tool_approval_resolved` events to `/api/hook-event`, so a
 pending approval raises a tab alert, a notification and an Approvals Inbox item. The
 item is **alert-only**: answer the dialog in the omp pane (omp's composer keeps taking
-typing while the prompt is docked, so Codeman never types an answer for you). The
+typing while the prompt is docked, so Conclave never types an answer for you). The
 registry declares this as `capabilities.approvalHookFile`, separate from `hooks`, which
 stays `'none'`: the `blocked` wait signal works for omp, `stop` is still a 400. ⚠️ With
 omp's default `tools.approvalMode: yolo` omp never asks, so the module only does
@@ -91,8 +91,8 @@ for a non-granted owner in multi-user mode. None of this matters in single-user 
 
 `--continue` alone is ambiguous the moment **any** other omp conversation has
 touched the same working directory more recently — it just picks the newest session
-file on disk, silently. That happens routinely: a closed-then-resumed Codeman row
-plus a still-running duplicate, two Codeman sessions pointed at the same case, or a
+file on disk, silently. That happens routinely: a closed-then-resumed Conclave row
+plus a still-running duplicate, two Conclave sessions pointed at the same case, or a
 plain reattach after a server restart.
 
 `src/utils/omp-session-resolver.ts` resolves and **pins** the exact conversation id
@@ -102,11 +102,11 @@ pinned id via `--resume` instead of re-guessing with `--continue`.
 
 ⚠️ **The directory mangling is NOT a straight `/` → `-` replace.** Unlike Claude
 Code's `~/.claude/projects/*` convention (which keeps the full path, e.g.
-`-home-user-codeman-cases-foo`), omp strips the `$HOME` prefix FIRST and only then
-dash-replaces (`/home/user/codeman-cases/foo` → `-codeman-cases-foo`; a path outside
+`-home-user-conclave-cases-foo`), omp strips the `$HOME` prefix FIRST and only then
+dash-replaces (`/home/user/conclave-cases/foo` → `-conclave-cases-foo`; a path outside
 `$HOME`, like `/tmp/...`, is dash-replaced as-is with no stripping). Getting this
 wrong doesn't error — `findLatestOmpSessionId()` just silently returns null for
-every case under `$HOME` (virtually all real Codeman cases), so pinning quietly
+every case under `$HOME` (virtually all real Conclave cases), so pinning quietly
 degrades to omp's own ambiguous `--continue`. This was found and fixed 2026-08-27
 after months of testing had only ever exercised `/tmp`-based working directories,
 where the bug's wrong output happened to coincidentally match the right one.
@@ -114,9 +114,9 @@ where the bug's wrong output happened to coincidentally match the right one.
 ## Surviving a full session kill
 
 `src/omp-transcript.ts` scans `~/.omp/agent/sessions/**/*.jsonl` directly — a second,
-independent history source alongside Codeman's own state. This means an OMP
+independent history source alongside Conclave's own state. This means an OMP
 conversation's history (working directory, first/last prompt, size) is recoverable
-in the Past Sessions list even when **both** the Codeman session record and the
+in the Past Sessions list even when **both** the Conclave session record and the
 underlying tmux pane are gone — verified live against a full OS reboot, not just a
 "Kill Tmux" button click.
 
@@ -151,9 +151,9 @@ family: `~/.omp/agent/{config.yml,mcp.json,models.yml,settings.yml}` are seeded
 in-container omp never writes refreshed config back to the host and `docker commit`
 exports stay secret-free. But `~/.omp/agent/sessions/` is **shared (RW)**, not
 seeded — the same treatment as codex's `sessions/`, and for the identical reason:
-Codeman reads it host-side (`omp-transcript.ts`, `omp-session-resolver.ts`) for
+Conclave reads it host-side (`omp-transcript.ts`, `omp-session-resolver.ts`) for
 history recovery and `--resume` pinning. Seeding it instead of sharing it would make
-an in-container OMP conversation invisible to Codeman's own history/resume logic,
+an in-container OMP conversation invisible to Conclave's own history/resume logic,
 silently breaking Docker support for the kill-survival feature above. The rest of
 `~/.omp/agent` (`agent.db`/`history.db`/`models.db` SQLite caches,
 `terminal-sessions/`, `blobs/`, `cache/`) stays container-local and is neither
@@ -186,7 +186,7 @@ remote user's home, so resolving locally would pin a stranger's id. See
 - **Killing a pane mid-turn loses the conversation for real.** `tmux kill-session`
   before an in-TUI `/exit` beats omp's own session-file flush — confirmed by direct
   testing (kill after a clean `/exit` resumes correctly; kill without `/exit` first
-  does not). This is not something Codeman can compensate for from outside the
+  does not). This is not something Conclave can compensate for from outside the
   process; it would need an upstream omp fix (e.g. flush-on-SIGTERM).
 - **Unverified: `$HOME` as a symlink.** The directory-mangling fix above compares
   against the literal `homedir()` string, not a `realpath()`-resolved one. Whether

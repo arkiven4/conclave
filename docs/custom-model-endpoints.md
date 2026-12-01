@@ -1,6 +1,6 @@
 # Custom Model Endpoint Profiles
 
-Point any Codeman-supported harness — Claude, opencode, Codex, Gemini, Pi,
+Point any Conclave-supported harness — Claude, opencode, Codex, Gemini, Pi,
 Grok, DeepSeek, or OMP — at a custom OpenAI-compatible endpoint instead of
 its native cloud backend, for a given session. "Custom endpoint" covers both
 **local** hardware (llama.cpp, Ollama, vLLM, a home GPU rig, or purpose-built
@@ -184,7 +184,7 @@ the toolbar's Run dropdown grows a **Custom Endpoints** section: one entry
 per (harness that can redirect to a custom endpoint, saved endpoint) pair,
 e.g. "Claude Code (llama.cpp)". The harness list is read off the CLI
 registry's own `capabilities.customModelInjection` at page render
-(`window.__codemanCustomModelClis`, `server.ts`) — never a hardcoded id list
+(`window.__conclaveCustomModelClis`, `server.ts`) — never a hardcoded id list
 in the frontend — so a CLI whose injection recipe lands later shows up with
 no frontend change, and Antigravity (`unsupported`) never does.
 
@@ -216,7 +216,7 @@ evidence first, and the first one that answers wins:
   `_getCustomModelInUseBySession` walks `this.sessions` for one of your own
   sessions whose `customModel.endpointId` is this host, newest
   `createdAt` wins, and promotes its model. A live session is first-hand
-  evidence of a model in use on the endpoint, because Codeman put it
+  evidence of a model in use on the endpoint, because Conclave put it
   there, so it earns the promotion and the tag says where the knowledge
   came from. Two fences keep it honest: it reads only `customModel`,
   never `displayModel` (display text scraped off a CLI footer, so a
@@ -228,7 +228,7 @@ evidence first, and the first one that answers wins:
 - **"Last used"** appears only when neither of the above answers: the
   model actually launched last for this exact (harness, endpoint) pair,
   read from the per-device localStorage key
-  `codeman:customModelLastUsed:<mode>:<endpointId>`. That key is per CLI
+  `conclave:customModelLastUsed:<mode>:<endpointId>`. That key is per CLI
   on purpose, so it can only
   ever promote the CLI that launched there before, which is why a gateway
   box with no session running shows plain discovery order for the other
@@ -254,7 +254,7 @@ ignoring the question. It shows when the probe answered
 catches, so one answer covers a server that cannot report and an
 endpoint that is down or refused alike; the line's wording therefore
 claims only that nothing was reported. A probe that never got any
-answer (`_getCustomModelRunningStatus` resolving `null`, Codeman's own
+answer (`_getCustomModelRunningStatus` resolving `null`, Conclave's own
 request failed or the client-side bound won) keeps the line hidden.
 Like its sibling no-matches line it needs an
 explicit `[hidden]` rule scoped to `#customModelPickModal`, because
@@ -326,7 +326,7 @@ endpoint config at process start, not per-turn, so there is no live
 hot-swap. A Claude session is relaunched with `--resume <conversation> ||
 --session-id <id>`, so it continues the conversation it was on; pi, omp and
 grok are relaunched with the `--model` value that selects the injected
-provider (`custom/<modelId>` for pi and omp, `codeman-custom` for grok),
+provider (`custom/<modelId>` for pi and omp, `conclave-custom` for grok),
 since for those three the config file alone does not switch the model.
 **Codex is relaunched with `--model <modelId>` too**, the bare selected id
 (not a provider selector): the launch param forces the session onto the
@@ -361,7 +361,7 @@ size`. Neither a `modelContextLengths` entry nor a `defaultContextLength`
   history exists to compact). No context-length declaration changes that
   fixed overhead, so a model below the safe floor fails outright on
   message one regardless of what this var says. See "Context-window floor
-  warning" below for how Codeman catches this case before launching
+  warning" below for how Conclave catches this case before launching
   instead of after.
 - `CLAUDE_CONFIG_DIR` is pointed at the same isolated per-session directory
   the `configDir`-kind CLIs use (empty, no files written into it), so the
@@ -380,7 +380,7 @@ size`. Neither a `modelContextLengths` entry nor a `defaultContextLength`
   the pre-existing blind-response-viewer side effect rather than failing the
   whole custom-model apply over it. ⚠️ **This relocates the whole `.claude`
   tree, not just transcripts**: a custom-model Claude session also loses the
-  user's global `settings.json`, user-level skills (the codeman agent skill
+  user's global `settings.json`, user-level skills (the conclave agent skill
   included), user-level agents and commands, and the MCP servers configured
   in `~/.claude.json` — none of those are symlinked back, only `projects` is.
   A fine trade for "point this session at my local llama.cpp," but worth
@@ -531,9 +531,9 @@ curl -sk -X POST https://localhost:3000/api/sessions/<sessionId>/custom-model \
 Clearing also removes the env vars the selection injected from the tmux
 session (they persist there and would otherwise be inherited by the
 relaunched CLI) and deletes the per-session config directory
-(`~/.codeman/custom-model-configs/<sessionId>`, written 0600 because pi and
+(`~/.conclave/custom-model-configs/<sessionId>`, written 0600 because pi and
 omp embed the API key in it). That directory is also removed when the
-session is deleted. The selection survives a Codeman restart: the endpoint
+session is deleted. The selection survives a Conclave restart: the endpoint
 id, model and injected key NAMES are persisted, the values are re-derived
 from the endpoint store on recovery, and the pane keeps running against the
 endpoint in between because tmux retains its environment.
@@ -548,7 +548,7 @@ was created with, or with none if it was created without one. A session an
 older build launched straight onto an endpoint saved that endpoint's model in
 its config, so its clear still relaunches on that id.
 
-⚠️ Across a Codeman restart only the home directory comes back, and only as
+⚠️ Across a Conclave restart only the home directory comes back, and only as
 an absolute path. The selection overwrote the tmux `setenv` that held it, so
 its record in `state.json` keeps that one path (`ownEnv`), and a non-granted
 owner loses it at recovery like any other privileged override. Any other own
@@ -560,7 +560,7 @@ record, so its first clear still falls back to the server's default.
 ⚠️ That record only exists when the selection was made before the restart. An
 own `DSH_HOME`, `CODEX_HOME` or `GROK_HOME` on a session with no selection is
 not persisted at all (a session's overrides keep only `CLAUDE_CODE_*` and
-`CLAUDE_CONFIG_DIR`), so a Codeman restart leaves nothing to record: an
+`CLAUDE_CONFIG_DIR`), so a Conclave restart leaves nothing to record: an
 endpoint picked after it, and cleared later, falls back to the server's
 default. `CLAUDE_CONFIG_DIR` does not have this gap.
 
@@ -632,7 +632,7 @@ for '<id>' not found. Defaulting to fallback metadata...` on launch —
   reported symptom exactly. The fix is no longer the original env redirect:
   deepseek's `customModelInjection` is a `configDir` recipe: a per-session
   `DSH_HOME` holding only a generated `cordis.patch.yml` that declares a
-  `codeman-custom` `openai-completions` provider (the base URL gets the `/v1`
+  `conclave-custom` `openai-completions` provider (the base URL gets the `/v1`
   suffix from the shared `renderConfigFile` step every file template goes
   through), so the installed profile keeps supplying the transport; the
   recipe's `linkFromRealHome` field symlinks `profiles`, `sessions` and
@@ -672,7 +672,7 @@ entirely; see its own `--help` for usage.
 
 ## The endpoint store has one writer
 
-`~/.codeman/custom-model-hosts.json` is written only through `mutateCustomModelHosts()`
+`~/.conclave/custom-model-hosts.json` is written only through `mutateCustomModelHosts()`
 (`src/custom-model-hosts-writer.ts`): the create, update, delete and discover routes, the
 five-minute re-discovery sweep and the local model install all go through it.
 
@@ -693,20 +693,20 @@ not parse.
 
 ## The endpoint of the model on this Mac
 
-Installing a local model from Codeman ([local-models.md](local-models.md)) saves one endpoint
+Installing a local model from Conclave ([local-models.md](local-models.md)) saves one endpoint
 with the reserved id `local-ollama` and the label "This Mac". It shows up in the list and in
 the Run menu like any other endpoint. Three things are different:
 
 - A new endpoint cannot be given the id `local-ollama`.
 - While it is the endpoint the install manages, it cannot be edited or deleted here, and
   "Discover" answers its stored model list without asking the runtime. Its model list must
-  stay the one model the install checked, and its address the port of the runtime Codeman
+  stay the one model the install checked, and its address the port of the runtime Conclave
   supervises. Change or remove it in the local model window.
-- A session is started on it only while Codeman's own runtime is running and the model is
+- A session is started on it only while Conclave's own runtime is running and the model is
   still the one that was installed (its digest is compared). Otherwise the launch answers
   with one sentence.
 
-An endpoint with that id that somebody made by hand, with no model installed by Codeman, is
+An endpoint with that id that somebody made by hand, with no model installed by Conclave, is
 an ordinary endpoint: it can be edited and deleted as before.
 
 ## Security note

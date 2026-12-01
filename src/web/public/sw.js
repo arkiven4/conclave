@@ -6,9 +6,9 @@
  * network-first strategy for navigation and API calls, cache-first for
  * static assets.
  *
- * Push notifications: receives push events from the Codeman server (via
+ * Push notifications: receives push events from the Conclave server (via
  * web-push library) and displays OS-level notifications. Handles notification
- * clicks to focus an existing Codeman tab or open a new one.
+ * clicks to focus an existing Conclave tab or open a new one.
  *
  * Lifecycle: skipWaiting on install, claim clients on activate -- ensures the
  * latest service worker takes control immediately without waiting for tab
@@ -27,10 +27,10 @@
 // anything — hashed assets from every release ever deployed accumulated in one
 // bucket until the origin hit its storage quota.
 const BUILD_ID = 'dev';
-const CACHE_NAME = `codeman-${BUILD_ID}`;
+const CACHE_NAME = `conclave-${BUILD_ID}`;
 
 // Reverse-proxy base path: the worker is served at `<base>/sw.js`, so its own
-// location tells us the mount prefix ('' at root, or '/codeman'). Every URL below
+// location tells us the mount prefix ('' at root, or '/conclave'). Every URL below
 // is prefixed through B() so the cached shell, icons and API calls resolve under
 // the mount instead of escaping to the origin root.
 const SW_BASE = self.location.pathname.replace(/\/sw\.js$/, '');
@@ -145,7 +145,7 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body: body || '',
-    tag: tag || 'codeman-default',
+    tag: tag || 'conclave-default',
     icon: B('/icon-192.png'),
     badge: B('/icon-192.png'),
     data: { sessionId, approvalId, url: sessionId ? B(`/?session=${sessionId}`) : B('/') },
@@ -157,12 +157,12 @@ self.addEventListener('push', (event) => {
     options.actions = actions;
   }
 
-  // Match the in-page Notification format: "codeman:<host>: <event title>".
+  // Match the in-page Notification format: "conclave:<host>: <event title>".
   // hostTitle is sent by servers >= the hostname-aware push payload change;
   // older servers omit it and we fall back to the bare title.
   const displayTitle = hostTitle && title
     ? `${hostTitle}: ${title}`
-    : (title || hostTitle || 'Codeman');
+    : (title || hostTitle || 'Conclave');
 
   event.waitUntil(
     self.registration.showNotification(displayTitle, options)
@@ -177,7 +177,7 @@ self.addEventListener('notificationclick', (event) => {
   const action = event.action || null;
 
   // Approve/Deny action buttons answer the Approvals Inbox item directly from
-  // the worker, so they work with NO Codeman tab open (lock-screen approvals).
+  // the worker, so they work with NO Conclave tab open (lock-screen approvals).
   // Same-origin POST with cookie credentials; the CSRF Origin check passes
   // because a service worker fetch carries the worker's own (same) origin.
   if ((action === 'approve' || action === 'deny') && approvalId) {
@@ -201,7 +201,7 @@ self.addEventListener('notificationclick', (event) => {
 
 function openOrFocus(sessionId, action, approvalId, targetUrl) {
   return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-    // Try to find an existing Codeman tab
+    // Try to find an existing Conclave tab
     for (const client of clients) {
       if (client.url.includes(self.location.origin)) {
         client.postMessage({

@@ -1,14 +1,14 @@
 /**
- * @fileoverview Keep tmux's prefix table on Codeman's socket down to `send-prefix`.
+ * @fileoverview Keep tmux's prefix table on Conclave's socket down to `send-prefix`.
  *
- * Codeman drives tmux through commands, never through key bindings, but every
+ * Conclave drives tmux through commands, never through key bindings, but every
  * keystroke typed into a browser terminal reaches the `tmux attach-session`
  * client behind it. With tmux's stock prefix table that client obeys the whole
  * menu: Ctrl+B then `(`, `)`, `L`, `s` or `w` runs `switch-client` /
  * `choose-tree` and re-attaches the tab's client to a DIFFERENT session, so the
- * tab shows, and types into, another session's agent while Codeman still labels
+ * tab shows, and types into, another session's agent while Conclave still labels
  * it as the original. Ctrl+B `d` detaches the client, `$` renames the session
- * under Codeman's feet, `:` opens tmux's command prompt. Ctrl+B is not a rare
+ * under Conclave's feet, `:` opens tmux's command prompt. Ctrl+B is not a rare
  * key in a terminal (readline backward-char, Claude Code's background chord),
  * and whatever is typed next lands in that menu.
  *
@@ -17,7 +17,7 @@
  * `send-prefix`. So the table keeps exactly that one binding, on whatever key
  * the socket's prefix is (the socket reads the user's `~/.tmux.conf`).
  *
- * `codeman tui` shares the socket (src/tui/tui-app.ts, beginAttachHandoff). For
+ * `conclave tui` shares the socket (src/tui/tui-app.ts, beginAttachHandoff). For
  * the length of an attach it claims a held-Ctrl detach alias (`C-d`) in the
  * prefix table, and its one-key way out (F1) and Alt+1..9 in the `root` table.
  * `root` is never touched here, and a `C-<letter> detach-client` binding is left
@@ -28,17 +28,17 @@
  *
  * That tolerance is server-wide like every key table: while such an alias is
  * bound, a browser tab's client can detach itself with it too. F1 in `root`
- * is the same kind of way out. Alt+1..9 are not: `codeman tui` binds those
+ * is the same kind of way out. Alt+1..9 are not: `conclave tui` binds those
  * through `if-shell -F` so `switch-client` runs only for the TUI's own client
  * (see `bindSwitchKey` in src/tui/tui-client.ts). This file still does not
  * touch `root`.
  *
- * Docker cases and owned remote sessions run a second tmux (`-L codeman-docker`,
- * `-L codeman-remote`) with `prefix C-q`. That server is not this socket, so
+ * Docker cases and owned remote sessions run a second tmux (`-L conclave-docker`,
+ * `-L conclave-remote`) with `prefix C-q`. That server is not this socket, so
  * the reset above never sees it, and its stock prefix table still switches
  * the inner client. `nestedPrefixTableResetCommands` is the same reduction,
  * appended to those create chains. A non-owned remote attach joins another
- * Codeman's `-L codeman` and must not run it.
+ * Conclave's `-L conclave` and must not run it.
  *
  * @module tmux-prefix-table
  */
@@ -52,7 +52,7 @@ const DEFAULT_PREFIX = 'C-b';
 
 /**
  * Prefix on the dedicated tmux inside a Docker case and an owned remote
- * session. Codeman's own socket keeps the user's prefix; these nested servers
+ * session. Conclave's own socket keeps the user's prefix; these nested servers
  * always use C-q so it does not collide with the outer prefix.
  */
 export const NESTED_TMUX_PREFIX = 'C-q';
@@ -83,7 +83,7 @@ export function nestedPrefixTableResetCommands(): readonly [string, string, stri
 /** One `list-keys -T prefix` line: key and command. */
 const PREFIX_LINE = /^bind-key\s+(?:-\S+\s+)*?-T\s+prefix\s+(\S+)\s+(.+)$/;
 
-/** The held-Ctrl detach alias `codeman tui` claims during an attach (heldCtrlAlias). */
+/** The held-Ctrl detach alias `conclave tui` claims during an attach (heldCtrlAlias). */
 const TUI_DETACH_ALIAS = /^C-[a-z]$/;
 
 /**
@@ -139,7 +139,7 @@ const defaultRunner: TmuxRunner = (command) =>
   execSync(command, { encoding: 'utf8', timeout: EXEC_TIMEOUT_MS, stdio: ['ignore', 'pipe', 'ignore'] });
 
 /**
- * Reduce the prefix table of the tmux server behind `tmux` (e.g. `tmux -L 'codeman'`)
+ * Reduce the prefix table of the tmux server behind `tmux` (e.g. `tmux -L 'conclave'`)
  * to `<prefix> send-prefix`, when it holds anything more. Never throws: a failure
  * only leaves tmux's stock bindings in place. Returns whether a reset ran.
  */

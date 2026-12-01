@@ -149,8 +149,8 @@ describe('buildCustomModelInjection', () => {
     expect(result.files[0].content).toContain('base_url = "http://192.168.1.50:8080/v1"');
     expect(result.files[0].content).toContain('wire_api = "responses"');
     expect(result.files[0].content).not.toContain('api_key ='); // never a literal TOML field
-    expect(result.files[0].content).toContain('env_key = "CODEMAN_CUSTOM_MODEL_API_KEY"');
-    expect(result.extraEnv).toEqual({ CODEMAN_CUSTOM_MODEL_API_KEY: 'my-key' });
+    expect(result.files[0].content).toContain('env_key = "CONCLAVE_CUSTOM_MODEL_API_KEY"');
+    expect(result.extraEnv).toEqual({ CONCLAVE_CUSTOM_MODEL_API_KEY: 'my-key' });
   });
 
   it('codex: escapes a quote in the model id so it cannot break out of the TOML string', () => {
@@ -251,15 +251,15 @@ describe('buildCustomModelInjection', () => {
     const result = buildCustomModelInjection(entryOrThrow('deepseek'), endpoint, 'qwen3');
     if (result.kind !== 'configDir') throw new Error('Expected isolated DeepSeek config');
     expect(result.dirEnvVar).toBe('DSH_HOME');
-    expect(result.extraEnv).toEqual({ CODEMAN_CUSTOM_MODEL_API_KEY: 'my-key' });
+    expect(result.extraEnv).toEqual({ CONCLAVE_CUSTOM_MODEL_API_KEY: 'my-key' });
     expect(result.files[0].content).not.toContain('my-key');
     const patch = JSON.parse(result.files[0].content);
     // The patch references the DEDICATED var by name, never dsh's own DEEPSEEK_API_KEY:
     // dsh's llm-deepseek/web-search rows read that too and would leak this key to
     // api.deepseek.com on an in-session /model switch back to the official route.
     expect(
-      patch.find((row: { id: string }) => row.id === 'llm-pi-ai').config.providers['codeman-custom'].apiKeyEnv
-    ).toBe('CODEMAN_CUSTOM_MODEL_API_KEY');
+      patch.find((row: { id: string }) => row.id === 'llm-pi-ai').config.providers['conclave-custom'].apiKeyEnv
+    ).toBe('CONCLAVE_CUSTOM_MODEL_API_KEY');
     expect(result.files[0].content).not.toContain('DEEPSEEK_API_KEY');
     expect(patch.find((row: { id: string }) => row.id === 'dsh-tui').config.model).toBe('qwen3');
   });

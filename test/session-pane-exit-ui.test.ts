@@ -1,5 +1,5 @@
 /**
- * @fileoverview The exited-agent badge on a session tab (Ark0N/Codeman#446).
+ * @fileoverview The exited-agent badge on a session tab (arkiven4/conclave#446).
  *
  * The server publishes `session.paneExit` when the agent inside a local tmux
  * pane has exited while `remain-on-exit` kept the pane. These cover the three

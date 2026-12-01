@@ -3,7 +3,7 @@
 /**
  * @fileoverview The tile grid: 1 to TILE_GRID_MAX (6) live sessions side by
  * side in one window, each in its own TerminalTile (terminal-tile.js), laid
- * out by count (window.CodemanTileGrid, constants.js). Desktop only; see
+ * out by count (window.ConclaveTileGrid, constants.js). Desktop only; see
  * docs/tile-grid-plan.md.
  *
  * While the grid is open the main terminal (terminal-ui.js) is PARKED: hidden,
@@ -17,12 +17,12 @@
  * because each is a synchronous tmux call on the server.
  *
  * @dependency terminal-tile.js (window.TerminalTile, window.TileLoadQueue)
- * @dependency constants.js (window.CodemanTileGrid, SPLIT_PANE_MIN_WIDTH)
+ * @dependency constants.js (window.ConclaveTileGrid, SPLIT_PANE_MIN_WIDTH)
  * @loadorder 7.6 of 16, loaded after terminal-split.js and before respawn-ui.js
  */
 
 // Per-device tile font size (a tile is a fraction of the screen).
-const TILE_GRID_FONT_KEY = 'codeman-tile-font-size';
+const TILE_GRID_FONT_KEY = 'conclave-tile-font-size';
 // The grid this browser last had, as the user left it (sanitizeTileGridState,
 // constants.js): `{ v: 1, open, ids, count, focused, zoomed, colFr, rowFr }`,
 // `ids` being the cells in reading order with `null` for an empty one, `count`
@@ -31,11 +31,11 @@ const TILE_GRID_FONT_KEY = 'codeman-tile-font-size';
 // Written on every change while the grid is open; `open: false` keeps it for
 // the Tiles toggle, which brings it back exactly; a grid stored open is
 // restored on reload inside handleInit. Never sent to the server.
-const TILE_GRID_STORAGE_KEY = 'codeman:tile-grid';
+const TILE_GRID_STORAGE_KEY = 'conclave:tile-grid';
 // The count last picked in the Tiles button's right-click menu (2, 4 or 6;
 // owner decision 10), per device: what a click opens when there is no stored
 // grid to bring back, and what a pick re-forms the grid to.
-const TILE_GRID_COUNT_KEY = 'codeman:tile-count';
+const TILE_GRID_COUNT_KEY = 'conclave:tile-count';
 // The leaving tiles' fade (styles.css .tile--leaving) plus slack: the still
 // copy of a closing grid goes even if animationend never comes (a hidden tab,
 // a cancelled animation).
@@ -58,8 +58,8 @@ const TILE_DIVIDER_PX = 6;
 const TILE_GRID_PADDING_PX = 4;
 // What a tile's header drag (and a popped-out window's title drag) carries:
 // the session id under a type of its own, never text, so no text field or
-// terminal takes it as typing. Another Codeman window reads it on drop.
-const TILE_DRAG_TYPE = 'application/x-codeman-tile';
+// terminal takes it as typing. Another Conclave window reads it on drop.
+const TILE_DRAG_TYPE = 'application/x-conclave-tile';
 // Detach Tiles: a tile dropped outside every window waits this long before it
 // opens as a window of its own, so another window that took it (a
 // 'tile-adopted' message on the window channel) can still say so first.
@@ -115,7 +115,7 @@ function isTextFieldTarget(target) {
  * (2x1, 2x2, 3x2) as small rounded cells.
  */
 function tileCountGlyph(n) {
-  const { cols, rows } = window.CodemanTileGrid.computeTileLayout({ count: n });
+  const { cols, rows } = window.ConclaveTileGrid.computeTileLayout({ count: n });
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'tile-count-glyph');
@@ -207,7 +207,7 @@ class TileGridModel {
   }
 }
 
-Object.assign(CodemanApp.prototype, {
+Object.assign(ConclaveApp.prototype, {
   /**
    * True while the grid owns the terminal area and the main terminal is parked.
    * Every main-terminal path that would write, fetch, resize or reconnect checks
@@ -234,7 +234,7 @@ Object.assign(CodemanApp.prototype, {
     } catch {
       /* Storage unavailable: the default below. */
     }
-    return saved >= 10 && saved <= 24 ? saved : window.CodemanTileGrid.TILE_FONT_SIZE_DEFAULT;
+    return saved >= 10 && saved <= 24 ? saved : window.ConclaveTileGrid.TILE_FONT_SIZE_DEFAULT;
   },
 
   /** Ctrl +/- while the grid is open: every tile, then each tile's PTY (a font change is a size change, #464). */
@@ -288,7 +288,7 @@ Object.assign(CodemanApp.prototype, {
    */
   _setTileLoadingLabel(body) {
     if (!body) return;
-    const t = window.codemanT;
+    const t = window.conclaveT;
     body.dataset.loadingLabel = typeof t === 'function' ? t('Loading…') : 'Loading…';
   },
 
@@ -314,7 +314,7 @@ Object.assign(CodemanApp.prototype, {
    * A file dragged over the grid. The single view's file drop (image-input.js)
    * listens on #terminalContainer, hidden while tiles are open, so nothing
    * cancelled a file drag here and the browser opened the file in place of
-   * Codeman. Anywhere over the grid (a tile, an empty cell, a divider, the
+   * Conclave. Anywhere over the grid (a tile, an empty cell, a divider, the
    * padding) the drag is cancelled, so the page never navigates; dropped on a
    * tile, its images upload to THAT tile's session and their paths are typed
    * there, as the single view does for the active one. Bubble phase, files
@@ -369,7 +369,7 @@ Object.assign(CodemanApp.prototype, {
   openTileGrid(ids, { focusedId = null, auto = true, mergeSplit = true } = {}) {
     if (!this.canOpenTileGrid()) return false;
     const grid = (this._tileGrid ||= new TileGridModel());
-    const max = window.CodemanTileGrid.TILE_GRID_MAX;
+    const max = window.ConclaveTileGrid.TILE_GRID_MAX;
     // The grid and the split are never open together. An open split becomes the
     // grid's first two tiles (Pane A focused, Pane B beside it), so "split, then
     // want more" is one step.
@@ -516,7 +516,7 @@ Object.assign(CodemanApp.prototype, {
     for (const id of ids) {
       this._xtermSnapshots?.delete(id);
       try {
-        localStorage.removeItem(`codeman-xs-${id}`);
+        localStorage.removeItem(`conclave-xs-${id}`);
       } catch {
         /* Nothing stored. */
       }
@@ -832,7 +832,7 @@ Object.assign(CodemanApp.prototype, {
    * so a large monitor never reads "this window fits 6".
    */
   _tileGridLimit() {
-    const T = window.CodemanTileGrid;
+    const T = window.ConclaveTileGrid;
     const max = T.TILE_GRID_MAX;
     const el = this._tilesOwnTerminal() ? this._tileGridSection() : document.querySelector('.terminal-wrap');
     const rect = el?.getBoundingClientRect?.() || { width: 0, height: 0 };
@@ -858,12 +858,12 @@ Object.assign(CodemanApp.prototype, {
     } catch {
       /* Storage unavailable: the default. */
     }
-    return window.CodemanTileGrid.sanitizeTileCount(raw);
+    return window.ConclaveTileGrid.sanitizeTileCount(raw);
   },
 
   _rememberTileGridCount(count) {
     try {
-      localStorage.setItem(TILE_GRID_COUNT_KEY, String(window.CodemanTileGrid.sanitizeTileCount(count)));
+      localStorage.setItem(TILE_GRID_COUNT_KEY, String(window.ConclaveTileGrid.sanitizeTileCount(count)));
     } catch {
       /* Per-device convenience only. */
     }
@@ -893,7 +893,7 @@ Object.assign(CodemanApp.prototype, {
       return;
     }
     if (!this.canOpenTileGrid()) return;
-    const T = window.CodemanTileGrid;
+    const T = window.ConclaveTileGrid;
     const capacity = this._tileGridLimit().capacity;
     const fitsText = `This window fits ${capacity} tile${capacity === 1 ? '' : 's'}`;
     const current = this._tileGridCount();
@@ -1050,7 +1050,7 @@ Object.assign(CodemanApp.prototype, {
       this._activateTileGrid({ count });
       return;
     }
-    const T = window.CodemanTileGrid;
+    const T = window.ConclaveTileGrid;
     const n = Math.min(T.sanitizeTileCount(count), this._tileGridLimit().capacity);
     // The tiles that join are the ranking's best (_tileGridRanking).
     this._reformTileGrid(T.tileGridSetForCount(grid.ids, this._tileGridRanking(), n, grid.focusedId));
@@ -1073,7 +1073,7 @@ Object.assign(CodemanApp.prototype, {
   _reformTileGrid(target) {
     const grid = this._tileGrid;
     if (!grid?.open) return;
-    const T = window.CodemanTileGrid;
+    const T = window.ConclaveTileGrid;
     const leaving = grid.ids.filter((id) => !target.includes(id));
     const joining = target.filter((id) => !grid.tiles.has(id));
     if (leaving.length === 0 && joining.length === 0) return;
@@ -1239,7 +1239,7 @@ Object.assign(CodemanApp.prototype, {
    * to it too. `stored` saves a second read.
    */
   _tileGridOpenSet(stored = this._readStoredTileGrid(), count = null) {
-    const T = window.CodemanTileGrid;
+    const T = window.ConclaveTileGrid;
     const n = Math.max(1, Math.min(count ?? this._tileGridCount(), this._tileGridLimit().capacity));
     const ranked = this._tileGridRanking();
     const set = T.tileGridOpenSet({
@@ -1273,7 +1273,7 @@ Object.assign(CodemanApp.prototype, {
    * @returns {string[]}
    */
   _tileGridRanking() {
-    const T = window.CodemanTileGrid;
+    const T = window.ConclaveTileGrid;
     const open = T.buildTilePickerSessions(this.sessions, this.sessionOrder, this.detachedSessions);
     if (typeof this._mobileOverviewState !== 'function' || typeof T.rankTileSessions !== 'function') {
       return open.map((c) => c.id);
@@ -1296,7 +1296,7 @@ Object.assign(CodemanApp.prototype, {
     const grid = this._tileGrid;
     if (!grid?.open) return;
     // Over the cells: focus skips an empty one, never lands on it.
-    const id = window.CodemanTileGrid.tileInDirection(grid.cells, grid.focusedId, direction, grid.cols);
+    const id = window.ConclaveTileGrid.tileInDirection(grid.cells, grid.focusedId, direction, grid.cols);
     if (id) this.selectSession(id);
   },
 
@@ -1308,7 +1308,7 @@ Object.assign(CodemanApp.prototype, {
   _cycleTileFocus(delta) {
     const grid = this._tileGrid;
     if (!grid?.open) return false;
-    const id = window.CodemanTileGrid.cycleTile(grid.ids, this.activeSessionId, delta);
+    const id = window.ConclaveTileGrid.cycleTile(grid.ids, this.activeSessionId, delta);
     if (id) this.selectSession(id);
     return true;
   },
@@ -1336,7 +1336,7 @@ Object.assign(CodemanApp.prototype, {
     }
     this.activeSessionId = null;
     try {
-      localStorage.removeItem('codeman-active-session');
+      localStorage.removeItem('conclave-active-session');
     } catch {
       /* Nothing stored. */
     }
@@ -1356,7 +1356,7 @@ Object.assign(CodemanApp.prototype, {
   addTile(sessionId, { cell = -1, enterIndex = 0 } = {}) {
     const grid = this._tileGrid;
     if (!grid?.open || grid.tiles.has(sessionId)) return false;
-    if (grid.ids.length >= window.CodemanTileGrid.TILE_GRID_MAX) return false;
+    if (grid.ids.length >= window.ConclaveTileGrid.TILE_GRID_MAX) return false;
     if (!this._mountTile(sessionId, { enterIndex })) return false;
     this._placeTile(sessionId, cell);
     grid.count = grid.ids.length;
@@ -1378,7 +1378,7 @@ Object.assign(CodemanApp.prototype, {
   _placeTile(sessionId, cell = -1) {
     const grid = this._tileGrid;
     const { cols, rows } = this._tileShapeFor(grid.ids.length + 1);
-    grid.cells = window.CodemanTileGrid.fitTileCells(grid.cells, grid.cols, cols, rows);
+    grid.cells = window.ConclaveTileGrid.fitTileCells(grid.cells, grid.cols, cols, rows);
     grid.cols = cols;
     grid.rows = rows;
     const k = Number.isInteger(cell) && grid.cells[cell] === null ? cell : grid.cells.indexOf(null);
@@ -1391,7 +1391,7 @@ Object.assign(CodemanApp.prototype, {
   /** Columns x rows (and whether they fit) for `count` tiles in the grid area as it is now. */
   _tileShapeFor(count) {
     const rect = this._tileGridSection().getBoundingClientRect?.() || { width: 0, height: 0 };
-    return window.CodemanTileGrid.computeTileLayout({
+    return window.ConclaveTileGrid.computeTileLayout({
       count,
       width: rect.width || window.innerWidth,
       height: rect.height || window.innerHeight,
@@ -1421,7 +1421,7 @@ Object.assign(CodemanApp.prototype, {
       return true;
     }
     const wasFocused = grid.focusedId === sessionId;
-    const neighbor = window.CodemanTileGrid.tileNeighbor(grid.ids, sessionId);
+    const neighbor = window.ConclaveTileGrid.tileNeighbor(grid.ids, sessionId);
     // A divider drag in progress was measured against this tile; a header
     // drag of this tile has nothing left to drop.
     this._tileDividerDragTeardown?.();
@@ -1571,7 +1571,7 @@ Object.assign(CodemanApp.prototype, {
    * `accepts(id)` is the target's own rule (a tile takes any session but its
    * own; an empty cell takes any). A session it does not accept
    * is held there too, but refused (`dropEffect: 'none'`, no highlight, so no
-   * drop follows). With Detach Tiles on, a tile dragged from ANOTHER Codeman
+   * drop follows). With Detach Tiles on, a tile dragged from ANOTHER Conclave
    * window (no drag of this page's own, the tile type in the drag) is taken
    * too and docks here (_dockForeignTile). Any other drag (a file) is left to
    * the grid section's own guard (_installTileFileDrop).
@@ -1583,7 +1583,7 @@ Object.assign(CodemanApp.prototype, {
       (e) => {
         const id = dragged();
         if (!id) {
-          // A tile from another Codeman window (Detach Tiles). Its id can
+          // A tile from another Conclave window (Detach Tiles). Its id can
           // only be read on drop, so it is held here whatever it is.
           if (!this._isForeignTileDrag(e)) return;
           e.preventDefault?.();
@@ -1697,7 +1697,7 @@ Object.assign(CodemanApp.prototype, {
     const grid = this._tileGrid;
     if (!grid?.open || grid.zoomedId || !grid.focusedId) return;
     const from = grid.cells.indexOf(grid.focusedId);
-    const to = window.CodemanTileGrid.tileCellInDirection(from, direction, grid.cols, grid.cells.length);
+    const to = window.ConclaveTileGrid.tileCellInDirection(from, direction, grid.cols, grid.cells.length);
     if (to === -1) return;
     if (grid.cells[to]) this._swapTiles(grid.focusedId, grid.cells[to]);
     else this._moveTileToCell(grid.focusedId, to);
@@ -1862,7 +1862,7 @@ Object.assign(CodemanApp.prototype, {
       fontSettings: this.loadAppSettingsFromStorage?.() || {},
       detachedSessions: this.detachedSessions,
       scheduleLoad: (t, kind, run) => this._tileLoadQueue().schedule(t, kind, run),
-      scrollback: window.CodemanTileGrid.TILE_SCROLLBACK,
+      scrollback: window.ConclaveTileGrid.TILE_SCROLLBACK,
       fontSize: this._tileGridFontSize(),
       boundedLoad: true,
       onExit: (code) => this._onTileExit(sessionId, tile, code),
@@ -2118,7 +2118,7 @@ Object.assign(CodemanApp.prototype, {
    * the buttons' own stopPropagation. `draggable` is off while moving is
    * (_paintTileHandle: a zoomed grid, a single tile, a rename in progress),
    * unless Detach Tiles is on: then a drop outside the window pops the tile
-   * out, and a drop on another Codeman window's tiles moves it there (see the
+   * out, and a drop on another Conclave window's tiles moves it there (see the
    * Detach Tiles section); a rename still turns it off.
    */
   _installTileMoveDrag(sessionId, header, actions) {
@@ -2144,7 +2144,7 @@ Object.assign(CodemanApp.prototype, {
       entry.el.classList.add('tile--dragging');
       if (e.dataTransfer) {
         e.dataTransfer.effectAllowed = 'move';
-        // Firefox starts no drag without data. Another Codeman window reads
+        // Firefox starts no drag without data. Another Conclave window reads
         // the id from it (Detach Tiles).
         e.dataTransfer.setData(TILE_DRAG_TYPE, sessionId);
       }
@@ -2363,7 +2363,7 @@ Object.assign(CodemanApp.prototype, {
     const grid = this._tileGrid;
     const section = this._tileGridSection();
     const { cols, rows, fits } = this._tileShapeFor(grid.ids.length);
-    grid.cells = window.CodemanTileGrid.fitTileCells(grid.cells, grid.cols, cols, rows);
+    grid.cells = window.ConclaveTileGrid.fitTileCells(grid.cells, grid.cols, cols, rows);
     if (grid.colFr.length !== cols) grid.colFr = new Array(cols).fill(1);
     if (grid.rowFr.length !== rows) grid.rowFr = new Array(rows).fill(1);
     grid.cols = cols;
@@ -2498,7 +2498,7 @@ Object.assign(CodemanApp.prototype, {
     e.preventDefault?.();
     e.stopPropagation?.();
     this._tileDividerDragTeardown?.();
-    const T = window.CodemanTileGrid;
+    const T = window.ConclaveTileGrid;
     const section = this._tileGridSection();
     const rect = section.getBoundingClientRect();
     const isCol = axis === 'col';
@@ -2677,7 +2677,7 @@ Object.assign(CodemanApp.prototype, {
     }
     this._activateFileBrowserSession?.(sessionId);
     try {
-      localStorage.setItem('codeman-active-session', sessionId);
+      localStorage.setItem('conclave-active-session', sessionId);
     } catch {
       /* Per-device convenience only. */
     }
@@ -2717,7 +2717,7 @@ Object.assign(CodemanApp.prototype, {
     this._persistTileGrid();
   },
 
-  // ── Persistence (codeman:tile-grid, per browser: ids and layout, never content) ──
+  // ── Persistence (conclave:tile-grid, per browser: ids and layout, never content) ──
 
   /**
    * Writes the open grid as it is, on every change (a move, a divider drag, a
@@ -2741,7 +2741,7 @@ Object.assign(CodemanApp.prototype, {
       ids: grid.cells.slice(),
       // Never fewer than the tiles shown (a build before `count` derives it
       // from `ids`, and ignores it).
-      count: Math.min(Math.max(grid.count || 0, grid.ids.length), window.CodemanTileGrid.TILE_GRID_MAX),
+      count: Math.min(Math.max(grid.count || 0, grid.ids.length), window.ConclaveTileGrid.TILE_GRID_MAX),
       focused: grid.focusedId,
       zoomed: grid.autoZoom ? null : grid.zoomedId,
       colFr: grid.colFr.slice(),
@@ -2772,7 +2772,7 @@ Object.assign(CodemanApp.prototype, {
       return null;
     }
     if (!raw) return null;
-    return window.CodemanTileGrid.sanitizeTileGridState(raw, this.sessions, this.detachedSessions);
+    return window.ConclaveTileGrid.sanitizeTileGridState(raw, this.sessions, this.detachedSessions);
   },
 
   /**
@@ -2783,7 +2783,7 @@ Object.assign(CodemanApp.prototype, {
    */
   _storedTileGridSet(stored = this._readStoredTileGrid()) {
     if (!stored) return null;
-    return window.CodemanTileGrid.restoreTileGridCells(stored, this._tileGridRanking());
+    return window.ConclaveTileGrid.restoreTileGridCells(stored, this._tileGridRanking());
   },
 
   /**
@@ -2809,7 +2809,7 @@ Object.assign(CodemanApp.prototype, {
     { focusedId = null, auto = true, keepCount = true } = {}
   ) {
     if (!set?.ids?.length) return false;
-    const T = window.CodemanTileGrid;
+    const T = window.ConclaveTileGrid;
     const focus = focusedId || set.focusedId;
     // An open split closes without joining it (decision 8, case a).
     this._tilePersistHold = true;
@@ -2931,12 +2931,12 @@ Object.assign(CodemanApp.prototype, {
   // ── Detach Tiles (per-device `tileDetachEnabled`, default OFF) ───────────
   //
   // A tile leaves the grid for a window of its own, and comes back into any
-  // Codeman window's grid, by dragging:
+  // Conclave window's grid, by dragging:
   //
   //  - its header dropped OUTSIDE every window opens it as a pop-out window
   //    (detachSession, the tab's own "Open in a new window"), at the drop point
   //    and the tile's size;
-  //  - its header dropped on ANOTHER Codeman window's tile or empty cell moves
+  //  - its header dropped on ANOTHER Conclave window's tile or empty cell moves
   //    it there: that window docks it and says so on the window channel
   //    ('tile-adopted'), and this one lets the tile go;
   //  - a pop-out window's title dropped on a window's tile or empty cell docks
@@ -2957,7 +2957,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /**
-   * A drag over this page that is a tile from another Codeman window: none of
+   * A drag over this page that is a tile from another Conclave window: none of
    * this page's own drags is in flight, Detach Tiles is on and the drag
    * carries the tile type (its id is only readable on drop).
    */
@@ -3040,7 +3040,7 @@ Object.assign(CodemanApp.prototype, {
     }
     this.activeSessionId = null;
     try {
-      localStorage.removeItem('codeman-active-session');
+      localStorage.removeItem('conclave-active-session');
     } catch {
       /* Nothing stored. */
     }
@@ -3176,7 +3176,7 @@ Object.assign(CodemanApp.prototype, {
     return !!this.detachedSessions?.has(sessionId);
   },
 
-  // ── For the gesture overlay (packages/gesture-control, src/codeman/entry.ts)
+  // ── For the gesture overlay (packages/gesture-control, src/conclave/entry.ts)
   //
   // A hand is no native drag: the overlay asks where it is and what is under
   // it, and every move still goes through the paths a mouse drag takes
@@ -3256,23 +3256,23 @@ Object.assign(CodemanApp.prototype, {
 
   /**
    * A pop-out window's title, as a handle (Detach Tiles): dragged onto a
-   * Codeman window's tile or empty cell, the session docks there as a tile
+   * Conclave window's tile or empty cell, the session docks there as a tile
    * and this window closes (_dockForeignTile, which asks it to). The same
    * drag type as a tile's header; on or off follows the setting, also when it
    * changes in another window.
    */
   _installSoloTileHandle() {
     const title = document.getElementById('soloSessionTitle');
-    if (!this.isSoloWindow || !title || title._codemanTileHandle) return;
-    title._codemanTileHandle = true;
+    if (!this.isSoloWindow || !title || title._conclaveTileHandle) return;
+    title._conclaveTileHandle = true;
     const sync = () => {
       this._cachedAppSettings = null;
       const on = this.tileDetachEnabled();
       title.setAttribute('draggable', on ? 'true' : 'false');
       title.classList.toggle('solo-session-title--handle', on);
-      const label = on ? "Drag onto a Codeman window's tiles to dock this session there" : '';
-      if (title._codemanTileHandleLabel !== label) {
-        title._codemanTileHandleLabel = label;
+      const label = on ? "Drag onto a Conclave window's tiles to dock this session there" : '';
+      if (title._conclaveTileHandleLabel !== label) {
+        title._conclaveTileHandleLabel = label;
         title.title = label;
       }
     };
@@ -3302,12 +3302,12 @@ Object.assign(CodemanApp.prototype, {
 // closes the grid without a reselect, and the original handler then shows the
 // welcome screen as in the single view. A close started from this tab
 // (closeSession, in _closingSessions) owns its own follow-up: only the tile goes.
-const _tileGridOriginalOnSessionDeleted = CodemanApp.prototype._onSessionDeleted;
-CodemanApp.prototype._onSessionDeleted = function (data) {
+const _tileGridOriginalOnSessionDeleted = ConclaveApp.prototype._onSessionDeleted;
+ConclaveApp.prototype._onSessionDeleted = function (data) {
   const grid = this._tileGrid;
   if (grid?.has(data.id)) {
     const wasFocused = grid.focusedId === data.id;
-    const neighbor = window.CodemanTileGrid.tileNeighbor(grid.ids, data.id);
+    const neighbor = window.ConclaveTileGrid.tileNeighbor(grid.ids, data.id);
     this.removeTile(data.id, { refocus: false, gone: true });
     if (wasFocused && grid.open && neighbor && !this._closingSessions?.has(data.id)) {
       this._selectTiledSession(neighbor, { auto: true, focus: false });
@@ -3319,8 +3319,8 @@ CodemanApp.prototype._onSessionDeleted = function (data) {
 // Every tab render (any session change: status, hooks, name) refreshes the
 // tile headers too, so a tile's dot, name and needs border follow the same
 // state the tab shows.
-const _tileGridOriginalRenderSessionTabsImmediate = CodemanApp.prototype._renderSessionTabsImmediate;
-CodemanApp.prototype._renderSessionTabsImmediate = function (...args) {
+const _tileGridOriginalRenderSessionTabsImmediate = ConclaveApp.prototype._renderSessionTabsImmediate;
+ConclaveApp.prototype._renderSessionTabsImmediate = function (...args) {
   const result = _tileGridOriginalRenderSessionTabsImmediate.apply(this, args);
   this._renderTileChrome?.();
   return result;

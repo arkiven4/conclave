@@ -7,10 +7,10 @@
  * previously keyed off `session.remote`, the mode or nothing at all, none of which
  * sees an adopted session, whose connection facts live on `adopt.remote` /
  * `adopt.docker`. So a tab wrapping someone's claude read as a plain local
- * claude: Codeman wrote `.claude/settings.local.json` into their repo on every
+ * claude: Conclave wrote `.claude/settings.local.json` into their repo on every
  * restart, and answered a trust dialog that was theirs to answer.
  *
- * Each one is paired with a session Codeman DID start: without that control,
+ * Each one is paired with a session Conclave DID start: without that control,
  * "nothing was written" is equally explained by a disabled setting or a loop
  * that never ran.
  *
@@ -71,7 +71,7 @@ describe('the boot workspace-hook sweep', () => {
     return applyWorkspaceHooks.mock.calls.map((c) => c[0]);
   };
 
-  it('installs hooks into a workspace Codeman owns', async () => {
+  it('installs hooks into a workspace Conclave owns', async () => {
     expect(await sweep([fakeSession({ workingDir: '/srv/ours' })])).toContain('/srv/ours');
   });
 
@@ -115,7 +115,7 @@ describe('the workspace-trust auto-accept', () => {
     return priv;
   };
 
-  it('arms the scan for a session Codeman started', async () => {
+  it('arms the scan for a session Conclave started', async () => {
     const s = makeSession();
     const priv = scan(s);
     expect(priv._trustDialogAccepted).toBe(false);
@@ -165,7 +165,7 @@ describe('the new-shell clear', () => {
     return write.mock.calls.map((c) => c[0]);
   };
 
-  it('clears a shell Codeman started', async () => {
+  it('clears a shell Conclave started', async () => {
     expect(await bytesWrittenAfterStart()).toEqual(['clear\n']);
   });
 
@@ -203,7 +203,7 @@ describe('the direct-PTY fallback', () => {
 
   beforeEach(() => ptySpawn.mockClear());
 
-  it('still catches a session Codeman started, whose fallback is a real PTY', async () => {
+  it('still catches a session Conclave started, whose fallback is a real PTY', async () => {
     // The control: without it, "nothing spawned" below is equally explained by a mock
     // that never sees a spawn. A shell, because a claude fallback also probes the real binary.
     const { s } = session('shell');

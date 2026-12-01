@@ -4,18 +4,18 @@
 //! wry's `WKUIDelegate` implements only the file panel, media permissions and
 //! `window.open`. Without the three JavaScript panel methods WebKit treats every
 //! `confirm()` as Cancel and every `prompt()` as null, and drops `alert()`.
-//! Codeman guards Update, Delete case, Kill all, restoring a config backup and
+//! Conclave guards Update, Delete case, Kill all, restoring a config backup and
 //! closing an edited file preview with `confirm()`, so all of those silently did
-//! nothing. wry's `WKNavigationDelegate` has no challenge method either. Codeman
+//! nothing. wry's `WKNavigationDelegate` has no challenge method either. Conclave
 //! keeps its login cookies in memory, so after a server restart every request
 //! the loaded page makes gets 401, where a browser would have replayed the Basic
 //! login it remembers.
 //!
-//! A challenge is answered only when it is Codeman's own: the protection space
+//! A challenge is answered only when it is Conclave's own: the protection space
 //! is the server's scheme, host and port, and the URL that got the 401 (the
 //! challenge's `failureResponse`) lies below the server's base path and is not
 //! a proxied dashboard (`webview/`) or a rendered HTML file (`html-view/`).
-//! Those relay a 401 from content Codeman did not write, which must neither
+//! Those relay a 401 from content Conclave did not write, which must neither
 //! receive the password nor count as the server refusing it. The login is
 //! handed over with `NSURLCredentialPersistenceNone`, so WebKit keeps no copy
 //! of it: every challenge comes back here and gets the login of that moment,
@@ -172,7 +172,7 @@ fn pick<'a>(challenge: &Challenge<'_>, saved: &'a [(u64, BasicCredentials)]) -> 
 }
 
 /// Whether a cookie the store keeps for `domain` goes to pages of `host`: a
-/// host-only cookie of that host (Codeman's own, which names no domain), or a
+/// host-only cookie of that host (Conclave's own, which names no domain), or a
 /// domain cookie (`.example.ts.net`) the host lies under. Case-insensitive,
 /// IPv6 brackets ignored.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -205,7 +205,7 @@ fn origin_label(host: &str, port: i64) -> Option<String> {
 /// the host that names the frame and whether it is embedded, which a sandboxed
 /// frame is (an HTML file preview, an untrusted web tab): its origin is opaque,
 /// so the host is only the server it was loaded from, and it must not read as
-/// Codeman speaking. `None` is a frame nothing names: an opaque origin whose
+/// Conclave speaking. `None` is a frame nothing names: an opaque origin whose
 /// document has no host either (`about:srcdoc`, a `data:` or `blob:` URL).
 fn dialog_title(frame: Option<(&str, bool)>) -> String {
     match frame {
@@ -265,7 +265,7 @@ pub fn own_stores_available() -> bool {
 /// Removes the cookies of `host` (`cookie_for_host`) from a data store: the
 /// server's own (`store`, on a macOS that has them) or the default one, then
 /// calls `done`. Only that host's cookies, so the other servers' tabs stay
-/// logged in, and only cookies: local storage, where Codeman keeps
+/// logged in, and only cookies: local storage, where Conclave keeps
 /// per-device settings, stays. Main thread only.
 ///
 /// `done` runs exactly once, on the main thread, as its own operation on the
@@ -382,7 +382,7 @@ mod imp {
 
     pub(super) fn install(webview: &wry::WebView) {
         if MainThreadMarker::new().is_none() {
-            eprintln!("codeman-desktop: macos::install called off the main thread; skipped");
+            eprintln!("conclave-desktop: macos::install called off the main thread; skipped");
             return;
         }
         let wk = WebViewExtMacOS::webview(webview);
@@ -418,7 +418,7 @@ mod imp {
                     wk.setUIDelegate(Some(&*delegate));
                 }
             }
-            None => eprintln!("codeman-desktop: web view has no UI delegate; JavaScript dialogs stay off"),
+            None => eprintln!("conclave-desktop: web view has no UI delegate; JavaScript dialogs stay off"),
         }
 
         // SAFETY: as above.
@@ -437,13 +437,13 @@ mod imp {
                     wk.setNavigationDelegate(Some(&*delegate));
                 }
             }
-            None => eprintln!("codeman-desktop: web view has no navigation delegate; Basic logins are not answered"),
+            None => eprintln!("conclave-desktop: web view has no navigation delegate; Basic logins are not answered"),
         }
     }
 
     pub(super) fn set_credentials(tab: u64, creds: Option<BasicCredentials>) {
         if MainThreadMarker::new().is_none() {
-            eprintln!("codeman-desktop: macos::set_credentials called off the main thread; ignored");
+            eprintln!("conclave-desktop: macos::set_credentials called off the main thread; ignored");
             return;
         }
         let stored = SAVED.try_with(|saved| {
@@ -458,7 +458,7 @@ mod imp {
                 .is_ok()
         });
         if stored != Ok(true) {
-            eprintln!("codeman-desktop: could not store the login for Basic challenges");
+            eprintln!("conclave-desktop: could not store the login for Basic challenges");
         }
         let _ = REJECTED.try_with(|rejected| {
             if let Ok(mut rejected) = rejected.try_borrow_mut() {
@@ -509,19 +509,19 @@ mod imp {
 
     pub(super) fn set_auth_rejected_handler(handler: Box<dyn Fn(u64)>) {
         if MainThreadMarker::new().is_none() {
-            eprintln!("codeman-desktop: macos::set_auth_rejected_handler called off the main thread; ignored");
+            eprintln!("conclave-desktop: macos::set_auth_rejected_handler called off the main thread; ignored");
             return;
         }
         let handler: RejectedHandler = Rc::from(handler);
         let stored = ON_REJECTED.try_with(|slot| slot.try_borrow_mut().map(|mut slot| *slot = Some(handler)).is_ok());
         if stored != Ok(true) {
-            eprintln!("codeman-desktop: could not store the login-refused handler");
+            eprintln!("conclave-desktop: could not store the login-refused handler");
         }
     }
 
     pub(super) fn clear_cookies(store: Option<[u8; 16]>, host: String, done: Box<dyn FnOnce()>) {
         let Some(mtm) = MainThreadMarker::new() else {
-            eprintln!("codeman-desktop: macos::clear_cookies called off the main thread; cookies kept");
+            eprintln!("conclave-desktop: macos::clear_cookies called off the main thread; cookies kept");
             // `done` was made on this thread, so it runs here instead of being
             // sent to another one.
             run_done(done);
@@ -619,7 +619,7 @@ mod imp {
 
     fn run_done(done: Box<dyn FnOnce()>) {
         if catch_unwind(AssertUnwindSafe(done)).is_err() {
-            eprintln!("codeman-desktop: the cookies-cleared callback panicked");
+            eprintln!("conclave-desktop: the cookies-cleared callback panicked");
         }
     }
 
@@ -657,7 +657,7 @@ mod imp {
         let added = unsafe { class_addMethod(ptr::from_ref(class).cast_mut(), sel, imp, types.as_ptr()) };
         if !added.as_bool() {
             eprintln!(
-                "codeman-desktop: could not add {} to {}",
+                "conclave-desktop: could not add {} to {}",
                 sel.name().to_string_lossy(),
                 class.name().to_string_lossy()
             );
@@ -804,7 +804,7 @@ mod imp {
     /// The host (and port) of the frame that opened a dialog: its security
     /// origin, else its request URL's host. The flag says "embedded". It is
     /// set for every sub-frame, whatever its origin (a trusted web tab is
-    /// proxied under Codeman's own origin and would read as Codeman
+    /// proxied under Conclave's own origin and would read as Conclave
     /// otherwise), and whenever the origin names no host, which is an opaque
     /// origin (a sandboxed frame) or no origin at all: a frame the app is
     /// unsure about never speaks as the page.
@@ -981,7 +981,7 @@ mod imp {
                             rejected.push(tab);
                         }
                     });
-                    eprintln!("codeman-desktop: {host}:{port} refused the saved login; not sending it again");
+                    eprintln!("conclave-desktop: {host}:{port} refused the saved login; not sending it again");
                     Reply {
                         disposition: NSURLSessionAuthChallengeDisposition::CancelAuthenticationChallenge,
                         credential: None,
@@ -1021,7 +1021,7 @@ mod imp {
             .flatten();
         if let Some(handler) = handler {
             if catch_unwind(AssertUnwindSafe(|| handler(tab))).is_err() {
-                eprintln!("codeman-desktop: the login-refused handler panicked");
+                eprintln!("conclave-desktop: the login-refused handler panicked");
             }
         }
     }
@@ -1077,9 +1077,9 @@ mod tests {
 
     #[test]
     fn first_basic_challenge_from_our_server_uses_the_login() {
-        let login = saved("https://codeman.example/");
-        let failed = url("https://codeman.example/api/sessions");
-        let c = challenge("https", "Codeman.Example", 443, 0, Some(&failed));
+        let login = saved("https://conclave.example/");
+        let failed = url("https://conclave.example/api/sessions");
+        let c = challenge("https", "Conclave.Example", 443, 0, Some(&failed));
         assert_eq!(decide(&c, Some(&login), false), ChallengeAnswer::UseCredential);
     }
 
@@ -1117,7 +1117,7 @@ mod tests {
             let failed = url(target);
             // The dashboard answers 401 twice, as it would after a real
             // UseCredential: both get WebKit's own handling and nothing is
-            // latched, so the next challenge from Codeman still gets the login.
+            // latched, so the next challenge from Conclave still gets the login.
             let asked = [
                 challenge("http", "localhost", 3000, 0, Some(&failed)),
                 challenge("http", "localhost", 3000, 1, Some(&failed)),
@@ -1143,10 +1143,10 @@ mod tests {
 
     #[test]
     fn only_urls_below_the_base_path_are_ours() {
-        let login = saved("http://h:3000/codeman/");
-        let inside = url("http://h:3000/codeman/api/status");
+        let login = saved("http://h:3000/conclave/");
+        let inside = url("http://h:3000/conclave/api/status");
         let sibling = url("http://h:3000/grafana/");
-        let prefix = url("http://h:3000/codemanx/");
+        let prefix = url("http://h:3000/conclavex/");
         let root = url("http://h:3000/");
         assert_eq!(
             decide(&challenge("http", "h", 3000, 0, Some(&inside)), Some(&login), false),
@@ -1260,7 +1260,7 @@ mod tests {
             (1, saved("http://127.0.0.1:3000/")),
             (2, saved("http://127.0.0.1:5000/")),
             (3, saved("http://h:3000/")),
-            (4, saved("http://h:3000/codeman/")),
+            (4, saved("http://h:3000/conclave/")),
         ];
         let at = |port: i64, host: &'static str, failed: &Url| {
             let c = challenge("http", host, port, 0, Some(failed));
@@ -1270,11 +1270,11 @@ mod tests {
         assert_eq!(at(5000, "127.0.0.1", &url("http://127.0.0.1:5000/api/status")), Some(2));
         assert_eq!(at(4000, "127.0.0.1", &url("http://127.0.0.1:4000/api/status")), None);
         // Below a base path the deeper server wins; elsewhere the root one.
-        assert_eq!(at(3000, "h", &url("http://h:3000/codeman/api/status")), Some(4));
+        assert_eq!(at(3000, "h", &url("http://h:3000/conclave/api/status")), Some(4));
         assert_eq!(at(3000, "h", &url("http://h:3000/api/status")), Some(3));
         // A web tab under either is nobody's.
         assert_eq!(at(3000, "h", &url("http://h:3000/webview/cap/")), None);
-        assert_eq!(at(3000, "h", &url("http://h:3000/codeman/webview/cap/")), None);
+        assert_eq!(at(3000, "h", &url("http://h:3000/conclave/webview/cap/")), None);
         let none: Vec<(u64, BasicCredentials)> = Vec::new();
         let c = challenge("http", "h", 3000, 0, None);
         assert!(pick(&c, &none).is_none());

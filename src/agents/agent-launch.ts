@@ -1,5 +1,5 @@
 /**
- * @fileoverview Prepares a Codeman session that runs as a persistent agent.
+ * @fileoverview Prepares a Conclave session that runs as a persistent agent.
  *
  * `prepareAgentLaunch` runs BEFORE the CLI starts (POST /api/quick-start with `agentId`): it records
  * the session→agent link and writes the frozen snapshot. `deliverSnapshotIfNeeded` runs after the

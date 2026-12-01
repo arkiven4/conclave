@@ -1,8 +1,8 @@
 /**
- * @fileoverview `codeman notify`: post to this tab's Discord thread (POST /api/sessions/:id/discord-notify).
+ * @fileoverview `conclave notify`: post to this tab's Discord thread (POST /api/sessions/:id/discord-notify).
  *
  * A CLI that is blocked on something only the user can do (a physical step, a blocker, a timed-out
- * wait) runs this. It reads CODEMAN_SESSION_ID and CODEMAN_API_URL, which Codeman sets in every
+ * wait) runs this. It reads CONCLAVE_SESSION_ID and CONCLAVE_API_URL, which Conclave sets in every
  * session, and the shared credentials, so the caller handles no auth. `runNotify` returns what to
  * print and the exit code instead of exiting, so a test can drive it.
  *
@@ -12,7 +12,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import { isAbsolute, join } from 'node:path';
-import { readCodemanCredentials } from './codeman-credentials.js';
+import { readConclaveCredentials } from './conclave-credentials.js';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -37,9 +37,9 @@ export type JsonPost = (
   timeoutMs?: number
 ) => Promise<{ status: number; error?: string; delivery?: { ok: boolean; error?: string } }>;
 
-/** POST JSON to the Codeman API with the same credentials `codeman attach` uses. Status 0 means no answer. */
+/** POST JSON to the Conclave API with the same credentials `conclave attach` uses. Status 0 means no answer. */
 export const postJson: JsonPost = (apiUrl, apiPath, payload, timeoutMs = REQUEST_TIMEOUT_MS) => {
-  const { username, password } = readCodemanCredentials();
+  const { username, password } = readConclaveCredentials();
   const url = new URL(apiPath, apiUrl);
   const body = JSON.stringify(payload);
   const transport = url.protocol === 'https:' ? https : http;
@@ -79,7 +79,7 @@ export const postJson: JsonPost = (apiUrl, apiPath, payload, timeoutMs = REQUEST
           try {
             const body = JSON.parse(text) as { error?: string; data?: { ok?: unknown; error?: string } };
             error = body.error;
-            // A 200 only says Codeman took the request; `data.ok` says whether Discord took the post.
+            // A 200 only says Conclave took the request; `data.ok` says whether Discord took the post.
             if (typeof body.data?.ok === 'boolean') delivery = { ok: body.data.ok, error: body.data.error };
           } catch {
             /* not JSON */
@@ -102,10 +102,10 @@ export async function runNotify(
   cwd: string,
   post: JsonPost = postJson
 ): Promise<NotifyResult> {
-  const sessionId = opts.session || env.CODEMAN_SESSION_ID;
-  const apiUrl = opts.url || env.CODEMAN_API_URL;
+  const sessionId = opts.session || env.CONCLAVE_SESSION_ID;
+  const apiUrl = opts.url || env.CONCLAVE_API_URL;
   if (!sessionId || !apiUrl) {
-    return { code: 1, err: 'notify must run inside a Codeman session (CODEMAN_SESSION_ID and CODEMAN_API_URL)' };
+    return { code: 1, err: 'notify must run inside a Conclave session (CONCLAVE_SESSION_ID and CONCLAVE_API_URL)' };
   }
   const payload: { message: string; urgent?: boolean; file?: string } = { message: opts.message };
   if (opts.urgent) payload.urgent = true;

@@ -1,8 +1,8 @@
 /**
- * @fileoverview AgentMeet memory, SOUL and skill routes (BRAINSTORM.md P2).
+ * @fileoverview Conclave memory, SOUL and skill routes (BRAINSTORM.md P2).
  *
- * `:id` may be `self`: the agent of the session named by `X-Codeman-Parent-Session` (the header
- * `codeman mcp` and `codeman agent` send from inside a pane). WRITE GATE: a request carrying that
+ * `:id` may be `self`: the agent of the session named by `X-Conclave-Parent-Session` (the header
+ * `conclave mcp` and `conclave agent` send from inside a pane). WRITE GATE: a request carrying that
  * header acts as that session's agent (writer `agent`): it may touch only its own agent, only what
  * `permissions` allow, and never SOUL. A request without it is the human (UI, Android).
  *
@@ -80,11 +80,11 @@ export interface Caller {
 
 /** Resolve `:id` + the session header into the acting agent. Throws AgentStoreError. */
 export async function resolveCaller(req: FastifyRequest, id: string): Promise<Caller> {
-  const raw = req.headers['x-codeman-parent-session'];
+  const raw = req.headers['x-conclave-parent-session'];
   const sessionId = typeof raw === 'string' && raw.trim() ? raw.trim() : undefined;
   if (sessionId) {
     const entry = await agentForSession(sessionId);
-    if (!entry) throw new AgentStoreError('This session is not running as an AgentMeet agent', 'forbidden');
+    if (!entry) throw new AgentStoreError('This session is not running as an Conclave agent', 'forbidden');
     if (id !== 'self' && id !== entry.agentId) {
       throw new AgentStoreError('An agent may only read and write its own memory and skills', 'forbidden');
     }
@@ -92,7 +92,7 @@ export async function resolveCaller(req: FastifyRequest, id: string): Promise<Ca
     if (!agent) throw new AgentStoreError(`Agent "${entry.agentId}" not found`, 'not_found');
     return { agent, writer: 'agent', sessionId, caseName: entry.caseName };
   }
-  if (id === 'self') throw new AgentStoreError('"self" needs the X-Codeman-Parent-Session header', 'invalid');
+  if (id === 'self') throw new AgentStoreError('"self" needs the X-Conclave-Parent-Session header', 'invalid');
   const agent = await getAgent(id);
   if (!agent) throw new AgentStoreError(`Agent "${id}" not found`, 'not_found');
   return { agent, writer: 'human' };

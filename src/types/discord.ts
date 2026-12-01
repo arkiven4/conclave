@@ -7,7 +7,7 @@
  *
  * Key exports:
  * - DISCORD_THREAD_CREATION, DISCORD_ON_DELETE, DISCORD_PING_MODES (+ their types): the option lists
- * - DiscordConfig: `~/.codeman/discord.json` (mode 0600; the bot token is a secret)
+ * - DiscordConfig: `~/.conclave/discord.json` (mode 0600; the bot token is a secret)
  * - DiscordResult, DiscordGatewayState, DiscordStatus: what `GET /api/discord` reports
  *
  * No dependencies on other domain modules but `push.ts` (the shared scope list).

@@ -1,0 +1,19 @@
+[Unit]
+Description=Conclave Cloudflare Named Tunnel
+After=network-online.target conclave-web.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/cloudflared tunnel --config %h/.cloudflared/conclave.yml run conclave
+Restart=always
+RestartSec=5
+KillMode=process
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=conclave-tunnel-named
+
+[Install]
+WantedBy=default.target

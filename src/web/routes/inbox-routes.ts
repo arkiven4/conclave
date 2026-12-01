@@ -3,8 +3,8 @@
  * owner-scoped summary of counts. Store semantics live in `agent-inbox.ts`.
  *
  * Who is calling decides what a read or an ack does, so it is resolved here and never
- * taken from the body. `resolveParentSessionId()` reads the `X-Codeman-Parent-Session`
- * header `codeman agent` sends on every request and accepts it only for a live session
+ * taken from the body. `resolveParentSessionId()` reads the `X-Conclave-Parent-Session`
+ * header `conclave agent` sends on every request and accepts it only for a live session
  * the caller can see that has the same owner as the receiver (exact id, or a unique
  * prefix of at least 8). Anything else is "no session": a post is from the user, and a
  * read is a peek. What that buys: in multi-user mode a caller cannot name another
@@ -152,7 +152,7 @@ export function registerInboxRoutes(app: FastifyInstance, ctx: SessionPort): voi
       // would hide a client that forgot the header. Refusing says both out loud.
       return createErrorResponse(
         ApiErrorCode.FORBIDDEN,
-        `Only ${id} itself can acknowledge its inbox (X-Codeman-Parent-Session must resolve to it). Reading as anyone else is a peek.`
+        `Only ${id} itself can acknowledge its inbox (X-Conclave-Parent-Session must resolve to it). Reading as anyone else is a peek.`
       );
     }
     const removed = agentInbox.ack(id, ids);

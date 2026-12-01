@@ -1,5 +1,5 @@
 //! Files bundled into the binary: the connect page, its icon, and the script
-//! injected into every Codeman page (`window.CodemanHost`).
+//! injected into every Conclave page (`window.ConclaveHost`).
 
 use std::borrow::Cow;
 use wry::http::{header::CONTENT_TYPE, Request, Response, StatusCode};
@@ -12,9 +12,9 @@ const OVERVIEW_HTML: &[u8] = include_bytes!("../assets/overview.html");
 const ICON_PNG: &[u8] = include_bytes!("../assets/icon.png");
 
 /// The connect page loads nothing from outside the app.
-const CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src codemanapp:";
+const CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src conclaveapp:";
 
-/// Serve `codemanapp://localhost/<path>`.
+/// Serve `conclaveapp://localhost/<path>`.
 pub fn respond(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     let (body, mime): (&'static [u8], &str) = match request.uri().path() {
         "/" | "/index.html" => (CONNECT_HTML, "text/html; charset=utf-8"),
@@ -38,35 +38,35 @@ pub fn respond(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
 
 /// Injected at document start into the MAIN frame of every page (wry's
 /// default), where it does nothing unless the page is http(s). It provides the
-/// native-wrapper bridge Codeman's frontend already looks for
-/// (`window.CodemanHost.openWindow/closeWindow/focusWindow`, see
+/// native-wrapper bridge Conclave's frontend already looks for
+/// (`window.ConclaveHost.openWindow/closeWindow/focusWindow`, see
 /// `openInHostWindow` in src/web/public/app.js), so pop-outs become real app
 /// windows. `openWindow` answers false, posting nothing, for a URL the native
 /// side would drop (not http(s), or longer than its 4096-byte cap), so
-/// Codeman shows its own error instead of marking a session detached with no
+/// Conclave shows its own error instead of marking a session detached with no
 /// window behind it. Besides that it:
 ///
 /// - turns a click on a same-origin download link (`download=true`, or a path
 ///   ending in `/download`) into a real download by giving the link a
-///   `download` attribute. Codeman's file tree and attachment cards link to
+///   `download` attribute. Conclave's file tree and attachment cards link to
 ///   `file-raw?download=true` without one, and the server sends a type WebKit
-///   can show (png, pdf, txt), so WebKit would otherwise replace the Codeman
+///   can show (png, pdf, txt), so WebKit would otherwise replace the Conclave
 ///   window with the file, with no way back. This runs in the capture phase,
 ///   before the file tree's own `stopPropagation`.
 /// - does the same for `window.open` of such a `download=true` URL (the
 ///   attachment history), returning null instead of a window.
 /// - sends clicks on links to other sites to the default browser, after
-///   Codeman's own handlers have had their turn (bubble phase, skipped when
+///   Conclave's own handlers have had their turn (bubble phase, skipped when
 ///   one of them called preventDefault). Middle clicks and modifier clicks
 ///   count too: a bare WKWebView has no new-tab gesture of its own, so they
 ///   would do nothing.
 /// - reports the first same-origin 401 a `fetch` gets (`sessionExpired`),
 ///   once per page load: the session cookie is gone, usually because the
 ///   server restarted, and nothing in the page asks for the login again.
-/// - defines `__codemanDesktopRefused(id)` (not enumerable) for
+/// - defines `__conclaveDesktopRefused(id)` (not enumerable) for
 ///   [`refused_script`].
 /// - answers `document.execCommand('paste')` with false, the way Chromium
-///   does, without asking WebKit. Codeman's ⌘V handler calls it on its hidden
+///   does, without asking WebKit. Conclave's ⌘V handler calls it on its hidden
 ///   paste trap (`_handleImagePaste` in src/web/public/image-input.js). From a
 ///   WKWebView, WebKit answers that call by opening its "Paste" access menu at
 ///   the last click and holding the page until it is picked or the clipboard
@@ -76,13 +76,13 @@ pub fn respond(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
 ///   for image data, a screenshot, a file copied in Finder, and text.
 pub const HOST_SHIM: &str = r#"(function () {
   'use strict';
-  if (!/^https?:$/.test(location.protocol) || window.CodemanHost) return;
+  if (!/^https?:$/.test(location.protocol) || window.ConclaveHost) return;
   var MAX_URL = 4096;
   var post = function (msg) {
     try { window.ipc.postMessage(JSON.stringify(msg)); return true; } catch (e) { return false; }
   };
   // An http(s) URL object, or null. fetch and window.open resolve against
-  // the document base (Codeman sets <base href>), so those pass it.
+  // the document base (Conclave sets <base href>), so those pass it.
   var httpUrl = function (raw, base) {
     try {
       var u = new URL(String(raw), base || location.href);
@@ -95,7 +95,7 @@ pub const HOST_SHIM: &str = r#"(function () {
     return a && typeof a.href === 'string' && !a.hasAttribute('download') ? a : null;
   };
 
-  Object.defineProperty(window, 'CodemanHost', {
+  Object.defineProperty(window, 'ConclaveHost', {
     value: Object.freeze({
       desktop: true,
       openWindow: function (url) {
@@ -108,10 +108,10 @@ pub const HOST_SHIM: &str = r#"(function () {
   });
 
   // The native side could not open a window: say so. `id` is a string only
-  // when CodemanHost.openWindow asked for that session's pop-out; that session
+  // when ConclaveHost.openWindow asked for that session's pop-out; that session
   // goes back to the dashboard (a fresh channel object, so this window's own
   // channel hears it too). Anything else, null included, only shows the toast.
-  Object.defineProperty(window, '__codemanDesktopRefused', {
+  Object.defineProperty(window, '__conclaveDesktopRefused', {
     value: function (id) {
       try {
         if (window.app && typeof window.app.showToast === 'function') {
@@ -120,7 +120,7 @@ pub const HOST_SHIM: &str = r#"(function () {
       } catch (e) {}
       try {
         if (typeof id === 'string' && id !== '' && typeof BroadcastChannel === 'function') {
-          var ch = new BroadcastChannel('codeman-windows');
+          var ch = new BroadcastChannel('conclave-windows');
           ch.postMessage({ type: 'redocked', id: id });
           setTimeout(function () { try { ch.close(); } catch (e) {} }, 2000);
         }
@@ -128,7 +128,7 @@ pub const HOST_SHIM: &str = r#"(function () {
     }
   });
 
-  // Cmd+V: Codeman's paste trap calls document.execCommand('paste'). WebKit
+  // Cmd+V: Conclave's paste trap calls document.execCommand('paste'). WebKit
   // answers that from a WKWebView with its "Paste" access menu and holds the
   // page until someone picks it, and the key's own paste (the one carrying a
   // copied image) is stuck behind it. Refuse it as Chromium does; every other
@@ -212,14 +212,14 @@ pub const HOST_SHIM: &str = r#"(function () {
   }
 })();"#;
 
-/// A toast inside Codeman (its own `showToast`; nothing happens on a page
-/// without it). `kind` is one of Codeman's fixed toast kinds.
+/// A toast inside Conclave (its own `showToast`; nothing happens on a page
+/// without it). `kind` is one of Conclave's fixed toast kinds.
 pub fn toast_script(text: &str, kind: &str) -> String {
     let text = serde_json::to_string(text).unwrap_or_else(|_| "\"\"".into());
     format!("try {{ window.app && window.app.showToast && window.app.showToast({text}, \"{kind}\"); }} catch (e) {{}}")
 }
 
-/// A toast inside Codeman when a download finished.
+/// A toast inside Conclave when a download finished.
 pub fn download_toast_script(file_name: &str, ok: bool) -> String {
     let text = if ok {
         format!("Downloaded {file_name} to Downloads")
@@ -235,7 +235,7 @@ pub fn download_toast_script(file_name: &str, ok: bool) -> String {
 /// shim.
 ///
 /// `session_id` is the decoded id of a session pop-out
-/// (`policy::session_id_of`), and only for a `CodemanHost.openWindow` request,
+/// (`policy::session_id_of`), and only for a `ConclaveHost.openWindow` request,
 /// which comes from a trusted frame: that session then gets its tab back in
 /// the dashboard. Pass `None` for every other refusal, above all the ones a
 /// `window.open` or `target=_blank` from any frame caused, so a page cannot
@@ -244,19 +244,19 @@ pub fn download_toast_script(file_name: &str, ok: bool) -> String {
 pub fn refused_script(session_id: Option<&str>) -> String {
     let id = serde_json::to_string(&session_id).unwrap_or_else(|_| "null".into());
     format!(
-        "try {{ if (typeof window.__codemanDesktopRefused === 'function') window.__codemanDesktopRefused({id}); }} catch (e) {{}}"
+        "try {{ if (typeof window.__conclaveDesktopRefused === 'function') window.__conclaveDesktopRefused({id}); }} catch (e) {{}}"
     )
 }
 
 /// Hands a message to one of the app's own pages: the connect page
-/// (`__codemanDesktop`), the tab strip (`__codemanTabs`) or the overview
-/// (`__codemanOverview`). The message is JSON, which is also a JavaScript
+/// (`__conclaveDesktop`), the tab strip (`__conclaveTabs`) or the overview
+/// (`__conclaveOverview`). The message is JSON, which is also a JavaScript
 /// expression.
 pub fn native_message_script(global: &str, msg: &serde_json::Value) -> String {
     format!("window.{global} && window.{global}.onNative({msg})")
 }
 
-/// Selects a session in Codeman's page, as a click on its tab would (the
+/// Selects a session in Conclave's page, as a click on its tab would (the
 /// overview's rows). `id` has passed `tabs::is_session_id`, and goes in as a
 /// JSON string all the same.
 pub fn select_session_script(id: &str) -> String {
@@ -273,7 +273,7 @@ mod tests {
     fn get(path: &str) -> Response<Cow<'static, [u8]>> {
         respond(
             Request::builder()
-                .uri(format!("codemanapp://localhost{path}"))
+                .uri(format!("conclaveapp://localhost{path}"))
                 .body(Vec::new())
                 .unwrap(),
         )
@@ -288,7 +288,7 @@ mod tests {
             .unwrap()
             .starts_with("text/html"));
         assert!(page.headers().contains_key("content-security-policy"));
-        assert!(String::from_utf8_lossy(page.body()).contains("window.__codemanDesktop"));
+        assert!(String::from_utf8_lossy(page.body()).contains("window.__conclaveDesktop"));
         assert_eq!(get("/icon.png").status(), StatusCode::OK);
         assert_eq!(get("/../etc/passwd").status(), StatusCode::NOT_FOUND);
         assert_eq!(get("/other.js").status(), StatusCode::NOT_FOUND);
@@ -296,7 +296,7 @@ mod tests {
 
     #[test]
     fn serves_the_strip_and_the_overview() {
-        for (path, global) in [("/tabs.html", "__codemanTabs"), ("/overview.html", "__codemanOverview")] {
+        for (path, global) in [("/tabs.html", "__conclaveTabs"), ("/overview.html", "__conclaveOverview")] {
             let page = get(path);
             assert_eq!(page.status(), StatusCode::OK, "{path}");
             assert_eq!(page.headers()["content-security-policy"], CSP, "{path}");
@@ -307,8 +307,8 @@ mod tests {
     #[test]
     fn page_scripts_carry_json() {
         let msg = serde_json::json!({ "type": "state", "name": "a\"b</script>" });
-        let script = native_message_script("__codemanTabs", &msg);
-        assert!(script.starts_with("window.__codemanTabs && window.__codemanTabs.onNative({"));
+        let script = native_message_script("__conclaveTabs", &msg);
+        assert!(script.starts_with("window.__conclaveTabs && window.__conclaveTabs.onNative({"));
         assert!(script.contains(r#""a\"b</script>""#));
         let select = select_session_script("abc-1");
         assert!(select.contains(r#"selectSession("abc-1")"#));
@@ -317,8 +317,8 @@ mod tests {
     #[test]
     fn refused_script_escapes_the_session_id() {
         let js = refused_script(Some("a'\"); alert(1); //\u{2028}\\"));
-        assert!(js.starts_with("try { if (typeof window.__codemanDesktopRefused === 'function') "));
-        assert!(js.contains(r#"window.__codemanDesktopRefused("a'\"); alert(1); //"#));
+        assert!(js.starts_with("try { if (typeof window.__conclaveDesktopRefused === 'function') "));
+        assert!(js.contains(r#"window.__conclaveDesktopRefused("a'\"); alert(1); //"#));
         assert!(js.contains("\u{2028}\\\\\"); } catch (e) {}"));
         assert!(js.ends_with(" } catch (e) {}"));
     }
@@ -327,9 +327,9 @@ mod tests {
     fn refused_script_without_a_session_passes_null() {
         assert_eq!(
             refused_script(None),
-            "try { if (typeof window.__codemanDesktopRefused === 'function') window.__codemanDesktopRefused(null); } catch (e) {}"
+            "try { if (typeof window.__conclaveDesktopRefused === 'function') window.__conclaveDesktopRefused(null); } catch (e) {}"
         );
-        assert!(refused_script(Some("")).contains("__codemanDesktopRefused(\"\")"));
+        assert!(refused_script(Some("")).contains("__conclaveDesktopRefused(\"\")"));
     }
 
     #[test]
@@ -339,7 +339,7 @@ mod tests {
             "openWindow",
             "closeWindow",
             "focusWindow",
-            "__codemanDesktopRefused",
+            "__conclaveDesktopRefused",
             "sessionExpired",
             "'auxclick'",
             "MAX_URL = 4096",

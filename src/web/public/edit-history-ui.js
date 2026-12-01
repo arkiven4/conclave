@@ -26,11 +26,11 @@
  * Paths, agent descriptions and diffs are untrusted text: they are only ever written with
  * `textContent`, never `innerHTML`.
  *
- * @mixin Extends CodemanApp.prototype via Object.assign
+ * @mixin Extends ConclaveApp.prototype via Object.assign
  * @dependency app.js (this.activeSessionId, this.sessions, this.loadAppSettingsFromStorage, this.getDefaultSettings, this.$)
  * @dependency api-client.js (this._api, this._apiJson; resolved at call time)
  * @dependency panels-ui.js (openFilePreview, _isExternalPreviewPath)
- * @dependency i18n.js (window.codemanT)
+ * @dependency i18n.js (window.conclaveT)
  * @loadorder 12.58 of 16, after git-status-ui.js, before entrance-animations.js
  */
 
@@ -48,10 +48,10 @@ const EDIT_HISTORY_FOLLOW_TOOLS = new Set([
   'SendUserFile',
 ]);
 /** Per-device view toggles (a viewer convenience, so plain localStorage). */
-const EDIT_HISTORY_GROUP_KEY = 'codeman-edit-history-group';
-const EDIT_HISTORY_MAIN_ONLY_KEY = 'codeman-edit-history-main-only';
+const EDIT_HISTORY_GROUP_KEY = 'conclave-edit-history-group';
+const EDIT_HISTORY_MAIN_ONLY_KEY = 'conclave-edit-history-main-only';
 
-Object.assign(CodemanApp.prototype, {
+Object.assign(ConclaveApp.prototype, {
   /** Per-device setting, default OFF. */
   isEditHistoryEnabled() {
     const settings = this.loadAppSettingsFromStorage();
@@ -61,7 +61,7 @@ Object.assign(CodemanApp.prototype, {
 
   /** Translate an English source string (i18n.js), with `{var}` interpolation. */
   _eht(source, vars) {
-    if (typeof window.codemanT === 'function') return window.codemanT(source, vars);
+    if (typeof window.conclaveT === 'function') return window.conclaveT(source, vars);
     return vars ? source.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : source;
   },
 
@@ -311,7 +311,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   _editHistoryUrl(url) {
-    return typeof CodemanBase !== 'undefined' && CodemanBase.url ? CodemanBase.url(url) : url;
+    return typeof ConclaveBase !== 'undefined' && ConclaveBase.url ? ConclaveBase.url(url) : url;
   },
 
   /**
@@ -362,7 +362,7 @@ Object.assign(CodemanApp.prototype, {
           'div',
           'edit-history-empty',
           data.reason === 'adopted'
-            ? t('Edit history is not available for a tmux session opened outside Codeman.')
+            ? t('Edit history is not available for a tmux session opened outside Conclave.')
             : t('Edit history is only available for Claude sessions outside Docker.')
         )
       );
@@ -378,7 +378,7 @@ Object.assign(CodemanApp.prototype, {
                 'No transcript found on the remote host yet (Claude writes it with the first prompt). A CLAUDE_CONFIG_DIR set only in a shell profile (.profile, .bash_profile, .zshrc) cannot be found.'
               )
             : t(
-                'No transcript found for this session yet. It is picked up with the next prompt; until then a CLAUDE_CONFIG_DIR set outside Codeman cannot be found.'
+                'No transcript found for this session yet. It is picked up with the next prompt; until then a CLAUDE_CONFIG_DIR set outside Conclave cannot be found.'
               );
       body.append(el('div', 'edit-history-note edit-history-note--warn', note));
     }

@@ -94,7 +94,7 @@ describe('snapshot', () => {
 
     const agent = (await import('../src/agents/agent-store.js')).getAgent;
     const s = await buildSnapshot({ agent: (await agent('snap'))!, caseName: 'proj' });
-    expect(s).toMatch(/^<agentmeet-context agent="snap">/);
+    expect(s).toMatch(/^<conclave-context agent="snap">/);
     expect(s).toContain('Be terse.');
     expect(s).toContain('- Fact A');
     expect(s).toContain('User is in Jakarta');

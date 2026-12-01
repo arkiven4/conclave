@@ -308,8 +308,8 @@ describe('QR Auth Integration', () => {
   let baseUrl: string;
 
   beforeAll(async () => {
-    process.env.CODEMAN_PASSWORD = TEST_PASS;
-    process.env.CODEMAN_USERNAME = TEST_USER;
+    process.env.CONCLAVE_PASSWORD = TEST_PASS;
+    process.env.CONCLAVE_USERNAME = TEST_USER;
     server = new WebServer(0, false, true);
     await server.start();
     baseUrl = `http://localhost:${server.boundPort}`;
@@ -317,8 +317,8 @@ describe('QR Auth Integration', () => {
 
   afterAll(async () => {
     await server.stop();
-    delete process.env.CODEMAN_PASSWORD;
-    delete process.env.CODEMAN_USERNAME;
+    delete process.env.CONCLAVE_PASSWORD;
+    delete process.env.CONCLAVE_USERNAME;
   });
 
   beforeEach(() => {
@@ -343,15 +343,15 @@ describe('QR Auth Integration', () => {
 
   it('GET /q/:code should redirect to / when no auth configured', async () => {
     // Temporarily remove password
-    const savedPass = process.env.CODEMAN_PASSWORD;
-    delete process.env.CODEMAN_PASSWORD;
+    const savedPass = process.env.CONCLAVE_PASSWORD;
+    delete process.env.CONCLAVE_PASSWORD;
 
     try {
       const res = await fetch(`${baseUrl}/q/ANYCODE`, { redirect: 'manual' });
       expect(res.status).toBe(302);
       expect(res.headers.get('location')).toBe('/');
     } finally {
-      process.env.CODEMAN_PASSWORD = savedPass;
+      process.env.CONCLAVE_PASSWORD = savedPass;
     }
   });
 
@@ -604,8 +604,8 @@ describe('QR SVG Endpoint (GET /api/tunnel/qr)', () => {
   let baseUrl: string;
 
   beforeAll(async () => {
-    process.env.CODEMAN_PASSWORD = TEST_PASS;
-    process.env.CODEMAN_USERNAME = TEST_USER;
+    process.env.CONCLAVE_PASSWORD = TEST_PASS;
+    process.env.CONCLAVE_USERNAME = TEST_USER;
     server = new WebServer(0, false, true);
     await server.start();
     baseUrl = `http://localhost:${server.boundPort}`;
@@ -613,8 +613,8 @@ describe('QR SVG Endpoint (GET /api/tunnel/qr)', () => {
 
   afterAll(async () => {
     await server.stop();
-    delete process.env.CODEMAN_PASSWORD;
-    delete process.env.CODEMAN_USERNAME;
+    delete process.env.CONCLAVE_PASSWORD;
+    delete process.env.CONCLAVE_USERNAME;
   });
 
   function getTunnelManager(): TunnelManager {
@@ -660,8 +660,8 @@ describe('QR SVG Endpoint (GET /api/tunnel/qr)', () => {
   it('should return SVG with authEnabled=false when tunnel running + no auth', async () => {
     const tm = getTunnelManager();
     simulateTunnelRunning(tm);
-    const savedPass = process.env.CODEMAN_PASSWORD;
-    delete process.env.CODEMAN_PASSWORD;
+    const savedPass = process.env.CONCLAVE_PASSWORD;
+    delete process.env.CONCLAVE_PASSWORD;
     try {
       // Auth middleware was initialized with password (closure), so still need headers.
       // But route handler checks env var on each request — sees no password → no-auth path.
@@ -674,7 +674,7 @@ describe('QR SVG Endpoint (GET /api/tunnel/qr)', () => {
       expect(data.data.svg).toContain('<svg');
       expect(data.data.svg).toContain('</svg>');
     } finally {
-      process.env.CODEMAN_PASSWORD = savedPass;
+      process.env.CONCLAVE_PASSWORD = savedPass;
       simulateTunnelStopped(tm);
     }
   });
@@ -718,8 +718,8 @@ describe('QR SVG Endpoint (GET /api/tunnel/qr)', () => {
     const tm = getTunnelManager();
     const tunnelUrl = 'https://raw-url-test.trycloudflare.com';
     simulateTunnelRunning(tm, tunnelUrl);
-    const savedPass = process.env.CODEMAN_PASSWORD;
-    delete process.env.CODEMAN_PASSWORD;
+    const savedPass = process.env.CONCLAVE_PASSWORD;
+    delete process.env.CONCLAVE_PASSWORD;
     try {
       const res = await fetch(`${baseUrl}/api/tunnel/qr`, {
         headers: { Authorization: basicAuthHeader(TEST_USER, savedPass!) },
@@ -729,7 +729,7 @@ describe('QR SVG Endpoint (GET /api/tunnel/qr)', () => {
       expect(data.data.svg).toContain('<svg');
       expect(data.data.authEnabled).toBe(false);
     } finally {
-      process.env.CODEMAN_PASSWORD = savedPass;
+      process.env.CONCLAVE_PASSWORD = savedPass;
       simulateTunnelStopped(tm);
     }
   });

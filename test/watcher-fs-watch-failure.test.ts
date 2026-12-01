@@ -58,7 +58,7 @@ let onUnhandled: (reason: unknown) => void;
 
 beforeEach(async () => {
   watcher = undefined;
-  tempDir = await mkdtemp(join(tmpdir(), 'codeman-watch-failure-'));
+  tempDir = await mkdtemp(join(tmpdir(), 'conclave-watch-failure-'));
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   error = vi.spyOn(console, 'error').mockImplementation(() => {});
   unhandled = [];

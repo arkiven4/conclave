@@ -24,7 +24,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 
 const publicDir = resolve(import.meta.dirname, '../src/web/public');
-const ORIGIN = 'http://codeman.test/';
+const ORIGIN = 'http://conclave.test/';
 
 const PAGE = `<!doctype html><html><body>
 <textarea id="term" style="display:block;width:300px;height:80px"></textarea>

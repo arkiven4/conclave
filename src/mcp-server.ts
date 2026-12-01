@@ -1,10 +1,10 @@
 /**
- * @fileoverview `codeman mcp`: a Model Context Protocol server on stdio, so any MCP
- * client (Claude Code, Claude Desktop, Codex, Gemini CLI, Cursor, ...) can start Codeman
+ * @fileoverview `conclave mcp`: a Model Context Protocol server on stdio, so any MCP
+ * client (Claude Code, Claude Desktop, Codex, Gemini CLI, Cursor, ...) can start Conclave
  * sessions in any installed agent CLI, prompt them, wait for them, read their answers
  * and clean up.
  *
- * A CLIENT of the HTTP API, like `codeman agent` (src/cli-agent.ts), whose transport and
+ * A CLIENT of the HTTP API, like `conclave agent` (src/cli-agent.ts), whose transport and
  * guards it reuses: no new route, no second server transport (the agent-control plan's
  * "Socket API" non-goal stands), auth and ownership unchanged.
  *
@@ -16,14 +16,14 @@
  * every log line goes to stderr.
  *
  * Invariants (each asserted in test/mcp-server.test.ts):
- * 1. Never guesses a server: the URL comes from `--url` or `CODEMAN_API_URL`. Without
+ * 1. Never guesses a server: the URL comes from `--url` or `CONCLAVE_API_URL`. Without
  *    one the server still starts and lists its tools (registries introspect that way),
  *    and every tool call answers with how to configure it.
  * 2. Prompting, interrupting and deleting are limited to sessions this process started,
- *    or (inside a Codeman session) sessions that session spawned, unless the user passed
+ *    or (inside a Conclave session) sessions that session spawned, unless the user passed
  *    `--allow-any-session`. Listing, reading and waiting are open. The allowlist lives
  *    in process memory on purpose: a restart forgets it, which fails CLOSED.
- * 3. Never acts on its own session (inside Codeman), never sends a control byte
+ * 3. Never acts on its own session (inside Conclave), never sends a control byte
  *    (`inputRefusal`), and keeps a wait under the client's tool timeout by default
  *    (45 s; Codex's MCP default is 60 s), with a 600 s ceiling.
  * 4. A failed tool is a result with `isError: true`, which the model can act on;
@@ -50,7 +50,7 @@ import {
   type RequestOptions,
   type WaitResult,
 } from './cli-agent.js';
-import { credentialsFrom, readCodemanEnvFile } from './codeman-credentials.js';
+import { credentialsFrom, readConclaveEnvFile } from './conclave-credentials.js';
 import { listClis } from './config/cli-registry/registry.js';
 import { getErrorMessage } from './types.js';
 import { readAgentToken } from './web/conclave-auth.js';
@@ -85,7 +85,7 @@ export const MAX_WAIT_MS = 600_000;
 /** Cap on text handed back to the model, so one read cannot flood its context. */
 export const MAX_OUTPUT_CHARS = 40_000;
 /** Agent-scratch label for a case directory a start_session CREATES (agent-case-marker.ts). */
-const MCP_AGENT_ORIGIN = 'codeman-mcp';
+const MCP_AGENT_ORIGIN = 'conclave-mcp';
 const WAIT_SIGNALS = ['stop', 'idle', 'exit', 'working', 'blocked'] as const;
 
 /**
@@ -97,7 +97,7 @@ const WAIT_SIGNALS = ['stop', 'idle', 'exit', 'working', 'blocked'] as const;
 const CACHE_HINTS = { ttlMs: 3_600_000, cacheScope: 'public' } as const;
 
 const SERVER_INSTRUCTIONS =
-  'Codeman runs AI coding agent CLIs (Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Grok, DeepSeek, OMP) ' +
+  'Conclave runs AI coding agent CLIs (Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Grok, DeepSeek, OMP) ' +
   "and shells in persistent tmux sessions on the user's machine, shown as tabs in a web dashboard. Typical flow: " +
   'start_session (one fresh case per worker that edits files), send_prompt, then wait_for_session or read_output, ' +
   'and delete_session for every worker you started. Sessions you did not start can be listed and read but not ' +
@@ -108,11 +108,11 @@ const SERVER_INSTRUCTIONS =
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface McpConfig {
-  /** Codeman server URL; undefined = not configured, and every tool says how to fix it. */
+  /** Conclave server URL; undefined = not configured, and every tool says how to fix it. */
   apiUrl?: string;
   /** Why the URL given was refused, when one was given. */
   urlError?: string;
-  /** This process's own session, when it runs inside a Codeman pane. */
+  /** This process's own session, when it runs inside a Conclave pane. */
   selfId?: string;
   auth?: AgentContext['auth'];
   agentToken?: string;
@@ -123,15 +123,15 @@ export interface McpConfig {
 
 /**
  * Resolve the configuration from flags and the environment. Never guesses a URL: only
- * `--url` or `CODEMAN_API_URL` set one. A session id counts only inside a Codeman pane
- * (`CODEMAN_MUX=1`); a desktop client's environment has no session of its own.
+ * `--url` or `CONCLAVE_API_URL` set one. A session id counts only inside a Conclave pane
+ * (`CONCLAVE_MUX=1`); a desktop client's environment has no session of its own.
  */
 export function resolveMcpConfig(
   options: { url?: string; allowAnySession?: boolean; version: string },
   env: NodeJS.ProcessEnv = process.env,
-  envFile: () => Record<string, string> = readCodemanEnvFile
+  envFile: () => Record<string, string> = readConclaveEnvFile
 ): McpConfig {
-  const raw = (options.url ?? env.CODEMAN_API_URL ?? '').trim();
+  const raw = (options.url ?? env.CONCLAVE_API_URL ?? '').trim();
   let apiUrl: string | undefined;
   let urlError: string | undefined;
   if (raw) {
@@ -143,7 +143,7 @@ export function resolveMcpConfig(
       urlError = `"${raw}" is not a valid URL`;
     }
   }
-  const selfId = env.CODEMAN_MUX === '1' ? env.CODEMAN_SESSION_ID?.trim() || undefined : undefined;
+  const selfId = env.CONCLAVE_MUX === '1' ? env.CONCLAVE_SESSION_ID?.trim() || undefined : undefined;
   const credentials = credentialsFrom(env, envFile());
   return {
     apiUrl,
@@ -195,10 +195,10 @@ export function buildToolDefinitions(modes: readonly string[]): ToolDefinition[]
   return [
     {
       name: 'list_sessions',
-      title: 'List Codeman sessions',
+      title: 'List Conclave sessions',
       description:
-        'List the Codeman sessions you can see. Each one is an AI coding agent CLI (Claude Code, Codex, Gemini CLI, ' +
-        'OpenCode, Grok, DeepSeek, ...) or a shell, running in a persistent tmux pane on the Codeman host and shown ' +
+        'List the Conclave sessions you can see. Each one is an AI coding agent CLI (Claude Code, Codex, Gemini CLI, ' +
+        'OpenCode, Grok, DeepSeek, ...) or a shell, running in a persistent tmux pane on the Conclave host and shown ' +
         'to the user as a tab. Returns id, name, run mode, status, folder, and whether this server may prompt it. ' +
         'The status is a hint for humans, not something to synchronize on.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
@@ -208,10 +208,10 @@ export function buildToolDefinitions(modes: readonly string[]): ToolDefinition[]
       name: 'start_session',
       title: 'Start a worker session',
       description:
-        'Start a new worker: an AI coding agent CLI or a shell in a persistent tmux pane on the Codeman host, ' +
-        "visible to the user as a new tab in their Codeman dashboard and running on the user's own CLI logins. Use " +
+        'Start a new worker: an AI coding agent CLI or a shell in a persistent tmux pane on the Conclave host, ' +
+        "visible to the user as a new tab in their Conclave dashboard and running on the user's own CLI logins. Use " +
         'it to run work in parallel, get a second opinion from a different CLI or model, or hand off a long task. ' +
-        "`case` names a Codeman case (a folder): a new name creates a fresh scratch folder in Codeman's cases " +
+        "`case` names a Conclave case (a folder): a new name creates a fresh scratch folder in Conclave's cases " +
         'directory, an existing case name runs the worker in that project. Give every worker that edits files its ' +
         'own fresh case, and put absolute paths in its prompt. Waits until the CLI can take a prompt where the CLI ' +
         'shows a ready mark. Returns the session id for send_prompt, wait_for_session, read_output and delete_session.',
@@ -228,7 +228,7 @@ export function buildToolDefinitions(modes: readonly string[]): ToolDefinition[]
             type: 'string',
             enum: [...modes],
             default: 'claude',
-            description: 'Which agent CLI runs in the session. Only CLIs installed on the Codeman host start.',
+            description: 'Which agent CLI runs in the session. Only CLIs installed on the Conclave host start.',
           },
           name: { type: 'string', maxLength: 100, description: 'Optional tab name shown in the dashboard.' },
           wait_ready: {
@@ -275,7 +275,7 @@ export function buildToolDefinitions(modes: readonly string[]): ToolDefinition[]
         'call again to keep waiting. Your own prompt is echoed into the output, so a marker written whole in the ' +
         'prompt matches at once: ask for it in two halves ("print DONE followed by _7f3a") and match the joined ' +
         'form (DONE_7f3a), one word without spaces. stop exists only for claude and deepseek sessions; blocked ' +
-        'also for codex, whose dialogs Codeman reads off its screen.',
+        'also for codex, whose dialogs Conclave reads off its screen.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -363,8 +363,8 @@ export function buildToolDefinitions(modes: readonly string[]): ToolDefinition[]
   ];
 }
 
-// AgentMeet: memory and skill tools for a session started as a persistent agent. They act on the
-// agent of the session this server runs in (server side: X-Codeman-Parent-Session, write gate).
+// Conclave: memory and skill tools for a session started as a persistent agent. They act on the
+// agent of the session this server runs in (server side: X-Conclave-Parent-Session, write gate).
 const memoryTargetProperty = {
   type: 'string',
   enum: ['memory', 'user', 'project', 'org'],
@@ -691,7 +691,7 @@ const AGENT_TOOL_DEFINITIONS: ToolDefinition[] = [
 ];
 
 /** Run modes start_session offers: every enabled registry entry, in registry order. */
-/** The agent tools' names (a CLI's allow list for the agentmeet server is seeded from these). */
+/** The agent tools' names (a CLI's allow list for the conclave server is seeded from these). */
 export const AGENT_TOOL_NAMES: readonly string[] = AGENT_TOOL_DEFINITIONS.map((t) => t.name);
 
 export function registryModes(): string[] {
@@ -818,9 +818,9 @@ export function createToolRunner(deps: ToolRunnerDeps) {
     if (!config.apiUrl) {
       throw new ToolError(
         config.urlError
-          ? `Codeman URL refused: ${config.urlError}.`
-          : 'This MCP server does not know where Codeman runs. Set CODEMAN_API_URL in its environment (for example ' +
-              'https://127.0.0.1:3000, the address you open Codeman at) or pass --url, plus CODEMAN_PASSWORD when the ' +
+          ? `Conclave URL refused: ${config.urlError}.`
+          : 'This MCP server does not know where Conclave runs. Set CONCLAVE_API_URL in its environment (for example ' +
+              'https://127.0.0.1:3000, the address you open Conclave at) or pass --url, plus CONCLAVE_PASSWORD when the ' +
               'server has one, then restart the MCP server.'
       );
     }
@@ -834,7 +834,7 @@ export function createToolRunner(deps: ToolRunnerDeps) {
     } catch (err) {
       if (signal?.aborted) throw err;
       throw new ToolError(
-        `Cannot reach Codeman at ${ctx.apiUrl}: ${describeRequestError(err)}. Check that it is running. If every call ` +
+        `Cannot reach Conclave at ${ctx.apiUrl}: ${describeRequestError(err)}. Check that it is running. If every call ` +
           'fails at once, a sandbox around this MCP server may be blocking network access to this machine.'
       );
     }
@@ -948,14 +948,14 @@ export function createToolRunner(deps: ToolRunnerDeps) {
           method: 'POST',
           path: '/api/v1/quick-start',
           body,
-          headers: { 'X-Codeman-Agent-Origin': MCP_AGENT_ORIGIN, 'X-Conclave-Agent-Origin': MCP_AGENT_ORIGIN },
+          headers: { 'X-Conclave-Agent-Origin': MCP_AGENT_ORIGIN },
           timeoutMs: 120_000,
         },
         signal
       );
       ensureOk(res);
       const data = res.json?.data as { sessionId?: string; caseName?: string; casePath?: string } | undefined;
-      if (!data?.sessionId) throw new ToolError('Codeman answered without a session id');
+      if (!data?.sessionId) throw new ToolError('Conclave answered without a session id');
       deps.started.add(data.sessionId);
 
       let ready: boolean | null = null;
@@ -1172,7 +1172,7 @@ export function createToolRunner(deps: ToolRunnerDeps) {
       });
     },
 
-    // ── AgentMeet agent tools ──
+    // ── Conclave agent tools ──
     async memory_view(args, signal) {
       const target = readEnum(args, 'target', MEMORY_TARGETS, 'memory');
       return agentCall({ method: 'GET', path: `/api/agents/self/memory?target=${target}` }, signal);
@@ -1353,10 +1353,10 @@ export function createToolRunner(deps: ToolRunnerDeps) {
     },
   };
 
-  /** Agent tools need the session header: refuse early outside a Codeman pane. */
+  /** Agent tools need the session header: refuse early outside a Conclave pane. */
   async function agentCall(options: RequestOptions, signal?: AbortSignal): Promise<ToolResult> {
     if (!config.selfId) {
-      throw new ToolError('Agent memory tools work only inside a Codeman session started as an AgentMeet agent.');
+      throw new ToolError('Agent memory tools work only inside a Conclave session started as an Conclave agent.');
     }
     const res = await call(options, signal);
     ensureOk(res);
@@ -1416,13 +1416,13 @@ function isObject(value: unknown): value is Record<string, unknown> {
 export function createMcpServer(options: McpServerOptions) {
   const { config, write } = options;
   const log = options.log ?? (() => {});
-  const serverInfo = { name: 'codeman', title: 'Codeman', version: config.version };
+  const serverInfo = { name: 'conclave', title: 'Conclave', version: config.version };
   const tools = buildToolDefinitions(options.modes ?? registryModes());
   const runner = createToolRunner({
     config,
     request: options.request ?? httpRequest,
     started: new Set<string>(),
-    clientId: `codeman-mcp-${randomBytes(4).toString('hex')}`,
+    clientId: `conclave-mcp-${randomBytes(4).toString('hex')}`,
     now: options.now,
   });
   const inflight = new Map<JsonRpcId, AbortController>();
@@ -1527,7 +1527,7 @@ export function createMcpServer(options: McpServerOptions) {
           sendResult(id, payload, modern);
         } catch (err) {
           if (controller.signal.aborted) return;
-          log(`codeman mcp: ${name} failed: ${getErrorMessage(err)}`);
+          log(`conclave mcp: ${name} failed: ${getErrorMessage(err)}`);
           sendError(id, RPC_ERROR.internal, `Internal error in ${name}: ${getErrorMessage(err)}`);
         } finally {
           inflight.delete(id);
@@ -1608,13 +1608,13 @@ export async function runMcpStdio(
     log,
   });
   log(
-    `codeman mcp ${config.version}: ${config.apiUrl ? `driving ${config.apiUrl}` : `not configured (${config.urlError ?? 'set CODEMAN_API_URL or --url'})`}` +
+    `conclave mcp ${config.version}: ${config.apiUrl ? `driving ${config.apiUrl}` : `not configured (${config.urlError ?? 'set CONCLAVE_API_URL or --url'})`}` +
       `${config.selfId ? `, inside session ${config.selfId.slice(0, 8)}` : ''}` +
       `${config.allowAnySession ? ', --allow-any-session' : ''}`
   );
   const lines = createInterface({ input: io.stdin, crlfDelay: Infinity });
   lines.on('line', (line) => {
-    void server.handleLine(line).catch((err: unknown) => log(`codeman mcp: ${getErrorMessage(err)}`));
+    void server.handleLine(line).catch((err: unknown) => log(`conclave mcp: ${getErrorMessage(err)}`));
   });
   await new Promise<void>((resolve) => lines.on('close', () => resolve()));
   server.close();

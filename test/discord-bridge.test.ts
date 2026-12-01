@@ -76,7 +76,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('pure rules', () => {
   it('names the command in the hint Claude is launched with', () => {
-    expect(DISCORD_STARTUP_HINT).toContain('codeman notify');
+    expect(DISCORD_STARTUP_HINT).toContain('conclave notify');
   });
 
   it('sanitiseReply makes one printable line plus Enter', () => {
@@ -1063,8 +1063,8 @@ describe('files', () => {
   });
 
   it('sanitiseReply appends attached paths after the cap, and a file alone is enough', () => {
-    expect(sanitiseReply('see this', ['/w/.codeman-discord/1-a.png'])).toBe(
-      'see this [attached: /w/.codeman-discord/1-a.png]\r'
+    expect(sanitiseReply('see this', ['/w/.conclave-discord/1-a.png'])).toBe(
+      'see this [attached: /w/.conclave-discord/1-a.png]\r'
     );
     expect(sanitiseReply('', ['/w/a'])).toBe('[attached: /w/a]\r');
     expect(sanitiseReply('x'.repeat(5000), ['/w/a'])!.endsWith('[attached: /w/a]\r')).toBe(true);
@@ -1152,10 +1152,10 @@ describe('DiscordBridge files and startup hint', () => {
   });
   afterEach(() => rmSync(work, { recursive: true, force: true }));
 
-  it('saves an attachment under .codeman-discord and types its path, even with no text', async () => {
+  it('saves an attachment under .conclave-discord and types its path, even with no text', async () => {
     const b = await make();
     await b.onGatewayMessage(reply());
-    const dest = join(work, '.codeman-discord', '555555555555555555-shot_one.png');
+    const dest = join(work, '.conclave-discord', '555555555555555555-shot_one.png');
     expect(readFileSync(dest)).toEqual(Buffer.from([7, 8, 9]));
     expect(statSync(dest).mode & 0o777).toBe(0o600);
     expect(sent).toEqual([['s1', `[attached: ${dest}]\r`]]);
@@ -1418,25 +1418,25 @@ describe('ensureReceivedDir', () => {
 
   it('makes the folder and ignores it with a .gitignore of *, once', async () => {
     const dir = await ensureReceivedDir(work);
-    expect(dir).toBe(join(work, '.codeman-discord'));
+    expect(dir).toBe(join(work, '.conclave-discord'));
     expect(readFileSync(join(dir!, '.gitignore'), 'utf8')).toBe('*\n');
   });
 
   it('leaves a .gitignore that is already there alone', async () => {
-    mkdirSync(join(work, '.codeman-discord'));
-    writeFileSync(join(work, '.codeman-discord', '.gitignore'), 'mine\n');
-    expect(await ensureReceivedDir(work)).toBe(join(work, '.codeman-discord'));
-    expect(readFileSync(join(work, '.codeman-discord', '.gitignore'), 'utf8')).toBe('mine\n');
+    mkdirSync(join(work, '.conclave-discord'));
+    writeFileSync(join(work, '.conclave-discord', '.gitignore'), 'mine\n');
+    expect(await ensureReceivedDir(work)).toBe(join(work, '.conclave-discord'));
+    expect(readFileSync(join(work, '.conclave-discord', '.gitignore'), 'utf8')).toBe('mine\n');
   });
 
   it('refuses a symlink or a plain file at the folder, and a workspace that is not a directory', async () => {
     const elsewhere = mkdtempSync(join(tmpdir(), 'discord-elsewhere-'));
-    symlinkSync(elsewhere, join(work, '.codeman-discord'));
+    symlinkSync(elsewhere, join(work, '.conclave-discord'));
     expect(await ensureReceivedDir(work)).toBeNull();
     expect(existsSync(join(elsewhere, '.gitignore'))).toBe(false);
     rmSync(elsewhere, { recursive: true, force: true });
-    rmSync(join(work, '.codeman-discord'));
-    writeFileSync(join(work, '.codeman-discord'), 'x');
+    rmSync(join(work, '.conclave-discord'));
+    writeFileSync(join(work, '.conclave-discord'), 'x');
     expect(await ensureReceivedDir(work)).toBeNull();
     expect(await ensureReceivedDir(join(work, 'missing'))).toBeNull();
   });

@@ -1,6 +1,6 @@
 /**
- * @fileoverview The graphical install's screens in the Codeman Desktop connect page, and the This
- * Mac tab's rows for the Codeman servers the app found on this Mac.
+ * @fileoverview The graphical install's screens in the Conclave Desktop connect page, and the This
+ * Mac tab's rows for the Conclave servers the app found on this Mac.
  *
  * Runs the real packages/desktop/assets/connect.html in jsdom with a fake native side:
  * `window.ipc` records what the page asks the app for, and `onNative` is what the app
@@ -57,19 +57,19 @@ let dom: JSDOM | null = null;
 function open(first?: Record<string, unknown>) {
   const sent: Sent[] = [];
   dom = new JSDOM(HTML, {
-    url: 'codemanapp://localhost/index.html',
+    url: 'conclaveapp://localhost/index.html',
     runScripts: 'dangerously',
     beforeParse(window) {
       (window as unknown as { ipc: unknown }).ipc = { postMessage: (m: string) => sent.push(JSON.parse(m)) };
     },
   });
   const window = dom.window as unknown as Window & {
-    __codemanDesktop: { onNative(m: unknown): void };
+    __conclaveDesktop: { onNative(m: unknown): void };
   };
   const doc = window.document;
   const $ = (id: string) => doc.getElementById(id) as HTMLElement;
   const input = (id: string) => $(id) as HTMLInputElement;
-  const native = (m: unknown) => window.__codemanDesktop.onNative(m);
+  const native = (m: unknown) => window.__conclaveDesktop.onNative(m);
   const click = (id: string) => $(id).click();
   const visible = (id: string) => {
     const el = $(id);
@@ -152,7 +152,7 @@ describe('choosing a coding agent', () => {
     const t = toPlan(
       plan({ clis: [cli('claude', 'Claude Code', { installed: true, installable: false }), cli('codex', 'Codex')] })
     );
-    expect(t.$('wiz-title').textContent).toBe('Who can reach Codeman?');
+    expect(t.$('wiz-title').textContent).toBe('Who can reach Conclave?');
     expect(t.$('wiz-summary').textContent).toContain('Uses Claude Code, already on this Mac');
     t.click('wiz-back');
     expect(t.visible('wizard')).toBe(false);
@@ -168,7 +168,7 @@ describe('choosing a coding agent', () => {
 
   it('skips the question when nothing can be installed', () => {
     const t = toPlan(plan({ clis: [cli('deepseek', 'DeepSeek', { installable: false })] }));
-    expect(t.$('wiz-title').textContent).toBe('Who can reach Codeman?');
+    expect(t.$('wiz-title').textContent).toBe('Who can reach Conclave?');
     expect(t.$('wiz-summary').textContent).toContain('No coding agent yet');
   });
 
@@ -215,7 +215,7 @@ describe('choosing a coding agent', () => {
   });
 });
 
-describe('choosing who can reach Codeman', () => {
+describe('choosing who can reach Conclave', () => {
   const toReach = () => {
     const t = toPlan();
     t.click('wiz-next');
@@ -305,10 +305,10 @@ describe('following the install', () => {
     const noDownloads = toRun(plan({ needs: { node: false, tmux: false, git: false } }));
     expect(noDownloads.rail().map((r) => r[0])).toEqual([
       'Installing Claude Code',
-      'Downloading Codeman',
+      'Downloading Conclave',
       'Installing packages',
-      'Building Codeman',
-      'Starting Codeman',
+      'Building Conclave',
+      'Starting Conclave',
     ]);
     const tmuxOnly = toRun(plan({ needs: { node: false, tmux: true, git: false } }));
     expect(tmuxOnly.rail()[0][0]).toBe('Getting tmux');
@@ -322,10 +322,10 @@ describe('following the install', () => {
     expect(t.rail()).toEqual([
       ['Getting Node.js and tmux', 'done'],
       ['Installing Claude Code', 'done'],
-      ['Downloading Codeman', 'done'],
+      ['Downloading Conclave', 'done'],
       ['Installing packages', 'now'],
-      ['Building Codeman', ''],
-      ['Starting Codeman', ''],
+      ['Building Conclave', ''],
+      ['Starting Conclave', ''],
     ]);
     expect(t.$('wiz-log').textContent).toContain('Installing dependencies');
     expect(t.$('wiz-clock')).not.toBeNull();
@@ -352,12 +352,12 @@ describe('following the install', () => {
       type: 'installFinished',
       ok: false,
       cancelled: false,
-      error: 'Building Codeman failed (exit 1).',
+      error: 'Building Conclave failed (exit 1).',
       log: ['npm error'],
     });
     expect(t.$('wiz-title').textContent).toBe('The install stopped');
-    expect(t.$('wiz-message').textContent).toBe('Building Codeman failed (exit 1).');
-    expect(t.rail().find((r) => r[1] === 'failed')?.[0]).toBe('Building Codeman');
+    expect(t.$('wiz-message').textContent).toBe('Building Conclave failed (exit 1).');
+    expect(t.rail().find((r) => r[1] === 'failed')?.[0]).toBe('Building Conclave');
     expect((t.$('wiz-details') as HTMLDetailsElement).open).toBe(true);
     expect(t.$('wiz-log').textContent).toContain('npm error');
     t.click('wiz-next');
@@ -385,14 +385,14 @@ describe('following the install', () => {
     const t = toPlan();
     t.click('wiz-next');
     t.click('wiz-next');
-    t.native({ type: 'installStartFailed', message: 'Codeman is already being installed.' });
-    expect(t.$('wiz-message').textContent).toBe('Codeman is already being installed.');
+    t.native({ type: 'installStartFailed', message: 'Conclave is already being installed.' });
+    expect(t.$('wiz-message').textContent).toBe('Conclave is already being installed.');
   });
 
-  it('a finished run opens Codeman at its own port, not at whatever answers on 3000', () => {
+  it('a finished run opens Conclave at its own port, not at whatever answers on 3000', () => {
     const t = toRun();
     t.native({ type: 'installFinished', ok: true, cancelled: false, error: null, log: [] });
-    expect(t.$('wiz-title').textContent).toBe('Starting Codeman');
+    expect(t.$('wiz-title').textContent).toBe('Starting Conclave');
     expect(t.rail().every((r) => r[1] === 'done')).toBe(true);
     expect(t.sentOf('localStatus').at(-1)?.quick).toBe(true);
 
@@ -413,7 +413,7 @@ describe('an install that was already running', () => {
       status: { ...NOT_INSTALLED, installRunning: true, installInApp: true, installPort: 3002 },
     });
     expect(t.sentOf('installAttach')).toHaveLength(1);
-    expect(t.$('wiz-title').textContent).toBe('Installing Codeman');
+    expect(t.$('wiz-title').textContent).toBe('Installing Conclave');
     expect(t.visible('wiz-cancel')).toBe(true);
   });
 
@@ -431,7 +431,7 @@ describe('an install that was already running', () => {
     t.native({ type: 'installUpdate', phase: 'agent', log: [] });
     t.native({ type: 'installUpdate', phase: 'build', log: [] });
     expect(t.rail().map((r) => r[0])).toContain('Installing a coding agent');
-    expect(t.rail().find((r) => r[1] === 'now')?.[0]).toBe('Building Codeman');
+    expect(t.rail().find((r) => r[1] === 'now')?.[0]).toBe('Building Conclave');
   });
 
   it('never takes a graphical install for one in Terminal', () => {
@@ -449,7 +449,7 @@ describe('an install that was already running', () => {
   });
 });
 
-describe('adding a coding agent to a Mac that has Codeman', () => {
+describe('adding a coding agent to a Mac that has Conclave', () => {
   const RUNNING = { ...NOT_INSTALLED, state: 'running', version: '1.50.0', installed: true, installComplete: true };
   const STOPPED = { ...NOT_INSTALLED, state: 'stopped', installed: true, installComplete: true };
   const AGENTS = {
@@ -476,7 +476,7 @@ describe('adding a coding agent to a Mac that has Codeman', () => {
     return t;
   }
 
-  it('is offered whenever Codeman is here, and never when it is not', () => {
+  it('is offered whenever Conclave is here, and never when it is not', () => {
     const t = open();
     t.native({ type: 'localStatus', status: NOT_INSTALLED });
     expect(t.visible('local-agents')).toBe(false);
@@ -522,7 +522,7 @@ describe('adding a coding agent to a Mac that has Codeman', () => {
     expect(inputs[0].checked).toBe(true);
   });
 
-  it('asks nothing about Codeman, whatever the installer says about installing it', () => {
+  it('asks nothing about Conclave, whatever the installer says about installing it', () => {
     const t = chooser(RUNNING, { ...AGENTS, blocker: 'macOS is too old for the tmux download.' });
     expect(t.$('wiz-title').textContent).toBe('Add a coding agent');
     expect(t.visible('wiz-reach-step')).toBe(false);
@@ -548,7 +548,7 @@ describe('adding a coding agent to a Mac that has Codeman', () => {
     expect(t.visible('wiz-cancel')).toBe(true);
   });
 
-  it('ends on what happened, and opens Codeman only when asked', () => {
+  it('ends on what happened, and opens Conclave only when asked', () => {
     const t = installing();
     t.native({ type: 'installFinished', ok: true, cancelled: false, error: null, log: [] });
     expect(t.$('wiz-title').textContent).toBe('Codex is installed');
@@ -558,14 +558,14 @@ describe('adding a coding agent to a Mac that has Codeman', () => {
     expect(t.sentOf('connect')).toHaveLength(0);
     t.native({ type: 'localStatus', status: RUNNING });
     expect(t.$('wiz-title').textContent).toBe('Codex is installed');
-    expect(t.$('wiz-next').textContent).toBe('Open Codeman');
+    expect(t.$('wiz-next').textContent).toBe('Open Conclave');
     expect(t.$('wiz-back').textContent).toBe('Done');
     t.click('wiz-next');
     expect(t.sentOf('connect')).toEqual([expect.objectContaining({ url: RUNNING.url })]);
     expect(t.visible('wizard')).toBe(false);
   });
 
-  it('has nothing to open when Codeman is stopped, and Done goes back to This Mac', () => {
+  it('has nothing to open when Conclave is stopped, and Done goes back to This Mac', () => {
     const t = installing(STOPPED);
     t.native({ type: 'installFinished', ok: true, cancelled: false, error: null, log: [] });
     t.native({ type: 'localStatus', status: STOPPED });
@@ -621,7 +621,7 @@ describe('adding a coding agent to a Mac that has Codeman', () => {
     expect(t.$('wiz-next').textContent).toBe('Install GitHub Copilot');
   });
 
-  it('a list it could not get says so, with no Terminal route to Codeman', () => {
+  it('a list it could not get says so, with no Terminal route to Conclave', () => {
     const t = open();
     t.native({ type: 'localStatus', status: RUNNING });
     t.click('local-agents');
@@ -665,7 +665,7 @@ describe('the menu item that adds a coding agent', () => {
     expect(t.sentOf('agentPrepare')).toHaveLength(1);
   });
 
-  it('waits for the first look when it left a Codeman page to get here', () => {
+  it('waits for the first look when it left a Conclave page to get here', () => {
     const t = open({ servers: [{ url: 'http://example.org:3000/' }], addAgent: true });
     expect(t.sentOf('agentPrepare')).toHaveLength(0);
     t.native({ type: 'localStatus', status: RUNNING });
@@ -673,7 +673,7 @@ describe('the menu item that adds a coding agent', () => {
     expect(t.$('tab-local').getAttribute('aria-selected')).toBe('true');
   });
 
-  it('leaves a Mac without Codeman on This Mac, with Install', () => {
+  it('leaves a Mac without Conclave on This Mac, with Install', () => {
     const t = open({ addAgent: true });
     t.native({ type: 'localStatus', status: NOT_INSTALLED });
     expect(t.sentOf('agentPrepare')).toHaveLength(0);
@@ -705,14 +705,14 @@ describe('after Skip for now', () => {
     return t;
   }
 
-  it('stops at Codeman being ready instead of opening it with nothing to run', () => {
+  it('stops at Conclave being ready instead of opening it with nothing to run', () => {
     const t = skipped();
-    expect(t.$('wiz-title').textContent).toBe('Codeman is ready');
+    expect(t.$('wiz-title').textContent).toBe('Conclave is ready');
     expect(t.$('wiz-lead').textContent).toContain('no coding agent');
     expect(t.sentOf('connect')).toHaveLength(0);
   });
 
-  it('Open Codeman opens it anyway', () => {
+  it('Open Conclave opens it anyway', () => {
     const t = skipped();
     t.click('wiz-next');
     expect(t.sentOf('connect')).toHaveLength(1);
@@ -725,7 +725,7 @@ describe('after Skip for now', () => {
     expect(t.sentOf('agentPrepare')).toHaveLength(1);
   });
 
-  it('an install that got an agent still opens Codeman by itself', () => {
+  it('an install that got an agent still opens Conclave by itself', () => {
     const t = open();
     t.native({ type: 'localStatus', status: NOT_INSTALLED });
     t.click('local-install');
@@ -741,7 +741,7 @@ describe('after Skip for now', () => {
   });
 });
 
-describe('Codeman servers found on this Mac', () => {
+describe('Conclave servers found on this Mac', () => {
   type Found = { url: string; version: string | null; state: string; isDefault: boolean };
   const found = (url: string, state = 'running', version: string | null = '1.49.0'): Found => ({
     url,
@@ -780,7 +780,7 @@ describe('Codeman servers found on this Mac', () => {
 
   it('recommends the server that runs at another address, a row each, with no trip to the other tab', () => {
     const t = at(ELSEWHERE);
-    expect(t.$('local-title').textContent).toBe('Codeman is already running on this Mac.');
+    expect(t.$('local-title').textContent).toBe('Conclave is already running on this Mac.');
     expect(t.$('local-detail').textContent).toBe('');
     const rows = t.rows('local-found');
     expect(rows.map((r) => [r.address, r.note])).toEqual([
@@ -858,9 +858,9 @@ describe('Codeman servers found on this Mac', () => {
     });
     const rows = t.rows('local-found');
     expect(rows.map((r) => !!r.button)).toEqual([false, false, false, true]);
-    // The wording of a stopped Codeman that is set up with HTTPS.
+    // The wording of a stopped Conclave that is set up with HTTPS.
     const https =
-      'It is set up with HTTPS (codeman web --https), whose self-signed certificate this app refuses. Run it without --https to open it here.';
+      'It is set up with HTTPS (conclave web --https), whose self-signed certificate this app refuses. Run it without --https to open it here.';
     expect(rows.slice(0, 2).map((r) => r.note)).toEqual([https, https]);
     expect(rows[2].note).toBe('It does not answer at this address.');
     const stopped = at({ ...NOT_INSTALLED, state: 'stopped', installed: true, url: 'https://127.0.0.1:3000/' });
@@ -882,7 +882,7 @@ describe('Codeman servers found on this Mac', () => {
 
   it('a server process with no address to try still says what to do', () => {
     const t = at({ ...ELSEWHERE, found: [] });
-    expect(t.$('local-title').textContent).toBe('Codeman is already running on this Mac.');
+    expect(t.$('local-title').textContent).toBe('Conclave is already running on this Mac.');
     expect(t.$('local-detail').textContent).toContain('could not find the address it listens at');
     expect(t.$('local-detail').textContent).toContain('take over its sessions');
     expect(t.visible('local-found')).toBe(false);
@@ -892,7 +892,7 @@ describe('Codeman servers found on this Mac', () => {
     expect(old.$('local-detail').textContent).toContain('could not find the address it listens at');
   });
 
-  it('keeps Open for the Codeman that answers, and lists the others under it', () => {
+  it('keeps Open for the Conclave that answers, and lists the others under it', () => {
     const t = at({
       ...RUNNING,
       found: [
@@ -901,7 +901,7 @@ describe('Codeman servers found on this Mac', () => {
         found('https://127.0.0.1:6000/', 'certificate'),
       ],
     });
-    expect(t.$('local-title').textContent).toBe('Codeman is running on this Mac.');
+    expect(t.$('local-title').textContent).toBe('Conclave is running on this Mac.');
     expect(t.$('local-detail').textContent).toBe('http://127.0.0.1:3000/  ·  version 1.49.0');
     expect(t.visible('local-open')).toBe(true);
     expect(t.visible('local-also')).toBe(true);
@@ -920,16 +920,16 @@ describe('Codeman servers found on this Mac', () => {
     expect(t.sentOf('connect')).toEqual([{ cmd: 'connect', url: 'http://127.0.0.1:5000/', remember: true }]);
   });
 
-  it('lists them beside a Codeman that asks for a login, and beside something else on its port', () => {
+  it('lists them beside a Conclave that asks for a login, and beside something else on its port', () => {
     const other = found('http://127.0.0.1:5000/');
     const login = at({ ...RUNNING, state: 'needsLogin', outcome: { kind: 'needsLogin' }, found: [other] });
     expect(login.visible('local-open')).toBe(true);
     expect(login.rows('local-also-list').map((r) => r.address)).toEqual(['http://127.0.0.1:5000/']);
 
-    const taken = { ...RUNNING, state: 'other', version: null, outcome: { kind: 'notCodeman', status: 404 } };
+    const taken = { ...RUNNING, state: 'other', version: null, outcome: { kind: 'notConclave', status: 404 } };
     const t = at({ ...taken, found: [other] });
     expect(t.$('local-title').textContent).toBe('Something else answers at http://127.0.0.1:3000/');
-    expect(t.$('local-detail').textContent).toContain('or connect to the Codeman listed below.');
+    expect(t.$('local-detail').textContent).toContain('or connect to the Conclave listed below.');
     expect(t.rows('local-also-list').map((r) => r.button?.textContent)).toEqual(['Connect']);
     // With nothing to connect to, the old pointer stays.
     const none = at({ ...taken, found: [] });
@@ -937,7 +937,7 @@ describe('Codeman servers found on this Mac', () => {
     expect(none.visible('local-also')).toBe(false);
   });
 
-  it('shows no list when this Mac runs only the Codeman the tab is about', () => {
+  it('shows no list when this Mac runs only the Conclave the tab is about', () => {
     const t = at(RUNNING);
     expect(t.visible('local-also')).toBe(false);
     expect(t.$('pane-local').querySelectorAll('.found')).toHaveLength(0);
@@ -990,7 +990,7 @@ describe('Codeman servers found on this Mac', () => {
     expect(t.visible('local-open')).toBe(true);
   });
 
-  it('still opens the Codeman of the first line once it is up, after Open was refused', () => {
+  it('still opens the Conclave of the first line once it is up, after Open was refused', () => {
     const t = at(RUNNING);
     t.click('local-open');
     t.native({ type: 'probeResult', url: RUNNING.url, outcome: { kind: 'refused' }, canStart: true });

@@ -58,7 +58,7 @@ function translator(language: string) {
     url: 'http://localhost/',
   });
   vm.runInContext(I18N, dom.getInternalVMContext(), { filename: 'i18n.js' });
-  const api = (dom.window as unknown as { CodemanI18n: Api }).CodemanI18n;
+  const api = (dom.window as unknown as { ConclaveI18n: Api }).ConclaveI18n;
   api.configure({ language });
   return { api, dom };
 }
@@ -145,7 +145,7 @@ async function exercise() {
   setUp();
   const app = makeGridApp(EIGHT);
   // The harness logos: a CLI-reported model, a launch one, a custom endpoint's, none.
-  windowStub.__codemanCliCatalog = [
+  windowStub.__conclaveCliCatalog = [
     { id: 'claude', label: 'Claude Code' },
     { id: 'deepseek', label: 'DeepSeek' },
     { id: 'codex', label: 'Codex' },
@@ -429,9 +429,9 @@ describe('every tile grid string the code puts on screen translates to zh-CN', (
 
   it("Detach Tiles' pop-out strings: its title as a handle, and a pop-out that could not close", () => {
     const strings = [
-      "Drag onto a Codeman window's tiles to dock this session there",
+      "Drag onto a Conclave window's tiles to dock this session there",
       'Session moved',
-      'This session is back in a Codeman window. This one can be closed.',
+      'This session is back in a Conclave window. This one can be closed.',
       'Close window',
     ];
     // Not vacuous: each is a string the code really shows.
@@ -439,7 +439,7 @@ describe('every tile grid string the code puts on screen translates to zh-CN', (
     expect(strings.filter((source) => !code.includes(source))).toEqual([]);
     const bad = strings.filter((source) => {
       const text = zh.api.t(source);
-      return text === source || leftover(text.replace(/Codeman/g, '')).length > 0 || en.api.t(source) !== source;
+      return text === source || leftover(text.replace(/Conclave/g, '')).length > 0 || en.api.t(source) !== source;
     });
     expect(bad).toEqual([]);
   });
@@ -477,7 +477,7 @@ describe('the static markup through the real translator (JSDOM, zh-CN)', () => {
     '<span id="u-group" class="tab-layout-group-name" data-i18n-skip>Tiles</span>' +
     '<span id="control">Tiles</span>';
   doc.body.appendChild(extra);
-  const api = (dom.window as unknown as { CodemanI18n: Api }).CodemanI18n;
+  const api = (dom.window as unknown as { ConclaveI18n: Api }).ConclaveI18n;
   api.start();
   api.configure({ language: 'zh-CN' });
 
@@ -520,7 +520,7 @@ describe('the static markup through the real translator (JSDOM, zh-CN)', () => {
     expect(row.querySelector('.set-row-label')!.textContent).toContain('分离窗格');
     const desc = row.querySelector('.set-row-desc')!.textContent!;
     expect(desc).toContain('独立窗口');
-    expect(leftover(desc.replace('Codeman', ''))).toEqual([]);
+    expect(leftover(desc.replace('Conclave', ''))).toEqual([]);
   });
 
   it('user text stays as typed: a session name and a group name that are also UI words', () => {
@@ -562,13 +562,13 @@ describe('the loading label: CSS generated content, written in the UI language',
       drop() {}
     };
     try {
-      windowStub.codemanT = zh.api.t;
+      windowStub.conclaveT = zh.api.t;
       const app = makeGridApp(EIGHT);
       app.openTileGrid(EIGHT.slice(0, 2));
       const entry = app._tileGrid.tiles.get('s-1');
       expect(entry.body.dataset.loadingLabel).toBe('加载中…');
       // A language switched since is picked up the next time the tile loads.
-      windowStub.codemanT = en.api.t;
+      windowStub.conclaveT = en.api.t;
       app._tileLoadQueue();
       queue.onChange!(entry.tile, 'queued');
       expect(entry.el.classList.contains('tile--loading')).toBe(true);
@@ -577,7 +577,7 @@ describe('the loading label: CSS generated content, written in the UI language',
       expect(entry.el.classList.contains('tile--loading')).toBe(false);
     } finally {
       windowStub.TileLoadQueue = Queue;
-      delete windowStub.codemanT;
+      delete windowStub.conclaveT;
     }
   });
 

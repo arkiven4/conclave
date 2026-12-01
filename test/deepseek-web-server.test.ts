@@ -38,7 +38,7 @@ describe('DeepSeekWebStartSchema: the authority reaching --trusted-host', () => 
       'localhost:3000',
       '127.0.0.1:5013',
       'tnode.tailf80371.ts.net:8444',
-      'codeman.example.com',
+      'conclave.example.com',
       '[::1]:3000',
       'host-with-dashes.local:80',
     ]) {
@@ -139,7 +139,7 @@ describe('DeepSeek web supervisor: the launch-token cookie', () => {
 
   beforeEach(() => {
     resetDeepSeekWebForTest();
-    dir = mkdtempSync(join(tmpdir(), 'codeman-dsh-web-'));
+    dir = mkdtempSync(join(tmpdir(), 'conclave-dsh-web-'));
   });
 
   afterEach(async () => {

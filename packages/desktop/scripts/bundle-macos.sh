@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build Codeman.app (and optionally a .dmg) from packages/desktop, on macOS.
+# Build Conclave.app (and optionally a .dmg) from packages/desktop, on macOS.
 #
 #   packages/desktop/scripts/bundle-macos.sh            # this Mac's architecture
 #   packages/desktop/scripts/bundle-macos.sh --universal --dmg
@@ -11,13 +11,13 @@
 # it, and a copy downloaded on another Mac is stopped by Gatekeeper. On macOS 15
 # and later, try to open it once, then click Open Anyway in System Settings >
 # Privacy & Security; on macOS 14 and earlier, right-click it and choose Open.
-# Or run `xattr -dr com.apple.quarantine /Applications/Codeman.app` on the copy
+# Or run `xattr -dr com.apple.quarantine /Applications/Conclave.app` on the copy
 # in /Applications. A Developer ID signature + notarization avoids all of this.
 #
-# --dmg writes dist/Codeman-<version>.dmg, signed with SIGN_IDENTITY when it is
+# --dmg writes dist/Conclave-<version>.dmg, signed with SIGN_IDENTITY when it is
 # set. --notarize hands the built app to scripts/sign-macos.sh, which signs it
 # with SIGN_IDENTITY, has Apple notarize it, staples the ticket to it and does
-# the same for dist/Codeman.dmg, the DMG built around it (so --dmg is implied).
+# the same for dist/Conclave.dmg, the DMG built around it (so --dmg is implied).
 # sign-macos.sh's header lists what it needs: SIGN_IDENTITY, and NOTARY_PROFILE
 # or APPLE_ID, APPLE_APP_PASSWORD and APPLE_TEAM_ID. The release workflow
 # (.github/workflows/desktop-dmg.yml) runs this script ad hoc in one job and
@@ -57,7 +57,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 # Build with cargo and set BUILT to the executable cargo reports for
-# codeman-desktop. Asking cargo, rather than assuming ./target, keeps
+# conclave-desktop. Asking cargo, rather than assuming ./target, keeps
 # CARGO_TARGET_DIR, build.target-dir and build.target from a cargo config
 # working, and a stale binary from an older build is never bundled.
 cargo_build() {
@@ -66,11 +66,11 @@ cargo_build() {
   BUILT=$(printf '%s\n' "$json" | awk '
     index($0, "\"reason\":\"compiler-artifact\"") &&
     index($0, "\"kind\":[\"bin\"]") &&
-    index($0, "\"name\":\"codeman-desktop\"") &&
+    index($0, "\"name\":\"conclave-desktop\"") &&
     match($0, /"executable":"[^"]*"/) { path = substr($0, RSTART + 14, RLENGTH - 15) }
     END { print path }')
   if [ -z "$BUILT" ] || [ ! -x "$BUILT" ]; then
-    echo "cargo did not report a codeman-desktop executable${BUILT:+ (it named $BUILT)}" >&2
+    echo "cargo did not report a conclave-desktop executable${BUILT:+ (it named $BUILT)}" >&2
     exit 1
   fi
 }
@@ -81,30 +81,30 @@ if [ "$UNIVERSAL" = 1 ]; then
   ARM_BIN=$BUILT
   cargo_build --target x86_64-apple-darwin
   INTEL_BIN=$BUILT
-  BIN="$WORK/codeman-desktop-universal"
+  BIN="$WORK/conclave-desktop-universal"
   lipo -create -output "$BIN" "$ARM_BIN" "$INTEL_BIN"
 else
   cargo_build
   BIN=$BUILT
 fi
 
-APP=dist/Codeman.app
+APP=dist/Conclave.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/codeman-desktop"
+cp "$BIN" "$APP/Contents/MacOS/conclave-desktop"
 sed "s/__VERSION__/$VERSION/g" macos/Info.plist > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
-# assets/icon.png (1024x1024, already on Apple's icon grid) -> Codeman.icns
-ICONSET="$WORK/Codeman.iconset"
+# assets/icon.png (1024x1024, already on Apple's icon grid) -> Conclave.icns
+ICONSET="$WORK/Conclave.iconset"
 mkdir -p "$ICONSET"
 for size in 16 32 128 256 512; do
   sips -z "$size" "$size" assets/icon.png --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
   double=$((size * 2))
   sips -z "$double" "$double" assets/icon.png --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
 done
-iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Codeman.icns"
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Conclave.icns"
 
 if [ -n "${SIGN_IDENTITY:-}" ]; then
   codesign --force --options runtime --timestamp \
@@ -119,7 +119,7 @@ echo "Built $(pwd)/$APP ($(du -sh "$APP" | cut -f1), version $VERSION, macOS $MA
 if [ "$NOTARIZE" = 1 ]; then
   ./scripts/sign-macos.sh "$APP" dist
 elif [ "$DMG" = 1 ]; then
-  DMG_PATH="dist/Codeman-$VERSION.dmg"
+  DMG_PATH="dist/Conclave-$VERSION.dmg"
   ./scripts/make-dmg.sh "$APP" "$DMG_PATH"
   if [ -n "${SIGN_IDENTITY:-}" ]; then
     codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG_PATH"

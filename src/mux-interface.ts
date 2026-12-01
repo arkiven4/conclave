@@ -35,9 +35,9 @@ import type {
  * Multiplexer session metadata.
  */
 export interface MuxSession {
-  /** Codeman session ID */
+  /** Conclave session ID */
   sessionId: string;
-  /** Multiplexer session name (e.g., "codeman-abc12345") */
+  /** Multiplexer session name (e.g., "conclave-abc12345") */
   muxName: string;
   /** Process PID */
   pid: number;
@@ -76,7 +76,7 @@ export interface MuxSession {
    */
   idleCompactionOff?: boolean;
   /**
-   * This record was rebuilt from the tmux socket rather than from Codeman's own
+   * This record was rebuilt from the tmux socket rather than from Conclave's own
    * bookkeeping, so everything on it but the name, the pid and, when tmux
    * reported a usable one, the directory is a guess. Its
    * synthetic `restored-<fragment>` id cannot find the session's `state.json`
@@ -90,7 +90,7 @@ export interface MuxSession {
    * `mux-sessions.json` and `loadSessions()` restores it, so a genuinely local
    * session rediscovered once stays opted out of everything keyed on this for
    * the life of that record. That is the safe direction to fail, and it costs
-   * only the guess Codeman is declining to make.
+   * only the guess Conclave is declining to make.
    */
   discovered?: boolean;
 }
@@ -292,7 +292,7 @@ export interface TerminalMultiplexer extends EventEmitter {
   /** Which backend this instance uses */
   readonly backend: 'tmux';
 
-  /** The dedicated tmux socket name all sessions live on (e.g. "codeman"). */
+  /** The dedicated tmux socket name all sessions live on (e.g. "conclave"). */
   readonly muxSocket: string;
 
   // ========== Lifecycle ==========
@@ -317,7 +317,7 @@ export interface TerminalMultiplexer extends EventEmitter {
   /** Get all tracked sessions */
   getSessions(): MuxSession[];
 
-  /** Get a session by Codeman session ID */
+  /** Get a session by Conclave session ID */
   getSession(sessionId: string): MuxSession | undefined;
 
   /** Get all sessions with process resource statistics */
@@ -388,7 +388,7 @@ export interface TerminalMultiplexer extends EventEmitter {
   /** Pin a mux window so client attaches do not automatically dictate its size. */
   setManualWindowSize?(muxName: string): boolean;
 
-  /** Explicitly resize a mux window after Codeman accepts a terminal resize. */
+  /** Explicitly resize a mux window after Conclave accepts a terminal resize. */
   resizeWindow?(muxName: string, cols: number, rows: number): boolean;
 
   // ========== Availability ==========
@@ -404,7 +404,7 @@ export interface TerminalMultiplexer extends EventEmitter {
 
   /**
    * What the last pane read saw of this session's agent, or `undefined` for
-   * UNKNOWN (Ark0N/Codeman#446). Unlike `isPaneDead()` this costs nothing: it
+   * UNKNOWN (arkiven4/conclave#446). Unlike `isPaneDead()` this costs nothing: it
    * reads a map the batched watcher fills, so it answers no fresher than that
    * watcher's interval and the three synchronous `isPaneDead()` callers still
    * need their own probe. See {@link PaneExit}.

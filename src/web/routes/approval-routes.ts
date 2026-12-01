@@ -101,7 +101,7 @@ export function registerApprovalRoutes(app: FastifyInstance, ctx: SessionPort): 
     // Throws 404 (not 403) for sessions the caller does not own, same
     // no-existence-leak rule as every other session route.
     const session = findSessionOrFail(ctx, item.sessionId, req);
-    // Alert-only items: the dialog belongs to a TUI whose keystroke contract Codeman
+    // Alert-only items: the dialog belongs to a TUI whose keystroke contract Conclave
     // has not measured, so '1'/Esc would be a blind keystroke into a foreign composer.
     // Two sources today: a supervised-hook CLI (DeepSeek Harness), whose item clears on
     // the harness's own working/stop reports, and a dialog read off the screen of a
@@ -112,7 +112,7 @@ export function registerApprovalRoutes(app: FastifyInstance, ctx: SessionPort): 
     if (item.answerInTerminal) {
       return createErrorResponse(
         ApiErrorCode.INVALID_INPUT,
-        `${getCli(session.mode)?.label ?? session.mode} approvals must be answered in the terminal: the dialog belongs to a TUI whose keystrokes Codeman cannot verify.`
+        `${getCli(session.mode)?.label ?? session.mode} approvals must be answered in the terminal: the dialog belongs to a TUI whose keystrokes Conclave cannot verify.`
       );
     }
     if (!hooksAvailableForMode(session.mode, sessionHookOptions(session))) {

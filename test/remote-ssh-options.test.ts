@@ -140,7 +140,7 @@ describe('COD-107 buildRemoteLaunchCommand — threads connection args', () => {
     expect(command).toContain("-o 'StrictHostKeyChecking=accept-new'");
     expect(command).toContain('-t');
     expect(command).toContain('aakht@192.168.55.170');
-    expect(command).toContain('tmux -L codeman-remote new-session -A');
+    expect(command).toContain('tmux -L conclave-remote new-session -A');
 
     // Connection options come BEFORE -t / the target / the tmux command.
     const idxProxy = command.indexOf('ProxyCommand=');
@@ -152,15 +152,15 @@ describe('COD-107 buildRemoteLaunchCommand — threads connection args', () => {
     const command = buildRemoteLaunchCommand({ mode: 'shell', remote: baseRemote, sessionId: SESSION_ID });
     // Reconstruct the command using the SAME nested POSIX single-quote escaping the
     // production code uses, preserving the payload inside the PATH wrapper. The DEDICATED
-    // `-L codeman-remote` socket under a `codeman-ssh-` name that a remote Codeman's
+    // `-L conclave-remote` socket under a `conclave-ssh-` name that a remote Conclave's
     // discovery ignores; set-options are scoped per-session (never `-g`).
     const sh = (s: string) => "'" + s.replace(/'/g, "'\\''") + "'";
-    const remoteName = `codeman-ssh-${SESSION_ID.slice(0, 8)}`;
+    const remoteName = `conclave-ssh-${SESSION_ID.slice(0, 8)}`;
     const path = sh('/home/ubuntu/work');
     const flags = 'set -- -i -l; case ${SHELL##*/} in csh|tcsh) set --;; esac';
     const paneCommand = `cd ${path} && { ${flags}; exec "\${SHELL:-/bin/sh}" "$@"; }`;
     const tmuxInvocation = [
-      `tmux -L codeman-remote new-session -A -s ${remoteName} -c ${path} /bin/sh -c ${sh(paneCommand)}`,
+      `tmux -L conclave-remote new-session -A -s ${remoteName} -c ${path} /bin/sh -c ${sh(paneCommand)}`,
       `set -t ${remoteName} status off`,
       `set -t ${remoteName} mouse off`,
       `set -t ${remoteName} prefix C-q`,

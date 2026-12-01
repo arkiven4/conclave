@@ -6,15 +6,15 @@
  * token statistics, toast notifications, and system stats.
  * Includes 19 SSE handlers for tasks, mux, bash tools, subagents, and images.
  *
- * @mixin Extends CodemanApp.prototype via Object.assign
- * @dependency app.js (CodemanApp class, this.subagents, this.subagentWindows, this.sessions)
+ * @mixin Extends ConclaveApp.prototype via Object.assign
+ * @dependency app.js (ConclaveApp class, this.subagents, this.subagentWindows, this.sessions)
  * @dependency constants.js (escapeHtml, ZINDEX_* constants)
  * @dependency subagent-windows.js (openSubagentWindow, closeSubagentWindow)
  * @loadorder 11 of 15 — loaded after settings-ui.js, before session-ui.js
  */
 
-const AWAY_DIGEST_LAST_VIEWED_KEY = 'codeman-away-digest-last-viewed';
-const FILE_BROWSER_SHOW_HIDDEN_KEY = 'codeman:fileBrowserShowHidden';
+const AWAY_DIGEST_LAST_VIEWED_KEY = 'conclave-away-digest-last-viewed';
+const FILE_BROWSER_SHOW_HIDDEN_KEY = 'conclave:fileBrowserShowHidden';
 // Bounds for the by-id text preview, mirroring what the workspace text preview
 // already does server-side (500 lines). The byte cap rides a Range request, so
 // a huge log is a partial read rather than a download the viewer throws away.
@@ -29,11 +29,11 @@ const MARKDOWN_EXTS = new Set(['md', 'markdown']);
 // rebuilt from the settings modal on save, so a key toggled from the viewer
 // would be dropped on the next save).
 const FILE_PREVIEW_PREF_KEYS = {
-  mdRendered: 'codeman:filePreviewMdRendered',
-  htmlRendered: 'codeman:filePreviewHtmlRendered',
-  lineNumbers: 'codeman:filePreviewLineNumbers',
-  wrap: 'codeman:filePreviewWrap',
-  expanded: 'codeman:filePreviewExpanded',
+  mdRendered: 'conclave:filePreviewMdRendered',
+  htmlRendered: 'conclave:filePreviewHtmlRendered',
+  lineNumbers: 'conclave:filePreviewLineNumbers',
+  wrap: 'conclave:filePreviewWrap',
+  expanded: 'conclave:filePreviewExpanded',
 };
 const FILE_PREVIEW_PREF_DEFAULTS = { mdRendered: true, htmlRendered: true, lineNumbers: false, wrap: true, expanded: false };
 // Back/forward list of previews opened from one overlay session (links between documents).
@@ -46,7 +46,7 @@ const AWAY_DIGEST_SECTIONS = [
   ['informational', 'Informational'],
 ];
 
-Object.assign(CodemanApp.prototype, {
+Object.assign(ConclaveApp.prototype, {
   _addActivityEntry(agentId, entry, maxSize = 50) {
     const activity = this.subagentActivity.get(agentId) || [];
     activity.push(entry);
@@ -140,7 +140,7 @@ Object.assign(CodemanApp.prototype, {
   // Wake-on-LAN from user input on a sleeping remote host (see remote-wake.ts).
   // ⚠️ The `remote:hostWaking` / `remote:hostWakeFailed` HANDLERS live in
   // `host-wake-ui.js`, which owns the banner state. They are NOT redefined here:
-  // both files mix into `CodemanApp.prototype` and `host-wake-ui.js` is loaded
+  // both files mix into `ConclaveApp.prototype` and `host-wake-ui.js` is loaded
   // later, so a second definition would silently shadow the banner update (and the
   // toast would never fire — the exact silent no-op `sse-dispatch-table.test.ts`
   // exists to prevent, which cannot see shadowing). The toasts are shown from the
@@ -173,7 +173,7 @@ Object.assign(CodemanApp.prototype, {
     }
     this.renderSubagentPanel();
 
-    // Find which Codeman session owns this subagent (direct claudeSessionId match only)
+    // Find which Conclave session owns this subagent (direct claudeSessionId match only)
     this.findParentSessionForSubagent(data.agentId);
 
     // Subagent windows are no longer auto-opened on discovery.
@@ -601,7 +601,7 @@ Object.assign(CodemanApp.prototype, {
    * button's mode (see _commandPaletteAgent).
    */
   _commandPaletteAgentChoices(caseName = this._commandPaletteRowCase()) {
-    const catalog = typeof window !== 'undefined' && Array.isArray(window.__codemanCliCatalog) ? window.__codemanCliCatalog : [];
+    const catalog = typeof window !== 'undefined' && Array.isArray(window.__conclaveCliCatalog) ? window.__conclaveCliCatalog : [];
     const offered = (id) =>
       typeof this._runModeAvailableForCase === 'function'
         ? this._runModeAvailableForCase(id, caseName)
@@ -1878,7 +1878,7 @@ Object.assign(CodemanApp.prototype, {
       // Show in a modal or new window
       const content = data.data.formatted.join('\n');
       // This open runs after the fetch above, so a pop-up blocker that wants a
-      // click can refuse it, and the Codeman desktop app always refuses an
+      // click can refuse it, and the Conclave desktop app always refuses an
       // empty window. Both return null; say so instead of throwing into the
       // catch below, whose 'Failed to load transcript' would be wrong.
       let win = null;
@@ -3437,7 +3437,7 @@ Object.assign(CodemanApp.prototype, {
       const nameClass = isDir ? 'file-tree-name directory' : 'file-tree-name';
 
       const downloadBtn = !isDir
-        ? `<a class="file-tree-download" href="${escapeHtml(CodemanBase.url(`/api/sessions/${encodeURIComponent(owner)}/file-raw?path=${encodeURIComponent(node.path)}&download=true`))}" title="Download" onclick="event.stopPropagation()">&#x2B07;</a>`
+        ? `<a class="file-tree-download" href="${escapeHtml(ConclaveBase.url(`/api/sessions/${encodeURIComponent(owner)}/file-raw?path=${encodeURIComponent(node.path)}&download=true`))}" title="Download" onclick="event.stopPropagation()">&#x2B07;</a>`
         : '';
       // No inline handler: the path is a workspace file name, which an agent or a cloned repo
       // chose, and `encodeURIComponent` leaves `'` alone, so a quoted string in an onclick ran
@@ -3677,7 +3677,7 @@ Object.assign(CodemanApp.prototype, {
             : '';
           const nameClass = isDir ? 'file-tree-name directory' : 'file-tree-name';
           const downloadBtn = !isDir
-            ? `<a class="file-tree-download" href="${escapeHtml(CodemanBase.url(`/api/sessions/${ownerPath}/file-raw?path=${encodeURIComponent(match.path)}&download=true`))}" title="Download" onclick="event.stopPropagation()">&#x2B07;</a>`
+            ? `<a class="file-tree-download" href="${escapeHtml(ConclaveBase.url(`/api/sessions/${ownerPath}/file-raw?path=${encodeURIComponent(match.path)}&download=true`))}" title="Download" onclick="event.stopPropagation()">&#x2B07;</a>`
             : '';
           // Bound below from `data-path`, never an inline handler (see renderFileBrowserTree).
           const deleteBtn = !isDir && canDelete
@@ -4164,7 +4164,7 @@ Object.assign(CodemanApp.prototype, {
 
     // HTML renders as a page: the server mints a sandboxed /html-view URL for the
     // file's directory (html-view-routes.ts), so relative CSS, scripts and images
-    // resolve, and the page runs in an opaque origin that cannot reach Codeman.
+    // resolve, and the page runs in an opaque origin that cannot reach Conclave.
     // The Page pill switches to the source view below (with its Edit button), and
     // a refused mint (remote case, broad folder, hidden directory) falls through
     // to that source view on its own.
@@ -4213,7 +4213,7 @@ Object.assign(CodemanApp.prototype, {
       : folderFile
         ? `/api/sessions/${sessionId}/folders/${encodeURIComponent(folderFile.folderId)}/files/${encodeURIComponent(folderFile.name)}`
         : null;
-    this.filePreviewDetachUrl = CodemanBase.url(
+    this.filePreviewDetachUrl = ConclaveBase.url(
       byIdBase
         ? `${byIdBase}/${officeDoc ? 'preview' : 'raw'}`
         : officeDoc
@@ -4227,7 +4227,7 @@ Object.assign(CodemanApp.prototype, {
     // raw. (Workspace-path previews fall through to the file-content endpoint.)
     // A folder-grid file renders the same way, from its folder's by-name routes.
     if (byIdBase) {
-      const base = CodemanBase.url(byIdBase);
+      const base = ConclaveBase.url(byIdBase);
       const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg']);
       // VIDEO/AUDIO mirror VIDEO_ATTACHMENT_EXTENSIONS/AUDIO_ATTACHMENT_EXTENSIONS
       // (src/attachment-registry.ts, the single source); the frontend cannot import
@@ -4297,13 +4297,13 @@ Object.assign(CodemanApp.prototype, {
     // to file-content below, which would dump the binary bytes as mojibake.
     if (ext === 'docx' || ext === 'pptx') {
       footerEl.textContent = ext.toUpperCase();
-      const previewSrc = CodemanBase.url(`/api/sessions/${sessionId}/file-preview?path=${encodeURIComponent(filePath)}`);
+      const previewSrc = ConclaveBase.url(`/api/sessions/${sessionId}/file-preview?path=${encodeURIComponent(filePath)}`);
       bodyEl.innerHTML = `<iframe src="${escapeHtml(previewSrc)}" title="${escapeHtml(filePath)}"></iframe>`;
       return;
     }
     if (ext === 'pdf') {
       footerEl.textContent = 'PDF';
-      const rawSrc = CodemanBase.url(`/api/sessions/${sessionId}/file-raw?path=${encodeURIComponent(filePath)}`);
+      const rawSrc = ConclaveBase.url(`/api/sessions/${sessionId}/file-raw?path=${encodeURIComponent(filePath)}`);
       bodyEl.innerHTML = `<iframe src="${escapeHtml(rawSrc)}" title="${escapeHtml(filePath)}"></iframe>`;
       return;
     }
@@ -4346,22 +4346,22 @@ Object.assign(CodemanApp.prototype, {
       const data = result.data;
 
       if (data.type === 'image') {
-        bodyEl.innerHTML = `<img src="${escapeHtml(CodemanBase.url(data.url))}" alt="${escapeHtml(filePath)}">`;
+        bodyEl.innerHTML = `<img src="${escapeHtml(ConclaveBase.url(data.url))}" alt="${escapeHtml(filePath)}">`;
         footerEl.textContent = `${this.formatFileSize(data.size)} \u2022 ${data.extension}`;
       } else if (data.type === 'video') {
         // playsinline: iOS otherwise hijacks playback into its fullscreen
         // player, which leaves the overlay behind it and its own close button
         // as the only way back.
-        bodyEl.innerHTML = `<video src="${escapeHtml(CodemanBase.url(data.url))}" controls autoplay playsinline preload="metadata"></video>`;
+        bodyEl.innerHTML = `<video src="${escapeHtml(ConclaveBase.url(data.url))}" controls autoplay playsinline preload="metadata"></video>`;
         footerEl.textContent = `${this.formatFileSize(data.size)} \u2022 ${data.extension}`;
       } else if (data.type === 'audio') {
-        bodyEl.innerHTML = `<audio src="${escapeHtml(CodemanBase.url(data.url))}" controls autoplay preload="metadata"></audio>`;
+        bodyEl.innerHTML = `<audio src="${escapeHtml(ConclaveBase.url(data.url))}" controls autoplay preload="metadata"></audio>`;
         footerEl.textContent = `${this.formatFileSize(data.size)} \u2022 ${data.extension}`;
       } else if (data.type === 'spreadsheet') {
-        this._openSpreadsheetPreview(bodyEl, CodemanBase.url(data.url), data.size);
+        this._openSpreadsheetPreview(bodyEl, ConclaveBase.url(data.url), data.size);
         footerEl.textContent = `${this.formatFileSize(data.size)} \u2022 ${data.extension}`;
       } else if (data.type === 'binary') {
-        const downloadHref = CodemanBase.url(`/api/sessions/${sessionId}/file-raw?path=${encodeURIComponent(filePath)}&download=true`);
+        const downloadHref = ConclaveBase.url(`/api/sessions/${sessionId}/file-raw?path=${encodeURIComponent(filePath)}&download=true`);
         bodyEl.innerHTML = `<div class="binary-message">Binary file (${this.formatFileSize(data.size)})<br>Cannot preview<br><a href="${escapeHtml(downloadHref)}" download>Download</a></div>`;
         footerEl.textContent = data.extension || 'binary';
       } else {
@@ -4527,7 +4527,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   _folderFileUrl(grid, name, suffix) {
-    return CodemanBase.url(
+    return ConclaveBase.url(
       `/api/sessions/${grid.sessionId}/folders/${encodeURIComponent(grid.folderId)}/files/${encodeURIComponent(name)}${suffix}`
     );
   },
@@ -4861,7 +4861,7 @@ Object.assign(CodemanApp.prototype, {
    */
   _openSpreadsheetPreview(bodyEl, url, size) {
     this._disposeSpreadsheetPreview();
-    const renderer = window.CodemanSpreadsheetPreview;
+    const renderer = window.ConclaveSpreadsheetPreview;
     if (!renderer?.open) {
       bodyEl.innerHTML = '<div class="binary-message">Spreadsheet preview is unavailable.</div>';
       return;
@@ -5034,7 +5034,7 @@ Object.assign(CodemanApp.prototype, {
       }
       if (isWorkspaceRef(src)) {
         const path = resolveRef(src);
-        img.setAttribute('src', CodemanBase.url(`/api/sessions/${sessionId}/file-raw?path=${encodeURIComponent(path)}`));
+        img.setAttribute('src', ConclaveBase.url(`/api/sessions/${sessionId}/file-raw?path=${encodeURIComponent(path)}`));
       }
       img.addEventListener('error', () => img.replaceWith(img.getAttribute('alt') || src), { once: true });
     }
@@ -5091,7 +5091,7 @@ Object.assign(CodemanApp.prototype, {
         body: JSON.stringify({ path: filePath }),
       });
       const result = await res.json().catch(() => ({}));
-      return res.ok && result.success ? CodemanBase.url(result.data.url) : null;
+      return res.ok && result.success ? ConclaveBase.url(result.data.url) : null;
     } catch {
       return null;
     }
@@ -5343,7 +5343,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   openAttachmentInNewTab(sessionId, filePath, attachmentId = null) {
-    const url = CodemanBase.url(
+    const url = ConclaveBase.url(
       attachmentId
         ? `/api/sessions/${sessionId}/attachments/${encodeURIComponent(attachmentId)}/raw`
         : `/api/sessions/${sessionId}/file-raw?path=${encodeURIComponent(filePath)}`
@@ -5383,17 +5383,17 @@ Object.assign(CodemanApp.prototype, {
     const stack = this.ensureAttachmentCardStack();
     const session = this.sessions.get(sessionId);
     const sessionName = session?.name || sessionId.substring(0, 8);
-    const attachmentRawUrl = CodemanBase.url(
+    const attachmentRawUrl = ConclaveBase.url(
       rawUrl ||
         (attachmentId
           ? `/api/sessions/${sessionId}/attachments/${encodeURIComponent(attachmentId)}/raw`
           : `/api/sessions/${sessionId}/file-raw?path=${encodeURIComponent(filePath)}`)
     );
-    const attachmentPreviewUrl = CodemanBase.url(
+    const attachmentPreviewUrl = ConclaveBase.url(
       previewUrl ||
         (attachmentId ? `/api/sessions/${sessionId}/attachments/${encodeURIComponent(attachmentId)}/preview` : null)
     );
-    const attachmentThumbnailUrl = CodemanBase.url(
+    const attachmentThumbnailUrl = ConclaveBase.url(
       thumbnailUrl ||
         (attachmentId
           ? `/api/sessions/${sessionId}/attachments/${encodeURIComponent(attachmentId)}/thumbnail`
@@ -5623,7 +5623,7 @@ Object.assign(CodemanApp.prototype, {
         <div class="attachment-history-empty">
           <div class="attachment-history-empty-title">No attachments yet</div>
           <div>Show a file here by running:</div>
-          <code>codeman attach /absolute/path/to/file.pptx</code>
+          <code>conclave attach /absolute/path/to/file.pptx</code>
           <div>Supports .pptx, .docx, .xlsx, .pdf, .png, .md, and .txt.</div>
         </div>
       `;
@@ -5662,7 +5662,7 @@ Object.assign(CodemanApp.prototype, {
       .join(' • ');
     const thumb =
       item.thumbnailUrl && !item.missing
-        ? `<img class="attachment-history-thumb-img" src="${escapeHtml(CodemanBase.url(item.thumbnailUrl))}" alt="">`
+        ? `<img class="attachment-history-thumb-img" src="${escapeHtml(ConclaveBase.url(item.thumbnailUrl))}" alt="">`
         : '';
     const disabled = item.missing ? 'disabled aria-disabled="true"' : '';
     return `
@@ -5702,7 +5702,7 @@ Object.assign(CodemanApp.prototype, {
     const item = this.getAttachmentHistoryItem(itemId);
     if (!item || item.missing) return;
     if (item.rawUrl || item.url) {
-      window.open(CodemanBase.url(item.rawUrl || item.url), '_blank');
+      window.open(ConclaveBase.url(item.rawUrl || item.url), '_blank');
       return;
     }
     this.openAttachmentInNewTab(item.sessionId, item.relativePath || item.fileName, item.attachmentId || null);
@@ -5711,7 +5711,7 @@ Object.assign(CodemanApp.prototype, {
   downloadAttachmentHistoryItem(itemId) {
     const item = this.getAttachmentHistoryItem(itemId);
     if (!item || item.missing || !item.downloadUrl) return;
-    window.open(CodemanBase.url(item.downloadUrl), '_blank');
+    window.open(ConclaveBase.url(item.downloadUrl), '_blank');
   },
 
   reshowAttachmentCard(itemId) {
@@ -5857,7 +5857,7 @@ Object.assign(CodemanApp.prototype, {
 
     // Connect to SSE stream
     const eventSource = new EventSource(
-      CodemanBase.url(`/api/sessions/${sessionId}/tail-file?path=${encodeURIComponent(filePath)}&lines=50`)
+      ConclaveBase.url(`/api/sessions/${sessionId}/tail-file?path=${encodeURIComponent(filePath)}&lines=50`)
     );
 
     let connected = false;
@@ -6002,7 +6002,7 @@ Object.assign(CodemanApp.prototype, {
 
     // Build image URL using the existing file-raw endpoint
     // Use relativePath (path from working dir) instead of fileName (basename) for subdirectory images
-    const imageUrl = CodemanBase.url(`/api/sessions/${sessionId}/file-raw?path=${encodeURIComponent(relativePath || fileName)}`);
+    const imageUrl = ConclaveBase.url(`/api/sessions/${sessionId}/file-raw?path=${encodeURIComponent(relativePath || fileName)}`);
 
     // Create window element
     const win = document.createElement('div');
@@ -6157,7 +6157,7 @@ Object.assign(CodemanApp.prototype, {
           this.sessions.clear();
           this.muxSessions = [];
           this.activeSessionId = null;
-          try { localStorage.removeItem('codeman-active-session'); } catch {}
+          try { localStorage.removeItem('conclave-active-session'); } catch {}
           this.renderSessionTabs();
           this.renderMuxSessions();
           // Not a replay path, so the ordering hazard does not apply here — but
@@ -6170,7 +6170,7 @@ Object.assign(CodemanApp.prototype, {
         // Just remove tabs, keep mux sessions running
         this.sessions.clear();
         this.activeSessionId = null;
-        try { localStorage.removeItem('codeman-active-session'); } catch {}
+        try { localStorage.removeItem('conclave-active-session'); } catch {}
         this.renderSessionTabs();
         this._resetTerminalForReplay();
         this.toast('All tabs removed, tmux still running', 'info');
@@ -6360,15 +6360,15 @@ Object.assign(CodemanApp.prototype, {
     this.notificationManager?.toggleDrawer();
   },
 
-  // Open a Codeman window stretched across all displays (multi-monitor mode).
-  // The server spawns scripts/span-codeman.sh, which launches a fresh, spanning
+  // Open a Conclave window stretched across all displays (multi-monitor mode).
+  // The server spawns scripts/span-conclave.sh, which launches a fresh, spanning
   // browser --app window so in-page floating panels can cross the monitor seam.
   async launchMultiMonitor() {
     try {
       const res = await fetch('/api/system/span-displays', { method: 'POST' });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
-        this.showToast('Opening Codeman across all displays…', 'success');
+        this.showToast('Opening Conclave across all displays…', 'success');
       } else {
         this.showToast(data.error || 'Could not open spanning window', 'error');
       }
@@ -6487,7 +6487,7 @@ Object.assign(CodemanApp.prototype, {
 
   /**
    * The once-per-release update toast when security notices ride INSIDE it
-   * (CodemanSecurityNotices.plan in constants.js decides that; with no notice the plain
+   * (ConclaveSecurityNotices.plan in constants.js decides that; with no notice the plain
    * showToast toast is used, unchanged). Styled as the security card: the release text as
    * before (translated by the same i18n.js pattern), one warning section per notice, then
    * each notice's link button beside "See what's new".
@@ -6577,7 +6577,7 @@ Object.assign(CodemanApp.prototype, {
    */
   _noticeLinkButton(notice, card, after) {
     const url = notice.url;
-    if (!window.CodemanSecurityNotices?.urlOk?.(url)) return null;
+    if (!window.ConclaveSecurityNotices?.urlOk?.(url)) return null;
     return this._noticeButton(
       'security-notice-primary',
       notice.label,

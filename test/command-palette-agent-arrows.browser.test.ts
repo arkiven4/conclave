@@ -29,7 +29,7 @@ describe('Command-K agent arrow keys in Chromium', () => {
         a.sessions = new Map();
         a.sessionOrder = [];
         a._runMode = 'codex';
-        (window as any).__codemanCliCatalog = [
+        (window as any).__conclaveCliCatalog = [
           { id: 'claude', label: 'Claude', enabled: true, kind: 'agent' },
           { id: 'codex', label: 'Codex', enabled: true, kind: 'agent' },
           { id: 'shell', label: 'Shell', enabled: true, kind: 'shell' },

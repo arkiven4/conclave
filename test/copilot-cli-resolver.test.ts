@@ -106,7 +106,7 @@ describe('GitHub Copilot CLI resolver', () => {
     // resolution SUCCEEDS, and this test fails — pinning hermeticity by
     // behavior rather than by source text. (The suites must never execute
     // whatever `copilot` binary the machine running them happens to carry.)
-    const root = mkdtempSync(join(tmpdir(), 'codeman-copilot-vitest-gate-'));
+    const root = mkdtempSync(join(tmpdir(), 'conclave-copilot-vitest-gate-'));
     temporaryDirectories.push(root);
     const binaryPath = join(root, 'copilot');
     writeFileSync(binaryPath, '#!/bin/sh\necho GitHub Copilot CLI 0.99.0.\n');

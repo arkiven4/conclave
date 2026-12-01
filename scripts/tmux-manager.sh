@@ -1,8 +1,8 @@
 #!/bin/bash
 #
-# Codeman Tmux Session Manager
+# Conclave Tmux Session Manager
 # Interactive tool with arrow key navigation
-# Reads from ~/.codeman/mux-sessions.json
+# Reads from ~/.conclave/mux-sessions.json
 #
 
 # Colors
@@ -17,22 +17,20 @@ DIM='\033[2m'
 NC='\033[0m'
 REVERSE='\033[7m'
 
-# Use the same path as codeman (src/tmux-manager.ts)
-# Conclave rename step 2: ~/.conclave + socket "conclave"; an install not moved yet keeps ~/.codeman + "codeman".
-if [ -d "${HOME}/.conclave" ] || [ ! -d "${HOME}/.codeman" ]; then _LAYOUT=conclave; else _LAYOUT=codeman; fi
-SESSIONS_FILE="${HOME}/.${_LAYOUT}/mux-sessions.json"
+# Use the same path as conclave (src/tmux-manager.ts)
+SESSIONS_FILE="${HOME}/.conclave/mux-sessions.json"
 
-# Dedicated tmux socket all Codeman sessions live on. MUST match
-# DEFAULT_CODEMAN_TMUX_SOCKET / CODEMAN_TMUX_SOCKET in src/tmux-manager.ts —
+# Dedicated tmux socket all Conclave sessions live on. MUST match
+# DEFAULT_CONCLAVE_TMUX_SOCKET / CONCLAVE_TMUX_SOCKET in src/tmux-manager.ts —
 # otherwise this script would talk to the user's default tmux server and never
-# see (or could mis-target) Codeman's sessions.
-CODEMAN_TMUX_SOCKET="${CONCLAVE_TMUX_SOCKET:-${CODEMAN_TMUX_SOCKET:-$_LAYOUT}}"
-TMUX_CMD=(tmux -L "$CODEMAN_TMUX_SOCKET")
+# see (or could mis-target) Conclave's sessions.
+CONCLAVE_TMUX_SOCKET="${CONCLAVE_TMUX_SOCKET:-conclave}"
+TMUX_CMD=(tmux -L "$CONCLAVE_TMUX_SOCKET")
 
-# Codeman keeps the prefix table on its socket down to send-prefix (browser tabs
+# Conclave keeps the prefix table on its socket down to send-prefix (browser tabs
 # are attach clients on the same server, src/tmux-prefix-table.ts), so Ctrl+B d
 # does not detach here. An attach claims F1 in the root table instead, like
-# `codeman tui` does, and only when nothing else holds it.
+# `conclave tui` does, and only when nothing else holds it.
 DETACH_KEY="F1"
 CLAIMED_DETACH_KEY=0
 
@@ -76,7 +74,7 @@ attach_session() {
     if [[ "$bound" == "detach-client" ]]; then
         echo -e "${CYAN}Attaching... (${DETACH_KEY} to detach)${NC}"
     else
-        echo -e "${CYAN}Attaching... (${DETACH_KEY} is taken; detach from another shell: tmux -L $CODEMAN_TMUX_SOCKET detach-client -s $mux_name)${NC}"
+        echo -e "${CYAN}Attaching... (${DETACH_KEY} is taken; detach from another shell: tmux -L $CONCLAVE_TMUX_SOCKET detach-client -s $mux_name)${NC}"
     fi
     sleep 0.3
     "${TMUX_CMD[@]}" attach-session -t "$mux_name"
@@ -161,9 +159,9 @@ kill_session() {
     local mux_name=$(get_session_field $idx "muxName")
     local pid=$(get_session_field $idx "pid")
 
-    # SAFETY: Never kill own tmux session. Queried on the Codeman socket; if run
+    # SAFETY: Never kill own tmux session. Queried on the Conclave socket; if run
     # from a session on a different socket this returns empty (no match), which
-    # is fine — you can't be "inside" a Codeman-socket session you didn't attach to.
+    # is fine — you can't be "inside" a Conclave-socket session you didn't attach to.
     local current_session=$("${TMUX_CMD[@]}" display-message -p '#{session_name}' 2>/dev/null || echo "")
     if [[ -n "$current_session" && "$mux_name" == "$current_session" ]]; then
         echo -e "${RED}BLOCKED: Cannot kill own tmux session: $mux_name${NC}"
@@ -185,7 +183,7 @@ kill_session() {
 # Draw header (only once)
 draw_header() {
     echo -e "${BOLD}${CYAN}╔══════════════════════════════════════════════════════════╗${NC}"
-    echo -e "${BOLD}${CYAN}║         Codeman Tmux Session Manager                   ║${NC}"
+    echo -e "${BOLD}${CYAN}║         Conclave Tmux Session Manager                   ║${NC}"
     echo -e "${BOLD}${CYAN}║              ${DIM}Press q or Esc to exit${CYAN}                      ║${NC}"
     echo -e "${BOLD}${CYAN}╚══════════════════════════════════════════════════════════╝${NC}"
     echo ""
@@ -451,11 +449,11 @@ quick_list() {
     local now=$(date +%s)
 
     if [[ $CACHED_COUNT -eq 0 ]]; then
-        echo "No codeman sessions found."
+        echo "No conclave sessions found."
         exit 0
     fi
 
-    echo "Codeman Sessions ($SESSIONS_FILE):"
+    echo "Conclave Sessions ($SESSIONS_FILE):"
     echo ""
     printf "%-4s %-22s %-14s %-10s %-8s\n" "#" "NAME" "RUNNING" "STATUS" "MODE"
     echo "─────────────────────────────────────────────────────────────────"
@@ -482,7 +480,7 @@ quick_list() {
 # Usage
 usage() {
     cat << EOF
-Codeman Tmux Session Manager
+Conclave Tmux Session Manager
 
 Reads from: $SESSIONS_FILE
 
@@ -546,7 +544,7 @@ main() {
             ;;
         kill-all)
             force_refresh
-            # SAFETY: Never kill own tmux session (queried on the Codeman socket)
+            # SAFETY: Never kill own tmux session (queried on the Conclave socket)
             local current_session=$("${TMUX_CMD[@]}" display-message -p '#{session_name}' 2>/dev/null || echo "")
             local killed=0
             for ((i=CACHED_COUNT-1; i>=0; i--)); do

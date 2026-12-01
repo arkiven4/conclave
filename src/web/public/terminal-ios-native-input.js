@@ -727,5 +727,5 @@
     }
   }
 
-  global.CodemanIosNativeInput = Object.freeze({ create, editBetween, classifyKey, attachCaretMarker, isSupported });
+  global.ConclaveIosNativeInput = Object.freeze({ create, editBetween, classifyKey, attachCaretMarker, isSupported });
 })(typeof window !== 'undefined' ? window : globalThis);

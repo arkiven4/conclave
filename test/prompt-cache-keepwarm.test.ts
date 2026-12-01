@@ -253,7 +253,7 @@ describe('the two submit clocks on a Session', () => {
       expect(session.keepAliveTurnActive).toBe(false);
       expect(session.lastRealPromptAt).toBe(NOW + HOUR + 1000);
 
-      // A prompt typed in an attached tmux client reaches Codeman only through the hook.
+      // A prompt typed in an attached tmux client reaches Conclave only through the hook.
       vi.setSystemTime(NOW + 2 * HOUR);
       session.markPromptSubmitted();
       expect(session.lastRealPromptAt).toBe(NOW + 2 * HOUR);

@@ -77,7 +77,7 @@ describe('hub routes', () => {
     const app = Fastify();
     app.get('/api/agents/self/ping', async (req) => ({
       success: true,
-      data: { as: req.headers['x-codeman-parent-session'] },
+      data: { as: req.headers['x-conclave-parent-session'] },
     }));
     registerHubRoutes(app);
     const a = createMember('a');
@@ -97,7 +97,7 @@ describe('hub routes', () => {
           method: 'POST',
           url: '/api/hub/members',
           payload: { name: 'x' },
-          headers: { 'x-codeman-parent-session': 's' },
+          headers: { 'x-conclave-parent-session': 's' },
         })
       ).statusCode
     ).toBe(403);
@@ -216,7 +216,7 @@ describe('member offline start (hub down)', () => {
 describe('member token through the real auth middleware', () => {
   it('opens the member API only, never the rest of the server', async () => {
     const { WebServer } = await import('../src/web/server.js');
-    process.env.CODEMAN_PASSWORD = 'test-password-12345';
+    process.env.CONCLAVE_PASSWORD = 'test-password-12345';
     const server = new WebServer(0, false, true);
     await server.start();
     try {
@@ -229,7 +229,7 @@ describe('member token through the real auth middleware', () => {
       expect((await fetch(`${base}/api/hub/members`, { headers: auth })).status).toBe(401);
     } finally {
       await server.stop();
-      delete process.env.CODEMAN_PASSWORD;
+      delete process.env.CONCLAVE_PASSWORD;
     }
   });
 });
@@ -241,7 +241,7 @@ describe('offline session rejoins the hub', () => {
     const app = Fastify();
     app.get('/api/agents/self/ping', async (req) => ({
       success: true,
-      data: { as: req.headers['x-codeman-parent-session'] },
+      data: { as: req.headers['x-conclave-parent-session'] },
     }));
     registerHubRoutes(app);
     const a = createMember('b-pc');

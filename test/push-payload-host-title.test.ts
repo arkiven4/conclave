@@ -1,6 +1,6 @@
 /**
  * Verifies that web-push payloads include the hostname-aware `hostTitle`
- * field so service-worker OS notifications can disambiguate Codeman
+ * field so service-worker OS notifications can disambiguate Conclave
  * instances on multiple machines (laptop / dev box / NAS).
  *
  * The in-page Notification path (notification-manager.js) prefixes with
@@ -76,7 +76,7 @@ describe('push payload hostTitle (Web Push hostname plumbing)', () => {
     setVapidDetails.mockClear();
   });
 
-  it('includes hostTitle = codeman:<titleHostname> in the payload', async () => {
+  it('includes hostTitle = conclave:<titleHostname> in the payload', async () => {
     const server = makeServerWithHost('laptop');
     await (
       server as unknown as {
@@ -88,7 +88,7 @@ describe('push payload hostTitle (Web Push hostname plumbing)', () => {
     });
 
     const payload = lastPayload();
-    expect(payload.hostTitle).toBe('codeman:laptop');
+    expect(payload.hostTitle).toBe('conclave:laptop');
     // The bare event title is preserved separately so the SW can compose them.
     expect(payload.title).toBe('Waiting for Input');
   });
@@ -106,8 +106,8 @@ describe('push payload hostTitle (Web Push hostname plumbing)', () => {
     });
 
     const payload = lastPayload();
-    expect(payload.hostTitle).toMatch(/^codeman:.+/);
-    expect(payload.hostTitle).not.toBe('codeman:');
+    expect(payload.hostTitle).toMatch(/^conclave:.+/);
+    expect(payload.hostTitle).not.toBe('conclave:');
     expect(payload.title).toBe('Permission Required');
   });
 
@@ -129,8 +129,8 @@ describe('push payload hostTitle (Web Push hostname plumbing)', () => {
     expect(sendNotification).toHaveBeenCalledTimes(2);
     const first = JSON.parse(sendNotification.mock.calls[0][1] as string) as PushPayload;
     const second = JSON.parse(sendNotification.mock.calls[1][1] as string) as PushPayload;
-    expect(first.hostTitle).toBe('codeman:host-a');
-    expect(second.hostTitle).toBe('codeman:host-b');
+    expect(first.hostTitle).toBe('conclave:host-a');
+    expect(second.hostTitle).toBe('conclave:host-b');
   });
 });
 
@@ -138,17 +138,17 @@ describe('push payload hostTitle (Web Push hostname plumbing)', () => {
 // The SW logic at sw.js:130 composes the OS notification title from the
 // payload. It's a 3-line conditional we mirror here so any future change
 // (e.g. swapping the separator) shows up in this test instead of being
-// caught only by users running multiple Codeman instances.
+// caught only by users running multiple Conclave instances.
 
 function computeSwDisplayTitle(payload: { title?: string; hostTitle?: string }): string {
   const { title, hostTitle } = payload;
-  return hostTitle && title ? `${hostTitle}: ${title}` : title || hostTitle || 'Codeman';
+  return hostTitle && title ? `${hostTitle}: ${title}` : title || hostTitle || 'Conclave';
 }
 
 describe('service worker displayTitle composition (mirrors sw.js)', () => {
   it('joins host and title with ": " when both present', () => {
-    expect(computeSwDisplayTitle({ hostTitle: 'codeman:laptop', title: 'Permission Required' })).toBe(
-      'codeman:laptop: Permission Required'
+    expect(computeSwDisplayTitle({ hostTitle: 'conclave:laptop', title: 'Permission Required' })).toBe(
+      'conclave:laptop: Permission Required'
     );
   });
 
@@ -157,11 +157,11 @@ describe('service worker displayTitle composition (mirrors sw.js)', () => {
   });
 
   it('falls back to hostTitle alone when title is missing', () => {
-    expect(computeSwDisplayTitle({ hostTitle: 'codeman:laptop' })).toBe('codeman:laptop');
+    expect(computeSwDisplayTitle({ hostTitle: 'conclave:laptop' })).toBe('conclave:laptop');
   });
 
-  it('defaults to "Codeman" when both missing', () => {
-    expect(computeSwDisplayTitle({})).toBe('Codeman');
+  it('defaults to "Conclave" when both missing', () => {
+    expect(computeSwDisplayTitle({})).toBe('Conclave');
   });
 });
 
@@ -218,7 +218,6 @@ describe('push payload Approvals Inbox gating', () => {
     ]);
     expect(payload.approvalId).toBe('s-gate:1');
   });
-
 
   it('ships no Approve/Deny actions when the inbox is on but approvalId is absent', async () => {
     // Supervised-hook CLIs omit approvalId upstream so buttons cannot answer.

@@ -2,13 +2,13 @@
  * @fileoverview Screen-detected blocked dialogs: what the server does with them.
  *
  * A CLI that has no hook to say "I stopped to ask you something" (codex: `hooks: 'none'`,
- * and the one CLI Codeman launches with its approvals on by default) declares
+ * and the one CLI Conclave launches with its approvals on by default) declares
  * `capabilities.workDetect.blockedLine`, and `Session` reads its dialogs off the pane and
  * emits `blockedChanged` (see `_noteBlockedReading()` in session.ts). This module turns
  * that edge into exactly what a Claude `permission_prompt` hook produces in
  * `hook-event-routes.ts`, so every surface that already knows that event (the red tab
  * alert and desktop notification, web push, webhooks, the phone overview's NEEDS YOU, the
- * Approvals Inbox, `codeman tui`, the run summary and the `blocked` wait signal) needs no
+ * Approvals Inbox, `conclave tui`, the run summary and the `blocked` wait signal) needs no
  * second code path:
  *
  * - `raiseScreenBlocked()`: the `blocked` wait signal, an Approvals Inbox item, the
@@ -21,7 +21,7 @@
  *   items use): the answer route refuses it, push carries no Approve/Deny, and the inbox
  *   card and the overview strip say "answer in the terminal". The dialog is read
  *   off a screen the agent writes most of, so a forged match must cost a false alert and
- *   never a keystroke. Codeman does not answer these dialogs.
+ *   never a keystroke. Conclave does not answer these dialogs.
  * - The item gets no `capture` callback, only the frame it was raised from as context:
  *   the inbox's option parser and staleness sweep are shaped for Claude's dialogs, and the
  *   SESSION owns this item's lifetime (it re-reads the screen while the dialog is up).

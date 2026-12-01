@@ -1,5 +1,5 @@
 /**
- * @fileoverview AgentMeet memory provider seam (BRAINSTORM.md P2 #7). Callers search an agent's past
+ * @fileoverview Conclave memory provider seam (BRAINSTORM.md P2 #7). Callers search an agent's past
  * through `getMemoryProvider()`; the built-in FTS5 index is the one implementation. A semantic provider
  * (local embeddings, mem0, ...) replaces it with `setMemoryProvider()` without touching callers.
  */

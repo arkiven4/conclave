@@ -80,11 +80,11 @@
 //! logo, and the app's event loop gets no timers for it.
 //!
 //! Another app driving the logo the same way (LogoLight itself) would fight
-//! every fade. A LogoLight that says it steps aside (`LogoLightStepsAsideForCodeman`
+//! every fade. A LogoLight that says it steps aside (`LogoLightStepsAsideForConclave`
 //! in its Info.plist) is lent the logo instead: the marker above holds the
 //! child's process ID, goes down right before the blink's first write, and
 //! comes off once the logo is back to normal, and LogoLight pauses while it
-//! names a running `codeman-desktop`. So the child waits `LOAN_GRACE` after
+//! names a running `conclave-desktop`. So the child waits `LOAN_GRACE` after
 //! writing it, for LogoLight to have paused, unless the last blink ended a
 //! moment ago (`LOAN_LINGER`): LogoLight is then still paused. LogoLight ships
 //! its side since 1.3.0. An older LogoLight is left the logo, as it is while the
@@ -714,7 +714,7 @@ pub struct Marker(Option<PathBuf>);
 
 impl Marker {
     fn named(name: &str) -> Self {
-        Marker(dirs::config_dir().map(|d| d.join("Codeman").join(name)))
+        Marker(dirs::config_dir().map(|d| d.join("Conclave").join(name)))
     }
 
     fn default_location() -> Self {
@@ -728,7 +728,7 @@ impl Marker {
     }
 
     /// Writes the marker, holding this process's ID: LogoLight steps aside while
-    /// it names a running Codeman.
+    /// it names a running Conclave.
     fn set(&self) -> bool {
         let Some(path) = &self.0 else { return false };
         path.parent().is_some_and(|dir| std::fs::create_dir_all(dir).is_ok())
@@ -1014,12 +1014,12 @@ fn look_at_lid<'a, L: Logo>(logo: &'a L, fader: &mut Fader<'a, L>, lid: &mut Lid
     LidLook::Tell
 }
 
-/// A line on stderr about the closed lid, which `open -a Codeman --stderr <file>`
+/// A line on stderr about the closed lid, which `open -a Conclave --stderr <file>`
 /// keeps: how blinking under it is checked on a real Mac.
 fn note(logo: &impl Logo, text: &str) {
     // Not eprintln!, which panics on a failed write, and the child has
     // `panic = "abort"`: a broken stderr must not stop the blink mid-pattern.
-    let _ = writeln!(std::io::stderr().lock(), "codeman logo: {text} ({})", logo.describe());
+    let _ = writeln!(std::io::stderr().lock(), "conclave logo: {text} ({})", logo.describe());
 }
 
 /// Put back a logo that a blink could not finish with.
@@ -1245,7 +1245,7 @@ fn spawn_child(connection: Connection) -> Option<(Connection, ChildStdin)> {
 /// Where the child leaves what the closed lid did last (`Logo::lid_status`):
 /// next to the app's settings, like the marker.
 fn lid_status_path() -> Option<PathBuf> {
-    dirs::config_dir().map(|dir| dir.join("Codeman").join("logo-lid"))
+    dirs::config_dir().map(|dir| dir.join("Conclave").join("logo-lid"))
 }
 
 /// The line under View > Blink Apple Logo while no child runs.
@@ -1714,13 +1714,13 @@ mod system {
     }
 
     /// Whether a LogoLight runs that steps aside while the marker says a blink
-    /// runs (`LogoLightStepsAsideForCodeman` in its Info.plist).
+    /// runs (`LogoLightStepsAsideForConclave` in its Info.plist).
     pub fn steps_aside_elsewhere() -> bool {
         logolight() == Some(true)
     }
 
-    /// LogoLight's own key for its side of the contract (its `CodemanLoan`).
-    const STEPS_ASIDE_KEY: &str = "LogoLightStepsAsideForCodeman";
+    /// LogoLight's own key for its side of the contract (its `ConclaveLoan`).
+    const STEPS_ASIDE_KEY: &str = "LogoLightStepsAsideForConclave";
 
     /// Whether LogoLight runs (None if not), and if so whether it steps aside.
     /// Its Info.plist is read once per process: an update relaunches it.
@@ -2321,7 +2321,7 @@ mod tests {
     }
 
     fn temp_marker(name: &str) -> (Marker, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("codeman-logo-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("conclave-logo-{}-{name}", std::process::id()));
         let path = dir.join("nested").join("logo-fade");
         let _ = std::fs::remove_dir_all(&dir);
         (Marker(Some(path.clone())), path)

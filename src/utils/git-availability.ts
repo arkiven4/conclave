@@ -4,7 +4,7 @@
  * macOS ships `/usr/bin/git` as a placeholder. On a Mac without the developer tools (Xcode or the
  * Command Line Tools), running it, even as `git --version`, makes macOS open its "install the command
  * line developer tools" window and exit non-zero. The server used to ask "is git here?" that way on the
- * first page load, so a user who had just installed Codeman without git and without an administrator
+ * first page load, so a user who had just installed Conclave without git and without an administrator
  * password got that window one second after the install finished, and again at every login.
  * `install.sh` never runs the placeholder for the same reason.
  *

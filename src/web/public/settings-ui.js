@@ -4,14 +4,14 @@
  * persistent parent associations, and help modal.
  * Includes 13 SSE handlers for hooks and tunnel events.
  *
- * @mixin Extends CodemanApp.prototype via Object.assign
- * @dependency app.js (CodemanApp class, this.notificationManager, this._tunnelUrl)
+ * @mixin Extends ConclaveApp.prototype via Object.assign
+ * @dependency app.js (ConclaveApp class, this.notificationManager, this._tunnelUrl)
  * @dependency constants.js (escapeHtml)
  * @dependency keyboard-accessory.js (FocusTrap)
  * @loadorder 10 of 15 — loaded after ralph-panel.js, before panels-ui.js
  */
 
-Object.assign(CodemanApp.prototype, {
+Object.assign(ConclaveApp.prototype, {
   // Hooks (Claude Code hook events)
   _onHookIdlePrompt(data) {
     // A prompt the server opened ALREADY acknowledged raises no alert here. Today that
@@ -72,7 +72,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   _onHookStop(data) {
-    // The end of Codeman's own keep-alive turn (prompt-cache keep-warm): nothing finished
+    // The end of Conclave's own keep-alive turn (prompt-cache keep-warm): nothing finished
     // that a person asked for, and an idle alert still pending is theirs to spend, so this
     // neither clears it nor raises "Response Complete".
     if (data.acknowledgedReason) return;
@@ -205,7 +205,7 @@ Object.assign(CodemanApp.prototype, {
     if (!('serviceWorker' in navigator)) return;
     // Behind a sub-path mount the worker is served at <base>/sw.js and controls
     // <base>/ (Service-Worker-Allowed is '/', so this narrower scope is permitted).
-    const _swBase = window.CodemanBase?.base || '';
+    const _swBase = window.ConclaveBase?.base || '';
     navigator.serviceWorker.register(_swBase + '/sw.js', { scope: _swBase + '/' }).then((reg) => {
       this._swRegistration = reg;
       // Listen for messages from service worker (notification clicks)
@@ -265,7 +265,7 @@ Object.assign(CodemanApp.prototype, {
 
       this._pushSubscription = subscription;
       this._pushSubscriptionId = data.id;
-      localStorage.setItem('codeman-push-subscription-id', data.id);
+      localStorage.setItem('conclave-push-subscription-id', data.id);
       this._updatePushUI(true);
       this.showToast('Push notifications enabled', 'success');
     } catch (err) {
@@ -278,13 +278,13 @@ Object.assign(CodemanApp.prototype, {
       if (this._pushSubscription) {
         await this._pushSubscription.unsubscribe();
       }
-      const subId = this._pushSubscriptionId || localStorage.getItem('codeman-push-subscription-id');
+      const subId = this._pushSubscriptionId || localStorage.getItem('conclave-push-subscription-id');
       if (subId) {
         await fetch(`/api/push/subscribe/${subId}`, { method: 'DELETE' }).catch(() => {});
       }
       this._pushSubscription = null;
       this._pushSubscriptionId = null;
-      localStorage.removeItem('codeman-push-subscription-id');
+      localStorage.removeItem('conclave-push-subscription-id');
       this._updatePushUI(false);
       this.showToast('Push notifications disabled', 'success');
     } catch (err) {
@@ -302,7 +302,7 @@ Object.assign(CodemanApp.prototype, {
 
   /** Sync push preferences to server */
   async _syncPushPreferences() {
-    const subId = this._pushSubscriptionId || localStorage.getItem('codeman-push-subscription-id');
+    const subId = this._pushSubscriptionId || localStorage.getItem('conclave-push-subscription-id');
     if (!subId) return;
     try {
       await fetch(`/api/push/subscribe/${subId}`, {
@@ -385,13 +385,13 @@ Object.assign(CodemanApp.prototype, {
    *
    * The same pass places the security notices (/security-notices.json, see
    * _loadSecurityNotices), so a load shows ONE notification per notice:
-   * CodemanSecurityNotices.plan() (constants.js) puts every selected notice INSIDE the update
+   * ConclaveSecurityNotices.plan() (constants.js) puts every selected notice INSIDE the update
    * toast when that toast shows (showUpdateNotice), and gives each its own card otherwise, a
    * fresh install or a reload on the same version (showSecurityNotice). With no notice
    * selected the update toast is the plain one it always was. Storage blocked shows neither:
    * nothing could remember a close.
    *
-   * ⚠️ A detached session window (/session/:id) is rendered without __codemanCliAvailable, so
+   * ⚠️ A detached session window (/session/:id) is rendered without __conclaveCliAvailable, so
    * it can never select a notice naming a CLI. Were it to take the update toast anyway, it
    * would record the version and the dashboard would later show that notice as a separate
    * card, not inside the update toast. So while any notice is pending (_loadSecurityNotices
@@ -402,7 +402,7 @@ Object.assign(CodemanApp.prototype, {
   async checkWhatsNew(runningVersion) {
     if (this._whatsNewChecked) return;
     this._whatsNewChecked = true;
-    const KEY = 'codeman-whats-new-seen';
+    const KEY = 'conclave-whats-new-seen';
     let seen = null;
     try { seen = localStorage.getItem(KEY); } catch { /* storage blocked: skip the announcement and the notices */ return; }
     const remember = () => { try { localStorage.setItem(KEY, runningVersion); } catch { /* ignore */ } };
@@ -411,13 +411,13 @@ Object.assign(CodemanApp.prototype, {
       this._loadSecurityNotices(),
     ]);
     if (this.isSoloWindow && notices.length) return;
-    const plan = window.CodemanSecurityNotices.plan({ seenVersion: seen, runningVersion, notes, notices });
+    const plan = window.ConclaveSecurityNotices.plan({ seenVersion: seen, runningVersion, notes, notices });
     if (plan.recordVersion) remember();
     if (plan.update) {
       const shown = notes.highlights.slice(0, 3).join(' · ');
       const more = notes.highlights.length > 3 ? ` (+${notes.highlights.length - 3} more)` : '';
-      const text = `Codeman updated to v${runningVersion}: ${shown}${more}`;
-      const releaseUrl = `https://github.com/Ark0N/Codeman/releases/tag/codeman%40${runningVersion}`;
+      const text = `Conclave updated to v${runningVersion}: ${shown}${more}`;
+      const releaseUrl = `https://github.com/arkiven4/conclave/releases/tag/conclave%40${runningVersion}`;
       if (plan.updateNotices.length) {
         this.showUpdateNotice({
           text,
@@ -453,8 +453,8 @@ Object.assign(CodemanApp.prototype, {
   /**
    * The security notices this browser should see now, from the HAND-maintained
    * /security-notices.json (docs/releasing.md says how to add and retire one), selected by
-   * CodemanSecurityNotices.select() in constants.js: dates, the seen list, and for a notice
-   * naming a CLI, `window.__codemanCliAvailable[cli] === true` only (unknown means not
+   * ConclaveSecurityNotices.select() in constants.js: dates, the seen list, and for a notice
+   * naming a CLI, `window.__conclaveCliAvailable[cli] === true` only (unknown means not
    * installed). [] on any failure, and when storage is blocked (a close could not be
    * remembered, so the card would return on every load). In a solo window every CLI the file
    * names counts as installed: there the answer only decides whether to leave the release to
@@ -464,25 +464,25 @@ Object.assign(CodemanApp.prototype, {
     let seen;
     try { seen = this._readSecurityNoticesSeen(); } catch { /* storage blocked: show nothing */ return []; }
     try {
-      const res = await fetch(CodemanBase.url('/security-notices.json'), { cache: 'no-cache' });
+      const res = await fetch(ConclaveBase.url('/security-notices.json'), { cache: 'no-cache' });
       if (!res.ok) return [];
       const data = await res.json();
       const list = Array.isArray(data?.notices) ? data.notices : [];
       const available = this.isSoloWindow
         ? Object.fromEntries(list.filter((entry) => typeof entry?.cli === 'string').map((entry) => [entry.cli, true]))
-        : window.__codemanCliAvailable;
-      return window.CodemanSecurityNotices.select(data?.notices, {
+        : window.__conclaveCliAvailable;
+      return window.ConclaveSecurityNotices.select(data?.notices, {
         available,
         seen,
         now: Date.now(),
-        lang: window.CodemanI18n?.language || window.__codemanLanguage,
+        lang: window.ConclaveI18n?.language || window.__conclaveLanguage,
       });
     } catch { /* offline or malformed: try again next load */ return []; }
   },
 
-  /** The ids the user closed or followed (`codeman-security-notices-seen`). Throws when storage is blocked. */
+  /** The ids the user closed or followed (`conclave-security-notices-seen`). Throws when storage is blocked. */
   _readSecurityNoticesSeen() {
-    const raw = localStorage.getItem('codeman-security-notices-seen');
+    const raw = localStorage.getItem('conclave-security-notices-seen');
     let ids = [];
     try { ids = raw ? JSON.parse(raw) : []; } catch { /* a corrupt value counts as nothing seen */ }
     return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [];
@@ -497,14 +497,14 @@ Object.assign(CodemanApp.prototype, {
     try {
       const ids = this._readSecurityNoticesSeen();
       if (!ids.includes(id)) ids.push(id);
-      localStorage.setItem('codeman-security-notices-seen', JSON.stringify(ids));
+      localStorage.setItem('conclave-security-notices-seen', JSON.stringify(ids));
     } catch { /* storage blocked since load: it shows again next load */ }
   },
 
   openAppSettings() {
     // Load current settings
     const settings = this.loadAppSettingsFromStorage();
-    document.getElementById('appSettingsDisplayName').value = settings.displayName || 'Codeman';
+    document.getElementById('appSettingsDisplayName').value = settings.displayName || 'Conclave';
     document.getElementById('appSettingsLanguage').value = settings.language === 'zh-CN' ? 'zh-CN' : 'en';
     document.getElementById('appSettingsClaudeMdPath').value = settings.defaultClaudeMdPath || '';
     document.getElementById('appSettingsDefaultDir').value = settings.defaultWorkingDir || '';
@@ -617,11 +617,11 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('appSettingsGitFetchIntervalSeconds').value = settings.gitFetchIntervalSeconds ?? 300;
     document.getElementById('appSettingsShowEditHistory').checked = settings.showEditHistory ?? defaults.showEditHistory ?? false;
     // Gesture control lives in the Input section (alongside Local Echo / CJK Input)
-    // but is only available when the instance runs with CODEMAN_GESTURE=1 (server sets
-    // window.__codemanGestureAvailable). Hide just this item otherwise so the toggle
+    // but is only available when the instance runs with CONCLAVE_GESTURE=1 (server sets
+    // window.__conclaveGestureAvailable). Hide just this item otherwise so the toggle
     // can't promise something that won't work.
     const gestureItem = document.getElementById('appSettingsGestureControlItem');
-    if (gestureItem) gestureItem.style.display = window.__codemanGestureAvailable ? '' : 'none';
+    if (gestureItem) gestureItem.style.display = window.__conclaveGestureAvailable ? '' : 'none';
     document.getElementById('appSettingsGestureControl').checked = settings.gestureControlEnabled ?? defaults.gestureControlEnabled ?? false;
     document.getElementById('appSettingsSubagentTracking').checked = settings.subagentTrackingEnabled ?? defaults.subagentTrackingEnabled ?? true;
     document.getElementById('appSettingsSubagentActiveTabOnly').checked = settings.subagentActiveTabOnly ?? defaults.subagentActiveTabOnly ?? true;
@@ -658,7 +658,7 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('appSettingsShowTabCliLogos').checked = this.tabCliLogosEnabled(settings);
     document.getElementById('appSettingsTabOrientation').value =
       settings.tabOrientation ?? defaults.tabOrientation ?? 'horizontal';
-    const tabRailWidth = window.CodemanTabRail?.resolveWidth({
+    const tabRailWidth = window.ConclaveTabRail?.resolveWidth({
       // Same default resolution as applyTabRailWidth(): a rail that has never
       // been sized shows the width it is actually rendering at, which for
       // detailed rows is the Wide preset rather than 256. The rich-aware
@@ -720,7 +720,7 @@ Object.assign(CodemanApp.prototype, {
     // absent key as on, so the switch must too, or the next Save would write false.
     document.getElementById('appSettingsAgentSkill').checked = settings.agentSkillEnabled !== false;
     // Default ON: an absent key is a user who has never seen this setting, and OFF
-    // for them means no tab alerts in any workspace Codeman did not scaffold.
+    // for them means no tab alerts in any workspace Conclave did not scaffold.
     document.getElementById('appSettingsWorkspaceHooks').checked = settings.workspaceHooksEnabled !== false;
     document.getElementById('appSettingsPinCliSessionName').checked = settings.pinCliSessionName === true;
     document.getElementById('appSettingsClaudeModel').value = settings.claudeModel ?? '';
@@ -860,7 +860,7 @@ Object.assign(CodemanApp.prototype, {
    * effects) are passed to `codex` at launch, so on a box without codex the
    * group is a promise nothing can keep.
    *
-   * Availability comes from the injected `window.__codemanCliAvailable`, shared
+   * Availability comes from the injected `window.__conclaveCliAvailable`, shared
    * with the welcome buttons and the run-mode dropdown, so the group never
    * flickers in and back out. The inputs stay in the DOM either way, so a user
    * without codex can never silently wipe the codex prefs of an instance that
@@ -872,7 +872,7 @@ Object.assign(CodemanApp.prototype, {
    */
   _applyCodexSettingsVisibility() {
     const group = document.getElementById('appSettingsCodexGroup');
-    if (group) group.style.display = window.__codemanCliAvailable?.codex === true ? '' : 'none';
+    if (group) group.style.display = window.__conclaveCliAvailable?.codex === true ? '' : 'none';
   },
 
   /**
@@ -1334,7 +1334,7 @@ Object.assign(CodemanApp.prototype, {
       checkout: 'Checking out release…',
       installing: 'Installing dependencies…',
       building: 'Building…',
-      restarting: 'Restarting Codeman…',
+      restarting: 'Restarting Conclave…',
     }[phase] || phase;
   },
 
@@ -1387,23 +1387,23 @@ Object.assign(CodemanApp.prototype, {
   /**
    * Both /api/mcp-sync verbs are admin-only in multi-user mode (they write files in the server
    * user's home), so a non-admin gets no MCP group at all, switch included, the same way
-   * _applyCliManagementAdminGate hides the CLI list. Also wired to `codeman:me`, because
-   * `window.__codemanUser`'s real role can resolve after settings were opened once.
+   * _applyCliManagementAdminGate hides the CLI list. Also wired to `conclave:me`, because
+   * `window.__conclaveUser`'s real role can resolve after settings were opened once.
    */
   _applyMcpSyncAdminGate() {
     const group = document.getElementById('mcpSyncGroup');
     if (!group) return;
-    const me = window.__codemanUser || {};
+    const me = window.__conclaveUser || {};
     group.style.display = me.multiUser && me.role !== 'admin' ? 'none' : '';
   },
 
   /**
    * GET /api/doctor is admin-only in multi-user mode (it names install paths on the host), so a
    * non-admin gets no Diagnostics group instead of a button that can only answer 403. Also
-   * wired to `codeman:me` for the same late-resolving role as the groups above.
+   * wired to `conclave:me` for the same late-resolving role as the groups above.
    */
   _applyDoctorAdminGate() {
-    const me = window.__codemanUser || {};
+    const me = window.__conclaveUser || {};
     for (const id of ['doctorGroup', 'configBackupGroup']) {
       const group = document.getElementById(id);
       if (group) group.style.display = me.multiUser && me.role !== 'admin' ? 'none' : '';
@@ -1563,7 +1563,7 @@ Object.assign(CodemanApp.prototype, {
       this.showToast(body?.error || 'Restore failed', 'error');
       return;
     }
-    const restart = d.restartRequired?.length ? ` Restart Codeman to apply: ${d.restartRequired.join(', ')}.` : '';
+    const restart = d.restartRequired?.length ? ` Restart Conclave to apply: ${d.restartRequired.join(', ')}.` : '';
     // The form still holds the pre-restore values, and Save would PUT them over the restored file.
     if (d.restored.includes('settings.json')) {
       await this.loadAppSettingsFromServer();
@@ -1859,7 +1859,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /**
-   * Settings → System → Diagnostics: run `codeman doctor` on the server (GET /api/doctor) and list
+   * Settings → System → Diagnostics: run `conclave doctor` on the server (GET /api/doctor) and list
    * each tool. Built with DOM nodes and textContent: paths and versions come from the host.
    */
   async runDoctor() {
@@ -1958,15 +1958,15 @@ Object.assign(CodemanApp.prototype, {
       // installer replaces it with a fresh build, so point there, not at npm.
       const hint =
         data.supervisor === 'docker-compose'
-          ? 'Update from the Docker host with <code>docker/Start-Codeman.sh</code>.'
+          ? 'Update from the Docker host with <code>docker/Start-Conclave.sh</code>.'
           : data.installKind === 'archive'
-            ? 'It was installed without git. Re-run the installer to update: <code>curl -fsSL https://getcodeman.com/install | bash</code>'
-            : 'Update with <code>npm i -g aicodeman@latest</code>.';
+            ? 'It was installed without git. Re-run the installer to update: <code>curl -fsSL https://raw.githubusercontent.com/arkiven4/conclave/main/install.sh | bash</code>'
+            : 'Update with <code>npm i -g conclave@latest</code>.';
       this._setUpdateResult(`This install can't update itself (${escapeHtml(data.installKind)}). ${hint}`);
       return;
     }
     if (data.selfUpdateEnabled === false) {
-      this._setUpdateResult('In-app updates are disabled on this server (CODEMAN_DISABLE_SELF_UPDATE=1).');
+      this._setUpdateResult('In-app updates are disabled on this server (CONCLAVE_DISABLE_SELF_UPDATE=1).');
       return;
     }
     if (data.error && !data.updateAvailable) {
@@ -1988,7 +1988,7 @@ Object.assign(CodemanApp.prototype, {
       this._setUpdateResult(
         `<strong>v${escapeHtml(data.latestVersion || '')}</strong> needs a rebuild on the Docker host` +
           ` (current v${escapeHtml(data.currentVersion || '')}):<ul>${reasons}</ul>` +
-          `Run <code>${escapeHtml(data.environment?.hostCommand || 'docker/Start-Codeman.sh')}</code> there to apply it.`
+          `Run <code>${escapeHtml(data.environment?.hostCommand || 'docker/Start-Conclave.sh')}</code> there to apply it.`
       );
       if (notes && data.notes) {
         notes.style.display = 'block';
@@ -2018,7 +2018,7 @@ Object.assign(CodemanApp.prototype, {
   /** Start the update, then poll status across the service restart. */
   async startSelfUpdate() {
     const target = this._updateCheck?.latestVersion ? `v${this._updateCheck.latestVersion}` : 'the latest release';
-    if (!confirm(`Update Codeman to ${target}? The server will restart and this page will reload.`)) return;
+    if (!confirm(`Update Conclave to ${target}? The server will restart and this page will reload.`)) return;
 
     const btn = this.$('updateNowBtn');
     if (btn) { btn.disabled = true; btn.textContent = 'Starting…'; }
@@ -2061,7 +2061,7 @@ Object.assign(CodemanApp.prototype, {
       } catch { /* server restarting — keep polling */ }
 
       if (!data) {
-        this._setUpdateProgress('↻ Restarting Codeman…');
+        this._setUpdateProgress('↻ Restarting Conclave…');
         return;
       }
       if (!terminal.has(data.phase)) {
@@ -2088,7 +2088,7 @@ Object.assign(CodemanApp.prototype, {
         setTimeout(() => location.reload(), 2500);
       } else if (data.phase === 'completed-needs-manual-restart') {
         this._setUpdateProgress(
-          `Update staged. Restart Codeman to apply:<br><code>${escapeHtml(data.manualRestartCommand || 'restart codeman web')}</code>`
+          `Update staged. Restart Conclave to apply:<br><code>${escapeHtml(data.manualRestartCommand || 'restart conclave web')}</code>`
         );
       } else if (data.phase === 'failed') {
         let html = `<span style="color:var(--danger,#e5534b)">✗ ${escapeHtml(data.message || 'Update failed')}.</span>`;
@@ -2109,7 +2109,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /**
-   * Is `tool` installed on the server? Reads `window.__codemanCliAvailable`,
+   * Is `tool` installed on the server? Reads `window.__conclaveCliAvailable`,
    * injected by renderIndexHtml (see the comment there for why this is injected
    * rather than fetched per surface).
    *
@@ -2119,7 +2119,7 @@ Object.assign(CodemanApp.prototype, {
    * mode for a genuinely missing CLI is just an error toast.
    */
   isCliAvailable(tool) {
-    const flags = window.__codemanCliAvailable;
+    const flags = window.__conclaveCliAvailable;
     if (!flags || typeof flags !== 'object') return true;
     return flags[tool] !== false;
   },
@@ -2143,7 +2143,7 @@ Object.assign(CodemanApp.prototype, {
   renderWelcomeCliActions() {
     const container = document.getElementById('welcomeCliActions');
     if (!container) return;
-    const catalog = Array.isArray(window.__codemanCliCatalog) ? window.__codemanCliCatalog : [];
+    const catalog = Array.isArray(window.__conclaveCliCatalog) ? window.__conclaveCliCatalog : [];
     const offered = catalog.filter((cli) => cli.enabled && this.isCliAvailable(cli.id));
     const primary = offered.find((cli) => cli.kind !== 'shell') || offered[0];
     // "Run <label>", the strings i18n.js translates ("Run Claude Code", "Run Shell");
@@ -2756,15 +2756,15 @@ Object.assign(CodemanApp.prototype, {
         'Enabling the Cloudflare tunnel will publish THIS machine to a public URL with ' +
         'NO login. Anyone who gets the URL has full terminal control — effectively remote ' +
         'code execution on your computer.\n\n' +
-        'Strongly recommended: set CODEMAN_PASSWORD instead.\n\n' +
+        'Strongly recommended: set CONCLAVE_PASSWORD instead.\n\n' +
         'Enable the unauthenticated public tunnel anyway?'
     );
   },
 
   /**
-   * #706: ask BEFORE a tunnel enable whenever the server has no login (no CODEMAN_PASSWORD,
+   * #706: ask BEFORE a tunnel enable whenever the server has no login (no CONCLAVE_PASSWORD,
    * not multi-user), every time, whatever the server would accept. With
-   * CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL set the PUT is never refused, so the refusal
+   * CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL set the PUT is never refused, so the refusal
    * handler below would never ask. The ONE gate for the welcome link, the tunnel panel and
    * the App Settings save. A tunnel that is already running is not being turned on, and
    * the server does not guard it either. When the status cannot be read, the PUT goes out
@@ -2794,7 +2794,7 @@ Object.assign(CodemanApp.prototype, {
   /**
    * COD-55: detect the server's refusal to start an unauthenticated public tunnel.
    * The PUT /api/settings route returns a 4xx with { success:false, error } when no
-   * CODEMAN_PASSWORD is set and the unauthenticated-tunnel opt-in is not acknowledged.
+   * CONCLAVE_PASSWORD is set and the unauthenticated-tunnel opt-in is not acknowledged.
    * Shows the server's (actionable) message as an error toast. Since #706 this is the
    * fallback for when `_confirmTunnelEnable` could not read the tunnel status.
    * @param {Response|null} res - the fetch Response from the settings PUT
@@ -2804,7 +2804,7 @@ Object.assign(CodemanApp.prototype, {
    */
   async _handleTunnelEnableRefusal(res, sent = { tunnelEnabled: true }) {
     if (!res || res.ok) return false;
-    let message = 'Tunnel refused: set CODEMAN_PASSWORD before exposing Codeman publicly.';
+    let message = 'Tunnel refused: set CONCLAVE_PASSWORD before exposing Conclave publicly.';
     let errorCode = '';
     try {
       const body = await res.json();
@@ -3118,10 +3118,10 @@ Object.assign(CodemanApp.prototype, {
     // as "previously off" — used below to detect a real OFF→ON flip.
     const _prevWebglEnabled = (_prev.webglRendererEnabled ?? true) === true;
     const settings = {
-      displayName: window.CodemanI18n?.normalizeDisplayName(
+      displayName: window.ConclaveI18n?.normalizeDisplayName(
         document.getElementById('appSettingsDisplayName').value
-      ) || 'Codeman',
-      language: window.CodemanI18n?.normalizeLanguage(
+      ) || 'Conclave',
+      language: window.ConclaveI18n?.normalizeLanguage(
         document.getElementById('appSettingsLanguage').value
       ) || 'en',
       defaultClaudeMdPath: document.getElementById('appSettingsClaudeMdPath').value.trim(),
@@ -3298,7 +3298,7 @@ Object.assign(CodemanApp.prototype, {
     // defeat the sticky safety net (shouldSkipWebGL treats stored true like the
     // untouched default at page load).
     if (!_prevWebglEnabled && settings.webglRendererEnabled) {
-      try { localStorage.removeItem('codeman-webgl-disabled'); } catch {}
+      try { localStorage.removeItem('conclave-webgl-disabled'); } catch {}
     }
 
     // Save voice settings to localStorage + include in server payload for cross-device sync
@@ -3640,7 +3640,7 @@ Object.assign(CodemanApp.prototype, {
    * True only for a signed-in NON-ADMIN in multi-user mode, where every server-wide settings
    * write is refused with 403 FORBIDDEN (PUT /api/settings, PUT /api/execution/model-config and
    * PUT /api/cases/order: settings.json is one file for the whole server). Single-user mode and
-   * admins answer false. Read at call time, because `window.__codemanUser` resolves after page
+   * admins answer false. Read at call time, because `window.__conclaveUser` resolves after page
    * load (admin-ui.js fetches /api/me). Also true once the server has refused one of these
    * writes as admin-only on this page (_noteSettingsWriteRefusal): before /api/me answers, and
    * after it failed (admin-ui.js then falls back to a single-user admin), the role alone reads
@@ -3651,7 +3651,7 @@ Object.assign(CodemanApp.prototype, {
   _settingsReadOnly() {
     if (this._settingsWriteForbidden === true) return true;
     // typeof guard: the load path calls this, and some vm harnesses define no `window`.
-    const me = (typeof window !== 'undefined' && window.__codemanUser) || {};
+    const me = (typeof window !== 'undefined' && window.__conclaveUser) || {};
     return !!(me.multiUser && me.role !== 'admin');
   },
 
@@ -3710,11 +3710,11 @@ Object.assign(CodemanApp.prototype, {
    * the server-wide settings.json, whose PUT is admin-only, so this user's picks are kept on this
    * device under their name instead (_rememberOwnSetting) and put back over the server's on every
    * page load (_applyOwnSettings): loadAppSettingsFromServer() writes the server's values into
-   * `codeman_runMode` and `codeman-respawn-presets` each time, which used to drop them on reload.
+   * `conclave_runMode` and `conclave-respawn-presets` each time, which used to drop them on reload.
    */
   _ownSettingsKey() {
-    const me = (typeof window !== 'undefined' && window.__codemanUser) || {};
-    return `codeman:own-settings:${me.username || ''}`;
+    const me = (typeof window !== 'undefined' && window.__conclaveUser) || {};
+    return `conclave:own-settings:${me.username || ''}`;
   },
 
   _readOwnSettings() {
@@ -3739,7 +3739,7 @@ Object.assign(CodemanApp.prototype, {
 
   /**
    * A non-admin's own run mode and respawn presets win over the server's (see _ownSettingsKey).
-   * Called after the server's values are applied at load, and again on `codeman:me`, because the
+   * Called after the server's values are applied at load, and again on `conclave:me`, because the
    * role can resolve either side of that load. A no-op for admins and single-user mode.
    */
   _applyOwnSettings() {
@@ -3747,11 +3747,11 @@ Object.assign(CodemanApp.prototype, {
     const own = this._readOwnSettings();
     if (Array.isArray(own.respawnPresets)) {
       this._serverRespawnPresets = own.respawnPresets;
-      try { localStorage.setItem('codeman-respawn-presets', JSON.stringify(own.respawnPresets)); } catch {}
+      try { localStorage.setItem('conclave-respawn-presets', JSON.stringify(own.respawnPresets)); } catch {}
     }
     if (typeof own.runMode === 'string' && own.runMode) {
       this.runMode = own.runMode;
-      try { localStorage.setItem('codeman_runMode', own.runMode); } catch {}
+      try { localStorage.setItem('conclave_runMode', own.runMode); } catch {}
       this._applyRunMode?.();
     }
   },
@@ -3943,14 +3943,14 @@ Object.assign(CodemanApp.prototype, {
    * per-row Edit/Discover/Delete button on its own. The "+ Add endpoint" button
    * has no row to hide behind, so it needs its own gate — otherwise a non-admin
    * can open the form, fill it in, and get a 403 toast on Save. Wired to the
-   * `codeman:me` event (admin-ui.js) as well as called from
-   * applyCustomModelEndpointsVisibility(), because `window.__codemanUser`'s
+   * `conclave:me` event (admin-ui.js) as well as called from
+   * applyCustomModelEndpointsVisibility(), because `window.__conclaveUser`'s
    * real role can resolve AFTER settings have already been opened once.
    */
   _applyCustomModelAdminGate() {
     const addBtn = document.getElementById('customModelHostAddBtn');
     if (!addBtn) return;
-    const me = window.__codemanUser || {};
+    const me = window.__conclaveUser || {};
     const blocked = me.multiUser && me.role !== 'admin';
     addBtn.style.display = blocked ? 'none' : '';
   },
@@ -4163,7 +4163,7 @@ Object.assign(CodemanApp.prototype, {
   _applyCliManagementAdminGate() {
     const group = document.getElementById('cliListGroup');
     if (!group) return;
-    const me = window.__codemanUser || {};
+    const me = window.__conclaveUser || {};
     const blocked = me.multiUser && me.role !== 'admin';
     const featureOn = document.getElementById('appSettingsCliManagement')?.checked ?? false;
     group.style.display = blocked || !featureOn ? 'none' : '';
@@ -4187,9 +4187,9 @@ Object.assign(CodemanApp.prototype, {
     // /api/clis rows carry no capabilities, so keep the served catalog's `external`
     // (isExternalCliSession() reads it). A new custom CLI has none and falls back to `kind`.
     const previous = new Map(
-      (Array.isArray(window.__codemanCliCatalog) ? window.__codemanCliCatalog : []).map((cli) => [cli.id, cli])
+      (Array.isArray(window.__conclaveCliCatalog) ? window.__conclaveCliCatalog : []).map((cli) => [cli.id, cli])
     );
-    window.__codemanCliCatalog = this._cliList.map((cli) => ({
+    window.__conclaveCliCatalog = this._cliList.map((cli) => ({
       id: cli.id,
       label: cli.label,
       shortBadge: cli.shortBadge,
@@ -4199,11 +4199,11 @@ Object.assign(CodemanApp.prototype, {
       enabled: cli.enabled,
       available: cli.kind === 'shell' || (cli.enabled && cli.installed),
     }));
-    window.__codemanCliAvailable = {
-      ...(window.__codemanCliAvailable || {}),
+    window.__conclaveCliAvailable = {
+      ...(window.__conclaveCliAvailable || {}),
       ...Object.fromEntries(this._cliList.map((cli) => [cli.id, cli.kind === 'shell' || (cli.enabled && cli.installed)])),
     };
-    if (!window.__codemanCliCatalog.some((cli) => cli.id === this.runMode && cli.enabled)) {
+    if (!window.__conclaveCliCatalog.some((cli) => cli.id === this.runMode && cli.enabled)) {
       this.setRunMode?.('claude');
     }
     this.applyWelcomeCliVisibility?.();
@@ -4267,9 +4267,9 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /**
-   * ⚠️ A successful toggle must patch `window.__codemanCliAvailable` and refresh
+   * ⚠️ A successful toggle must patch `window.__conclaveCliAvailable` and refresh
    * every surface that reads it, or the change is invisible everywhere except
-   * this settings row until the next full page reload — `window.__codemanCliAvailable`
+   * this settings row until the next full page reload — `window.__conclaveCliAvailable`
    * is injected ONCE at initial page render (server.ts) and nothing else refetches
    * it. Same pattern `installDeepSeekProfile()` already uses for the same reason.
    */
@@ -4298,8 +4298,8 @@ Object.assign(CodemanApp.prototype, {
     const label = entry?.label || id;
     const command = entry?.installCommand;
     const prompt = command
-      ? `Install ${label}? This runs the following on the Codeman server:\n\n${command}`
-      : `Install ${label}? This runs its official install command on the Codeman server.`;
+      ? `Install ${label}? This runs the following on the Conclave server:\n\n${command}`
+      : `Install ${label}? This runs its official install command on the Conclave server.`;
     if (!confirm(prompt)) return;
     const btn = document.getElementById(`cliInstallBtn-${id}`);
     if (btn) {
@@ -4425,7 +4425,7 @@ Object.assign(CodemanApp.prototype, {
   getSettingsStorageKey() {
     const isHandheld =
       MobileDetection.isHandheldDevice?.() ?? MobileDetection.getDeviceType() === 'mobile';
-    return isHandheld ? 'codeman-app-settings-mobile' : 'codeman-app-settings';
+    return isHandheld ? 'conclave-app-settings-mobile' : 'conclave-app-settings';
   },
 
   // Get default settings based on device type
@@ -4544,19 +4544,19 @@ Object.assign(CodemanApp.prototype, {
   },
 
   // Apply the chosen skin live: sets the html[data-skin] attribute, syncs BOTH
-  // localStorage locations (the standalone 'codeman:skin' key the pre-paint head
+  // localStorage locations (the standalone 'conclave:skin' key the pre-paint head
   // script reads + the app-settings blob field written by saveAppSettingsToStorage),
-  // updates window.__codemanSkin, and re-themes any live terminals.
+  // updates window.__conclaveSkin, and re-themes any live terminals.
   applySkin() {
     const settings = this.loadAppSettingsFromStorage();
     const defaults = this.getDefaultSettings();
     const skin = settings.skin ?? defaults.skin ?? 'daylight-blue';
     document.documentElement.setAttribute('data-skin', skin);
-    window.__codemanSkin = skin;
+    window.__conclaveSkin = skin;
     const themeColor = getComputedStyle(document.documentElement).getPropertyValue('--bg-dark').trim();
     if (themeColor) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
     try {
-      localStorage.setItem('codeman:skin', skin);
+      localStorage.setItem('conclave:skin', skin);
     } catch (_e) {
       /* private mode */
     }
@@ -4567,7 +4567,7 @@ Object.assign(CodemanApp.prototype, {
   // The i18n layer updates both existing static nodes and future dynamic DOM.
   applyLocalization() {
     const settings = this.loadAppSettingsFromStorage();
-    const result = window.CodemanI18n?.configure({
+    const result = window.ConclaveI18n?.configure({
       language: settings.language,
       displayName: settings.displayName,
     });
@@ -4779,7 +4779,7 @@ Object.assign(CodemanApp.prototype, {
     }
 
     // Split button — hidden by default, and hard-gated to desktop widths
-    // regardless of the setting (window.CodemanSplitPane.SPLIT_PANE_MIN_WIDTH,
+    // regardless of the setting (window.ConclaveSplitPane.SPLIT_PANE_MIN_WIDTH,
     // matching HOME_SESSIONS_MIN_WIDTH's JS-check + media-query-backstop
     // pattern — the CSS in styles.css is the backstop, this is the check).
     const showSplitButton = settings.showSplitButton ?? defaults.showSplitButton ?? false;
@@ -4880,8 +4880,8 @@ Object.assign(CodemanApp.prototype, {
     const defaults = this.getDefaultSettings();
     const sidebarOwnsTabs = this.isSessionSidebarActive?.() === true;
     const orientation =
-      !this.isSoloWindow && !sidebarOwnsTabs && window.CodemanTabOverflow?.resolveTabOrientation
-        ? window.CodemanTabOverflow.resolveTabOrientation({
+      !this.isSoloWindow && !sidebarOwnsTabs && window.ConclaveTabOverflow?.resolveTabOrientation
+        ? window.ConclaveTabOverflow.resolveTabOrientation({
             deviceType: MobileDetection.getDeviceType(),
             setting: settings.tabOrientation ?? defaults.tabOrientation ?? 'horizontal',
           })
@@ -5244,14 +5244,14 @@ Object.assign(CodemanApp.prototype, {
     try {
       if (
         (MobileDetection.isHandheldDevice?.() ?? MobileDetection.getDeviceType() === 'mobile') &&
-        !localStorage.getItem('codeman:planUsagePerDeviceMigrated')
+        !localStorage.getItem('conclave:planUsagePerDeviceMigrated')
       ) {
         const s = this.loadAppSettingsFromStorage();
         if (s && s.showPlanUsageLimits) {
           s.showPlanUsageLimits = false;
           this.saveAppSettingsToStorage(s);
         }
-        localStorage.setItem('codeman:planUsagePerDeviceMigrated', '1');
+        localStorage.setItem('conclave:planUsagePerDeviceMigrated', '1');
       }
     } catch {
       /* best-effort migration */
@@ -5311,7 +5311,7 @@ Object.assign(CodemanApp.prototype, {
 
         // Sync voice settings from server (seed localStorage if no local API key)
         if (voiceSettings) {
-          const localVoice = localStorage.getItem('codeman-voice-settings');
+          const localVoice = localStorage.getItem('conclave-voice-settings');
           if (!localVoice || !JSON.parse(localVoice).apiKey) {
             VoiceInput._saveDeepgramConfig(voiceSettings);
           }
@@ -5321,11 +5321,11 @@ Object.assign(CodemanApp.prototype, {
         if (respawnPresets && Array.isArray(respawnPresets)) {
           this._serverRespawnPresets = respawnPresets;
           // Also update localStorage for offline access
-          localStorage.setItem('codeman-respawn-presets', JSON.stringify(respawnPresets));
+          localStorage.setItem('conclave-respawn-presets', JSON.stringify(respawnPresets));
         } else if (!this._settingsReadOnly()) {
           // Migration: push existing localStorage presets to server. Not for a non-admin in
           // multi-user mode: the presets are a server-wide setting there (admin-only PUT).
-          const localPresets = localStorage.getItem('codeman-respawn-presets');
+          const localPresets = localStorage.getItem('conclave-respawn-presets');
           if (localPresets) {
             const parsed = JSON.parse(localPresets);
             if (parsed.length > 0) {
@@ -5340,12 +5340,12 @@ Object.assign(CodemanApp.prototype, {
         // Sync run mode from server
         if (runMode) {
           this.runMode = runMode;
-          try { localStorage.setItem('codeman_runMode', runMode); } catch {}
+          try { localStorage.setItem('conclave_runMode', runMode); } catch {}
           this._applyRunMode();
         }
 
         // Multi-user non-admin: their own run mode and presets, kept on this device, win over
-        // the server's just applied (no-op otherwise; `codeman:me` below covers a late role).
+        // the server's just applied (no-op otherwise; `conclave:me` below covers a late role).
         this._applyOwnSettings();
 
         return merged;
@@ -5371,7 +5371,7 @@ Object.assign(CodemanApp.prototype, {
         const env = await res.json();
         states = env?.success === true ? env.data : env;
         // Also update localStorage
-        localStorage.setItem('codeman-subagent-window-states', JSON.stringify(states));
+        localStorage.setItem('conclave-subagent-window-states', JSON.stringify(states));
       }
     } catch (err) {
       console.error('Failed to load subagent window states from server:', err);
@@ -5380,7 +5380,7 @@ Object.assign(CodemanApp.prototype, {
     // Fallback to localStorage
     if (!states) {
       try {
-        const saved = localStorage.getItem('codeman-subagent-window-states');
+        const saved = localStorage.getItem('conclave-subagent-window-states');
         if (saved) {
           states = JSON.parse(saved);
         }
@@ -5408,7 +5408,7 @@ Object.assign(CodemanApp.prototype, {
 
     // Save to localStorage for instant recovery
     try {
-      localStorage.setItem('codeman-subagent-parents', JSON.stringify(mapData));
+      localStorage.setItem('conclave-subagent-parents', JSON.stringify(mapData));
     } catch (err) {
       console.error('Failed to save subagent parents to localStorage:', err);
     }
@@ -5439,7 +5439,7 @@ Object.assign(CodemanApp.prototype, {
         const env = await res.json();
         mapData = env?.success === true ? env.data : env;
         // Update localStorage as cache
-        localStorage.setItem('codeman-subagent-parents', JSON.stringify(mapData));
+        localStorage.setItem('conclave-subagent-parents', JSON.stringify(mapData));
       }
     } catch (err) {
       console.error('Failed to load subagent parents from server:', err);
@@ -5448,7 +5448,7 @@ Object.assign(CodemanApp.prototype, {
     // Fallback to localStorage
     if (!mapData) {
       try {
-        const saved = localStorage.getItem('codeman-subagent-parents');
+        const saved = localStorage.getItem('conclave-subagent-parents');
         if (saved) {
           mapData = JSON.parse(saved);
         }
@@ -5748,7 +5748,7 @@ Object.assign(CodemanApp.prototype, {
   },
 });
 
-// window.__codemanUser's real role can resolve after settings have already been
+// window.__conclaveUser's real role can resolve after settings have already been
 // opened once (admin-ui.js fetches /api/me asynchronously and dispatches this on
 // arrival), so the Custom Model Endpoints admin gate needs to be re-applied when
 // it does, not just when the modal opens. Optional chaining on addEventListener
@@ -5756,7 +5756,7 @@ Object.assign(CodemanApp.prototype, {
 // context with a minimal fake `document` that has no event-target methods at
 // all, and a module-level statement that throws there fails the whole file's
 // evaluation, not just this feature.
-document.addEventListener?.('codeman:me', () => {
+document.addEventListener?.('conclave:me', () => {
   // A non-admin's own run mode and respawn presets (multi-user mode) win over the server's,
   // which the settings load may already have applied before the role was known.
   window.app?._applyOwnSettings?.();

@@ -54,14 +54,14 @@ function record(username: string | undefined, ip: string): AuthSessionRecord {
 }
 
 describe('server-wide system operations are admin-only in multi-user mode', () => {
-  const savedMultiUser = process.env.CODEMAN_MULTIUSER;
+  const savedMultiUser = process.env.CONCLAVE_MULTIUSER;
   let harness: RouteTestHarness | undefined;
   let tunnel: ReturnType<typeof makeTunnelManager>;
   let sessions: StaleExpirationMap<string, AuthSessionRecord>;
 
   async function as(user: typeof NON_ADMIN | typeof ADMIN | null) {
-    if (user) process.env.CODEMAN_MULTIUSER = '1';
-    else delete process.env.CODEMAN_MULTIUSER;
+    if (user) process.env.CONCLAVE_MULTIUSER = '1';
+    else delete process.env.CONCLAVE_MULTIUSER;
     harness = await createRouteTestHarness(registerSystemRoutes, user ? { authUser: user } : undefined);
     tunnel = makeTunnelManager();
     sessions = new StaleExpirationMap<string, AuthSessionRecord>({ ttlMs: 60_000 });
@@ -81,8 +81,8 @@ describe('server-wide system operations are admin-only in multi-user mode', () =
     await harness?.app.close();
     harness = undefined;
     sessions?.dispose();
-    if (savedMultiUser === undefined) delete process.env.CODEMAN_MULTIUSER;
-    else process.env.CODEMAN_MULTIUSER = savedMultiUser;
+    if (savedMultiUser === undefined) delete process.env.CONCLAVE_MULTIUSER;
+    else process.env.CONCLAVE_MULTIUSER = savedMultiUser;
   });
 
   const forbidden = (res: { statusCode: number; body: string }) => {

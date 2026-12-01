@@ -1,5 +1,5 @@
 /**
- * @fileoverview Response-viewer file-path linkifier (`CodemanApp._linkifyFilePaths`).
+ * @fileoverview Response-viewer file-path linkifier (`ConclaveApp._linkifyFilePaths`).
  *
  * The viewer renders markdown, so a path an agent wrote — "wrote the chart to
  * /tmp/.../chart.png" — arrived as inert text: the terminal's link provider
@@ -30,7 +30,7 @@ import { describe, expect, it, vi } from 'vitest';
 const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>');
 const { document, NodeFilter } = dom.window;
 
-function loadCodemanAppClass() {
+function loadConclaveAppClass() {
   const constants = readFileSync(resolve(import.meta.dirname, '../src/web/public/constants.js'), 'utf8');
   const source = readFileSync(resolve(import.meta.dirname, '../src/web/public/app.js'), 'utf8');
   const context = vm.createContext({
@@ -49,8 +49,8 @@ function loadCodemanAppClass() {
     window: { addEventListener: vi.fn(), removeEventListener: vi.fn() },
     MobileDetection: {},
   });
-  vm.runInContext(`${constants}\n${source}\nglobalThis.__CodemanApp = CodemanApp;`, context);
-  return (context as { __CodemanApp: { prototype: { _linkifyFilePaths(root: unknown): void } } }).__CodemanApp;
+  vm.runInContext(`${constants}\n${source}\nglobalThis.__ConclaveApp = ConclaveApp;`, context);
+  return (context as { __ConclaveApp: { prototype: { _linkifyFilePaths(root: unknown): void } } }).__ConclaveApp;
 }
 
 const markedContext = vm.createContext({});
@@ -62,12 +62,12 @@ const marked = markedContext.marked as { parse(text: string, options?: object): 
 /** The options `_renderMarkdown` passes, so the tests see chat's real markup (a newline becomes `<br>`). */
 const renderChat = (markdown: string) => marked.parse(markdown, { breaks: true, gfm: true });
 
-const CodemanApp = loadCodemanAppClass();
+const ConclaveApp = loadConclaveAppClass();
 const APP_SOURCE = readFileSync(resolve(import.meta.dirname, '../src/web/public/app.js'), 'utf8');
 
 /** Render `html` into a detached .rv-text div and run the linkifier over it. */
 function linkify(html: string): HTMLElement {
-  const app = Object.create(CodemanApp.prototype) as { _linkifyFilePaths(root: unknown): void };
+  const app = Object.create(ConclaveApp.prototype) as { _linkifyFilePaths(root: unknown): void };
   const root = document.createElement('div');
   root.className = 'rv-text';
   root.innerHTML = html;
@@ -207,7 +207,7 @@ describe('response viewer file-path linkifier', () => {
 
   it('turns a markdown link to a path into a preview link, not a same-origin navigation', () => {
     // Codex cites files as `[label](/abs/path)`: left alone, the href resolved
-    // against Codeman's origin and opened a 404 JSON page in a new tab.
+    // against Conclave's origin and opened a 404 JSON page in a new tab.
     const path = '/home/me/llm-bench/runs/crash-20261017/incident-summary.json';
     const root = linkify(
       `<p><a href="${path}" target="_blank" rel="noopener noreferrer">Our incident record</a> and ` +
@@ -244,7 +244,7 @@ describe('response viewer file-path linkifier', () => {
   });
 
   it('opens a clicked markdown path link in the file preview through the click delegate', () => {
-    const app = Object.create(CodemanApp.prototype) as {
+    const app = Object.create(ConclaveApp.prototype) as {
       activeSessionId: string;
       openFilePreview: ReturnType<typeof vi.fn>;
       openFolderGrid: ReturnType<typeof vi.fn>;

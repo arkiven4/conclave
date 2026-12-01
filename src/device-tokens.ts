@@ -1,5 +1,5 @@
 /**
- * @fileoverview Long-lived device tokens for native clients (the AgentMeet Android app).
+ * @fileoverview Long-lived device tokens for native clients (the Conclave Android app).
  *
  * A client signs in ONCE with the password (`POST /api/auth/device-tokens`) and gets an
  * opaque bearer token (`Authorization: Bearer cmdt_…`). Unlike the in-memory cookie
@@ -9,7 +9,7 @@
  * - Expiry is FIXED at mint time (`DEVICE_TOKEN_TTL_MS`), never sliding, and a token can
  *   never mint another (the route refuses), so a stolen token dies on schedule.
  * - Single-user mode binds each token to the credential it was minted under
- *   (`configureDeviceTokenAuth`): changing `CODEMAN_PASSWORD` invalidates every token.
+ *   (`configureDeviceTokenAuth`): changing `CONCLAVE_PASSWORD` invalidates every token.
  * - Multi-user mode binds it to a username; `revokeUserSessions()` revokes those too, and
  *   the auth hook re-reads the user live (disabled/deleted users fail).
  * - A file that does not parse fails CLOSED: no token verifies and no write replaces it.
@@ -59,7 +59,7 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
  */
 export function configureDeviceTokenAuth(singleUserCredential: string | undefined): void {
   singleUserTag =
-    singleUserCredential === undefined ? undefined : sha256('codeman-device-token:' + singleUserCredential);
+    singleUserCredential === undefined ? undefined : sha256('conclave-device-token:' + singleUserCredential);
 }
 
 function isRecord(v: unknown): v is DeviceTokenRecord {

@@ -154,7 +154,7 @@ const IDLE_VIEW: LocalModelInstallView = {
   running: false,
   developerTools: 'missing',
   runtime: { version: '0.40.15', installed: false, downloadBytes: 185971671, downloadGb: '0.2', unpackedGb: '0.6' },
-  folder: '/Users/me/.codeman/local-model',
+  folder: '/Users/me/.conclave/local-model',
   library: [],
   harnesses: [],
   actions: ['install'],
@@ -257,7 +257,7 @@ function snapshot(root: string): string[] {
 }
 
 afterEach(() => {
-  delete process.env.CODEMAN_MULTIUSER;
+  delete process.env.CONCLAVE_MULTIUSER;
   vi.restoreAllMocks();
 });
 
@@ -342,7 +342,7 @@ describe('GET /api/local-model', () => {
 
   describe('multi-user mode', () => {
     it('refuses a non-admin with 403 before anything is probed', async () => {
-      process.env.CODEMAN_MULTIUSER = '1';
+      process.env.CONCLAVE_MULTIUSER = '1';
       const f = fakes();
       const res = await get(f.deps, { username: 'bob', role: 'user' });
       expect(res.statusCode).toBe(403);
@@ -357,7 +357,7 @@ describe('GET /api/local-model', () => {
     });
 
     it('answers an admin', async () => {
-      process.env.CODEMAN_MULTIUSER = '1';
+      process.env.CONCLAVE_MULTIUSER = '1';
       const res = await get(fakes().deps, { username: 'root', role: 'admin' });
       expect(res.statusCode).toBe(200);
       expect(res.json().data.hardware.chip).toBe('Apple M5 Pro');
@@ -601,7 +601,7 @@ describe('the install verbs', () => {
     });
 
     it('multi-user mode: a non-admin is refused with 403 before the service is asked anything', async () => {
-      process.env.CODEMAN_MULTIUSER = '1';
+      process.env.CONCLAVE_MULTIUSER = '1';
       const f = fakes();
       const { app } = await harness(f.deps, { username: 'bob', role: 'user' });
       const res = await call(app, verb);
@@ -613,7 +613,7 @@ describe('the install verbs', () => {
     });
 
     it('multi-user mode: the gate comes before the body is even parsed', async () => {
-      process.env.CODEMAN_MULTIUSER = '1';
+      process.env.CONCLAVE_MULTIUSER = '1';
       const f = fakes();
       const { app } = await harness(f.deps, { username: 'bob', role: 'user' });
       const res = await app.inject({ method: verb.method, url: verb.url, payload: { nonsense: true } });
@@ -621,7 +621,7 @@ describe('the install verbs', () => {
     });
 
     it('multi-user mode: an admin is served', async () => {
-      process.env.CODEMAN_MULTIUSER = '1';
+      process.env.CONCLAVE_MULTIUSER = '1';
       const f = fakes();
       const { app } = await harness(f.deps, { username: 'root', role: 'admin' });
       expect((await call(app, verb)).statusCode).toBe(200);
@@ -1088,7 +1088,7 @@ describe('the library verbs', () => {
 
     it.each([
       ['no body', undefined],
-      ['a path', { modelId: '/Users/me/.codeman/local-model/models' }],
+      ['a path', { modelId: '/Users/me/.conclave/local-model/models' }],
       ['a path that climbs', { modelId: '../../etc/passwd' }],
       ['a name with a slash', { modelId: 'library/qwen3.8:27b' }],
       ['a name without a tag', { modelId: 'qwen3.8' }],

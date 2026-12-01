@@ -193,7 +193,7 @@ describe('the swipe walks the order the strip draws', () => {
       MobileDetection: { isTouchDevice: () => true, isHandheldDevice: () => true, getDeviceType: () => 'mobile' },
     });
     const read = (f: string) => readFileSync(resolve(import.meta.dirname, '../src/web/public', f), 'utf8');
-    vm.runInContext(`${read('constants.js')}\n${read('app.js')}\nglobalThis.__App = CodemanApp;`, context);
+    vm.runInContext(`${read('constants.js')}\n${read('app.js')}\nglobalThis.__App = ConclaveApp;`, context);
     return { proto: (context as unknown as { __App: { prototype: Proto } }).__App.prototype, document };
   }
 

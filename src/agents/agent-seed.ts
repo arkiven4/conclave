@@ -1,5 +1,5 @@
 /**
- * @fileoverview Seed an agent's memory from what a project already says about itself (HERMES_COVERAGE
+ * @fileoverview Seed an agent's memory from what a project already says about itself (REFERENCE_COVERAGE
  * audit 3): `CLAUDE.md`, `AGENTS.md` and Claude Code's auto-memory (`<claude projects>/<dir>/memory/*.md`)
  * of one folder. Read only: nothing in the folder or in Claude's store is touched. One headless call
  * distills the text into memory entries, which go through the normal scanned memory writers.

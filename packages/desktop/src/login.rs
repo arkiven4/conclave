@@ -6,9 +6,9 @@ use crate::probe::ProbeOutcome;
 
 /// The login a connect goes out with, and where its password came from. A
 /// typed password wins, then the one the Keychain holds for this user. Last
-/// comes the login of the Codeman on this Mac, which keeps it where its own
+/// comes the login of the Conclave on this Mac, which keeps it where its own
 /// clients find it (setup::local_login: its launchd job, then
-/// ~/.codeman/.env) and only answers it at its own loopback address. That one
+/// ~/.conclave/.env) and only answers it at its own loopback address. That one
 /// is used only when the config expected no password in the Keychain
 /// (`expect_saved`: one that should be there and is not is reported, not
 /// papered over), only for the username in use when there is one, and it is
@@ -57,7 +57,7 @@ pub enum PasswordSource {
     Typed,
     /// From the Keychain: there already.
     Keychain,
-    /// The local Codeman's own login (setup::local_login): it stays where it
+    /// The local Conclave's own login (setup::local_login): it stays where it
     /// is, and the Keychain never gets a copy.
     LocalServer,
     /// No password.
@@ -147,7 +147,7 @@ mod tests {
             choose_login(s("kay"), None, None, true, none),
             (s("kay"), None, PasswordSource::Absent)
         );
-        // Nothing typed, nothing expected: the Codeman on this Mac's own
+        // Nothing typed, nothing expected: the Conclave on this Mac's own
         // login, for no username or the same one.
         assert_eq!(
             choose_login(None, None, None, false, local),
@@ -220,7 +220,7 @@ mod tests {
         let (update, log) = keychain_after(ok(), login(Some("kay"), Some("kay"), PasswordSource::Keychain, true));
         assert!(update.saved && log.is_empty());
 
-        // The local Codeman's own login never gets a copy, Remember or not.
+        // The local Conclave's own login never gets a copy, Remember or not.
         let (update, log) = keychain_after(ok(), login(None, Some("admin"), PasswordSource::LocalServer, true));
         assert!(!update.saved && update.deleted.is_empty() && log.is_empty());
 

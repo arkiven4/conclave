@@ -76,7 +76,7 @@ import { agentInbox } from '../agent-inbox.js';
  *
  * The package is the community terminal front door with by far the widest use
  * (~27.5k weekly downloads at time of writing, roughly 4x the next), MIT, and
- * the one whose supervisor-reporting contract Codeman's status bridge speaks.
+ * the one whose supervisor-reporting contract Conclave's status bridge speaks.
  * It is a DEFAULT, not a hardcoding: the endpoint accepts any npm name, and the
  * resolver never assumes this profile exists.
  */
@@ -190,12 +190,12 @@ export function settingsForNonAdmin(settings: unknown): unknown {
 }
 
 /**
- * True when a login protects the server: CODEMAN_PASSWORD is set, or multi-user mode is
+ * True when a login protects the server: CONCLAVE_PASSWORD is set, or multi-user mode is
  * on (every person has their own credential). The tunnel guard and the `loginConfigured`
  * field of GET /api/tunnel/status both read this, so the page's answer mirrors the guard.
  */
 function isLoginConfigured(): boolean {
-  return !!process.env.CODEMAN_PASSWORD || isMultiUserMode();
+  return !!process.env.CONCLAVE_PASSWORD || isMultiUserMode();
 }
 
 /**
@@ -206,9 +206,9 @@ function isLoginConfigured(): boolean {
  */
 function unauthenticatedTunnelRefusal(late: boolean): string {
   // Someone who set the network variable to get here before #706 is told why it stopped working.
-  const networkAcknowledged = isExplicitlyEnabled(process.env.CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK);
+  const networkAcknowledged = isExplicitlyEnabled(process.env.CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK);
   console.warn(
-    `[tunnel] Refused an unauthenticated tunnel ${late ? 'restart after a concurrent stop' : 'enable'} (no login, no tunnel opt-in, no acknowledgement${networkAcknowledged ? '; CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK does not cover the tunnel' : ''})`
+    `[tunnel] Refused an unauthenticated tunnel ${late ? 'restart after a concurrent stop' : 'enable'} (no login, no tunnel opt-in, no acknowledgement${networkAcknowledged ? '; CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK does not cover the tunnel' : ''})`
   );
   return (
     (late
@@ -216,11 +216,11 @@ function unauthenticatedTunnelRefusal(late: boolean): string {
         'the other settings were saved. '
       : '') +
     'Refusing to start the Cloudflare tunnel without authentication: it would publish ' +
-    'full terminal control to a public URL with no password. Set CODEMAN_PASSWORD to ' +
-    'require login, set CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL=1, or resend with ' +
+    'full terminal control to a public URL with no password. Set CONCLAVE_PASSWORD to ' +
+    'require login, set CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL=1, or resend with ' +
     'acknowledgeUnauthTunnel:true to acknowledge an unauthenticated public tunnel.' +
     (networkAcknowledged
-      ? ' CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK is set, but it only acknowledges the network ' +
+      ? ' CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK is set, but it only acknowledges the network ' +
         'bind and no longer covers the tunnel.'
       : '')
   );
@@ -269,7 +269,7 @@ export function registerSystemRoutes(
     return {
       ...status,
       sseClients,
-      authEnabled: !!process.env.CODEMAN_PASSWORD,
+      authEnabled: !!process.env.CONCLAVE_PASSWORD,
       authSessions: sessions,
     };
   });
@@ -287,7 +287,7 @@ export function registerSystemRoutes(
         const svg = await ctx.tunnelManager.getQrSvgForCode(url, shortCode);
         return { svg, authEnabled: true };
       }
-      const authPassword = process.env.CODEMAN_PASSWORD;
+      const authPassword = process.env.CONCLAVE_PASSWORD;
       if (authPassword) {
         // Auth enabled — use cached SVG with embedded short code
         const svg = await ctx.tunnelManager.getQrSvg(url);
@@ -311,7 +311,7 @@ export function registerSystemRoutes(
   app.get('/q/:code', async (req, reply) => {
     const shortCode = (req.params as { code: string }).code;
     const multiUser = isMultiUserMode();
-    const authPassword = process.env.CODEMAN_PASSWORD;
+    const authPassword = process.env.CONCLAVE_PASSWORD;
 
     // No point if auth isn't enabled — just redirect. Multi-user is always "enabled".
     if (!multiUser && !authPassword) {
@@ -429,10 +429,10 @@ export function registerSystemRoutes(
   });
 
   // ═══════════════════════════════════════════════════════════════
-  // Multi-monitor: span Codeman across all displays
+  // Multi-monitor: span Conclave across all displays
   // ═══════════════════════════════════════════════════════════════
 
-  // Spawn scripts/span-codeman.sh, which opens a fresh, maximized browser --app
+  // Spawn scripts/span-conclave.sh, which opens a fresh, maximized browser --app
   // window sized to the union of all displays — so in-page floating session
   // panels can be dragged across the physical monitor seam. macOS only; needs
   // the one-time "Displays have separate Spaces" OFF prerequisite (see script).
@@ -448,15 +448,15 @@ export function registerSystemRoutes(
         .send(
           createErrorResponse(
             ApiErrorCode.INVALID_INPUT,
-            'Multi-monitor spanning runs on the Codeman server, which is not macOS. ' +
-              'If your monitors are on a remote Mac, run scripts/span-codeman.sh locally on that Mac with this server URL — see the script header for details.'
+            'Multi-monitor spanning runs on the Conclave server, which is not macOS. ' +
+              'If your monitors are on a remote Mac, run scripts/span-conclave.sh locally on that Mac with this server URL — see the script header for details.'
           )
         );
     }
     // Resolve the bundled launcher relative to this module (works from src/ and dist/).
-    const scriptPath = join(dirname(fileURLToPath(import.meta.url)), '../../../scripts/span-codeman.sh');
+    const scriptPath = join(dirname(fileURLToPath(import.meta.url)), '../../../scripts/span-conclave.sh');
     if (!existsSync(scriptPath)) {
-      return reply.code(500).send(createErrorResponse(ApiErrorCode.INTERNAL_ERROR, 'span-codeman.sh not found'));
+      return reply.code(500).send(createErrorResponse(ApiErrorCode.INTERNAL_ERROR, 'span-conclave.sh not found'));
     }
     // Point the spanning window at THIS server (localhost + sanitized port).
     const url = resolveSpanUrl(req.headers.host);
@@ -699,11 +699,11 @@ export function registerSystemRoutes(
   //
   // This exists because DeepSeek ships NO terminal front door: `dsh` on its own
   // can only serve a browser UI or answer one headless task, and the agent a
-  // Codeman pane runs is always a plugin the user installed. Without this the
+  // Conclave pane runs is always a plugin the user installed. Without this the
   // mode's first-run experience is a dead Run button and a paragraph of shell
   // instructions.
   //
-  // It is the only endpoint in Codeman that installs third-party code, so it is
+  // It is the only endpoint in Conclave that installs third-party code, so it is
   // fenced accordingly:
   //   - the privileged grant is required in multi-user mode (same bar as a
   //     `shell` session, which can already do strictly more);
@@ -977,7 +977,7 @@ export function registerSystemRoutes(
         totalCost: session.totalCost,
       }));
 
-    // Run-summary trackers are keyed by Codeman session id → filter by that session's owner.
+    // Run-summary trackers are keyed by Conclave session id → filter by that session's owner.
     const runSummaries = Array.from(ctx.runSummaryTrackers.entries())
       .filter(([id]) => canAccessOwned(user, ctx.sessions.get(id)?.owner))
       .map(([, tracker]) => tracker.getSummary());
@@ -1134,15 +1134,15 @@ export function registerSystemRoutes(
     // COD-55: enabling the Cloudflare tunnel publishes the whole app (full terminal
     // control = effectively RCE) to a public *.trycloudflare.com URL. Because the
     // tunnel binds to loopback, server.ts's non-loopback bind guard never trips, and
-    // with no CODEMAN_PASSWORD the auth middleware is inactive — so the tunnel URL is
+    // with no CONCLAVE_PASSWORD the auth middleware is inactive — so the tunnel URL is
     // unauthenticated. Refuse to start a tunnel unless auth is configured OR exposure
-    // is acknowledged: either the CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL opt-in, or an
+    // is acknowledged: either the CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL opt-in, or an
     // explicit per-request `acknowledgeUnauthTunnel:true` (the UI sends this after a
     // confirm dialog). This keeps curl/API/CLI callers protected by default while
     // letting an operator opt in from the browser without setting the env var.
     // Guard runs BEFORE persisting so a refused tunnelEnabled:true is not saved.
-    // The tunnel opt-in is CODEMAN_ALLOW_UNAUTHENTICATED_TUNNEL / --allow-unauthenticated-tunnel,
-    // never the network one (#706): install.sh writes CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK
+    // The tunnel opt-in is CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL / --allow-unauthenticated-tunnel,
+    // never the network one (#706): install.sh writes CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK
     // for every passwordless LAN install, and that acknowledges the LAN bind only.
     // Decided ONCE per request, whether or not the tunnel is running now, and required again
     // where the tunnel is really started below: the settings file awaits in between leave room
@@ -1241,7 +1241,7 @@ export function registerSystemRoutes(
       // ACTIVE Claude session's settings.local.json so live % started flowing
       // without a new session. That disk write was the bug fixed 2026-08-31 (it
       // took precedence over the user's own statusline for ANY `claude` run in
-      // that directory, including outside Codeman, with no way to undo it).
+      // that directory, including outside Conclave, with no way to undo it).
       // Collection is now decided by TmuxManager.createSession/respawnPane reading
       // `showPlanUsageLimits` FRESH from settings.json at spawn time — no
       // per-session field, no per-request threading through cron/Ralph-loop/
@@ -1263,9 +1263,9 @@ export function registerSystemRoutes(
           // acknowledged via the tunnel opt-in or the per-request UI confirmation.
           if (!isLoginConfigured()) {
             console.warn(
-              '⚠️  [tunnel] Starting an UNAUTHENTICATED public Cloudflare tunnel — no CODEMAN_PASSWORD set. ' +
+              '⚠️  [tunnel] Starting an UNAUTHENTICATED public Cloudflare tunnel — no CONCLAVE_PASSWORD set. ' +
                 'Anyone with the tunnel URL gets full terminal control (effectively RCE). ' +
-                'Set CODEMAN_PASSWORD to require login.'
+                'Set CONCLAVE_PASSWORD to require login.'
             );
           }
           ctx.tunnelManager.start(ctx.port, ctx.https);
@@ -1580,7 +1580,7 @@ export function registerSystemRoutes(
       ext = map[ctMatch[1].toLowerCase()] ?? ext;
     }
 
-    // Save to ~/.codeman/screenshots/
+    // Save to ~/.conclave/screenshots/
     if (!existsSync(SCREENSHOTS_DIR)) {
       mkdirSync(SCREENSHOTS_DIR, { recursive: true });
     }

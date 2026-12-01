@@ -336,7 +336,7 @@ describe('popups and commands that change what Enter does (codex rust-v0.162.0 b
   ])('refuses %j before typing (trigger %s)', async (message, trigger) => {
     expect(composerTriggerRefusal(message, CODEX)).toContain(`"${trigger}"`);
     await expect(store.stage(target, 'alice', message)).rejects.toThrow(
-      trigger === '/' || trigger === '!' ? /codeman agent send/ : /completion popup/
+      trigger === '/' || trigger === '!' ? /conclave agent send/ : /completion popup/
     );
     expect(writes).toEqual([]);
   });

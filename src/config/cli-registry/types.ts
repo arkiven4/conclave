@@ -1,6 +1,6 @@
 /**
  * @fileoverview Type definitions for the CLI registry — the single source of truth for
- * which agent CLIs Codeman supports and how each one is discovered, launched and treated.
+ * which agent CLIs Conclave supports and how each one is discovered, launched and treated.
  *
  * This replaces the hard-coded `SessionMode` union and the ~123 per-mode branches that grew
  * out of it. The guiding rule: NO code may branch on a CLI's id. Behaviour that genuinely
@@ -31,22 +31,22 @@ export type EngineValue =
   | 'effortSettingsJson'
   /** The Discord bridge's startup hint, passed to Claude as `--append-system-prompt`. */
   | 'appendSystemPrompt'
-  /** AgentMeet: path of the agent's frozen snapshot file for this session (src/agents/snapshot.ts). */
+  /** Conclave: path of the agent's frozen snapshot file for this session (src/agents/snapshot.ts). */
   | 'agentSnapshotFile'
-  /** AgentMeet: path of the session's `--mcp-config` file (the codeman MCP server with the agent tools). */
+  /** Conclave: path of the session's `--mcp-config` file (the conclave MCP server with the agent tools). */
   | 'agentMcpConfigFile'
-  /** AgentMeet: `@<path>` of the session's copilot `--additional-mcp-config` file. */
+  /** Conclave: `@<path>` of the session's copilot `--additional-mcp-config` file. */
   | 'agentMcpCopilotConfigArg'
-  /** AgentMeet: `-c` overrides adding the codeman MCP server for CLIs that take TOML config per launch (codex). */
+  /** Conclave: `-c` overrides adding the conclave MCP server for CLIs that take TOML config per launch (codex). */
   | 'agentMcpTomlCommand'
   | 'agentMcpTomlArgs'
   | 'agentMcpTomlEnvVars'
-  /** AgentMeet: codex `--config hooks.Stop=[…]` value running agentStopHookCommand(). */
+  /** Conclave: codex `--config hooks.Stop=[…]` value running agentStopHookCommand(). */
   | 'agentStopHookToml'
-  /** AgentMeet: path of the session's opencode-format config file adding the agentmeet MCP server (`OPENCODE_CONFIG`). */
+  /** Conclave: path of the session's opencode-format config file adding the conclave MCP server (`OPENCODE_CONFIG`). */
   | 'agentMcpOpencodeConfigFile'
-  /** `sessionId` prefixed `codeman_<id>` — codex's unique per-pane rollout originator. */
-  | 'codemanPrefixedSessionId'
+  /** `sessionId` prefixed `conclave_<id>` — codex's unique per-pane rollout originator. */
+  | 'conclavePrefixedSessionId'
   /**
    * For a launcher CLI (`discovery.launcherProfile`), the target to launch when the caller
    * named none — deepseek's default `dsh` profile. Resolved at spawn time, never frozen
@@ -88,7 +88,7 @@ export type QuoteStyle = 'auto' | 'bare' | 'double' | 'single';
 /**
  * Workspace-relative directories an agent CLI scans for project skills. A closed list
  * rather than a free path: the value decides where the server WRITES, and
- * `~/.codeman/clis.json` can set it, so it must never be able to name `..` or an
+ * `~/.conclave/clis.json` can set it, so it must never be able to name `..` or an
  * absolute path.
  */
 export type AgentSkillDir = '.claude/skills' | '.agents/skills';
@@ -372,7 +372,7 @@ export interface CliCapabilities {
   /**
    * How to read this CLI's own TUI for whether it is mid-turn.
    *
-   * Codeman infers a working agent from the pane, so the two strings it needs are the
+   * Conclave infers a working agent from the pane, so the two strings it needs are the
    * ones that differ per CLI: the glyph on the composer row, and the status line the CLI
    * draws while a turn runs. Holding them here is what lets a non-Claude CLI report work
    * at all — `external` used to gate the whole detector, so every external CLI reported
@@ -382,7 +382,7 @@ export interface CliCapabilities {
    * turn ended, because a CLI redraws its composer throughout a turn. `workingLine` is
    * the evidence, and `_confirmIdle` consults it before believing the pane went quiet.
    *
-   * An entry that omits this field keeps Codeman's historical behaviour: the Claude glyph
+   * An entry that omits this field keeps Conclave's historical behaviour: the Claude glyph
    * arms the confirmation and the Claude working line answers it. Leave it out for a CLI
    * whose TUI nobody has characterised, and its sessions report work exactly as before.
    */
@@ -394,7 +394,7 @@ export interface CliCapabilities {
     /**
      * Source of a regex matching the row this CLI draws while work it started in the
      * background is still running, e.g. Claude's `· 1 monitor ·` footer chip or Codex's
-     * `1 background terminal running · /ps to view`. Capture group 1 is the label Codeman
+     * `1 background terminal running · /ps to view`. Capture group 1 is the label Conclave
      * shows, and the whole match stands in when the pattern declares no group. A CLI that
      * omits this reports no background work, which is what every CLI did before the field
      * existed.
@@ -424,7 +424,7 @@ export interface CliCapabilities {
     awaitingLine?: string;
     /**
      * Source of a regex matching the dialog this CLI draws when it stops and waits for the
-     * user to answer something (an approval, a question, a trust prompt): Codeman reads
+     * user to answer something (an approval, a question, a trust prompt): Conclave reads
      * such a pane as BLOCKED, with the same red "needs you" alert, push, webhook and
      * `blocked` wait signal a Claude `permission_prompt` hook raises. It is the source of
      * that state for a CLI with no hook of its own (`hooks: 'none'`); a CLI whose hooks
@@ -435,7 +435,7 @@ export interface CliCapabilities {
      * end of the window (no `m` flag: `$` is the last row). It must anchor on chrome
      * only that CLI draws, at the FOOT of the screen, where a dialog replaces the
      * composer: the text above is the agent's own, and it can print anything. A forged
-     * match may cost a false alert and nothing else, because Codeman never answers such a
+     * match may cost a false alert and nothing else, because Conclave never answers such a
      * dialog. See `isBlockedScreen()` in `session-activity.ts`.
      *
      * A CLI that omits it is never blocked from the screen, which is what every CLI was
@@ -506,7 +506,7 @@ export interface CliCapabilities {
    */
   transcriptGutter?: number;
   /**
-   * Literal text the TUI draws once its composer can take a prompt — what `codeman agent
+   * Literal text the TUI draws once its composer can take a prompt — what `conclave agent
    * spawn` waits for (a `wait-output` match) before it calls a worker ready.
    *
    * Deliberately NOT `workDetect.promptGlyph`: claude's `❯` also marks the selected row
@@ -517,7 +517,7 @@ export interface CliCapabilities {
    */
   composerReadyMark?: string;
   /**
-   * AgentMeet learning review (src/agents/review.ts). argv templates, spawned WITHOUT a shell; each
+   * Conclave learning review (src/agents/review.ts). argv templates, spawned WITHOUT a shell; each
    * element is a literal or exactly one placeholder: `{resumeId}` `{prompt}` `{mcpConfig}`.
    * `fork` resumes a COPY of the live conversation (claude `--fork-session`); `oneShot` runs a
    * fresh headless prompt and must print the answer on stdout. `modelArgs` (with `{model}`) is
@@ -525,19 +525,19 @@ export interface CliCapabilities {
    */
   review?: { fork?: string[]; oneShot?: string[]; modelArgs?: string[] };
   /**
-   * AgentMeet: for a CLI that reads MCP servers only from its user-level config (no per-launch flag),
-   * the CLI's own argv to add and remove the `agentmeet` server there. `{server}` is one token, the
+   * Conclave: for a CLI that reads MCP servers only from its user-level config (no per-launch flag),
+   * the CLI's own argv to add and remove the `conclave` server there. `{server}` is one token, the
    * server command plus its args are spliced in where `{serverArgv}` stands. Run only on the user's
    * explicit opt-in (POST /api/agents/cli-mcp); `mcpConfig.path` is backed up first.
    */
   agentMcpRegister?: { add: string[]; remove: string[]; allow?: { path: string; entry: string } };
   /**
-   * AgentMeet: how an AGENT session of this CLI reports the end of a turn to POST /api/hook-event
+   * Conclave: how an AGENT session of this CLI reports the end of a turn to POST /api/hook-event
    * (event `stop`), so `wait until=stop` works without reading the screen.
    *   'launch'          — per-launch argv (codex: `--config hooks.Stop=…` + `--dangerously-bypass-hook-trust`,
    *                       owner decision 2026-11-29), nothing written.
    *   'agy-hooks-json'  — a `Stop` hook added to `<workspace>/.agents/hooks.json` (add-only, marker key).
-   *   'opencode-plugin' — `<workspace>/.opencode/plugin/agentmeet-turn-end.js` on `session.idle`.
+   *   'opencode-plugin' — `<workspace>/.opencode/plugin/conclave-turn-end.js` on `session.idle`.
    * Only sessions started as an agent count (`sessionHookOptions` checks), never adopted/remote/docker.
    */
   agentStopHook?: 'launch' | 'agy-hooks-json' | 'opencode-plugin' | 'cursor-hooks-json';
@@ -549,11 +549,11 @@ export interface CliCapabilities {
    * ⚠️ A TRI-STATE, not a boolean, because for one CLI this is a per-SESSION question:
    *   'none'       — no hook signals, ever (every external CLI, and `shell`). A CLI can
    *                  still report approval dialogs alone through `approvalHookFile` below.
-   *   'always'     — the CLI installs Codeman's hooks (claude). Every consumer reads this
+   *   'always'     — the CLI installs Conclave's hooks (claude). Every consumer reads this
    *                  as Claude's FULL hook set: `stop`, `idle_prompt`, answerable inbox
    *                  items, and a `.claude/settings.local.json` block in the workspace.
    *   'supervised' — the CLI REPORTS its own idle/working/blocked state to a supervisor
-   *                  over a generic env-gated contract, and Codeman is that supervisor
+   *                  over a generic env-gated contract, and Conclave is that supervisor
    *                  (deepseek, via deepseek-status-shim.ts). Definitive rather than
    *                  inferred, so it earns real signals — but the session can disarm the
    *                  bridge (`deepSeekConfig.statusReporting: false`), and a docker or
@@ -566,7 +566,7 @@ export interface CliCapabilities {
    */
   hooks: 'none' | 'always' | 'supervised';
   /**
-   * The hook MODULE Codeman installs into the workspace of a CLI that reports its
+   * The hook MODULE Conclave installs into the workspace of a CLI that reports its
    * approval dialogs, and nothing else, through hooks. Independent of `hooks` above.
    *
    * omp is the case that exists today: it loads `<cwd>/.claude/hooks/pre/*.ts`, and the
@@ -636,7 +636,7 @@ export interface CliCapabilities {
    * 'version-gated' forwards from `minVersion` on; 'always' forwards at any version. Either
    * forwarding mode applies only while the CLI has mouse tracking on (`cliMouseTracking`).
    * Read by the browser's gate (`_shouldForwardWheelToApp` in terminal-ui.js) through
-   * `window.__codemanWheelForward`, which the server builds from this field for every CLI
+   * `window.__conclaveWheelForward`, which the server builds from this field for every CLI
    * whose mode is not `never`, disabled ones included (their running sessions stay open).
    *
    * ⚠️ 'version-gated' needs the session's `cliVersion`, and the server probes a version only
@@ -653,7 +653,7 @@ export interface CliCapabilities {
    * The CLI pages its OWN transcript on PageUp/PageDown, so a wheel or touch scroll over
    * a pane with no local history can be turned into those keys instead of doing nothing
    * (`_maybePageCliTranscript` in terminal-ui.js). Read by the frontend through
-   * `window.__codemanTranscriptPageKeys`, which the server builds from this field.
+   * `window.__conclaveTranscriptPageKeys`, which the server builds from this field.
    *
    * ⚠ NOT wheel forwarding. `wheelForward` above sends SGR mouse wheel REPORTS; this sends
    * plain keys, and only when the local buffer is hollow (normal buffer, `baseY === 0`).
@@ -668,7 +668,7 @@ export interface CliCapabilities {
    * main screen), so while a phone's on-screen keyboard is up the browser keeps
    * the PTY's rows and scrolls the view instead of resizing (`keyboardHoldsRows`,
    * terminal-ui.js `_keyboardHoldEligible`). Read by the frontend through
-   * `window.__codemanKeyboardHoldModes`, which the server builds from this field.
+   * `window.__conclaveKeyboardHoldModes`, which the server builds from this field.
    *
    * Why it exists: every PTY height change makes Claude Code's inline renderer
    * clear the screen and reprint only the tail that fits (#672). Measured on
@@ -709,17 +709,17 @@ export interface CliCapabilities {
   respawn: boolean;
   effort: boolean;
   /**
-   * Codeman may write its agent skill (`skills/codeman`) into this CLI's workspace and
+   * Conclave may write its agent skill (`skills/conclave`) into this CLI's workspace and
    * seed its per-session preamble (behind the synced `agentSkillEnabled` setting,
    * add-only, marker-owned). Where it lands comes from `agentSkillDir` below.
    */
   agentSkillInjection: boolean;
   /**
    * The workspace-relative directory this CLI scans for project skills, so the skill
-   * lands at `<workspace>/<agentSkillDir>/codeman/SKILL.md` where the CLI discovers it.
+   * lands at `<workspace>/<agentSkillDir>/conclave/SKILL.md` where the CLI discovers it.
    * Measured per CLI. Absent with `agentSkillInjection: true` means Claude Code's
    * `.claude/skills`, which is what the boolean meant before this field existed, so a
-   * `~/.codeman/clis.json` written against the old schema keeps its behaviour.
+   * `~/.conclave/clis.json` written against the old schema keeps its behaviour.
    */
   agentSkillDir?: AgentSkillDir;
   statusLineTelemetry: boolean;
@@ -845,7 +845,7 @@ export interface CliCapabilities {
    *
    * `relocation` names the env var the CLI itself reads to move that file (codex's
    * `CODEX_HOME`, claude's `CLAUDE_CONFIG_DIR`, opencode's `XDG_CONFIG_HOME`). When the SERVER
-   * process env (what the CLIs Codeman spawns inherit) sets it to an absolute directory, the
+   * process env (what the CLIs Conclave spawns inherit) sets it to an absolute directory, the
    * file is `<that dir>/<relocation.path>` instead; set to anything else, the target is
    * reported `skipped` rather than written somewhere the CLI never reads. Absent = the file
    * only follows `$HOME`.
@@ -891,7 +891,7 @@ export interface CliCapabilities {
    * `{modelId}` is the chosen model id. Writing the config file is not enough
    * for pi and omp (`--model custom/<id>`, or the CLI stays on its own default
    * provider and reports "No API key found for the selected model") or for
-   * grok (`--model codeman-custom`, the `[model.<name>]` block the config
+   * grok (`--model conclave-custom`, the `[model.<name>]` block the config
    * declares), and codex carries its bare selected id (`{modelId}`, an id the
    * entry's `model` token pattern must be able to carry). Absent = the config
    * alone selects the model (claude's env vars, opencode's blob). Applied by
@@ -1029,7 +1029,7 @@ export interface CliOverlays {
    * declare it when the normal `command` would be REFUSED as root: claude's carries
    * `--dangerously-skip-permissions`, which Claude Code rejects outright under root, and
    * the rejection is visible only inside the container, so the pane dies with no clue on
-   * the outside. Codeman's own base image runs a non-root user and never selects this; an
+   * the outside. Conclave's own base image runs a non-root user and never selects this; an
    * ADOPTED container belongs to its owner and is frequently root. Absent = use `command`.
    */
   docker?: { command?: string; rootCommand?: string } | { disabled: true };
@@ -1064,7 +1064,7 @@ export interface CliOverlays {
  * being verified (a mobile/browser suite the CI gate cannot see). `shortBadge` graduated out of
  * this list (docs/cli-enable-disable-plan.md, Phase 2): `GET /api/clis` reads it for the
  * CLI-management Settings list, and so did `capabilities.wheelForward`, which the browser's wheel
- * gate reads through `window.__codemanWheelForward`.
+ * gate reads through `window.__conclaveWheelForward`.
  *
  * They are declared now because each entry should describe its CLI completely, and because
  * transcribing them while the hand-written source is still on screen is when the values are
@@ -1103,7 +1103,7 @@ export interface CliEntry {
 }
 
 /**
- * The on-disk shape of ~/.codeman/clis.json — overrides and custom entries only, never the
+ * The on-disk shape of ~/.conclave/clis.json — overrides and custom entries only, never the
  * full catalog. Small and hand-readable by design.
  *
  * ⚠️ READ-ONLY in this build. Nothing here writes this file: there is no settings UI and no

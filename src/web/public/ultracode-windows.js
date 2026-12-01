@@ -9,7 +9,7 @@
  * a small floating window pops up
  * for each ACTIVE ultracode/Workflow run (status not completed/killed/failed),
  * mirroring the live agent grid, and is connected by a glowing line to the
- * Codeman tab whose `claudeSessionId` matches the run's `sessionUuid` — the same
+ * Conclave tab whose `claudeSessionId` matches the run's `sessionUuid` — the same
  * line idiom subagent windows use. The window auto-closes a few seconds after
  * its run finishes; an explicitly-closed run is remembered and never re-pops.
  *
@@ -23,14 +23,14 @@
  * `_appendUltracodeConnectionLines` at the end of its render pass), so both the
  * subagent and ultracode lines live in one batched read→write reflow pass.
  *
- * @mixin Extends CodemanApp.prototype via Object.assign
+ * @mixin Extends ConclaveApp.prototype via Object.assign
  * @dependency subagent-windows.js (makeWindowDraggable, updateConnectionLines, #connectionLines)
  * @dependency ultracode-panel.js (workflowRuns/workflowRunDetails, _workflowAgentCardHtml, _fmtNum)
  * @loadorder 15.5 (after subagent-windows.js — needs makeWindowDraggable at runtime)
  */
-/* global CodemanApp, escapeHtml */
+/* global ConclaveApp, escapeHtml */
 
-Object.assign(CodemanApp.prototype, {
+Object.assign(ConclaveApp.prototype, {
   /** Lazily seed the floating-window state maps (constructor also seeds them). */
   _ensureUltracodeWindowState() {
     if (!this.ultracodeWindows) this.ultracodeWindows = new Map(); // runId -> { element, parentSessionId, dragListeners }
@@ -55,7 +55,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /**
-   * Resolve which Codeman tab a run belongs to: the session whose
+   * Resolve which Conclave tab a run belongs to: the session whose
    * `claudeSessionId` equals the run's `sessionUuid` (the path segment the watcher
    * captured). Falls back to the active session so the line still lands somewhere.
    */

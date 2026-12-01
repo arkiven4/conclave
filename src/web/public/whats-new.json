@@ -8,6 +8,6 @@
     "An open tab after a restart no longer locks everyone out (#838)",
     "Missing lines above the live screen can be fetched again (#815, fixes #814)",
     "An agent that exited is seen again on tmux 3.8 (#840)",
-    "`codeman tui` takes its window size back (#853)"
+    "`conclave tui` takes its window size back (#853)"
   ]
 }

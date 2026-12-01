@@ -1,6 +1,6 @@
-# Terminal UI (`codeman tui`)
+# Terminal UI (`conclave tui`)
 
-`codeman tui` is a full-screen dashboard for your Codeman sessions, in the terminal.
+`conclave tui` is a full-screen dashboard for your Conclave sessions, in the terminal.
 It shows every session grouped by whether it needs you, lets you answer a permission
 dialog or send a prompt without switching anywhere, and puts you inside a session's
 tmux pane with one keystroke.
@@ -15,10 +15,10 @@ tmux rather than proxying bytes.
 ## Starting it
 
 ```bash
-codeman tui              # the dashboard
-codeman tui --list       # print the numbered session list and exit
-codeman tui 2            # attach straight to session 2 of that list
-codeman tui api-docs     # attach straight to the live session named api-docs
+conclave tui              # the dashboard
+conclave tui --list       # print the numbered session list and exit
+conclave tui 2            # attach straight to session 2 of that list
+conclave tui api-docs     # attach straight to the live session named api-docs
 ```
 
 The two fast paths are the scriptable ones.
@@ -29,9 +29,9 @@ What it needs:
 
 | Needs | What you get |
 | --- | --- |
-| **Full features** | A running Codeman server (states, approvals, preview, prompts, search, digest). The TUI finds it the way `codeman attach` does: `CODEMAN_API_URL`, else loopback on `CODEMAN_PORT` for this `CODEMAN_INSTANCE`. The self-signed certificate an `--https` install generates is accepted, as it is everywhere else in the CLI. |
-| **Server down** | It still starts, in **degraded mode**: sessions are enumerated straight from `tmux -L codeman` plus a read-only peek at `state.json`, and attach is the only verb. See [Troubleshooting](#troubleshooting). |
-| **A terminal** | `codeman tui` refuses to run when stdin/stdout are not a TTY, and says to use `--list` instead. A cron job or a pipe therefore fails loudly rather than emitting escape codes into a log. |
+| **Full features** | A running Conclave server (states, approvals, preview, prompts, search, digest). The TUI finds it the way `conclave attach` does: `CONCLAVE_API_URL`, else loopback on `CONCLAVE_PORT` for this `CONCLAVE_INSTANCE`. The self-signed certificate an `--https` install generates is accepted, as it is everywhere else in the CLI. |
+| **Server down** | It still starts, in **degraded mode**: sessions are enumerated straight from `tmux -L conclave` plus a read-only peek at `state.json`, and attach is the only verb. See [Troubleshooting](#troubleshooting). |
+| **A terminal** | `conclave tui` refuses to run when stdin/stdout are not a TTY, and says to use `--list` instead. A cron job or a pipe therefore fails loudly rather than emitting escape codes into a log. |
 
 ## What it looks like
 
@@ -39,12 +39,12 @@ A real frame at 100x30 (`NO_COLOR`, trailing blank rows trimmed). The selected
 session has a pending permission dialog, so the preview pane leads with the card:
 
 ```
- codeman  ⚠ 2  tnode · v1.19.0 · 5 sessions · 5h 32% · wk 61%                        ? help  q quit
+ conclave  ⚠ 2  tnode · v1.19.0 · 5 sessions · 5h 32% · wk 61%                        ? help  q quit
  NEEDS YOU ─────────────────────────│ w4-api-refactor · claude · /home/you/dev/api · blocked
   1 w6-docs                   ✋ 11m│ ⚠ requests: Bash(git push origin main)
 ▶ 2 w4-api-refactor             ⚠ 2m│   1. Yes
  WORKING ───────────────────────────│   2. Yes, and do not ask again
-  3 w1-codeman                  ∗ 1h│   3. No, tell Claude what to do
+  3 w1-conclave                  ∗ 1h│   3. No, tell Claude what to do
   4 w2-gallery                 ∗ 15m│ y approve · n deny · digit chooses
  IDLE ──────────────────────────────│
   5 w3-promo shell              ○ 2h│ > refactor the api routes onto the shared port interface
@@ -76,20 +76,20 @@ The same world through `--list`:
 ```
   1 waiting w6-docs         /home/you/dev/docs
   2 blocked w4-api-refactor /home/you/dev/api
-  3 working w1-codeman      /home/you/dev/codeman
+  3 working w1-conclave      /home/you/dev/conclave
   4 working w2-gallery      /home/you/dev/gallery
   5 idle    w3-promo        /home/you/dev/promo
   6 done    api-hotfix      /home/you/dev/api
 ```
 
-The numbers are the same on both surfaces, so `codeman tui --list` then
-`codeman tui 4` is one thought.
+The numbers are the same on both surfaces, so `conclave tui --list` then
+`conclave tui 4` is one thought.
 
-A number moves as sessions change state; a name does not. `codeman tui <name>`
+A number moves as sessions change state; a name does not. `conclave tui <name>`
 attaches to the live session whose name is exactly `<name>` (case-sensitive,
 never a prefix, never the folder), so the same line gets you back into the same
 session from any folder or a fresh SSH login. Digits only always mean a list
-number. Session names are not unique in Codeman, so when two live sessions share
+number. Session names are not unique in Conclave, so when two live sessions share
 the name it refuses and prints their numbers instead of guessing; a name only a
 RECENT row carries says the session has finished. Both refusals are printed
 before the terminal check, so a script can tell them apart without a TTY.
@@ -114,7 +114,7 @@ That is the ordering the web home screens already use.
 
 The cursor sticks to a **session**, not a row number, so a session that jumps to
 NEEDS YOU does not drag your selection with it. The number beside each row is what
-`1-9` and `codeman tui <n>` mean, and it is renumbered on every re-sort.
+`1-9` and `conclave tui <n>` mean, and it is renumbered on every re-sort.
 
 When a new dialog appears, the terminal bell rings once, for that dialog only: the
 same item announced twice does not ring twice.
@@ -189,7 +189,7 @@ capital `D` to `choose-client`), and once corrected it still failed for anyone w
 kept Ctrl held, because that sends `Ctrl+D`, which tmux leaves unbound. So the TUI
 claims `F1` in tmux's prefix-less key table for the length of the attach and gives
 it back afterwards. The held-Ctrl chord (`Ctrl+B Ctrl+D`) works too, as the TUI
-claims it for the attach as well. Plain `Ctrl+B d` does not: on Codeman's socket
+claims it for the attach as well. Plain `Ctrl+B d` does not: on Conclave's socket
 the prefix table holds nothing but `send-prefix`, because the browser's terminals
 are tmux clients on the same server and must not be able to `switch-client` or
 `detach-client` themselves (`src/tmux-prefix-table.ts`).
@@ -198,7 +198,7 @@ You do not have to remember any of it. For as long as the attach lasts the pane
 wears a bar across the top:
 
 ```
- 1 w3-codeman-…  2 w4-codeman-…  3 testcase …     alt+1-9 switch · F1 back to the codeman dashboard
+ 1 w3-conclave-…  2 w4-conclave-…  3 testcase …     alt+1-9 switch · F1 back to the conclave dashboard
 ```
 
 That is the **session strip**: the other sessions stay visible from inside a pane,
@@ -210,7 +210,7 @@ tab's pane still receives the Esc and the digit). With
 more sessions than fit, the strip shows a window around the current one and marks
 each cut end with `…`; the way-out hint is measured first and always keeps its space.
 
-Codeman keeps the status bar off on its panes (the web UI carries that information
+Conclave keeps the status bar off on its panes (the web UI carries that information
 around the terminal instead), so the TUI turns it on for the attach and puts it back
 exactly as it was on detach, along with each window's size. Every session the strip
 can switch to is dressed and sized the same way, so switching is instant and lands
@@ -222,12 +222,12 @@ size, and your terminal shows a smaller pane. Type, paste or resize your termina
 the window fills it again; type in the tab, or press its Redraw, and the tab gets it
 back. A tab that only opens the session at the size it already had changes nothing.
 The TUI does this with one hook on each session it dressed (`client-active[91]`) and
-two session options naming your terminal and the TUI process (`@codeman-tui-follow`,
-`@codeman-tui-follow-pid`), and removes all three on detach. It sets nothing on a
+two session options naming your terminal and the TUI process (`@conclave-tui-follow`,
+`@conclave-tui-follow-pid`), and removes all three on detach. It sets nothing on a
 session where you have a hook of your own at that index, or anywhere while you have
 a global `client-active` hook, which a session hook would hide. A TUI that was killed
 while attached (a closed window, a dropped SSH) leaves them behind; the next
-`codeman tui`, including `codeman tui <n>`, removes them before it attaches. tmux
+`conclave tui`, including `conclave tui <n>`, removes them before it attaches. tmux
 older than 3.3 has no `client-active` hook, so there the pane stays at the browser's
 size until you detach and attach again.
 
@@ -240,9 +240,9 @@ Three cases:
 
 | Where you are | What happens |
 | --- | --- |
-| Not in tmux | `tmux -L codeman attach-session` |
-| Already in tmux on Codeman's socket | `switch-client`, so you do not nest |
-| In tmux on a **different** socket | Refused, with an explanation: detach from that tmux first, then run `codeman tui` again |
+| Not in tmux | `tmux -L conclave attach-session` |
+| Already in tmux on Conclave's socket | `switch-client`, so you do not nest |
+| In tmux on a **different** socket | Refused, with an explanation: detach from that tmux first, then run `conclave tui` again |
 
 A direct-PTY session has no pane to attach to, and says so.
 
@@ -259,7 +259,7 @@ history row, and never the session the TUI itself is running in.
 ## Over SSH, and on a phone
 
 The TUI is an ordinary terminal program with no local dependencies beyond tmux, so
-`ssh box` then `codeman tui` works exactly like running it locally. There is no
+`ssh box` then `conclave tui` works exactly like running it locally. There is no
 separate remote mode.
 
 Below 72 columns (Termius, an iPhone in portrait) the preview pane is dropped and
@@ -270,30 +270,30 @@ immediately; there is no mode flag to set.
 
 ## Troubleshooting
 
-**"The Codeman server rejected these credentials."** The server has
-`CODEMAN_PASSWORD` set. Export `CODEMAN_PASSWORD` (and `CODEMAN_USERNAME` if it is
-not `admin`), or put them in the data dir's `.env` (`~/.codeman/.env`), which is
-where `codeman attach` already reads them from.
+**"The Conclave server rejected these credentials."** The server has
+`CONCLAVE_PASSWORD` set. Export `CONCLAVE_PASSWORD` (and `CONCLAVE_USERNAME` if it is
+not `admin`), or put them in the data dir's `.env` (`~/.conclave/.env`), which is
+where `conclave attach` already reads them from.
 
 **`server not running: attach only`** in a yellow banner. Nothing answered on the
 expected port, so the TUI fell back to enumerating tmux. You get names and attach;
 you do not get states, approvals or previews, because those only exist on the
-server. Start the server (`codeman web -d`, or `systemctl --user start codeman-web`)
+server. Start the server (`conclave web -d`, or `systemctl --user start conclave-web`)
 and the banner clears on its own: the TUI keeps re-probing.
 
 **It found the wrong server, or none.** Discovery is instance-scoped. A beta
-instance (`CODEMAN_INSTANCE=beta`) has its own data dir *and* its own tmux socket,
-so its TUI sees only its own sessions. Set `CODEMAN_PORT` or `CODEMAN_API_URL`
+instance (`CONCLAVE_INSTANCE=beta`) has its own data dir *and* its own tmux socket,
+so its TUI sees only its own sessions. Set `CONCLAVE_PORT` or `CONCLAVE_API_URL`
 explicitly when you run more than one.
 
 **"this terminal is already inside tmux on socket ..."** You are in a tmux session
-on a socket that is not Codeman's, so attaching would nest two multiplexers whose
-prefix keys collide. Detach from that tmux and run `codeman tui` from outside.
+on a socket that is not Conclave's, so attaching would nest two multiplexers whose
+prefix keys collide. Detach from that tmux and run `conclave tui` from outside.
 
 **Boxes and glyphs render as garbage.** The TUI picks a glyph tier from the
 environment: no `TERM` (or `dumb`), or a non-UTF-8 locale, gets the ASCII set
 (`[!] [w] [*] [-]`, `+`/`-`/`|` frames). Force it either way with
-`CODEMAN_TUI_GLYPHS=ascii|unicode|nerd`.
+`CONCLAVE_TUI_GLYPHS=ascii|unicode|nerd`.
 
 **Colors.** Standard `NO_COLOR` / `FORCE_COLOR` handling (chalk's, the same as the
 rest of the CLI). Under `NO_COLOR` the frame is cursor addressing and text only,
@@ -301,7 +301,7 @@ and the preview's own colors are stripped too, so a session's output cannot repa
 the dashboard.
 
 **It refuses to open at all**, saying it needs an interactive terminal. stdout or
-stdin is not a TTY. That is the guard: use `codeman tui --list`.
+stdin is not a TTY. That is the guard: use `conclave tui --list`.
 
 ## Related
 

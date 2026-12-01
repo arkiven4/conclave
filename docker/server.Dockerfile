@@ -1,14 +1,14 @@
 # syntax=docker/dockerfile:1
 
 # Build the application from the checkout supplied as the Docker build context.
-# No published Codeman application image is required.
+# No published Conclave application image is required.
 FROM node:22-bookworm-slim AS build
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 make g++ \
  && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /opt/codeman
+WORKDIR /opt/conclave
 
 COPY . .
 
@@ -24,7 +24,7 @@ RUN npm ci \
 # docker/docker-compose.yaml. It does not run a Docker daemon in this container.
 FROM node:22-bookworm-slim
 
-ARG CODEMAN_RUNTIME_USER=codeman
+ARG CONCLAVE_RUNTIME_USER=conclave
 ARG PUID=1000
 ARG PGID=1000
 
@@ -60,25 +60,25 @@ RUN apt-get update \
 # and `docker build` all work here against a mounted host socket).
 #
 # buildx is copied on purpose. `scripts/build-agent-image.mjs` shells out to
-# `docker build` — Codeman auto-builds the agent image on the first Docker case —
+# `docker build` — Conclave auto-builds the agent image on the first Docker case —
 # and without the plugin that silently falls back to the CLASSIC builder, which
 # Docker has deprecated and will eventually drop. `docker-compose` is NOT copied:
-# Codeman never shells out to it.
+# Conclave never shells out to it.
 COPY --from=docker:29-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker:29-cli \
      /usr/local/libexec/docker/cli-plugins/docker-buildx \
      /usr/local/libexec/docker/cli-plugins/docker-buildx
 
 # GitHub CLI and Azure CLI (with the azure-devops extension), so a user can sign
-# this container in to GitHub and Azure DevOps from a Codeman shell session and
+# this container in to GitHub and Azure DevOps from a Conclave shell session and
 # then clone PRIVATE repositories, both from that session and through Add Case
-# -> Clone Repo. Codeman still collects no Git credentials itself: the clone
+# -> Clone Repo. Conclave still collects no Git credentials itself: the clone
 # path (src/git-clone.ts) only inherits HOME and git's config, so whatever the
 # user signs in to here is what authenticates, and nothing when they have not
 # (the clone then fails fast with AUTH_REQUIRED, exactly as before).
 #
 # Each is OPT-IN and OFF by default: the image is functionally unchanged
-# unless the build gets CODEMAN_INSTALL_GH=1 and/or CODEMAN_INSTALL_AZ=1, which
+# unless the build gets CONCLAVE_INSTALL_GH=1 and/or CONCLAVE_INSTALL_AZ=1, which
 # a deployment sets under `build: args:` in docker-compose.override.yml
 # (docker/README.md, "Private repositories"). Off installs no apt repository,
 # package, extension or credential-helper entry; all that remains is the
@@ -98,21 +98,21 @@ COPY --from=docker:29-cli \
 # the one step a reviewer cannot read in this file. apt reads an ASCII-armoured
 # `.asc` key directly, which is what keeps `gnupg` out of the image.
 #
-# Not pinned, unlike the agent CLIs below: nothing in Codeman depends on a
+# Not pinned, unlike the agent CLIs below: nothing in Conclave depends on a
 # particular gh or az behaviour, so the pinning argument there does not apply.
 # The layer cache still keeps whatever version the first build fetched until a
 # --no-cache rebuild.
-ARG CODEMAN_INSTALL_GH=0
-ARG CODEMAN_INSTALL_AZ=0
+ARG CONCLAVE_INSTALL_GH=0
+ARG CONCLAVE_INSTALL_AZ=0
 RUN set -eux; \
-    for flag in "CODEMAN_INSTALL_GH=${CODEMAN_INSTALL_GH}" "CODEMAN_INSTALL_AZ=${CODEMAN_INSTALL_AZ}"; do \
+    for flag in "CONCLAVE_INSTALL_GH=${CONCLAVE_INSTALL_GH}" "CONCLAVE_INSTALL_AZ=${CONCLAVE_INSTALL_AZ}"; do \
       case "${flag#*=}" in 0|1) ;; *) echo "${flag%%=*} must be 0 or 1, got '${flag#*=}'" >&2; exit 1;; esac; \
     done; \
     codename="$(. /etc/os-release && echo "${VERSION_CODENAME}")"; \
     arch="$(dpkg --print-architecture)"; \
     pkgs=""; \
     install -d -m 0755 /etc/apt/keyrings; \
-    if [ "${CODEMAN_INSTALL_GH}" = 1 ]; then \
+    if [ "${CONCLAVE_INSTALL_GH}" = 1 ]; then \
       curl -fsSL -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
         https://cli.github.com/packages/githubcli-archive-keyring.gpg; \
       chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg; \
@@ -120,7 +120,7 @@ RUN set -eux; \
         > /etc/apt/sources.list.d/github-cli.list; \
       pkgs="${pkgs} gh"; \
     fi; \
-    if [ "${CODEMAN_INSTALL_AZ}" = 1 ]; then \
+    if [ "${CONCLAVE_INSTALL_AZ}" = 1 ]; then \
       curl -fsSL -o /etc/apt/keyrings/microsoft.asc \
         https://packages.microsoft.com/keys/microsoft.asc; \
       chmod go+r /etc/apt/keyrings/microsoft.asc; \
@@ -137,13 +137,13 @@ RUN set -eux; \
 # The azure-devops extension goes into a SYSTEM directory rather than the
 # default ~/.azure/cliextensions: HOME is the application-data bind mount, which
 # hides anything installed there at build time. The directory is handed to the
-# runtime account below (next to /opt/codeman-cli) so `az extension update`
+# runtime account below (next to /opt/conclave-cli) so `az extension update`
 # works from a session. Nothing that runs as root executes from it. It is
 # created even without az, so the chown below does not have to know.
-ENV AZURE_EXTENSION_DIR=/opt/codeman-az-extensions
+ENV AZURE_EXTENSION_DIR=/opt/conclave-az-extensions
 RUN set -eux; \
     install -d -m 0755 "${AZURE_EXTENSION_DIR}"; \
-    if [ "${CODEMAN_INSTALL_AZ}" = 1 ]; then \
+    if [ "${CONCLAVE_INSTALL_AZ}" = 1 ]; then \
       az extension add --name azure-devops --only-show-errors; \
       rm -rf /root/.azure; \
     fi
@@ -159,12 +159,12 @@ RUN set -eux; \
 #                  for both dev.azure.com and the legacy *.visualstudio.com hosts.
 COPY docker/git-credential-azure-cli /usr/local/bin/git-credential-azure-cli
 RUN set -eux; \
-    if [ "${CODEMAN_INSTALL_GH}" = 1 ]; then \
+    if [ "${CONCLAVE_INSTALL_GH}" = 1 ]; then \
       for host in https://github.com https://gist.github.com; do \
         git config --system "credential.${host}.helper" '!/usr/bin/gh auth git-credential'; \
       done; \
     fi; \
-    if [ "${CODEMAN_INSTALL_AZ}" = 1 ]; then \
+    if [ "${CONCLAVE_INSTALL_AZ}" = 1 ]; then \
       chmod 0755 /usr/local/bin/git-credential-azure-cli; \
       for host in https://dev.azure.com 'https://*.visualstudio.com'; do \
         git config --system "credential.${host}.helper" /usr/local/bin/git-credential-azure-cli; \
@@ -175,9 +175,9 @@ RUN set -eux; \
     fi
 
 # Keep credentials out of the image. Users authenticate these CLIs at runtime
-# through Codeman sessions, and the configured host bind mount retains state.
+# through Conclave sessions, and the configured host bind mount retains state.
 #
-# Installed into a DEDICATED prefix, /opt/codeman-cli, not the base image's
+# Installed into a DEDICATED prefix, /opt/conclave-cli, not the base image's
 # default /usr/local. A session needs write access to wherever these CLIs live
 # so it can self-update one in place (observed via Codex's own
 # `npm install -g @openai/codex`, which renames the old package directory
@@ -191,12 +191,12 @@ RUN set -eux; \
 # replacement, even though the file itself stays root-owned, which would let a
 # compromised session arrange for its own script to run as root at the next
 # restart — undoing the "the server itself never runs privileged" guarantee
-# the entrypoint exists to provide. /opt/codeman-cli holds nothing else to
+# the entrypoint exists to provide. /opt/conclave-cli holds nothing else to
 # escalate through, so owning it is exactly the CLI-update access it needs and
 # no more.
 #
 # ⚠️ PINNED ON PURPOSE. Unpinned, the agent CLI versions a user ends up with are
-# a function of WHEN their image was built, not of any commit — so a Codeman
+# a function of WHEN their image was built, not of any commit — so a Conclave
 # release that depends on newer CLI behaviour (the trust-dialog handling is
 # pinned to Claude Code 2.1.252's layout; wheel forwarding to >= 2.1.187) breaks
 # on an older image with no diff anywhere to explain why. In-app updates make
@@ -217,11 +217,11 @@ RUN set -eux; \
 # Proxy Manager MCP), and Codex failed to enable them with "uvx not found". Copied
 # from the pinned upstream image into root-owned /usr/local/bin, never pip-installed.
 COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /uvx /usr/local/bin/
-ENV NPM_CONFIG_PREFIX=/opt/codeman-cli
-ENV PATH=$PATH:/opt/codeman-cli/bin
+ENV NPM_CONFIG_PREFIX=/opt/conclave-cli
+ENV PATH=$PATH:/opt/conclave-cli/bin
 # CLIs installed at runtime (Settings -> CLIs, npm redirected to ~/.local by installEnv()) live on the
 # persistent home mount, so they survive a container recreate. Appended for the same reason as above.
-ENV PATH=$PATH:/home/${CODEMAN_RUNTIME_USER}/.local/bin
+ENV PATH=$PATH:/home/${CONCLAVE_RUNTIME_USER}/.local/bin
 # pnpm is not an agent CLI: it is here because `dsh plugin` (DeepSeek Harness, which
 # this image leaves to be installed at runtime, see SERVER_INTENTIONAL_OMISSIONS in
 # test/docker-agent-image-coverage.test.ts) spawns a literal `pnpm` with no npm
@@ -237,12 +237,12 @@ RUN npm install --global \
       pnpm@12.6.0 \
  && npm cache clean --force
 
-# Keep the web server and every local Codeman session unprivileged. PUID and
+# Keep the web server and every local Conclave session unprivileged. PUID and
 # PGID match the host-owned application-data directory mounted by Compose. The
 # requested GID may not exist in the base image, and a host UID such as 1000 may
 # already belong to the baked `node` account, so handle both cases explicitly.
 #
-# The trailing chown hands the CLI prefix (/opt/codeman-cli, populated above)
+# The trailing chown hands the CLI prefix (/opt/conclave-cli, populated above)
 # to that same account, so a session can self-update one of the CLIs in place.
 # /usr/local stays root-owned throughout — see the comment on the npm install
 # above for why that boundary matters.
@@ -254,14 +254,14 @@ RUN set -eux; \
       exit 1; \
     fi; \
     if ! getent group "${PGID}" >/dev/null; then \
-      groupadd --gid "${PGID}" codeman-runtime; \
+      groupadd --gid "${PGID}" conclave-runtime; \
     fi; \
     existing_user="$(getent passwd "${PUID}" | cut -d: -f1 || true)"; \
     if [ -n "${existing_user}" ]; then \
       usermod \
-        --login "${CODEMAN_RUNTIME_USER}" \
+        --login "${CONCLAVE_RUNTIME_USER}" \
         --gid "${PGID}" \
-        --home "/home/${CODEMAN_RUNTIME_USER}" \
+        --home "/home/${CONCLAVE_RUNTIME_USER}" \
         --move-home \
         --shell /bin/bash \
         "${existing_user}"; \
@@ -270,23 +270,23 @@ RUN set -eux; \
         --uid "${PUID}" \
         --gid "${PGID}" \
         --create-home \
-        --home-dir "/home/${CODEMAN_RUNTIME_USER}" \
+        --home-dir "/home/${CONCLAVE_RUNTIME_USER}" \
         --shell /bin/bash \
-        "${CODEMAN_RUNTIME_USER}"; \
+        "${CONCLAVE_RUNTIME_USER}"; \
     fi; \
-    chown -R "${PUID}:${PGID}" /opt/codeman-cli /opt/codeman-az-extensions
+    chown -R "${PUID}:${PGID}" /opt/conclave-cli /opt/conclave-az-extensions
 
-WORKDIR /opt/codeman
+WORKDIR /opt/conclave
 
-COPY --from=build /opt/codeman /opt/codeman
+COPY --from=build /opt/conclave /opt/conclave
 
-# CODEMAN_IN_CONTAINER tells the self-updater it must restart by exiting rather
+# CONCLAVE_IN_CONTAINER tells the self-updater it must restart by exiting rather
 # than by asking an init system that is not here (src/web/self-update.ts).
 # NODE_ENV stays `production`; the updater passes `npm install --include=dev`
 # explicitly, since that value would otherwise omit the build toolchain.
-ENV CODEMAN_IN_CONTAINER=1 \
-    CODEMAN_PORT=3000 \
-    HOME=/home/${CODEMAN_RUNTIME_USER} \
+ENV CONCLAVE_IN_CONTAINER=1 \
+    CONCLAVE_PORT=3000 \
+    HOME=/home/${CONCLAVE_RUNTIME_USER} \
     NODE_ENV=production
 
 # Runtime defaults for the entrypoint, matching the account created above.
@@ -304,7 +304,7 @@ RUN chmod 0755 /usr/local/bin/entrypoint.sh
 
 # Declare the optional identity immediately before configuring it so a change
 # invalidates only this final layer. This is declarative setup: a persisted
-# ~/.gitconfig in CODEMAN_APPDATA_PATH still overrides the system-level values.
+# ~/.gitconfig in CONCLAVE_APPDATA_PATH still overrides the system-level values.
 ARG GIT_USER_EMAIL=
 ARG GIT_USER_NAME=
 RUN set -eux; \

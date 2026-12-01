@@ -1,8 +1,8 @@
 /**
  * CRUD + capability behaviour for /api/webviews.
  *
- * Uses app.inject() (no port) against a temp CODEMAN_DATA_DIR, so nothing touches
- * the developer's real ~/.codeman/webviews.json.
+ * Uses app.inject() (no port) against a temp CONCLAVE_DATA_DIR, so nothing touches
+ * the developer's real ~/.conclave/webviews.json.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -48,11 +48,11 @@ const webviewCreated = vi.fn(async () => {});
 const webviewDeleted = vi.fn(async () => {});
 
 beforeEach(async () => {
-  tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'codeman-webviews-'));
-  savedDataDir = process.env.CODEMAN_DATA_DIR;
-  savedMultiUser = process.env.CODEMAN_MULTIUSER;
-  process.env.CODEMAN_DATA_DIR = tmpDir;
-  delete process.env.CODEMAN_MULTIUSER;
+  tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'conclave-webviews-'));
+  savedDataDir = process.env.CONCLAVE_DATA_DIR;
+  savedMultiUser = process.env.CONCLAVE_MULTIUSER;
+  process.env.CONCLAVE_DATA_DIR = tmpDir;
+  delete process.env.CONCLAVE_MULTIUSER;
   currentUser = undefined;
   broadcasts.length = 0;
   webviewCreated.mockClear();
@@ -77,10 +77,10 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await app.close();
-  if (savedDataDir === undefined) delete process.env.CODEMAN_DATA_DIR;
-  else process.env.CODEMAN_DATA_DIR = savedDataDir;
-  if (savedMultiUser === undefined) delete process.env.CODEMAN_MULTIUSER;
-  else process.env.CODEMAN_MULTIUSER = savedMultiUser;
+  if (savedDataDir === undefined) delete process.env.CONCLAVE_DATA_DIR;
+  else process.env.CONCLAVE_DATA_DIR = savedDataDir;
+  if (savedMultiUser === undefined) delete process.env.CONCLAVE_MULTIUSER;
+  else process.env.CONCLAVE_MULTIUSER = savedMultiUser;
   await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
 });
 
@@ -375,16 +375,16 @@ describe('proxy route: WebSocket cookie forwarding', () => {
     });
   }
 
-  it('forwards only the dashboard cookie, never the Codeman session cookie', async () => {
-    await connectThroughProxy('codeman_session=SECRET; theme=dark');
+  it('forwards only the dashboard cookie, never the Conclave session cookie', async () => {
+    await connectThroughProxy('conclave_session=SECRET; theme=dark');
 
     const headers = await within(upgradeHeaders);
     expect(headers.cookie).toBe('theme=dark');
-    expect(headers.cookie).not.toContain('codeman_session');
+    expect(headers.cookie).not.toContain('conclave_session');
   });
 
-  it('sends no cookie header when the browser only has the Codeman session cookie', async () => {
-    await connectThroughProxy('codeman_session=SECRET');
+  it('sends no cookie header when the browser only has the Conclave session cookie', async () => {
+    await connectThroughProxy('conclave_session=SECRET');
 
     const headers = await within(upgradeHeaders);
     expect(headers.cookie).toBeUndefined();
@@ -487,7 +487,7 @@ describe('managed DeepSeek web cookie', () => {
   // `managed` comes from the client and the port is public, so this is the case
   // the gate exists for: a regular user must not receive the starter's cookie.
   it('presents nothing in multi-user mode when the owner has no privileged grant', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     currentUser = { username: 'bob', role: 'user' };
     await writeUsersFixture([{ username: 'bob', role: 'user', canBypassPermissions: false }]);
     const upstream = await startUpstream();
@@ -500,7 +500,7 @@ describe('managed DeepSeek web cookie', () => {
   });
 
   it('presents it in multi-user mode to a granted owner who started the server', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     currentUser = { username: 'carol', role: 'user' };
     await writeUsersFixture([{ username: 'carol', role: 'user', canBypassPermissions: true }]);
     const upstream = await startUpstream();
@@ -516,13 +516,13 @@ describe('managed DeepSeek web cookie', () => {
   // server is started with no starter, so comparing that stale owner would leave
   // the tab on dsh's 401 for good.
   it('presents it in single-user mode to a managed tab created under multi-user mode', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     currentUser = { username: 'carol', role: 'user' };
     await writeUsersFixture([{ username: 'carol', role: 'user', canBypassPermissions: true }]);
     const upstream = await startUpstream();
     const cap = await openManaged(`http://127.0.0.1:${upstream.port}/`);
 
-    delete process.env.CODEMAN_MULTIUSER;
+    delete process.env.CONCLAVE_MULTIUSER;
     currentUser = undefined;
     mintCookieOn(upstream.port, undefined);
     expect((await getThrough(cap)).statusCode).toBe(200);
@@ -568,13 +568,13 @@ describe('managed DeepSeek web cookie', () => {
     await app.listen({ port: 0, host: '127.0.0.1' });
     const { port } = app.server.address() as AddressInfo;
     const client = new WebSocket(`ws://127.0.0.1:${port}/webview/${cap}/ws`, {
-      headers: { cookie: 'codeman_session=SECRET; dsh-ui=dark' },
+      headers: { cookie: 'conclave_session=SECRET; dsh-ui=dark' },
     });
     await once(client, 'open');
     await waitUntil(() => upstream.cookies.length > 0);
 
     // The credential leads so a stale browser copy cannot win, other dashboard
-    // cookies survive, and Codeman's own session cookie never goes upstream.
+    // cookies survive, and Conclave's own session cookie never goes upstream.
     expect(upstream.cookies).toEqual([`${COOKIE}; dsh-ui=dark`]);
     client.close();
   });

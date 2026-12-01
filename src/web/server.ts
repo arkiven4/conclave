@@ -1,5 +1,5 @@
 /**
- * @fileoverview Codeman web server — central hub coordinating all subsystems.
+ * @fileoverview Conclave web server — central hub coordinating all subsystems.
  *
  * Fastify-based web server providing:
  * - ~111 REST API routes (delegated to `src/web/routes/` domain modules)
@@ -27,7 +27,7 @@
  * @module web/server
  */
 
-import { createAgentMeetRuntime, internalAuthHeaders } from './delegation-deps.js';
+import { createConclaveRuntime, internalAuthHeaders } from './delegation-deps.js';
 import { createMemberClient } from '../agents/member-client.js';
 import Fastify, { FastifyInstance, FastifyReply } from 'fastify';
 import fastifyCompress from '@fastify/compress';
@@ -47,7 +47,7 @@ import { promisify } from 'node:util';
 import { hostname as getHostname, uptime as osUptime } from 'node:os';
 import { looksLikeHostReboot, newestPersistedActivity, planRebootRestore } from '../reboot-restore.js';
 import { rebootRestoreRegistry } from './reboot-restore-registry.js';
-import { dataPath, getDataDir, CODEMAN_INSTANCE } from '../config/instance.js';
+import { dataPath, getDataDir, CONCLAVE_INSTANCE } from '../config/instance.js';
 import { WebhookNotifier, readWebhookConfig } from '../webhook-notify.js';
 import { DiscordBridge, screenTail } from '../discord-bridge.js';
 import { isExternalCliTranscriptMode } from './response-viewer-transcript.js';
@@ -356,7 +356,6 @@ import { startCuratorScheduler, stopCuratorScheduler } from '../agents/learning.
 import { createChatService } from './chat-service.js';
 import { registerChatRoutes } from './routes/chat-routes.js';
 import { createMeetingService } from './meeting-service.js';
-import { aliasConclaveRequest } from './conclave-names.js';
 import { refreshCliMcpAllow } from '../agents/cli-mcp.js';
 import { enabledCliIds } from '../config/cli-registry/index.js';
 import { registerMeetingRoutes } from './routes/meeting-routes.js';
@@ -367,11 +366,10 @@ import { getAgent } from '../agents/agent-store.js';
 import { deliverSnapshotIfNeeded } from '../agents/agent-launch.js';
 import { appendMessage } from '../agents/chat-store.js';
 import { modelPayload } from './routes/agent-routes.js';
-import { LEGACY_AUTH_COOKIE_NAME } from './conclave-names.js';
 
 /**
  * Get or generate a self-signed TLS certificate for HTTPS.
- * Certs are stored in ~/.codeman/certs/ and reused across restarts.
+ * Certs are stored in ~/.conclave/certs/ and reused across restarts.
  */
 function getOrCreateSelfSignedCert(): { key: string; cert: string } {
   const certsDir = dataPath('certs');
@@ -391,7 +389,7 @@ function getOrCreateSelfSignedCert(): { key: string; cert: string } {
   execSync(
     `openssl req -x509 -newkey rsa:2048 -nodes ` +
       `-keyout "${keyPath}" -out "${certPath}" ` +
-      `-days 365 -subj "/CN=codeman" ` +
+      `-days 365 -subj "/CN=conclave" ` +
       `-addext "subjectAltName=DNS:localhost,IP:127.0.0.1,IP:0.0.0.0"`,
     { stdio: 'pipe' }
   );
@@ -431,7 +429,7 @@ function warnEscapedWebviewAsset(path: string): void {
   if (escapedWebviewWarnedAt.size >= 200) escapedWebviewWarnedAt.clear();
   escapedWebviewWarnedAt.set(path, now);
   console.warn(
-    `[Webview] ${path} escaped the proxy: a web tab asked for a root-absolute URL that no Codeman route serves. ` +
+    `[Webview] ${path} escaped the proxy: a web tab asked for a root-absolute URL that no Conclave route serves. ` +
       `Its URL is masked, so the Referer cannot identify the dashboard. Usual cause: a URL built at runtime ` +
       `(dynamic import(), worker, service worker) or an import inside an external script. The tab will look blank or stuck.`
   );
@@ -665,7 +663,7 @@ export class WebServer extends EventEmitter {
   private readonly allowUnauthenticatedTunnel: boolean;
   private _pasteImageGcStop: (() => void) | null = null;
   private _eventLoopMonitor: EventLoopMonitorHandle | null = null;
-  /** Opt-in hooks-only listener on the docker bridge gateway (CODEMAN_DOCKER_BRIDGE_HOOKS). */
+  /** Opt-in hooks-only listener on the docker bridge gateway (CONCLAVE_DOCKER_BRIDGE_HOOKS). */
   private _dockerBridgeServer: import('node:http').Server | import('node:https').Server | null = null;
   private teamWatcherHandlers: {
     teamCreated: (config: unknown) => void;
@@ -689,13 +687,13 @@ export class WebServer extends EventEmitter {
     this.port = port;
     this.https = https;
     // Normalize so callers may pass raw operator input; '' == mounted at root.
-    this.basePath = normalizeBasePath(basePath || process.env.CODEMAN_BASE_URL);
+    this.basePath = normalizeBasePath(basePath || process.env.CONCLAVE_BASE_URL);
     this.testMode = testMode;
     this.allowUnauthenticatedNetwork =
-      allowUnauthenticatedNetwork || isExplicitlyEnabled(process.env.CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK);
+      allowUnauthenticatedNetwork || isExplicitlyEnabled(process.env.CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK);
     this.allowUnauthenticatedTunnel = allowUnauthenticatedTunnel;
     this.titleHostname = titleHostname || getHostname();
-    this.windowTitle = `codeman:${this.titleHostname}`;
+    this.windowTitle = `conclave:${this.titleHostname}`;
     this.indexHtmlTemplate = readFileSync(join(__dirname, 'public', 'index.html'), 'utf-8');
 
     // Ingress: strip the reverse-proxy prefix so all internal routing stays
@@ -715,11 +713,6 @@ export class WebServer extends EventEmitter {
     } else {
       this.app = Fastify({ logger: false, rewriteUrl, routerOptions: { maxParamLength: MAX_ROUTE_PARAM_LENGTH } });
     }
-    // Rename step 2: first hook, before the cookie plugin parses (old cookie/header names alias).
-    this.app.addHook('onRequest', (req, _reply, done) => {
-      aliasConclaveRequest(req.headers);
-      done();
-    });
     this.mux = createMultiplexer();
     this.sse = new SseStreamManager(
       {
@@ -772,7 +765,7 @@ export class WebServer extends EventEmitter {
     this.mux.on('statsUpdated', (sessions) => {
       this.broadcast(SseEvent.MuxStatsUpdated, sessions);
     });
-    // Ark0N/Codeman#446 — a pane read finished. Internal only: the field reaches
+    // arkiven4/conclave#446 — a pane read finished. Internal only: the field reaches
     // the browser on `session:updated`, and no SSE event was added for it.
     this.mux.on('paneExitsUpdated', () => {
       this.applyPaneExits();
@@ -823,7 +816,7 @@ export class WebServer extends EventEmitter {
     // QR token rotation — broadcast inline SVG for instant desktop refresh
     this.tunnelManager.on('qrTokenRotated', async () => {
       const url = this.tunnelManager.getUrl();
-      if (url && process.env.CODEMAN_PASSWORD) {
+      if (url && process.env.CONCLAVE_PASSWORD) {
         try {
           const svg = await this.tunnelManager.getQrSvg(url);
           this.broadcast(SseEvent.TunnelQrRotated, { svg });
@@ -835,7 +828,7 @@ export class WebServer extends EventEmitter {
 
     this.tunnelManager.on('qrTokenRegenerated', async () => {
       const url = this.tunnelManager.getUrl();
-      if (url && process.env.CODEMAN_PASSWORD) {
+      if (url && process.env.CONCLAVE_PASSWORD) {
         try {
           const svg = await this.tunnelManager.getQrSvg(url);
           this.broadcast(SseEvent.TunnelQrRegenerated, { svg });
@@ -1197,9 +1190,9 @@ export class WebServer extends EventEmitter {
     this.app.get('/', async (req, reply) => {
       // A web-tab frame that reloaded on its dashboard's landing page. The proxy's
       // runtime shim maps `/webview/<cap>/` to exactly `/`, so that reload asks for
-      // Codeman's own root as an iframe navigation, and it used to get the app
+      // Conclave's own root as an iframe navigation, and it used to get the app
       // shell rendered inside the web tab. Only the credential-free form is taken
-      // (nothing in Codeman frames its root; the sandboxed frame has no cookie and
+      // (nothing in Conclave frames its root; the sandboxed frame has no cookie and
       // no Authorization); under a password the auth hook has answered it already.
       if (isLostWebviewRootFrame(req)) return sendLostWebviewFramePage(reply);
       return this.sendConclaveShell(reply);
@@ -1276,10 +1269,9 @@ export class WebServer extends EventEmitter {
       const token = req.cookies[AUTH_COOKIE_NAME];
       if (token) this.authSessions?.delete(token);
       reply.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
-      reply.clearCookie(LEGACY_AUTH_COOKIE_NAME, { path: '/' });
       return { success: true };
     });
-    // Codeman's own UI, kept behind the login while the new UI catches up (BRAINSTORM G).
+    // Conclave's own UI, kept behind the login while the new UI catches up (BRAINSTORM G).
     this.app.get('/classic', async (_req, reply) => reply.redirect('classic/'));
     this.app.get('/classic/', async (_req, reply) => {
       return reply
@@ -1451,11 +1443,11 @@ export class WebServer extends EventEmitter {
       // `import('/chunk.js')`, `url(/img.png)` inside a stylesheet) lands here,
       // because `<base href>` cannot rewrite a URL built at runtime. Its Referer says
       // which dashboard to relay to. Deliberately placed on the 404 path so every
-      // real Codeman route still wins.
+      // real Conclave route still wins.
       //
       // Tried BEFORE the API-shaped 404, because a dashboard's own assets commonly
       // live under its `/api/...` namespace and were the one class this could never
-      // rescue. Reaching this handler at all already proves no Codeman route matched,
+      // rescue. Reaching this handler at all already proves no Conclave route matched,
       // and the relay declines unless the Referer carries a live capability, so
       // genuinely unknown `/api` paths still get the envelope below.
       if (await tryWebviewRefererFallback(req, reply, this.basePath)) return reply;
@@ -1570,7 +1562,7 @@ export class WebServer extends EventEmitter {
     registerAgentRoutes(this.app, ctx);
     registerAgentKnowledgeRoutes(this.app);
     {
-      const rt = createAgentMeetRuntime(this.app, {
+      const rt = createConclaveRuntime(this.app, {
         sessions: this.sessions,
         broadcast: (e, d) => this.broadcast(e, d),
         screen: (id) => {
@@ -1650,7 +1642,7 @@ export class WebServer extends EventEmitter {
         .catch((e) => console.warn('[agents] allow-list refresh:', e instanceof Error ? e.message : e));
       const meetings = createMeetingService({
         deliver: (ws, agentId, prompt) => chat.deliver(ws, agentId, prompt),
-        broadcast: (meeting, change) => this.broadcast(SseEvent.AgentMeeting, { meeting, change }),
+        broadcast: (meeting, change) => this.broadcast(SseEvent.Conclaveing, { meeting, change }),
         post: async (ws, channel, text) => {
           const message = await appendMessage(ws, {
             channel,
@@ -2040,7 +2032,7 @@ export class WebServer extends EventEmitter {
     if (this.cleaningUp.has(sessionId)) return;
     this.cleaningUp.add(sessionId);
     if (killMux) this.killingSessions.add(sessionId);
-    // Refuse a start or attach from here on (Ark0N/Codeman#446): a start that
+    // Refuse a start or attach from here on (arkiven4/conclave#446): a start that
     // raced this cleanup would launch a CLI in a tmux session whose record is
     // about to be deleted, leaving an orphan the next boot rediscovers.
     const session = this.sessions.get(sessionId);
@@ -2212,7 +2204,7 @@ export class WebServer extends EventEmitter {
       imageWatcher.unwatchSession(sessionId);
       // Clean up pasted images directory for this session. The dir belongs to the
       // working directory rather than the session, so it stays while another live
-      // session in the same case still uses it (Ark0N/Codeman#446).
+      // session in the same case still uses it (arkiven4/conclave#446).
       if (
         killMux &&
         session.workingDir &&
@@ -2250,7 +2242,7 @@ export class WebServer extends EventEmitter {
         removeConfigDir(customModelConfigDir(sessionId));
       }
       if (killMux) {
-        // AgentMeet insights: the session's record leaves state.json below, so keep its counters
+        // Conclave insights: the session's record leaves state.json below, so keep its counters
         // on the agent's session entry (a no-op for a session that is not an agent's).
         void updateAgentSession(sessionId, {
           usage: {
@@ -2316,28 +2308,28 @@ export class WebServer extends EventEmitter {
     const persistedSettings: Record<string, unknown> = soloSessionId ? {} : await this.readSettings(true);
     const configuredDisplayName =
       typeof persistedSettings.displayName === 'string' ? persistedSettings.displayName.trim() : '';
-    const displayName = configuredDisplayName || 'Codeman';
+    const displayName = configuredDisplayName || 'Conclave';
     // Solo renders read no settings; recomputing here would reset the shared
     // push-notification prefix (hostTitle) to the default name.
     if (!soloSessionId) {
-      this.windowTitle = `${displayName === 'Codeman' ? 'codeman' : displayName}:${this.titleHostname}`;
+      this.windowTitle = `${displayName === 'Conclave' ? 'conclave' : displayName}:${this.titleHostname}`;
     }
     let html = this.indexHtmlTemplate.replace(
-      '<title>Codeman</title>',
+      '<title>Conclave</title>',
       `<title>${escapeHtmlText(this.windowTitle)}</title>`
     );
     // Reverse-proxy sub-path support. The template ships `<base href="/">` and all
     // static asset refs are RELATIVE, so pointing the base at the mount prefix
-    // rewrites every asset URL for free. `window.__CODEMAN_BASE__` gives the
+    // rewrites every asset URL for free. `window.__CONCLAVE_BASE__` gives the
     // frontend the same prefix for the root-absolute URLs it builds at runtime
     // (fetch/SSE/WS), which `<base>` cannot touch. Injected right after `<base>`
     // so it is set before any (deferred) script runs. ONLY when a base is set —
     // at root ('') the template is left byte-identical to the historical output
-    // (the frontend reads a missing `__CODEMAN_BASE__` as root anyway).
+    // (the frontend reads a missing `__CONCLAVE_BASE__` as root anyway).
     if (this.basePath) {
       html = html.replace(
         '<base href="/">',
-        `<base href="${escapeHtmlText(this.basePath + '/')}">\n  <script>window.__CODEMAN_BASE__=${JSON.stringify(this.basePath)};</script>`
+        `<base href="${escapeHtmlText(this.basePath + '/')}">\n  <script>window.__CONCLAVE_BASE__=${JSON.stringify(this.basePath)};</script>`
       );
     }
     // Cache-bust same-origin module scripts + stylesheets so a normal reload
@@ -2381,13 +2373,13 @@ export class WebServer extends EventEmitter {
     // this real; the others follow the same rule so the class of bug stays out.
     if (soloSessionId) {
       const safeId = JSON.stringify(soloSessionId).replace(/</g, '\\u003c');
-      html = html.replace('</head>', () => `<script>window.__CODEMAN_SOLO__=${safeId};</script>\n</head>`);
+      html = html.replace('</head>', () => `<script>window.__CONCLAVE_SOLO__=${safeId};</script>\n</head>`);
     }
     // Gesture-control overlay (Phase 5): dashboard only (not solo popups, which
-    // have no tab strip). `CODEMAN_GESTURE=1` makes the feature *available* on
+    // have no tab strip). `CONCLAVE_GESTURE=1` makes the feature *available* on
     // this instance (it also widens CSP + serves the assets); the per-user
     // `gestureControlEnabled` setting (App Settings → Input, default OFF) is the
-    // actual on/off. We expose `__codemanGestureAvailable` so the settings UI can
+    // actual on/off. We expose `__conclaveGestureAvailable` so the settings UI can
     // show the toggle only when the feature is available, and inject the bundle
     // (served same-origin from /gesture/, so 'self' covers it) only when enabled.
     // Tool availability (#200/#201): the welcome-screen run buttons, the run-mode
@@ -2451,14 +2443,14 @@ export class WebServer extends EventEmitter {
       });
       html = html.replace(
         '</head>',
-        () => `<script>window.__codemanCliAvailable=${JSON.stringify(available)};</script>\n</head>`
+        () => `<script>window.__conclaveCliAvailable=${JSON.stringify(available)};</script>\n</head>`
       );
       // The launch surfaces consume this deliberately small projection rather than
       // carrying a second hand-maintained list of CLI ids. It includes disabled
       // entries so Settings can redraw immediately after a toggle, while each
       // renderer filters on `enabled`/`available` before offering a launch action.
       const cliCatalogJson = escapeScriptJson(JSON.stringify(cliCatalog));
-      html = html.replace('</head>', () => `<script>window.__codemanCliCatalog=${cliCatalogJson};</script>\n</head>`);
+      html = html.replace('</head>', () => `<script>window.__conclaveCliCatalog=${cliCatalogJson};</script>\n</head>`);
       // Which run modes the Run-menu picker (docs/custom-model-endpoints-plan.md) may
       // generate an entry for: read generically off the registry's `capabilities`
       // (never an id list here) so a CLI whose customModelInjection lands later shows
@@ -2467,21 +2459,21 @@ export class WebServer extends EventEmitter {
       const customModelClis = enabledClis()
         .filter((entry) => entry.kind === 'agent' && entry.capabilities.customModelInjection.kind !== 'unsupported')
         .map((entry) => ({ id: entry.id, label: entry.label }));
-      // Unlike the boolean-only __codemanCliAvailable above, this payload carries
+      // Unlike the boolean-only __conclaveCliAvailable above, this payload carries
       // `label`, a string a user's own clis.json can set (CliEntry.label, up to 60
       // chars) — see escapeScriptJson's own doc comment for why that needs escaping
-      // and __codemanCliAvailable's booleans never did.
+      // and __conclaveCliAvailable's booleans never did.
       const customModelClisJson = escapeScriptJson(JSON.stringify(customModelClis));
       html = html.replace(
         '</head>',
-        () => `<script>window.__codemanCustomModelClis=${customModelClisJson};</script>\n</head>`
+        () => `<script>window.__conclaveCustomModelClis=${customModelClisJson};</script>\n</head>`
       );
     }
     // How many columns each run mode indents its transcript by, so a copy can drop
     // that much. Read off `capabilities` like the payload above and never as an id
     // list here, so a CLI that declares a gutter later needs no frontend change.
     // Ids and small integers only, no user-settable strings, so JSON.stringify
-    // alone is enough (same reasoning as __codemanCliAvailable's booleans).
+    // alone is enough (same reasoning as __conclaveCliAvailable's booleans).
     //
     // ⚠️ Outside the `if (!soloSessionId)` block above, unlike every other payload
     // here: a detached session window (`/session/:id`) runs a terminal, so Ctrl+C
@@ -2496,7 +2488,7 @@ export class WebServer extends EventEmitter {
     }
     html = html.replace(
       '</head>',
-      () => `<script>window.__codemanTranscriptGutter=${JSON.stringify(gutterClis)};</script>\n</head>`
+      () => `<script>window.__conclaveTranscriptGutter=${JSON.stringify(gutterClis)};</script>\n</head>`
     );
     // Which run modes page their own transcript on PageUp/PageDown, for the scroll
     // fallback over a pane with no local history (`_maybePageCliTranscript`). Read off
@@ -2509,7 +2501,7 @@ export class WebServer extends EventEmitter {
       .map((entry) => entry.id);
     html = html.replace(
       '</head>',
-      () => `<script>window.__codemanTranscriptPageKeys=${JSON.stringify(pageKeyClis)};</script>\n</head>`
+      () => `<script>window.__conclaveTranscriptPageKeys=${JSON.stringify(pageKeyClis)};</script>\n</head>`
     );
     // Which run modes keep their PTY rows under a phone keyboard (inline renderers,
     // the `keyboardHold` capability; `_keyboardHoldEligible` in terminal-ui.js). Same
@@ -2519,7 +2511,7 @@ export class WebServer extends EventEmitter {
       .map((entry) => entry.id);
     html = html.replace(
       '</head>',
-      () => `<script>window.__codemanKeyboardHoldModes=${JSON.stringify(keyboardHoldClis)};</script>\n</head>`
+      () => `<script>window.__conclaveKeyboardHoldModes=${JSON.stringify(keyboardHoldClis)};</script>\n</head>`
     );
     // Which run modes take the wheel as SGR reports while they track the mouse
     // (`_shouldForwardWheelToApp`), keyed by id with the `wheelForward` rule itself, so a
@@ -2533,16 +2525,19 @@ export class WebServer extends EventEmitter {
         .map((entry) => [entry.id, entry.capabilities.wheelForward])
     );
     const wheelForwardJson = escapeScriptJson(JSON.stringify(wheelForwardClis));
-    html = html.replace('</head>', () => `<script>window.__codemanWheelForward=${wheelForwardJson};</script>\n</head>`);
-    if (!soloSessionId && process.env.CODEMAN_GESTURE === '1') {
-      html = html.replace('</head>', () => `<script>window.__codemanGestureAvailable=true;</script>\n</head>`);
+    html = html.replace(
+      '</head>',
+      () => `<script>window.__conclaveWheelForward=${wheelForwardJson};</script>\n</head>`
+    );
+    if (!soloSessionId && process.env.CONCLAVE_GESTURE === '1') {
+      html = html.replace('</head>', () => `<script>window.__conclaveGestureAvailable=true;</script>\n</head>`);
       if (settings.gestureControlEnabled === true) {
         const v = this.gestureBundleVersion();
         // Relative src so the injected `<base href>` resolves it under the mount
         // prefix (a root-absolute `/gesture/...` would escape a sub-path mount).
         html = html.replace(
           '</head>',
-          () => `<script type="module" src="gesture/gesture-codeman.js${v}"></script>\n</head>`
+          () => `<script type="module" src="gesture/gesture-conclave.js${v}"></script>\n</head>`
         );
       }
     }
@@ -2573,12 +2568,12 @@ export class WebServer extends EventEmitter {
    *  without a version that changes on redeploy the browser would keep running a
    *  stale bundle forever. Empty string if the file is missing. */
   private gestureBundleVersion(): string {
-    const v = this.assetVersion(join(__dirname, 'public', 'gesture', 'gesture-codeman.js'));
+    const v = this.assetVersion(join(__dirname, 'public', 'gesture', 'gesture-conclave.js'));
     return v === null ? '' : `?v=${v}`;
   }
 
   /** Append ?v=<mtime> to every same-origin .js/.css reference in the page so a
-   *  normal reload always serves the latest. Codeman's static assets are sent
+   *  normal reload always serves the latest. Conclave's static assets are sent
    *  with `Cache-Control: max-age=1y, immutable` and the script/link tags carry
    *  no version, so without this an edited module (panels-ui.js, styles.css, …)
    *  stays cached until a manual hard refresh. mtime is memoized (1s TTL) so a
@@ -2599,7 +2594,7 @@ export class WebServer extends EventEmitter {
     void this.keepWarmService.schedule(session.id);
     // Before every start of a NEW agent process the session asks this (a fresh pane, the
     // respawn of a dead one, a restart in place; never an attach to an agent that runs).
-    // The model Codeman runs on this Mac is the one endpoint with something to say: no agent
+    // The model Conclave runs on this Mac is the one endpoint with something to say: no agent
     // is started on it while its runtime is down or its model is not the one that was
     // installed. Every other session, and every other endpoint, is answered `undefined`.
     // Set on every call, above the idempotency return: it holds no state of its own.
@@ -2707,12 +2702,12 @@ export class WebServer extends EventEmitter {
   /**
    * Register a terminal-requested external file as a live attachment and
    * broadcast it. Triggered by the session's `attachmentRequested` event
-   * (codeman://attach magic links). Because terminal output is
+   * (conclave://attach magic links). Because terminal output is
    * attacker-influenceable (a prompt-injected session can print an arbitrary
-   * `codeman://attach?path=` link), the scanned path is FORCE-confined to the
+   * `conclave://attach?path=` link), the scanned path is FORCE-confined to the
    * session workspace — passive magic links can't expose arbitrary host files.
    * Deliberate cross-workspace attachment goes through the explicit,
-   * Origin-guarded `POST /attachments` route (and `codeman attach`, which POSTs
+   * Origin-guarded `POST /attachments` route (and `conclave attach`, which POSTs
    * directly inside a managed session). Codex-mode `Saved to:` requests
    * (`source: 'codex-generated'`) instead go through
    * registerGeneratedArtifactAttachment, which stays force-confined unless the
@@ -2809,7 +2804,7 @@ export class WebServer extends EventEmitter {
     return undefined;
   }
 
-  // Read ~/.codeman/settings.json once and return the parsed object.
+  // Read ~/.conclave/settings.json once and return the parsed object.
   // Cached for 2s to avoid redundant reads during session creation bursts.
   // The settings PUT route writes the file without invalidating this cache, so
   // callers that must observe a just-saved value (e.g. renderIndexHtml on a
@@ -2867,7 +2862,7 @@ export class WebServer extends EventEmitter {
     return resolveTerminalHistoryConfig(settings);
   }
 
-  // Whether the Codeman agent skill is injected into a session's workspace on create
+  // Whether the Conclave agent skill is injected into a session's workspace on create
   // (synced `agentSkillEnabled` setting; docs/agent-control-plan.md §2). Default ON
   // since 1.50.0, like `workspaceHooksEnabled` below: an absent key means a user who
   // has never touched the switch, and only an explicit false turns it off. The copy
@@ -2885,11 +2880,11 @@ export class WebServer extends EventEmitter {
     return settings.agentInboxPersistEnabled === true;
   }
 
-  // Whether a Claude session installs Codeman's hooks block into its workspace
+  // Whether a Claude session installs Conclave's hooks block into its workspace
   // (synced `workspaceHooksEnabled` setting). Default ON — an absent key means a
   // user who has never seen this setting, and OFF for them would mean no tab
   // alerts, no Approvals Inbox and no respawn idle signals in every workspace
-  // Codeman did not scaffold itself.
+  // Conclave did not scaffold itself.
   private async getWorkspaceHooksEnabled(): Promise<boolean> {
     const settings = await this.readSettings();
     return settings.workspaceHooksEnabled !== false;
@@ -3394,7 +3389,7 @@ export class WebServer extends EventEmitter {
 
   /**
    * Fold the latest pane readings into the sessions they belong to
-   * (Ark0N/Codeman#446). A reading that changes a session's answer persists the
+   * (arkiven4/conclave#446). A reading that changes a session's answer persists the
    * record and pushes a `session:updated`, which is how the tab learns; a read
    * that repeats what the last one said costs nothing.
    *
@@ -3456,12 +3451,12 @@ export class WebServer extends EventEmitter {
    * - none in a Docker case workspace (the list is read only when a candidate needs it, and an
    *   unreadable list follows nothing);
    * - none while attachment workspace confinement is on (`attachmentConfineToWorkspace` /
-   *   `CODEMAN_ATTACHMENT_CONFINE`), since an outside worktree is a second served root;
+   *   `CONCLAVE_ATTACHMENT_CONFINE`), since an outside worktree is a second served root;
    * - none at, inside or around an attachment blocked tree (`attachmentBlockedPaths` /
-   *   `CODEMAN_ATTACHMENT_BLOCKED_PATHS`, plus the defaults), or at a sensitive path;
+   *   `CONCLAVE_ATTACHMENT_BLOCKED_PATHS`, plus the defaults), or at a sensitive path;
    * - in multi-user mode, only inside the owner's space or `workingDir`.
    *
-   * Codeman judges these rules when the pane moves. The file routes judge the two guard rules
+   * Conclave judges these rules when the pane moves. The file routes judge the two guard rules
    * again on every request (`isOutsideWorktreeRootRefused()`), so a setting changed later applies
    * at once. The Docker and multi-user rules are judged only when the pane moves. Undefined for a remote, Docker or
    * adopted session, whose pane directory is not a path the agent works in on this host (an
@@ -3486,7 +3481,7 @@ export class WebServer extends EventEmitter {
 
   /**
    * Close every session whose agent exited cleanly, through the same
-   * `cleanupSession()` the X button uses (Ark0N/Codeman#446). A pinned session
+   * `cleanupSession()` the X button uses (arkiven4/conclave#446). A pinned session
    * is demoted to `status: 'stopped'` there rather than removed, and either way
    * the reboot restore stops offering it back. The conversation stays
    * resumable, since the Resume list reads the lifecycle log and the transcript
@@ -3632,7 +3627,7 @@ export class WebServer extends EventEmitter {
     }
 
     const vapidKeys = this.pushStore.getVapidKeys();
-    webpush.setVapidDetails('mailto:codeman@localhost', vapidKeys.publicKey, vapidKeys.privateKey);
+    webpush.setVapidDetails('mailto:conclave@localhost', vapidKeys.publicKey, vapidKeys.privateKey);
 
     // Multi-user: a session-scoped push (all PUSH_EVENT_MAP events carry a sessionId)
     // must reach only the owner's devices (+ admins) — the body embeds the session
@@ -3643,12 +3638,12 @@ export class WebServer extends EventEmitter {
 
     const payload = JSON.stringify({
       title: template.title,
-      // Hostname-aware prefix so OS-level notifications from multiple Codeman
+      // Hostname-aware prefix so OS-level notifications from multiple Conclave
       // instances (laptop / dev box / NAS) are unambiguous in the system tray.
       // Mirrors the in-page Notification format in notification-manager.js.
       hostTitle: this.windowTitle,
       body,
-      tag: `codeman-${event}-${sessionId}`,
+      tag: `conclave-${event}-${sessionId}`,
       sessionId,
       // Approvals Inbox item id: lets sw.js answer an Approve/Deny action
       // click directly (POST /api/approvals/:id/answer) with no tab open.
@@ -3831,7 +3826,7 @@ export class WebServer extends EventEmitter {
       startCuratorScheduler();
       void pruneSnapshots().catch(() => {});
     }
-    // Multi-user first boot: create the initial admin from CODEMAN_USERNAME/PASSWORD
+    // Multi-user first boot: create the initial admin from CONCLAVE_USERNAME/PASSWORD
     // if there are no users yet, else refuse to start (there would be no way in).
     if (isMultiUserMode() && !this.testMode) {
       const boot = await bootstrapInitialAdmin();
@@ -3839,10 +3834,10 @@ export class WebServer extends EventEmitter {
       if (boot.status === 'missing-env') await prepareFirstRun();
       if (boot.status === 'created') {
         console.log(
-          `✓ Multi-user: bootstrapped initial admin "${boot.username}" from CODEMAN_USERNAME/CODEMAN_PASSWORD`
+          `✓ Multi-user: bootstrapped initial admin "${boot.username}" from CONCLAVE_USERNAME/CONCLAVE_PASSWORD`
         );
       }
-      console.log('✓ Multi-user mode active (per-user accounts in users.json; CODEMAN_PASSWORD is ignored for login)');
+      console.log('✓ Multi-user mode active (per-user accounts in users.json; CONCLAVE_PASSWORD is ignored for login)');
     }
 
     await this.setupRoutes();
@@ -3897,7 +3892,7 @@ export class WebServer extends EventEmitter {
       // still referenced by a restored session are preserved.
       if (restored) {
         void import('../docker-hosts.js')
-          .then(({ reapOrphanedDockerContainers }) => reapOrphanedDockerContainers(getDataDir(), CODEMAN_INSTANCE))
+          .then(({ reapOrphanedDockerContainers }) => reapOrphanedDockerContainers(getDataDir(), CONCLAVE_INSTANCE))
           .then((reaped) => {
             if (reaped.length > 0)
               console.log(`[Docker] reaped ${reaped.length} orphaned container(s): ${reaped.join(', ')}`);
@@ -3908,7 +3903,7 @@ export class WebServer extends EventEmitter {
       }
     }
 
-    // The model Codeman runs on this Mac (src/local-model/): a job a restart interrupted comes
+    // The model Conclave runs on this Mac (src/local-model/): a job a restart interrupted comes
     // back paused and waits for a click, and an installed runtime that was not stopped is
     // started again (an own orphan on its port is adopted or replaced). Off the startup path:
     // boot() never throws, and nothing waits for a runtime to answer. Not in tests.
@@ -3941,18 +3936,18 @@ export class WebServer extends EventEmitter {
 
     await this.app.listen({ port: this.port, host: this.host });
     // A `port: 0` bind gets its number from the OS. Everything below and every later
-    // reader (the banner, CODEMAN_API_URL, the docker bridge listener, the
+    // reader (the banner, CONCLAVE_API_URL, the docker bridge listener, the
     // unauthenticated-bind warnings, the route context's getter) must see that number,
     // not the 0 that was asked for.
     const address = this.app.server.address();
     if (address !== null && typeof address === 'object') this.port = address.port;
     const protocol = this.https ? 'https' : 'http';
     const displayHost = this.host === '0.0.0.0' ? 'localhost' : this.host;
-    // The only startup banner: `codeman web` used to print its own copy of this
+    // The only startup banner: `conclave web` used to print its own copy of this
     // line, but the daemon and service launch paths never go through the CLI.
     console.log(
       palette.ok(
-        `${GLYPH.ok} Codeman web interface running at ${protocol}://${displayHost}:${this.port}${this.basePath}${this.basePath ? '/' : ''}`
+        `${GLYPH.ok} Conclave web interface running at ${protocol}://${displayHost}:${this.port}${this.basePath}${this.basePath ? '/' : ''}`
       )
     );
     if (this.basePath) {
@@ -3975,42 +3970,42 @@ export class WebServer extends EventEmitter {
     // Anti-DNS-rebinding Host allowlist is always on. Localhost, any bare IP, the
     // bind host, *.ts.net / *.trycloudflare.com / *.cfargotunnel.com, and the active
     // managed tunnel are accepted automatically; add any other domain you front this
-    // with (e.g. a custom reverse-proxy host) via CODEMAN_ALLOWED_HOSTS=host1,.suffix.
-    const extraAllowed = (process.env.CODEMAN_ALLOWED_HOSTS || '').trim();
+    // with (e.g. a custom reverse-proxy host) via CONCLAVE_ALLOWED_HOSTS=host1,.suffix.
+    const extraAllowed = (process.env.CONCLAVE_ALLOWED_HOSTS || '').trim();
     if (extraAllowed) {
       console.log(`   Host allowlist also accepts: ${extraAllowed}`);
     }
 
-    // Codeman binds loopback (127.0.0.1) by default, which is safe out of the box.
+    // Conclave binds loopback (127.0.0.1) by default, which is safe out of the box.
     // If the user opts into a non-loopback bind (e.g. --host 0.0.0.0) WITHOUT a
     // password we no longer refuse to start — that surprised people whose setups
     // "just worked" before. Instead we start and warn loudly, pointing at the ways
     // to secure it. --allow-unauthenticated-network just acknowledges the risk (a
     // terser note). See docs/security-architecture.md.
     // Multi-user mode with >= 1 enabled user satisfies the auth requirement even
-    // without CODEMAN_PASSWORD (every person has their own credential).
-    const authActive = !!process.env.CODEMAN_PASSWORD || (isMultiUserMode() && (await hasUsers()));
+    // without CONCLAVE_PASSWORD (every person has their own credential).
+    const authActive = !!process.env.CONCLAVE_PASSWORD || (isMultiUserMode() && (await hasUsers()));
     if (!isLoopbackBindHost(this.host) && !authActive) {
       // Painted like the CLI's copy of the same warning. chalk degrades to plain
       // text off a TTY, so journald and web.log stay free of escape codes.
       if (this.allowUnauthenticatedNetwork) {
         console.warn(
           palette.warn(
-            `\n${GLYPH.warn}  Codeman is reachable WITHOUT a password on ${displayHost}:${this.port} ` +
+            `\n${GLYPH.warn}  Conclave is reachable WITHOUT a password on ${displayHost}:${this.port} ` +
               '(explicitly allowed). Anyone who can reach it can control your Claude sessions.\n'
           )
         );
       } else {
         console.warn(
           palette.err(
-            `\n${GLYPH.warn}  WARNING: Codeman is bound to a non-loopback host (${this.host}) with NO password.`
+            `\n${GLYPH.warn}  WARNING: Conclave is bound to a non-loopback host (${this.host}) with NO password.`
           )
         );
         console.warn(
           palette.err(`   Anyone who can reach ${displayHost}:${this.port} can control your Claude sessions.`)
         );
         console.warn(palette.warn('   Secure it with ONE of:'));
-        console.warn(palette.warn('     • set CODEMAN_PASSWORD=<password>   (HTTP Basic auth), or'));
+        console.warn(palette.warn('     • set CONCLAVE_PASSWORD=<password>   (HTTP Basic auth), or'));
         console.warn(palette.warn('     • bind loopback only: --host 127.0.0.1, then front it with an'));
         console.warn(palette.warn('       authenticated tunnel (cloudflared) or `tailscale serve`, or'));
         console.warn(palette.warn('     • keep this bind and accept the risk: --allow-unauthenticated-network'));
@@ -4021,10 +4016,10 @@ export class WebServer extends EventEmitter {
     // Set API URL for child processes (MCP server, spawned sessions)
     const apiHost =
       this.host === '0.0.0.0' || this.host === 'localhost' || this.host === '::1' ? '127.0.0.1' : this.host;
-    process.env.CODEMAN_API_URL = `${protocol}://${apiHost}:${this.port}`;
+    process.env.CONCLAVE_API_URL = `${protocol}://${apiHost}:${this.port}`;
 
     // Ensure the COD-54 hook secret exists on disk before any session exports
-    // $CODEMAN_HOOK_SECRET_FILE — hook curls cat that path at execution time.
+    // $CONCLAVE_HOOK_SECRET_FILE — hook curls cat that path at execution time.
     getHookSecret();
 
     // Config backups: a snapshot at start (the state the process found) and then on change.
@@ -4369,7 +4364,7 @@ export class WebServer extends EventEmitter {
       session.setGitFetchSettings(saved.gitFetchEnabled, saved.gitFetchIntervalSeconds);
     }
     if (saved.autoResumeEnabled) {
-      // The stamp is re-armed by default, because a Codeman restart leaves the
+      // The stamp is re-armed by default, because a Conclave restart leaves the
       // limit footer un-reprinted and dropping it there would strand the pause.
       // A reboot restore opts out: that stamp predates the reboot, the pane is
       // new, and honouring it means every session the user restored types
@@ -4447,7 +4442,7 @@ export class WebServer extends EventEmitter {
 
     // --- what anything else may have attached to this id in the meantime ---
     // A rebuild can fail AFTER startInteractive() resolved, and a restored
-    // workspace still carries Codeman's hooks, so the CLI can post a hook event
+    // workspace still carries Conclave's hooks, so the CLI can post a hook event
     // within milliseconds. Each of these outlives the listeners and would
     // otherwise meet the retry, which reuses the same session id by design.
     this.stopTranscriptWatcher(sessionId);
@@ -4640,7 +4635,7 @@ export class WebServer extends EventEmitter {
               docker: muxSession.docker ?? savedState?.docker,
               // Adoption metadata round-trips for the same reason remote/docker do,
               // and one more: it is the ONLY thing that marks this session as
-              // wrapping a process Codeman never launched. Dropping it on recovery
+              // wrapping a process Conclave never launched. Dropping it on recovery
               // silently re-enabled respawn, Ralph and hook-backed waits against
               // someone else's live tmux session after every server restart:
               // measured, not hypothetical. The mux record is preferred because it
@@ -4850,7 +4845,7 @@ export class WebServer extends EventEmitter {
         (this.mux as { startMouseModeSync: (ms?: number) => void }).startMouseModeSync();
       }
 
-      // Ark0N/Codeman#446 — poll every pane for an exited agent. Always start,
+      // arkiven4/conclave#446 — poll every pane for an exited agent. Always start,
       // even with no sessions, for the same reason as the two watchers around
       // it: sessions arrive later. Deliberately NOT folded into the stats
       // collector above, which the browser arms and disarms with the Monitor
@@ -4902,7 +4897,7 @@ export class WebServer extends EventEmitter {
   }
 
   /**
-   * Install Codeman's hooks into the workspaces of the sessions just recovered.
+   * Install Conclave's hooks into the workspaces of the sessions just recovered.
    *
    * Deduped by workspace, because sessions in one repo share a single
    * `.claude/settings.local.json` and the write is otherwise repeated per tab.
@@ -4911,16 +4906,16 @@ export class WebServer extends EventEmitter {
    * would scaffold a stray directory locally), and never for a docker case that
    * opted out of hooks.
    *
-   * Failures are swallowed per workspace: `ensureCodemanHooks` already refuses
+   * Failures are swallowed per workspace: `ensureConclaveHooks` already refuses
    * unsafe targets with a warning, and a workspace we cannot write to must not
    * stop the rest of recovery.
    *
    * Skipped entirely when `workspaceHooksEnabled` is OFF: that setting exists so a
-   * user can keep Codeman out of their repos, and a boot-time sweep is the last
+   * user can keep Conclave out of their repos, and a boot-time sweep is the last
    * place that should ignore it.
    *
    * A workspace that no longer EXISTS is skipped by applyWorkspaceHooks: a tmux
-   * session can outlive its deleted repo, and `ensureCodemanHooks` mkdir -p's, so
+   * session can outlive its deleted repo, and `ensureConclaveHooks` mkdir -p's, so
    * the sweep used to resurrect the directory as an empty tree holding only
    * `.claude/settings.local.json`.
    */
@@ -4932,7 +4927,7 @@ export class WebServer extends EventEmitter {
       // ⚠️ An ADOPTED session is not caught by the `remote` check above: its
       // connection facts live on `adopt.remote` / `adopt.docker`, so a session
       // wrapping someone's in-container or over-ssh claude looks local here.
-      // Its workspace was never Codeman's to begin with, so installing hooks
+      // Its workspace was never Conclave's to begin with, so installing hooks
       // there writes `.claude/settings.local.json` into the human's own repo,
       // on EVERY restart, since this sweep runs from boot recovery.
       if (session.isAdopted) continue;
@@ -4989,19 +4984,19 @@ export class WebServer extends EventEmitter {
   }
 
   /**
-   * Opt-in (CODEMAN_DOCKER_BRIDGE_HOOKS=1): start a SECOND listener on the docker
+   * Opt-in (CONCLAVE_DOCKER_BRIDGE_HOOKS=1): start a SECOND listener on the docker
    * bridge gateway IP that serves ONLY the hook endpoints and delegates them into
    * the main Fastify pipeline. This lets in-container hooks reach a loopback-bound
    * server (they call back via host.docker.internal = the bridge gateway) without
    * exposing the full API or the LAN. Bind IP is auto-detected (default bridge
-   * gateway) or set via CODEMAN_DOCKER_BRIDGE_HOST.
+   * gateway) or set via CONCLAVE_DOCKER_BRIDGE_HOST.
    */
   private async _startDockerBridgeHooksListener(): Promise<void> {
-    if (!isExplicitlyEnabled(process.env.CODEMAN_DOCKER_BRIDGE_HOOKS)) return;
+    if (!isExplicitlyEnabled(process.env.CONCLAVE_DOCKER_BRIDGE_HOOKS)) return;
     const { detectDockerBridgeGateway } = await import('../docker-hosts.js');
-    const bridgeHost = (process.env.CODEMAN_DOCKER_BRIDGE_HOST || '').trim() || (await detectDockerBridgeGateway());
+    const bridgeHost = (process.env.CONCLAVE_DOCKER_BRIDGE_HOST || '').trim() || (await detectDockerBridgeGateway());
     if (!bridgeHost) {
-      console.log('[Docker] CODEMAN_DOCKER_BRIDGE_HOOKS set but no docker bridge gateway found — skipping');
+      console.log('[Docker] CONCLAVE_DOCKER_BRIDGE_HOOKS set but no docker bridge gateway found — skipping');
       return;
     }
     // Only the hook endpoints are served on the bridge — never the full API.
@@ -5063,7 +5058,7 @@ export class WebServer extends EventEmitter {
     }
 
     // The background `dsh web` is detached so its whole plugin tree can be
-    // signalled at once, which also means it would OUTLIVE Codeman and hold its
+    // signalled at once, which also means it would OUTLIVE Conclave and hold its
     // port against the next start — the exact EADDRINUSE this feature already
     // got wrong once.
     void stopDeepSeekWeb();

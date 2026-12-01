@@ -96,7 +96,7 @@ export function registerHookEventRoutes(
     }
 
     // Wake anything blocked on `GET /api/sessions/:id/wait`. Hooks are the only
-    // DEFINITIVE signals Codeman gets (`idle` is inferred from output stabilization
+    // DEFINITIVE signals Conclave gets (`idle` is inferred from output stabilization
     // and can flap mid-turn), so these two are what an orchestrating agent should
     // wait on.
     //
@@ -124,7 +124,7 @@ export function registerHookEventRoutes(
     } else if (approvalOnly && event === 'permission_prompt') {
       sessionWaits.notifySignal(sessionId, 'blocked');
     } else if (waitSession && event === 'stop' && sessionHookOptions(waitSession).agentStopHook) {
-      sessionWaits.notifySignal(sessionId, 'stop'); // AgentMeet turn-end hook (codex / agy / opencode)
+      sessionWaits.notifySignal(sessionId, 'stop'); // Conclave turn-end hook (codex / agy / opencode)
     }
 
     // Signal the respawn controller based on hook event type
@@ -159,14 +159,14 @@ export function registerHookEventRoutes(
       const prevClaudeSessionId = session?.claudeSessionId;
       const prevChainLength = session?.claudeSessionChain.length ?? 0;
       // FIRST-HAND: this payload came from the CLI process itself and reached us
-      // because the pane's own $CODEMAN_SESSION_ID addressed it. No cwd, no
+      // because the pane's own $CONCLAVE_SESSION_ID addressed it. No cwd, no
       // timestamp, nothing a sibling pane on the same folder could win — so the
       // response viewer can stop guessing entirely (see
       // resolveActiveClaudeSessionIdFromHistory).
       session?.adoptClaudeSessionId(data.session_id, { firstHand: true });
       if (event === 'prompt_submitted') {
         // Repairs `lastSubmitAt` for a pane driven straight from tmux: it was
-        // bumped only by input that flowed through Codeman's own write path, so
+        // bumped only by input that flowed through Conclave's own write path, so
         // it read 0 forever for those panes and every consumer of "when did this
         // pane last submit" silently degraded.
         // The prompt text tells a person's prompt from the keep-alive's (prompt-cache-keepwarm.ts).
@@ -210,7 +210,7 @@ export function registerHookEventRoutes(
     // seeds from /api/approvals), and it suppresses the push: an alert nobody can answer
     // is worth even less on a phone than in a tab.
     let acknowledgedReason: string | undefined;
-    // A turn Codeman started itself (the prompt-cache keep-alive, prompt-cache-keepwarm.ts)
+    // A turn Conclave started itself (the prompt-cache keep-alive, prompt-cache-keepwarm.ts)
     // ends with the same stop hook and idle prompt as a real one. Both open pre-acknowledged,
     // so no tab, toast or push asks a person to look at a session that wants nothing from them.
     const keepAliveReason =
@@ -319,15 +319,15 @@ export function registerHookEventRoutes(
     // the Summary timeline and /api/search per turn and evict useful rows from
     // the 1000-event FIFO (#367 merge-time fix). A keep-alive turn's stop and idle prompt are
     // left out too: the summary files a `stop` as a warning, which the Away digest lists under
-    // Needs Attention, and that turn is Codeman's own, not the agent's.
+    // Needs Attention, and that turn is Conclave's own, not the agent's.
     const summaryTracker = ctx.runSummaryTrackers.get(sessionId);
     if (summaryTracker && !keepAliveReason && (event !== 'prompt_submitted' || conversationChanged)) {
       summaryTracker.recordHookEvent(event, safeData);
     }
 
-    // AgentMeet: a Stop hook's stdout is read by claude, so `{decision:'block', reason}` here keeps
+    // Conclave: a Stop hook's stdout is read by claude, so `{decision:'block', reason}` here keeps
     // the turn going (verification guard / in-turn review). Only for hook-capable sessions and
-    // never for Codeman's own keep-alive turn.
+    // never for Conclave's own keep-alive turn.
     if (
       session &&
       !keepAliveReason &&

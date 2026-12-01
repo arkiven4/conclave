@@ -46,10 +46,10 @@ function makeApp(initial: Record<string, any> = {}) {
     window: { addEventListener: vi.fn(), removeEventListener: vi.fn() },
     MobileDetection: { getDeviceType: () => 'desktop', isMobile: () => false, isTouchDevice: () => false },
   });
-  vm.runInContext(`${read('constants.js')}\n${read('app.js')}\nglobalThis.__CodemanApp = CodemanApp;`, context);
+  vm.runInContext(`${read('constants.js')}\n${read('app.js')}\nglobalThis.__ConclaveApp = ConclaveApp;`, context);
   vm.runInContext(read('settings-ui.js'), context, { filename: 'settings-ui.js' });
-  const CodemanApp = (context as unknown as { __CodemanApp: { prototype: object } }).__CodemanApp;
-  const app = Object.create(CodemanApp.prototype) as App;
+  const ConclaveApp = (context as unknown as { __ConclaveApp: { prototype: object } }).__ConclaveApp;
+  const app = Object.create(ConclaveApp.prototype) as App;
   app.loadAppSettingsFromStorage = () => settings;
   app.saveAppSettingsToStorage = (s) => {
     const next = { ...s };

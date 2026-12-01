@@ -1,10 +1,10 @@
 /**
- * @fileoverview `codeman service install|uninstall|status`: write and load the
- * systemd user unit (Linux) or LaunchAgent (macOS) that supervises `codeman web`.
+ * @fileoverview `conclave service install|uninstall|status`: write and load the
+ * systemd user unit (Linux) or LaunchAgent (macOS) that supervises `conclave web`.
  *
  * This is the "always running" half of issue #231, next to the "detached right
  * now" half in daemon-control.ts. `install.sh` already does this for people who
- * install with the one-liner; this exists for `npm i -g aicodeman` users, who
+ * install with the one-liner; this exists for `npm i -g conclave` users, who
  * otherwise have to hand-write a plist.
  *
  * Two details are load-bearing and easy to get wrong by hand:
@@ -12,13 +12,13 @@
  * - **PATH.** launchd hands a job `/usr/bin:/bin:/usr/sbin:/sbin` and systemd's
  *   user manager is nearly as bare, so a Homebrew or nvm `node`, `tmux` or
  *   `claude` is simply not found and sessions fail in a way that reads as a
- *   Codeman bug. The unit therefore carries the PATH of the shell that ran the
+ *   Conclave bug. The unit therefore carries the PATH of the shell that ran the
  *   install, with the running node's own directory in front.
  * - **The job name.** It is the one `install.sh` and the self-updater already use
  *   (config/service-names.ts), so re-running install.sh later updates this unit
  *   instead of supervising a second copy of the server.
  *
- * Secrets are deliberately NOT written here. `CODEMAN_PASSWORD` in the installing
+ * Secrets are deliberately NOT written here. `CONCLAVE_PASSWORD` in the installing
  * shell is not copied into the unit; the caller is told where to add it instead,
  * because a unit file is long-lived, world-readable by default, and gets copied
  * into bug reports.
@@ -34,7 +34,7 @@ import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { LAUNCHD_LABEL, SYSTEMD_UNIT } from './config/service-names.js';
-import { CODEMAN_INSTANCE } from './config/instance.js';
+import { CONCLAVE_INSTANCE } from './config/instance.js';
 import { EXEC_TIMEOUT_MS } from './config/exec-timeout.js';
 import {
   buildBaseUrl,
@@ -138,7 +138,7 @@ export function buildServiceEnv(
     HOME: home,
     LANG: lang || 'en_US.UTF-8',
   };
-  if (CODEMAN_INSTANCE) env.CODEMAN_INSTANCE = CODEMAN_INSTANCE;
+  if (CONCLAVE_INSTANCE) env.CONCLAVE_INSTANCE = CONCLAVE_INSTANCE;
   return env;
 }
 
@@ -195,7 +195,7 @@ export function buildSystemdUnit(plan: ServicePlan): string {
     .join('\n');
 
   return `[Unit]
-Description=Codeman Web Server
+Description=Conclave Web Server
 After=network.target
 
 [Service]
@@ -210,7 +210,7 @@ KillMode=process
 ${environment}
 StandardOutput=journal
 StandardError=journal
-SyslogIdentifier=codeman
+SyslogIdentifier=conclave
 LimitNOFILE=65536
 
 [Install]
@@ -236,7 +236,7 @@ export function unitPathFor(kind: ServiceKind): string {
 
 function entryScript(): string {
   const script = process.argv[1];
-  if (!script) throw new Error('cannot determine the codeman entry script to supervise');
+  if (!script) throw new Error('cannot determine the conclave entry script to supervise');
   return script;
 }
 
@@ -284,7 +284,7 @@ function run(command: string, args: string[]): { ok: boolean; output: string } {
 export async function installService(options: WebLaunchOptions): Promise<ServiceActionResult> {
   const kind = detectServiceKind();
   if (!kind) {
-    return { ok: false, message: `no supported supervisor on ${process.platform}; use \`codeman web -d\` instead` };
+    return { ok: false, message: `no supported supervisor on ${process.platform}; use \`conclave web -d\` instead` };
   }
 
   const plan = resolveServicePlan(kind, options);

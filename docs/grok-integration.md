@@ -1,6 +1,6 @@
 # Grok Build (xAI) sessions
 
-Codeman can drive [Grok Build](https://github.com/xai-org/grok-build) (xAI's `grok`
+Conclave can drive [Grok Build](https://github.com/xai-org/grok-build) (xAI's `grok`
 CLI, the agent behind docs.x.ai/build) as a session backend, alongside Claude Code,
 OpenCode, Codex, Gemini, Antigravity and Pi. `grok` is a seventh **run mode**: its own
 PTY, its own tmux session, its own tab identity (monochrome charcoal, `gk` badge). It
@@ -17,9 +17,9 @@ curl -fsSL https://x.ai/cli/install.sh | bash
 ```
 
 The installer places the binary in `~/.grok/bin` and symlinks it into `~/.local/bin`
-(it also installs an `agent` alias Codeman ignores). `grok update` self-updates.
+(it also installs an `agent` alias Conclave ignores). `grok update` self-updates.
 
-Codeman resolves the binary via the server PATH and then the usual install locations,
+Conclave resolves the binary via the server PATH and then the usual install locations,
 `~/.grok/bin` first. **`grok` is a name with known squatters** (the unrelated
 `@vibe-kit/grok-cli` npm package also installs a `grok` bin), so like `pi` the
 resolver does not trust a PATH hit on its own: it runs `grok --version` once and
@@ -36,15 +36,15 @@ so a misresolution is visible rather than presenting as "the mode just doesn't w
 ## Authenticate
 
 - **Browser OAuth (default)**: the first `grok` run opens a sign-in flow; in a
-  Codeman pane you get the device-code screen with a URL to open elsewhere.
+  Conclave pane you get the device-code screen with a URL to open elsewhere.
   Credentials land in `~/.grok/auth.json` (0600) and refresh automatically.
 - **Device code**: `grok login --device-auth`, made for SSH boxes and headless hosts.
 - **API key**: `export XAI_API_KEY="xai-..."` (console.x.ai). Used as a fallback when
-  no session token exists. As a per-session Codeman `envOverride` it flows through
+  no session token exists. As a per-session Conclave `envOverride` it flows through
   socket-scoped `tmux setenv`, never the spawn command line.
 - **Enterprise OIDC**: `GROK_OIDC_ISSUER` / `GROK_OIDC_CLIENT_ID`.
 
-## What Codeman wires up
+## What Conclave wires up
 
 `GrokConfig` (per session, persisted in `state.json`, round-trips through respawn):
 
@@ -60,7 +60,7 @@ result is interpolated into the pane's `bash -c "..."` command.
 
 The Run button sends `grokConfig: { alwaysApprove: true }`, the same product decision
 as Claude's `--dangerously-skip-permissions` default and Antigravity's
-`--dangerously-skip-permissions`: Codeman sessions exist for autonomous work. Keep
+`--dangerously-skip-permissions`: Conclave sessions exist for autonomous work. Keep
 hard limits as `deny` rules in `~/.grok/config.toml` (they apply in every mode), and
 in **multi-user mode** a non-granted owner's `alwaysApprove` is forced off
 server-side; a bare `grok` spawn is grok's own ask-mode default.
@@ -69,18 +69,18 @@ Env overrides: the `GROK_*` prefix (`GROK_HOME`, `GROK_CONFIG`, `GROK_MEMORY`,
 `GROK_WORKFLOWS`, `GROK_SANDBOX`, `GROK_OIDC_*`, ...) plus the `XAI_*` vendor
 namespace (`XAI_API_KEY`) are allowlisted. Foreign provider keys are not, as ever.
 
-## What Codeman deliberately does NOT wire up
+## What Conclave deliberately does NOT wire up
 
 - **`--permission-mode`, `--allow`/`--deny`.** The boolean covers the autonomous
   case; the full rule surface is a follow-up with UI.
-- **`-p`/headless, `--output-format`, `--json-schema`.** Codeman drives the TUI.
+- **`-p`/headless, `--output-format`, `--json-schema`.** Conclave drives the TUI.
 - **`--worktree`, `--sandbox`, `--reasoning-effort`, `-s/--session-id`,
   `--fork-session`, `--agent`/`--agents`.** Tracked as follow-ups in the plan doc.
 
 ## Terminal behavior
 
 Grok renders a **fullscreen alternate-screen TUI** (scrollback pane + prompt, mouse
-supported). Under Codeman it runs inside tmux like every external CLI, so the
+supported). Under Conclave it runs inside tmux like every external CLI, so the
 fullscreen rendering stays inside the pane and the browser terminal shows tmux's
 repaints; grok stays out of the alt-screen strip list on purpose (the opencode case,
 not the Ink case). If a pane renders oddly, `grok doctor` checks terminal, color and
@@ -123,10 +123,10 @@ the remote host, `grok login --device-auth` exists for exactly this.
 
 - **No idle/completion hook yet.** The registry entry declares no `workDetect` prompt
   marker or working line, which is what gives Codex, OpenCode, Gemini, Pi, OMP and
-  Antigravity a screen check. So Codeman calls a new grok pane idle 3 seconds after launch, and after
+  Antigravity a screen check. So Conclave calls a new grok pane idle 3 seconds after launch, and after
   that it has only generic cues: Claude's `❯` marker, which grok does not print (see the
   cron item below), and a braille spinner glyph. Working and idle are unreliable for
-  grok. Grok has a hooks system, so a Codeman hook POSTing to
+  grok. Grok has a hooks system, so a Conclave hook POSTing to
   `/api/hook-event` is the highest-value follow-up.
 - **No response viewer.** Grok writes ACP JSONL sessions under
   `~/.grok/sessions/<encoded-cwd>/<session-id>/updates.jsonl`; nothing reads them yet.

@@ -182,7 +182,7 @@ const LIVE: InstallLiveFacts = {
   developerTools: 'present',
   runtimeInstalled: false,
   pin: OLLAMA_RUNTIME_PIN,
-  folder: '/Users/me/.codeman/local-model',
+  folder: '/Users/me/.conclave/local-model',
 };
 
 describe('the tables', () => {
@@ -587,7 +587,7 @@ describe('installedBlocker', () => {
   it('a runtime that keeps stopping: "Start"', () => {
     expect(installedBlocker(SAMPLE.installed, { ...LIVE, gaveUp: true })).toEqual({
       code: 'runtime-stopped',
-      message: { text: 'The runtime keeps stopping, so Codeman no longer restarts it.' },
+      message: { text: 'The runtime keeps stopping, so Conclave no longer restarts it.' },
       next: 'start',
     });
   });
@@ -638,7 +638,7 @@ describe('buildInstallView', () => {
         downloadGb: '0.2',
         unpackedGb: '0.6',
       },
-      folder: '/Users/me/.codeman/local-model',
+      folder: '/Users/me/.conclave/local-model',
       library: [],
       harnesses: [],
       actions: ['install'],
@@ -678,7 +678,7 @@ describe('buildInstallView', () => {
         downloadGb: '0.2',
         unpackedGb: '0.6',
       },
-      folder: '/Users/me/.codeman/local-model',
+      folder: '/Users/me/.conclave/local-model',
       // The checked model of an earlier install: listed, with nothing to do while a job runs.
       library: [{ ...OTHER_ROW, actions: [] }],
       harnesses: [],
@@ -765,7 +765,7 @@ describe('buildInstallView', () => {
     const state: LocalModelStateFile = { ...SAMPLE.failed, error: { code: 'runtime-stopped', detail: 'ECONNREFUSED' } };
     expect(buildInstallView(state, LIVE).error).toEqual({
       code: 'runtime-stopped',
-      message: { text: 'The runtime keeps stopping, so Codeman no longer restarts it.' },
+      message: { text: 'The runtime keeps stopping, so Conclave no longer restarts it.' },
       next: 'retry',
       detail: 'ECONNREFUSED',
     });
@@ -796,7 +796,7 @@ describe('buildInstallView', () => {
       running: true,
       developerTools: 'present',
       runtime: { version: '0.40.15', installed: true, downloadBytes: 0, downloadGb: '0.0', unpackedGb: '0.6' },
-      folder: '/Users/me/.codeman/local-model',
+      folder: '/Users/me/.conclave/local-model',
       library: [ENTRY_ROW, OTHER_ROW],
       // The live facts name no coding agents here (unknown): none is listed, and a session is
       // still offered.

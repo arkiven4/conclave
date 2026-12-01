@@ -1,10 +1,10 @@
 /**
- * @fileoverview Persistent JSON state storage for Codeman.
+ * @fileoverview Persistent JSON state storage for Conclave.
  *
  * Persists application state with debounced writes (500ms) to prevent excessive disk I/O.
  * State is split into two files:
- * - `~/.codeman/state.json` — main app state (sessions, tasks, config, global stats)
- * - `~/.codeman/state-inner.json` — Ralph loop state per session (changes rapidly)
+ * - `~/.conclave/state.json` — main app state (sessions, tasks, config, global stats)
+ * - `~/.conclave/state-inner.json` — Ralph loop state per session (changes rapidly)
  *
  * Key exports:
  * - `StateStore` class — singleton store with circuit breaker for save failures
@@ -14,7 +14,7 @@
  * `setConfig()`, `getGlobalStats()`, `getAggregateStats()`, `getTokenStats()`,
  * `getDailyStats()`, `getRalphState()`, `setRalphState()`, `save()`, `saveNow()`
  *
- * Auto-migrates legacy `~/.claudeman/` → `~/.codeman/` on first load.
+ * Auto-migrates legacy `~/.claudeman/` → `~/.conclave/` on first load.
  *
  * @dependencies types (AppState, RalphSessionState, GlobalStats, TokenStats),
  *   utils (Debouncer, MAX_SESSION_TOKENS)
@@ -39,7 +39,7 @@ import {
   TokenUsageEntry,
 } from './types.js';
 import { Debouncer, MAX_SESSION_TOKENS } from './utils/index.js';
-import { dataPath, CODEMAN_INSTANCE } from './config/instance.js';
+import { dataPath, CONCLAVE_INSTANCE } from './config/instance.js';
 import { normalizeSessionOrder } from './session-order.js';
 import { validateTabLayout, type TabLayout } from './tab-layout.js';
 
@@ -92,11 +92,11 @@ export class StateStore {
   private _saveInFlight: Promise<void> | null = null;
 
   constructor(filePath?: string) {
-    // Migrate the legacy cases directory (~/claudeman-cases → ~/codeman-cases). Default (prod)
-    // instance only. The data dir move (~/.codeman → ~/.conclave) is config/instance.ts's.
-    if (!filePath && !CODEMAN_INSTANCE) {
+    // Migrate the legacy cases directory (~/claudeman-cases → ~/conclave-cases). Default (prod)
+    // instance only. The data dir move (~/.conclave → ~/.conclave) is config/instance.ts's.
+    if (!filePath && !CONCLAVE_INSTANCE) {
       const legacyCasesDir = join(homedir(), 'claudeman-cases');
-      const newCasesDir = join(homedir(), 'codeman-cases');
+      const newCasesDir = join(homedir(), 'conclave-cases');
       if (existsSync(legacyCasesDir) && !existsSync(newCasesDir)) {
         console.log(`[state-store] Migrating cases directory: ${legacyCasesDir} → ${newCasesDir}`);
         renameSync(legacyCasesDir, newCasesDir);

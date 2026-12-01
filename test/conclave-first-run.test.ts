@@ -20,8 +20,8 @@ let printed: string[] = [];
 let savedMulti: string | undefined;
 
 beforeEach(async () => {
-  savedMulti = process.env.CODEMAN_MULTIUSER;
-  process.env.CODEMAN_MULTIUSER = '1';
+  savedMulti = process.env.CONCLAVE_MULTIUSER;
+  process.env.CONCLAVE_MULTIUSER = '1';
   await rm(dataPath('users.json'), { force: true });
   invalidateUsersCache();
   printed = [];
@@ -29,8 +29,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  if (savedMulti === undefined) delete process.env.CODEMAN_MULTIUSER;
-  else process.env.CODEMAN_MULTIUSER = savedMulti;
+  if (savedMulti === undefined) delete process.env.CONCLAVE_MULTIUSER;
+  else process.env.CONCLAVE_MULTIUSER = savedMulti;
   await rm(dataPath('users.json'), { force: true });
   invalidateUsersCache();
 });

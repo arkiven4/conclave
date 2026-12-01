@@ -725,7 +725,7 @@ const CjkInput = (() => {
         const source = !!on
           ? 'Type, Enter to send (Shift+Enter: new line, Esc: clear)'
           : 'CJK input (Enter = send, Esc = clear)';
-        const i18n = typeof window !== 'undefined' ? window.CodemanI18n : undefined;
+        const i18n = typeof window !== 'undefined' ? window.ConclaveI18n : undefined;
         const placeholder = typeof i18n?.t === 'function' ? i18n.t(source) : source;
         if (_textarea.placeholder !== placeholder) _textarea.placeholder = placeholder;
       }

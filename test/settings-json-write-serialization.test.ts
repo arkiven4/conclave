@@ -162,7 +162,7 @@ describe('settings.json writes', () => {
   });
 
   it('writes through a symlinked settings.json to its target', async () => {
-    const elsewhere = mkdtempSync(join(tmpdir(), 'codeman-settings-link-'));
+    const elsewhere = mkdtempSync(join(tmpdir(), 'conclave-settings-link-'));
     const target = join(elsewhere, 'settings.json');
     writeFileSync(target, JSON.stringify({ lastUsedCase: 'linked' }));
     rmSync(SETTINGS_PATH, { force: true });

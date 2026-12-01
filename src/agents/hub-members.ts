@@ -1,5 +1,5 @@
 /**
- * @fileoverview AgentMeet hub side of hub + members (BRAINSTORM.md P3 §6, human decision 2026-11-29).
+ * @fileoverview Conclave hub side of hub + members (BRAINSTORM.md P3 §6, human decision 2026-11-29).
  *
  * - Members: `hub-members.json` (0600, `dataPath()`), one record per computer: id, name, SHA-256 of its token.
  *   The token (`amm_` + 32 random bytes) is shown once at creation; revoking deletes the record. Synchronous,

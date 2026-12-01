@@ -73,7 +73,7 @@ export function renderTable(
 ): string {
   // Widths are taken across ALL categories so the groups line up with each other.
   const [labelWidth, statusWidth] = columnWidths(results.map((r) => [r.label, statusText(r)]));
-  const lines: string[] = [style.title(`Codeman dependency check — ${environment}`), ''];
+  const lines: string[] = [style.title(`Conclave dependency check — ${environment}`), ''];
   for (const category of CATEGORY_ORDER) {
     const rows = results.filter((r) => r.category === category);
     if (rows.length === 0) continue;

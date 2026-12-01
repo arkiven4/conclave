@@ -1,5 +1,5 @@
 /**
- * @fileoverview Connecting the installed local model to Codeman, and undoing it: the endpoint
+ * @fileoverview Connecting the installed local model to Conclave, and undoing it: the endpoint
  * record, the settings flag, and the checks around them.
  *
  * These are the ONLY two writes of the local model outside its own folder:
@@ -264,7 +264,7 @@ export async function isManagedLocalEndpoint(id: string): Promise<boolean> {
 
 /**
  * What a session is called where a person reads it. A session an agent started (a worker of
- * the codeman skill, `codeman agent spawn`) has no name of its own, and its tab then shows
+ * the conclave skill, `conclave agent spawn`) has no name of its own, and its tab then shows
  * the last folder of its working directory, else the first eight characters of its id
  * (`getSessionName()` in app.js). The same steps here, so that a sentence which lists
  * sessions never lists an empty name. Pure.

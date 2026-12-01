@@ -29,9 +29,9 @@ const document = dom.window.document;
 const treeEl = () => document.getElementById('fileBrowserTree') as HTMLElement;
 
 function loadPanel(expanded: string[] = []) {
-  const CodemanApp = function CodemanApp(this: unknown) {} as unknown as new () => Record<string, any>;
+  const ConclaveApp = function ConclaveApp(this: unknown) {} as unknown as new () => Record<string, any>;
   const context = vm.createContext({
-    CodemanApp,
+    ConclaveApp,
     console,
     localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
     escapeHtml: (s: string) => String(s),
@@ -39,11 +39,11 @@ function loadPanel(expanded: string[] = []) {
     window: { addEventListener: vi.fn() },
     setTimeout,
     clearTimeout,
-    CodemanBase: { url: (p: string) => p },
+    ConclaveBase: { url: (p: string) => p },
   });
   vm.runInContext(PANELS, context, { filename: 'panels-ui.js' });
 
-  const app = new CodemanApp();
+  const app = new ConclaveApp();
   app.$ = (id: string) => document.getElementById(id);
   app.activeSessionId = 'sess-1';
   app.fileBrowserExpandedDirs = new Set(expanded);
@@ -154,9 +154,9 @@ describe('Files panel, a folder the scan stopped short of', () => {
     vm.runInContext(I18N, i18n.getInternalVMContext(), { filename: 'i18n.js' });
     const api = (
       i18n.window as unknown as {
-        CodemanI18n: { t(s: string): string; configure(o: Record<string, string>): void; start(): void };
+        ConclaveI18n: { t(s: string): string; configure(o: Record<string, string>): void; start(): void };
       }
-    ).CodemanI18n;
+    ).ConclaveI18n;
     api.start();
     api.configure({ language: 'zh-CN' });
 

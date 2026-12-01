@@ -17,11 +17,11 @@ describe('cross-workspace attachment extensions (real fs)', () => {
   let outsideDir: string;
 
   beforeEach(async () => {
-    vi.stubEnv('CODEMAN_ATTACHMENT_CONFINE', undefined);
-    vi.stubEnv('CODEMAN_ATTACHMENT_BLOCKED_PATHS', undefined);
+    vi.stubEnv('CONCLAVE_ATTACHMENT_CONFINE', undefined);
+    vi.stubEnv('CONCLAVE_ATTACHMENT_BLOCKED_PATHS', undefined);
     harness = await createRouteTestHarness(registerFileRoutes);
-    workDir = realpathSync(mkdtempSync(join(tmpdir(), 'codeman-attachment-ws-')));
-    outsideDir = realpathSync(mkdtempSync(join(tmpdir(), 'codeman-attachment-out-')));
+    workDir = realpathSync(mkdtempSync(join(tmpdir(), 'conclave-attachment-ws-')));
+    outsideDir = realpathSync(mkdtempSync(join(tmpdir(), 'conclave-attachment-out-')));
     harness.ctx._session.workingDir = workDir;
     attachmentRegistry.clearSession(harness.ctx._sessionId);
   });

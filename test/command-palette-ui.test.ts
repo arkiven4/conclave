@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 function loadPaletteHarness(overrides: Record<string, any> = {}, { sessionUi = false } = {}) {
   const elements: Record<string, any> = {};
   const listeners: Record<string, (event: any) => void> = {};
-  const CodemanApp = function CodemanApp(this: any) {};
+  const ConclaveApp = function ConclaveApp(this: any) {};
 
   const makeClassList = () => {
     const classes = new Set<string>();
@@ -48,7 +48,7 @@ function loadPaletteHarness(overrides: Record<string, any> = {}, { sessionUi = f
   };
 
   const context = vm.createContext({
-    CodemanApp,
+    ConclaveApp,
     document: {
       getElementById: (id: string) => elements[id] ?? null,
       createElement: (tagName: string) => ({
@@ -77,7 +77,7 @@ function loadPaletteHarness(overrides: Record<string, any> = {}, { sessionUi = f
     vm.runInContext(sessionUiSrc, context, { filename: 'session-ui.js' });
   }
 
-  const app = new (CodemanApp as any)();
+  const app = new (ConclaveApp as any)();
   app.sessions = new Map([
     [
       'sess-alpha',
@@ -359,7 +359,7 @@ const PALETTE_CATALOG = [
 function loadAgentPalette(catalog: any[] = PALETTE_CATALOG, options: { sessionUi?: boolean } = {}) {
   const available: Record<string, boolean> = { claude: true, shell: true, codex: false, opencode: true, gemini: true };
   const harness = loadPaletteHarness(
-    { window: { __codemanCliCatalog: catalog, __codemanCliAvailable: available } },
+    { window: { __conclaveCliCatalog: catalog, __conclaveCliAvailable: available } },
     options
   );
   // Mirrors settings-ui.js isCliAvailable(): unknown reads as available.
@@ -650,7 +650,7 @@ describe('Command-K new-session agents follow the Run menu for the row case', ()
     // An owned container runs the base image, which ships every CLI, and before
     // its first session there is nothing to probe: like the Run menu, an unknown
     // list does not gate, so a probe still in flight cannot empty the row.
-    const { app } = loadDockerPalette({ owned: true, hostId: 'local', container: 'codeman-dock' });
+    const { app } = loadDockerPalette({ owned: true, hostId: 'local', container: 'conclave-dock' });
     app._runMode = 'codex';
 
     app.openCommandPalette();
@@ -984,13 +984,13 @@ describe('overlay focus restoration (Escape must not strand the keyboard)', () =
 
 describe('panel close helpers', () => {
   it('closes panels when the mobile header helper is unavailable', () => {
-    const CodemanApp = function CodemanApp(this: any) {};
+    const ConclaveApp = function ConclaveApp(this: any) {};
     const elements: Record<string, any> = {
       monitorPanel: { classList: { remove: vi.fn() } },
       subagentsPanel: { classList: { remove: vi.fn() } },
     };
     const context = vm.createContext({
-      CodemanApp,
+      ConclaveApp,
       document: {
         getElementById: (id: string) => elements[id] ?? null,
       },
@@ -1000,7 +1000,7 @@ describe('panel close helpers', () => {
     const settingsUi = readFileSync(resolve(import.meta.dirname, '../src/web/public/settings-ui.js'), 'utf8');
     vm.runInContext(settingsUi, context, { filename: 'settings-ui.js' });
 
-    const app = new (CodemanApp as any)();
+    const app = new (ConclaveApp as any)();
     app.closeSessionOptions = vi.fn();
     app.closeAppSettings = vi.fn();
     app.cancelCloseSession = vi.fn();

@@ -1,12 +1,12 @@
 /**
  * @fileoverview Bounds for FOREIGN tmux discovery (sessions a human started
- * outside Codeman).
+ * outside Conclave).
  *
  * Two facts drive every number here. First, the number of tmux sockets and panes
- * on a machine is NOT under Codeman's control, so a discovery walk with no ceiling
+ * on a machine is NOT under Conclave's control, so a discovery walk with no ceiling
  * is an unbounded loop over data someone else produces. Parsed rows are capped by
  * count and the socket sweep by time: a sweep capped by count would stop in glob
- * order, where `codeman*` sorts before `default` and a machine running many
+ * order, where `conclave*` sorts before `default` and a machine running many
  * instances would never reach the sessions this feature is for. Second, an ssh
  * handshake is an order of magnitude slower than
  * a local `exec`; reusing the shared 5s `EXEC_TIMEOUT_MS` would classify every

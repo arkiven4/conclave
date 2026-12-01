@@ -46,7 +46,7 @@ describe('POST /api/filesystem/mkdir', () => {
   );
 
   it('refuses the cases directory as the parent (400): a folder there is already a case', async () => {
-    const casesDir = join(homedir(), 'codeman-cases');
+    const casesDir = join(homedir(), 'conclave-cases');
     mkdirSync(casesDir, { recursive: true });
     try {
       const res = await mkdir({ path: casesDir, name: 'myproj' });
@@ -150,19 +150,19 @@ describe('POST /api/filesystem/mkdir', () => {
     let spaces = '';
 
     beforeEach(() => {
-      prevMultiUser = process.env.CODEMAN_MULTIUSER;
-      prevSpaces = process.env.CODEMAN_USER_SPACES_DIR;
+      prevMultiUser = process.env.CONCLAVE_MULTIUSER;
+      prevSpaces = process.env.CONCLAVE_USER_SPACES_DIR;
       spaces = join(workDir, 'spaces');
       mkdirSync(join(spaces, 'alice'), { recursive: true });
       mkdirSync(join(spaces, 'bob'));
-      process.env.CODEMAN_MULTIUSER = '1';
-      process.env.CODEMAN_USER_SPACES_DIR = spaces;
+      process.env.CONCLAVE_MULTIUSER = '1';
+      process.env.CONCLAVE_USER_SPACES_DIR = spaces;
     });
     afterEach(() => {
-      if (prevMultiUser === undefined) delete process.env.CODEMAN_MULTIUSER;
-      else process.env.CODEMAN_MULTIUSER = prevMultiUser;
-      if (prevSpaces === undefined) delete process.env.CODEMAN_USER_SPACES_DIR;
-      else process.env.CODEMAN_USER_SPACES_DIR = prevSpaces;
+      if (prevMultiUser === undefined) delete process.env.CONCLAVE_MULTIUSER;
+      else process.env.CONCLAVE_MULTIUSER = prevMultiUser;
+      if (prevSpaces === undefined) delete process.env.CONCLAVE_USER_SPACES_DIR;
+      else process.env.CONCLAVE_USER_SPACES_DIR = prevSpaces;
     });
 
     it("refuses a non-admin creating inside another user's space (403) and creates nothing", async () => {

@@ -3,7 +3,7 @@
  * context-length resolution the routes use: the model's discovered figure, falling back to
  * the endpoint's `defaultContextLength` (`resolveCustomModelContextLength`). Before the
  * shared helper, `_rebuildCustomModelEnv` read `modelContextLengths` alone, so a session
- * on a model that only the endpoint default covers came back from a Codeman restart with
+ * on a model that only the endpoint default covers came back from a Conclave restart with
  * `CLAUDE_CODE_MAX_CONTEXT_TOKENS` (or a config file's context figure) silently gone,
  * re-arming exactly the window overflow the var exists to prevent.
  *

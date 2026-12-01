@@ -11,7 +11,7 @@
  * @dependency panels-ui.js (provides showToast)
  */
 
-Object.assign(CodemanApp.prototype, {
+Object.assign(ConclaveApp.prototype, {
 
   initImageInput() {
     // Phone toolbar Attach (index.html): the tap lands on the file INPUT, which
@@ -197,7 +197,7 @@ Object.assign(CodemanApp.prototype, {
   // `target` names the terminal the Ctrl+V came from and its session; both
   // default to the primary pane. A second terminal (the split pane) passes its
   // own. Images upload to THAT session. Plain text goes to that pane's session
-  // as a Codeman-built bracketed-paste frame: the terminal is only refocused
+  // as a Conclave-built bracketed-paste frame: the terminal is only refocused
   // and receives input(framed). onData delivers the frame; it is not written
   // into the xterm buffer. `target.keyEvent` is the Ctrl+V keydown itself,
   // which the trap cancels when execCommand('paste') has already delivered.

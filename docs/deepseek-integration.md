@@ -1,6 +1,6 @@
-# DeepSeek Harness (`dsh`) in Codeman
+# DeepSeek Harness (`dsh`) in Conclave
 
-Codeman can run [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)
+Conclave can run [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)
 as a session backend, alongside Claude Code, OpenCode, Codex, Gemini,
 Antigravity, Pi and Grok. It is the ninth run mode, and the one that is wired
 least like the others, for two reasons worth understanding before you use it.
@@ -12,15 +12,15 @@ plugin-bundle patch layers under `$DSH_HOME/profiles/<name>` (`$DSH_HOME`
 defaults to `~/.dsh`). DeepSeek ships three bundles and none of them is a
 terminal agent:
 
-| Profile      | What it is                        | Can Codeman run it in a tab? |
+| Profile      | What it is                        | Can Conclave run it in a tab? |
 | ------------ | --------------------------------- | ---------------------------- |
 | `web`        | the browser UI, served on :3080   | no — but see §6              |
 | `headless`   | answers one task and exits        | no                           |
 | (`base`)     | the shared core, no app at all    | no                           |
 
 The interactive terminal front door is **always a third-party plugin**. So
-"DeepSeek is installed" and "Codeman can start a DeepSeek session" are different
-questions, and Codeman answers both separately:
+"DeepSeek is installed" and "Conclave can start a DeepSeek session" are different
+questions, and Conclave answers both separately:
 
 ```bash
 curl -s localhost:3000/api/deepseek/status | jq
@@ -52,12 +52,12 @@ that spawns a literal `pnpm` with no npm fallback, so without one it exits 127 w
 `dsh: pnpm not found on PATH` — both by hand and behind the UI button, which
 surfaces that same line as the install error. `npm install -g pnpm` (or
 `corepack enable pnpm`) is the fix. This is what broke the Docker agent image in
-[#352](https://github.com/Ark0N/Codeman/issues/352); the image now installs pnpm
+[#352](https://github.com/arkiven4/conclave/issues/352); the image now installs pnpm
 alongside `dsh`. The Compose server image (`docker/server.Dockerfile`) does not
 ship `dsh`, since it is installed at runtime, but it does ship pnpm so the UI
 button works there too.
 
-Codeman's default is `@deepseek-harness-tui/dsh-tui` because it is by a wide
+Conclave's default is `@deepseek-harness-tui/dsh-tui` because it is by a wide
 margin the most used community TUI, it is MIT, and it implements the status
 contract described in §3. It is a **default, not a requirement**: any profile
 under `$DSH_HOME/profiles` that is not `web` or `headless` shows up in the
@@ -78,7 +78,7 @@ that bound kills the whole tree rather than just the launcher.
 
 > **`dsh` is also a Debian program.** `apt install dsh` gives you "dancer's
 > shell", a distributed shell, which would answer `--version` convincingly.
-> Codeman's resolver therefore demands the harness's own help banner before it
+> Conclave's resolver therefore demands the harness's own help banner before it
 > will point a spawn line at a candidate, and `GET /api/deepseek/status` reports
 > `path` and `version` so a misresolution is diagnosable rather than presenting
 > as "the mode just doesn't work".
@@ -95,7 +95,7 @@ and approval rows are configuration, driven by one documented input,
 | `workspace-write`     | `workspace-write`    | ask       | the harness's own default |
 | `danger-full-access`  | `danger-full-access` | **never** | what the Run button sends |
 
-Codeman exports it via `tmux setenv`, never on the command line. Because the
+Conclave exports it via `tmux setenv`, never on the command line. Because the
 harness reads it with `??`, it is a **soft default**: it sets the boot-time
 preset and you can still change permission mode inside the session.
 
@@ -116,7 +116,7 @@ sending
 ```
 
 would otherwise hand back the privilege the config clamp just removed. For a
-non-granted owner Codeman therefore **drops `DSH_PERMISSION_MODE` and `DSH_HOME`
+non-granted owner Conclave therefore **drops `DSH_PERMISSION_MODE` and `DSH_HOME`
 from `envOverrides`**; dropping them falls through to the clamped config and the
 server's own `DSH_HOME`. `DSH_HOME` is in that list because it points the
 launcher at a profile tree, and a profile's plugin code runs at boot, before any
@@ -124,7 +124,7 @@ approval row can apply. Single-user installs and granted owners are unaffected.
 
 ## 3. Real idle detection (the interesting part)
 
-Every other external CLI mode in Codeman is **readiness-guessed**: Codeman
+Every other external CLI mode in Conclave is **readiness-guessed**: Conclave
 watches the PTY go quiet and infers that a turn ended. Claude is the exception,
 because Claude Code fires hooks.
 
@@ -140,11 +140,11 @@ every state change with
     --state idle|working|blocked [--message ...] --seq N
 ```
 
-Codeman points `HERDR_BIN_PATH` at a small generated shim
-(`~/.codeman/dsh-status-shim.mjs`, written at session create) which forwards each
+Conclave points `HERDR_BIN_PATH` at a small generated shim
+(`~/.conclave/dsh-status-shim.mjs`, written at session create) which forwards each
 report to `POST /api/hook-event`. The mapping:
 
-| Harness state | Codeman hook event | What you get                                             |
+| Harness state | Conclave hook event | What you get                                             |
 | ------------- | ------------------ | -------------------------------------------------------- |
 | `blocked`     | `permission_prompt`| red "needs you" tab alert + an Approvals Inbox item       |
 | `idle`        | `stop`             | definitive end-of-turn: respawn triggers, `wait` returns  |
@@ -162,7 +162,7 @@ never fails: the hook-only signals are dropped from the default set and you stil
 get `idle` and `exit`.
 
 One limit worth knowing: whether the *profile* implements the contract cannot be
-known at request time (Codeman deliberately treats an unrecognized profile as
+known at request time (Conclave deliberately treats an unrecognized profile as
 launchable). A dsh session running a non-conforming TUI therefore still accepts
 `until=stop` and will time out on it. `idle`/`exit` are the reliable pair there.
 
@@ -196,12 +196,12 @@ most-recent form, and both are passed through to the profile's app, which is
 where `--resume` is understood.
 
 **Models are not a session field.** The model is a composition entry in the
-profile's config tree (`agent-default-model`), not a CLI flag, so Codeman does
+profile's config tree (`agent-default-model`), not a CLI flag, so Conclave does
 not try to set one. Configure it where the harness does: `~/.dsh/settings.yaml`
 plus a home-level `~/.dsh/cordis.patch.yml`, or a `--patch` overlay on the
 profile. That is also how you point dsh at a local or third-party provider.
 
-Codeman does READ the route, for display only: a session header names the model
+Conclave does READ the route, for display only: a session header names the model
 the TUI's status line draws, and while it draws none (the status bar's model
 field switched off, or not painted yet) the model the session's route config
 pins (`src/deepseek-route-config.ts`). That is dsh-TUI's own rule: the last of
@@ -217,7 +217,7 @@ model catalog at startup; the status line, when on, then shows what it chose.
 (so `DSH_HOME`, `DSH_PERMISSION_MODE`, `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`
 all flow through). Provider keys with *other* names are deliberately not: a dsh
 `settings.yaml` can nominate any env var as a credential via `apiKeyEnv`, and
-Codeman's allowlist is global, so admitting them would widen it for every mode at
+Conclave's allowlist is global, so admitting them would widen it for every mode at
 once. Authenticate those the way dsh does, from the file or the server's own
 environment.
 
@@ -257,7 +257,7 @@ segmenter, coarse but real. The splash caveat above applies to them accordingly.
 
 Because dsh has both halves — a real end-of-turn signal and a real transcript — an
 agent can drive a dsh session the same way it drives a claude one, and the bundled
-`codeman` agent skill does. Spawning `beta:deepseek` in its worker list gives a
+`conclave` agent skill does. Spawning `beta:deepseek` in its worker list gives a
 worker that is tasked, waited on and read with the same calls as its claude
 siblings; no other external CLI mode qualifies. Two edges are worth repeating here:
 
@@ -274,9 +274,9 @@ siblings; no other external CLI mode qualifies. Two edges are worth repeating he
 
 The browser UI is the one interactive surface DeepSeek ships itself, so it gets a
 shortcut rather than a run mode: **Run ▸ DeepSeek web UI…** starts
-`dsh web --no-open --host 127.0.0.1 --port <free> --trusted-host <codeman-host>`
+`dsh web --no-open --host 127.0.0.1 --port <free> --trusted-host <conclave-host>`
 as a background child process (`src/deepseek-web-server.ts`, behind
-`POST/GET/DELETE /api/deepseek/web`) and opens it as a Codeman web tab once the
+`POST/GET/DELETE /api/deepseek/web`) and opens it as a Conclave web tab once the
 server actually answers.
 
 It is a child process rather than a shell session because the session version
@@ -285,7 +285,7 @@ free is therefore explicit here: one instance with reuse, a restart when the
 requested `--trusted-host` authority differs from the running one, a kill on
 server stop, and captured boot output. The `--trusted-host` flag is load-bearing —
 dsh fences its `/api` behind a browser-trust check on the request authority, and a
-Codeman web tab reaches it through Codeman's own origin via the webview proxy, not
+Conclave web tab reaches it through Conclave's own origin via the webview proxy, not
 directly. Without it the page renders and every API call fails.
 
 Since dsh's browser-auth gate, the index is not public either: boot prints
@@ -343,7 +343,7 @@ forever.
 
 - `--patch` overlays per session (the profile's own layers apply as normal).
 - `dsh plugin` management beyond first-time profile install.
-- The `headless` profile as a one-shot execution backend for Codeman's own
+- The `headless` profile as a one-shot execution backend for Conclave's own
   internal AI checks (today those are Claude-only).
 - Model/provider selection from Session Options.
 

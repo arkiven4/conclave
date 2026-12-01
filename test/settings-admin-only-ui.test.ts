@@ -41,7 +41,7 @@ const SESSION_UI = read('session-ui.js');
 const RESPAWN_UI = read('respawn-ui.js');
 const SCRIPTS = [read('constants.js'), read('app.js'), SETTINGS_UI];
 
-const DESKTOP_KEY = 'codeman-app-settings';
+const DESKTOP_KEY = 'conclave-app-settings';
 const SAVE_TOAST = 'Saved on this device. Server-wide settings can only be changed by an admin.';
 const ADMIN_TOAST = 'Server-wide settings can only be changed by an admin';
 
@@ -125,7 +125,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 async function boot(who: Who, stored: Settings, server: Settings | null) {
   const dom = new JSDOM(INDEX, { url: 'http://localhost/', runScripts: 'outside-only' });
   const win = dom.window as unknown as Window &
-    typeof globalThis & { eval(src: string): void; __App: any; __codemanUser: Settings; fetch: unknown };
+    typeof globalThis & { eval(src: string): void; __App: any; __conclaveUser: Settings; fetch: unknown };
   windows.push(win);
   if (win.document.readyState !== 'complete') await new Promise((resolve) => win.addEventListener('load', resolve));
   win.setInterval = (() => 0) as unknown as typeof win.setInterval;
@@ -150,10 +150,10 @@ async function boot(who: Who, stored: Settings, server: Settings | null) {
        var FocusTrap = function () { this.activate = () => {}; this.deactivate = () => {}; };
        var DEFAULT_VOICE_KEYTERMS = '';`,
       ...SCRIPTS,
-      'window.__App = CodemanApp;',
+      'window.__App = ConclaveApp;',
     ].join('\n')
   );
-  win.__codemanUser = IDENTITY[who] as Settings;
+  win.__conclaveUser = IDENTITY[who] as Settings;
   const target = Object.create(win.__App.prototype);
   target.sessions = new Map();
   target.sessionOrder = [];
@@ -391,13 +391,13 @@ function loadBackground(who: Who, storage = new Map<string, string>()) {
     runBtn: { className: '', nextElementSibling: { className: '' } },
     runBtnLabel: { textContent: '' },
   };
-  const CodemanApp = function CodemanApp(this: any) {};
+  const ConclaveApp = function ConclaveApp(this: any) {};
   const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ success: true, data: {} }) }));
   const confirmMock = vi.fn(() => true);
   const listeners: Record<string, (() => void)[]> = {};
-  const win: Record<string, unknown> = { __codemanUser: IDENTITY[who] };
+  const win: Record<string, unknown> = { __conclaveUser: IDENTITY[who] };
   const context = vm.createContext({
-    CodemanApp,
+    ConclaveApp,
     VoiceInput: {},
     window: win,
     localStorage: {
@@ -415,7 +415,7 @@ function loadBackground(who: Who, storage = new Map<string, string>()) {
   vm.runInContext(SETTINGS_UI, context, { filename: 'settings-ui.js' });
   vm.runInContext(SESSION_UI, context, { filename: 'session-ui.js' });
   vm.runInContext(RESPAWN_UI, context, { filename: 'respawn-ui.js' });
-  const app = new (CodemanApp as any)();
+  const app = new (ConclaveApp as any)();
   app.loadAppSettingsFromStorage = () => ({});
   app.saveAppSettingsToStorage = () => {};
   app._apiPut = vi.fn(() => Promise.resolve({ ok: true }));
@@ -431,8 +431,8 @@ function loadBackground(who: Who, storage = new Map<string, string>()) {
   win.app = app;
   /** What admin-ui.js does once GET /api/me answers. */
   const resolveMe = (identity: Settings) => {
-    win.__codemanUser = identity;
-    for (const fn of listeners['codeman:me'] || []) fn();
+    win.__conclaveUser = identity;
+    for (const fn of listeners['conclave:me'] || []) fn();
   };
   return { app, fetchMock, confirmMock, storage, resolveMe };
 }
@@ -446,9 +446,9 @@ describe('background writes', () => {
   it('a non-admin sends none of them, and the device keeps its own copy', async () => {
     const b = loadBackground('non-admin');
     b.app.setRunMode('codex');
-    expect(b.storage.get('codeman_runMode')).toBe('codex');
+    expect(b.storage.get('conclave_runMode')).toBe('codex');
     b.app.saveRespawnPresets([{ id: 'p', name: 'mine' }]);
-    expect(JSON.parse(b.storage.get('codeman-respawn-presets')!)).toEqual([{ id: 'p', name: 'mine' }]);
+    expect(JSON.parse(b.storage.get('conclave-respawn-presets')!)).toEqual([{ id: 'p', name: 'mine' }]);
     await b.app.saveLastUsedCase('mine');
     await b.app.toggleTunnelFromWelcome();
     await b.app._tunnelPanelToggle(true);
@@ -467,7 +467,7 @@ describe('background writes', () => {
 
   it('a non-admin never runs the respawn-preset migration PUT on page load', async () => {
     const b = loadBackground('non-admin');
-    b.storage.set('codeman-respawn-presets', JSON.stringify([{ id: 'p' }]));
+    b.storage.set('conclave-respawn-presets', JSON.stringify([{ id: 'p' }]));
     await b.app.loadAppSettingsFromServer(Promise.resolve({ autoNameSessions: false }));
     expect(settingsPuts(b)).toEqual([]);
   });
@@ -497,14 +497,14 @@ describe('background writes', () => {
       Promise.resolve({ runMode: 'shell', respawnPresets: [{ id: 'admin', name: 'admin' }] })
     );
     expect(after.app.runMode).toBe('codex');
-    expect(after.storage.get('codeman_runMode')).toBe('codex');
+    expect(after.storage.get('conclave_runMode')).toBe('codex');
     // What loadRespawnPresets() reads before anything else (respawn-ui.js).
     expect(after.app._serverRespawnPresets).toEqual([{ id: 'mine', name: 'mine' }]);
-    expect(JSON.parse(after.storage.get('codeman-respawn-presets')!)).toEqual([{ id: 'mine', name: 'mine' }]);
+    expect(JSON.parse(after.storage.get('conclave-respawn-presets')!)).toEqual([{ id: 'mine', name: 'mine' }]);
     expect(settingsPuts(after)).toEqual([]);
   });
 
-  it('they win too when the role resolves only after the settings load (codeman:me)', async () => {
+  it('they win too when the role resolves only after the settings load (conclave:me)', async () => {
     const before = loadBackground('non-admin');
     before.app.setRunMode('codex');
     const after = loadBackground('unknown', before.storage);
@@ -512,7 +512,7 @@ describe('background writes', () => {
     expect(after.app.runMode).toBe('shell');
     after.resolveMe(IDENTITY['non-admin'] as Settings);
     expect(after.app.runMode).toBe('codex');
-    expect(after.storage.get('codeman_runMode')).toBe('codex');
+    expect(after.storage.get('conclave_runMode')).toBe('codex');
   });
 
   it("they are the user's own: another user, or an admin, on the same device gets the server's", async () => {
@@ -547,7 +547,7 @@ describe('background writes', () => {
       await b.app.saveCaseOrder(['b', 'a']);
       expect(b.app._apiPut.mock.calls.map((c: unknown[]) => c[0])).toEqual(['/api/settings', '/api/settings']);
       expect(b.fetchMock.mock.calls.map((c: unknown[]) => c[0])).toEqual(['/api/settings', '/api/cases/order']);
-      b.storage.set('codeman-respawn-presets', JSON.stringify([{ id: 'p' }]));
+      b.storage.set('conclave-respawn-presets', JSON.stringify([{ id: 'p' }]));
       b.app._apiPut.mockClear();
       await b.app.loadAppSettingsFromServer(Promise.resolve({}));
       expect(b.app._apiPut).toHaveBeenCalledWith('/api/settings', { respawnPresets: [{ id: 'p' }] });
@@ -566,7 +566,7 @@ describe('the admin-only toasts in zh-CN', () => {
     });
     windows.push(dom.window);
     vm.runInContext(I18N, dom.getInternalVMContext(), { filename: 'i18n.js' });
-    const api = (dom.window as unknown as { CodemanI18n: Api }).CodemanI18n;
+    const api = (dom.window as unknown as { ConclaveI18n: Api }).ConclaveI18n;
     api.configure({ language });
     return api;
   }

@@ -1,4 +1,4 @@
-//! Keep This Mac Awake: while Codeman's agents work on this Mac, the app keeps the
+//! Keep This Mac Awake: while Conclave's agents work on this Mac, the app keeps the
 //! Mac from going to sleep, also with the lid closed. Opt-in (app menu > Keep This
 //! Mac Awake), off by default, and no password anywhere.
 //!
@@ -13,7 +13,7 @@
 //!   set it. It has no owner and outlives the process that set it, so a child process
 //!   holds it and always lets go (`lid_awake`): when the app stops asking, when the
 //!   app ends however it ends, when the app hangs, and on battery whatever the app
-//!   says. Codeman 1.50.1 did this job with a root helper behind the administrator
+//!   says. Conclave 1.50.1 did this job with a root helper behind the administrator
 //!   password (`pmset disablesleep`). Nothing uses that helper any more: it only acts
 //!   on a request file this version never writes, and the menu offers to remove it
 //!   where it is still installed (`remove_command`, the one thing left that asks for
@@ -22,16 +22,16 @@
 //! When it holds is the user's pick: **While Agents Work** (an agent at work, and for
 //! `GRACE` after the last one stopped, so the gap between two turns or a reply from
 //! the phone does not let the Mac drop off), or **Always** (while the app is open).
-//! Only for a Codeman on this Mac: keeping this Mac awake does nothing for agents that
+//! Only for a Conclave on this Mac: keeping this Mac awake does nothing for agents that
 //! run on another machine. Only when plugged in unless the user says otherwise (a
 //! MacBook only), and the lid never on battery, whatever the setting.
 //!
 //! The menu is kept short on purpose: three modes, then on a MacBook two check items
 //! (Only When Plugged In, With the Lid Closed).
 //!
-//! It lives in the app, so it ends with the app: Codeman's LaunchAgent keeps the server
+//! It lives in the app, so it ends with the app: Conclave's LaunchAgent keeps the server
 //! running after the app quits, but nothing keeps the Mac awake then. So while it watches
-//! a Codeman on this Mac, closing the main window hides the app instead of quitting it
+//! a Conclave on this Mac, closing the main window hides the app instead of quitting it
 //! (`close_hides_app`): only Cmd+Q (or Quit from the Dock) ends it.
 //!
 //! The agents are asked natively, like the logo blink does (`agents`): WebKit stalls the
@@ -57,13 +57,13 @@ const TICK: Duration = POLL_EVERY;
 /// time to answer from the phone.
 pub const GRACE: Duration = Duration::from_secs(5 * 60);
 
-// The root helper Codeman 1.50.1 installed for the lid, only named here to find it
+// The root helper Conclave 1.50.1 installed for the lid, only named here to find it
 // and to remove it.
-const HELPER_LABEL: &str = "com.getcodeman.keepawake";
-const HELPER_PLIST: &str = "/Library/LaunchDaemons/com.getcodeman.keepawake.plist";
-const HELPER_DIR: &str = "/Library/Application Support/Codeman";
-const HELPER_SCRIPT: &str = "/Library/Application Support/Codeman/keep-awake-lid.sh";
-const HELPER_OWNED: &str = "/Library/Application Support/Codeman/keep-awake.owned";
+const HELPER_LABEL: &str = "com.getconclave.keepawake";
+const HELPER_PLIST: &str = "/Library/LaunchDaemons/com.getconclave.keepawake.plist";
+const HELPER_DIR: &str = "/Library/Application Support/Conclave";
+const HELPER_SCRIPT: &str = "/Library/Application Support/Conclave/keep-awake-lid.sh";
+const HELPER_OWNED: &str = "/Library/Application Support/Conclave/keep-awake.owned";
 /// Where 1.50.1 asked its helper for the lid, next to `desktop.json`.
 const LEGACY_REQUEST_FILE: &str = "keep-awake-lid.pid";
 
@@ -73,12 +73,12 @@ pub const REMOVE_OLD_HELPER_ID: &str = "keep-awake-remove-old-helper";
 
 /// The status line while nothing is watched.
 pub const OFF_TEXT: &str = "Sleeps as usual";
-pub const NO_SERVER_TEXT: &str = "Waiting for Codeman on this Mac";
+pub const NO_SERVER_TEXT: &str = "Waiting for Conclave on this Mac";
 
 /// What macOS shows in the administrator prompt (`with prompt`). No double quote or
 /// backslash: they would end the AppleScript string (`applescript` refuses them).
-const REMOVE_PROMPT: &str = "Codeman wants to remove the lid helper that version 1.50.1 installed. It is no \
-longer needed: Codeman keeps a closed Mac awake without it now.";
+const REMOVE_PROMPT: &str = "Conclave wants to remove the lid helper that version 1.50.1 installed. It is no \
+longer needed: Conclave keeps a closed Mac awake without it now.";
 
 /// When the Mac is kept awake.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -194,14 +194,14 @@ impl Status {
     fn text(self) -> &'static str {
         match self {
             Status::Off => OFF_TEXT,
-            Status::Remote => "Sleeps as usual: Codeman runs on another machine",
+            Status::Remote => "Sleeps as usual: Conclave runs on another machine",
             Status::OnBattery => "Paused: on battery",
-            Status::NoAnswer => "Paused: Codeman does not answer",
-            Status::Refused => "Paused: Codeman refused the login",
+            Status::NoAnswer => "Paused: Conclave does not answer",
+            Status::Refused => "Paused: Conclave refused the login",
             Status::Idle => "Sleeps as usual: no agent working",
             Status::Working => "Awake: agents working",
             Status::Recently => "Awake: an agent finished in the last 5 minutes",
-            Status::Always => "Awake: Codeman is open",
+            Status::Always => "Awake: Conclave is open",
         }
     }
 }
@@ -250,7 +250,7 @@ pub fn status_line(decision: Decision, settings: Settings, facts: Facts, lid: &L
         Lid::Held { slept: None } => "lid closed too".to_owned(),
         // It held and the Mac slept anyway (macOS forced it, or let go of the switch).
         Lid::Held { slept: Some(until) } => format!("lid closed too, but the Mac slept until {until}"),
-        // Nothing of Codeman's holds the lid: macOS's own closed-lid mode is left to.
+        // Nothing of Conclave's holds the lid: macOS's own closed-lid mode is left to.
         Lid::Docked { slept: None } => "lid left to macOS at a display".to_owned(),
         Lid::Docked { slept: Some(until) } => {
             format!("lid left to macOS at a display, but the Mac slept until {until}")
@@ -264,7 +264,7 @@ pub fn status_line(decision: Decision, settings: Settings, facts: Facts, lid: &L
 }
 
 /// Whether closing the main window hides the app instead of quitting it.
-/// Keep-awake ends with the app, so while it watches a Codeman on this Mac the
+/// Keep-awake ends with the app, so while it watches a Conclave on this Mac the
 /// red button (or Cmd+W) must not end it: the app hides as Cmd+H does, a click
 /// on its Dock icon brings it back, and Cmd+Q still quits. That holds while it
 /// is only paused (on battery, no agent at work, no answer), since it carries
@@ -450,7 +450,7 @@ impl<S: System> Worker<S> {
                 }
                 Poll::Failed => self.working = None,
                 Poll::Refused => {
-                    // Codeman counts each refused login against its rate limit.
+                    // Conclave counts each refused login against its rate limit.
                     self.refused = true;
                     self.working = None;
                     self.source = None;
@@ -588,7 +588,7 @@ pub fn available() -> bool {
     cfg!(target_os = "macos")
 }
 
-/// Whether the root helper Codeman 1.50.1 installed for the lid is still on this
+/// Whether the root helper Conclave 1.50.1 installed for the lid is still on this
 /// Mac. Anyone may look.
 pub fn old_helper_installed() -> bool {
     old_helper_under("")
@@ -693,8 +693,8 @@ mod system {
     use url::Url;
 
     /// What `pmset -g assertions` and Activity Monitor show for the app.
-    const HOLDING: &str = "Codeman keeps this Mac awake while its agents work";
-    const WATCHING: &str = "Codeman watches its agents to keep this Mac awake";
+    const HOLDING: &str = "Conclave keeps this Mac awake while its agents work";
+    const WATCHING: &str = "Conclave watches its agents to keep this Mac awake";
 
     #[link(name = "IOKit", kind = "framework")]
     extern "C" {
@@ -854,7 +854,7 @@ mod system {
 
         /// What this Mac answers, for a look by hand on a real Mac:
         /// `cargo test what_this_mac_answers -- --ignored --nocapture`, with
-        /// `pmset -g assertions | grep -i codeman` in another terminal.
+        /// `pmset -g assertions | grep -i conclave` in another terminal.
         #[test]
         #[ignore]
         fn what_this_mac_answers() {
@@ -1038,7 +1038,7 @@ mod tests {
             // Keep-awake ends with the app, so the red button must not end it.
             assert!(close_hides_app(mode, Some(&here), own), "{mode:?}");
             assert!(close_hides_app(mode, Some(&lan), own), "{mode:?}");
-            // Another machine's Codeman, or the connect page: nothing is kept
+            // Another machine's Conclave, or the connect page: nothing is kept
             // awake, so closing the window quits.
             assert!(!close_hides_app(mode, Some(&elsewhere), own), "{mode:?}");
             assert!(!close_hides_app(mode, None, unread), "{mode:?}");
@@ -1155,7 +1155,7 @@ mod tests {
             line(lid, HERE, &slept),
             "Awake: agents working, lid closed too, but the Mac slept until 07:42"
         );
-        // At a display Codeman writes nothing, and the line must not read as if it did.
+        // At a display Conclave writes nothing, and the line must not read as if it did.
         assert_eq!(
             line(lid, HERE, &Lid::Docked { slept: None }),
             "Awake: agents working, lid left to macOS at a display"
@@ -1206,7 +1206,7 @@ mod tests {
         assert!(is_this_mac(&url("http://localhost:3000/"), &own));
         assert!(is_this_mac(&url("http://[::1]:3000/"), &own));
         assert!(is_this_mac(&url("http://192.168.1.20:3000/"), &own));
-        assert!(is_this_mac(&url("https://[fd7a::5]/codeman/"), &own));
+        assert!(is_this_mac(&url("https://[fd7a::5]/conclave/"), &own));
         assert!(!is_this_mac(&url("http://192.168.1.21:3000/"), &own));
         // A name is never looked up, this Mac's own included.
         assert!(!is_this_mac(&url("https://mac.tailnet.ts.net/"), &own));
@@ -1447,7 +1447,7 @@ mod tests {
         assert_eq!(rig.mac.last_hold(), Some(Hold::Holding));
         assert_eq!(
             rig.look_at(GRACE.as_secs()).as_deref(),
-            Some("Paused: Codeman does not answer")
+            Some("Paused: Conclave does not answer")
         );
         assert_eq!(rig.mac.last_hold(), Some(Hold::Watching));
     }
@@ -1457,7 +1457,7 @@ mod tests {
         let mut rig = rig(true);
         rig.watch(WORK);
         rig.answer(vec![Poll::Refused]);
-        assert_eq!(rig.look_at(0).as_deref(), Some("Paused: Codeman refused the login"));
+        assert_eq!(rig.look_at(0).as_deref(), Some("Paused: Conclave refused the login"));
         rig.look_at(2);
         rig.look_at(4);
         assert_eq!(*rig.asked.borrow(), 1);
@@ -1477,7 +1477,7 @@ mod tests {
     fn always_holds_without_asking_the_server() {
         let mut rig = rig(true);
         rig.watch(ALWAYS);
-        assert_eq!(rig.look_at(0).as_deref(), Some("Awake: Codeman is open"));
+        assert_eq!(rig.look_at(0).as_deref(), Some("Awake: Conclave is open"));
         assert_eq!(rig.mac.last_hold(), Some(Hold::Holding));
         assert_eq!(*rig.asked.borrow(), 0);
     }
@@ -1489,7 +1489,7 @@ mod tests {
         assert!(!rig.worker.ticking());
         assert_eq!(
             rig.look_at(0).as_deref(),
-            Some("Sleeps as usual: Codeman runs on another machine")
+            Some("Sleeps as usual: Conclave runs on another machine")
         );
         assert_eq!(*rig.asked.borrow(), 0);
         assert!(rig.mac.0.borrow().holds.is_empty());
@@ -1514,12 +1514,12 @@ mod tests {
         rig.watch(Settings { lid: true, ..ALWAYS });
         assert_eq!(
             rig.look_at(0).as_deref(),
-            Some("Awake: Codeman is open, lid closed in a moment")
+            Some("Awake: Conclave is open, lid closed in a moment")
         );
         rig.mac.0.borrow_mut().lid = Some(Lid::Held { slept: None });
         assert_eq!(
             rig.look_at(2).as_deref(),
-            Some("Awake: Codeman is open, lid closed too")
+            Some("Awake: Conclave is open, lid closed too")
         );
         assert_eq!(rig.look_at(4), None);
         // Every look asks: it is the word the keeper waits for.
@@ -1533,7 +1533,7 @@ mod tests {
         rig.mac.0.borrow_mut().battery = true;
         assert_eq!(
             rig.look_at(6).as_deref(),
-            Some("Awake: Codeman is open, not with the lid closed on battery")
+            Some("Awake: Conclave is open, not with the lid closed on battery")
         );
         assert_eq!(rig.mac.0.borrow().lid_asks.last(), Some(&false));
         rig.mac.0.borrow_mut().battery = false;
@@ -1541,7 +1541,7 @@ mod tests {
         assert_eq!(rig.mac.0.borrow().lid_asks.last(), Some(&true));
         // The setting off: let go, though the Mac is still held awake.
         rig.watch(ALWAYS);
-        assert_eq!(rig.look_at(10).as_deref(), Some("Awake: Codeman is open"));
+        assert_eq!(rig.look_at(10).as_deref(), Some("Awake: Conclave is open"));
         assert_eq!(rig.mac.0.borrow().lid_asks.last(), Some(&false));
         assert_eq!(rig.mac.last_hold(), Some(Hold::Holding));
         // Nothing to watch: everything let go.
@@ -1609,7 +1609,7 @@ mod tests {
         run(&rx, worker, &|generation, line| {
             lines.borrow_mut().push((generation, line))
         });
-        assert_eq!(lines.into_inner(), vec![(2, "Awake: Codeman is open".to_owned())]);
+        assert_eq!(lines.into_inner(), vec![(2, "Awake: Conclave is open".to_owned())]);
         assert_eq!(mac.last_hold(), Some(Hold::None), "the end lets go");
     }
 }

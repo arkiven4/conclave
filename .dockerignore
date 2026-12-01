@@ -4,8 +4,8 @@
 .codex
 # `**/` matters: a .dockerignore pattern is matched against the WHOLE
 # context-relative path, so a bare `.env` excludes ONLY the root file and
-# `COPY . .` would bake docker/.env -- CODEMAN_PASSWORD and any provider API
-# keys -- into the published image at /opt/codeman/docker/.env (verified).
+# `COPY . .` would bake docker/.env -- CONCLAVE_PASSWORD and any provider API
+# keys -- into the published image at /opt/conclave/docker/.env (verified).
 **/.env
 **/.env.*
 !**/.env.example

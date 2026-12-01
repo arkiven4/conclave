@@ -56,12 +56,12 @@ jobs:
       # setup.rs), so neither variable may reach cargo.
       - name: Clippy
         run: |
-          unset CODEMAN_DESKTOP_INSTALLER_URL CODEMAN_DESKTOP_INSTALL_BRANCH
+          unset CONCLAVE_DESKTOP_INSTALLER_URL CONCLAVE_DESKTOP_INSTALL_BRANCH
           cargo clippy --locked --all-targets -- -D warnings
 
       - name: Unit tests
         run: |
-          unset CODEMAN_DESKTOP_INSTALLER_URL CODEMAN_DESKTOP_INSTALL_BRANCH
+          unset CONCLAVE_DESKTOP_INSTALLER_URL CONCLAVE_DESKTOP_INSTALL_BRANCH
           cargo test --locked
 
       # /bin/bash on macOS is 3.2, the bash these scripts run under on a Mac.

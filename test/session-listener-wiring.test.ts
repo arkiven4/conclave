@@ -64,7 +64,7 @@ describe('session listener wiring', () => {
   });
 
   /**
-   * A working transition resolves a pending idle item (input arrived), except during Codeman's
+   * A working transition resolves a pending idle item (input arrived), except during Conclave's
    * own keep-alive turn: only a human spends an idle alert. Both transitions of that turn are
    * flagged `keepAlive`, which is what keeps the page's stuck-detection timer out of it.
    */

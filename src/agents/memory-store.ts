@@ -1,5 +1,5 @@
 /**
- * @fileoverview Bounded, `§`-delimited memory files for agents (Hermes `tools/memory_tool.py` design).
+ * @fileoverview Bounded, `§`-delimited memory files for agents (the reference agent `tools/memory_tool.py` design).
  *
  * Targets:
  *   memory   <agent>/MEMORY.md            the agent's own notes        cap 2200 chars
@@ -102,7 +102,7 @@ type Op =
 
 /**
  * Apply one change (serialized). `match` is a substring that must identify exactly ONE entry
- * (Hermes old_text semantics). Returns the new view.
+ * (the reference agent old_text semantics). Returns the new view.
  */
 export function mutateMemory(
   target: MemoryTarget,

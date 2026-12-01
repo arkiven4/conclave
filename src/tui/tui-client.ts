@@ -1,14 +1,14 @@
 /**
- * @fileoverview Everything `codeman tui` needs from the outside world.
+ * @fileoverview Everything `conclave tui` needs from the outside world.
  *
  * The TUI is a CLIENT of the running server, never a second brain (see
  * docs/tui-plan.md §4): states, approvals and history all come from the same
  * API the web UI uses, so the two surfaces can never disagree. This module is
  * the only place in `src/tui/` that does IO. It covers four jobs:
  *
- * 1. **Discovery + auth**: find the instance's server (`CODEMAN_API_URL`, else
- *    loopback on `CODEMAN_PORT`), accepting the self-signed cert `--https`
- *    generates, and read credentials the way `codeman attach` already does
+ * 1. **Discovery + auth**: find the instance's server (`CONCLAVE_API_URL`, else
+ *    loopback on `CONCLAVE_PORT`), accepting the self-signed cert `--https`
+ *    generates, and read credentials the way `conclave attach` already does
  *    (env, then the data dir's `.env`).
  * 2. **Typed API calls** that unwrap the `{success,data}` envelope and throw a
  *    `TuiApiError` carrying the status and `errorCode` on failure.
@@ -26,7 +26,7 @@
  * LIMITATIONS (server surfaces that do not exist, worked around here rather
  * than by touching `src/web/`):
  * - There is no endpoint that reports the server's hostname, so the header's
- *   hostname is this machine's (`os.hostname()`) unless `CODEMAN_API_URL`
+ *   hostname is this machine's (`os.hostname()`) unless `CONCLAVE_API_URL`
  *   points somewhere non-loopback, in which case that host is used.
  * - Plan usage has no route of its own: the last-known snapshot rides
  *   `GET /api/status` as `planUsage` (`web/plan-usage-latest.ts`) and updates
@@ -47,13 +47,13 @@ import http from 'node:http';
 import https from 'node:https';
 import { hostname as osHostname } from 'node:os';
 import { promisify } from 'node:util';
-import { CODEMAN_INSTANCE, dataPath, resolveTmuxSocketName } from '../config/instance.js';
+import { CONCLAVE_INSTANCE, dataPath, resolveTmuxSocketName } from '../config/instance.js';
 import {
   basicAuthHeader,
   parseEnvFile,
-  readCodemanCredentials,
-  type CodemanCredentials,
-} from '../codeman-credentials.js';
+  readConclaveCredentials,
+  type ConclaveCredentials,
+} from '../conclave-credentials.js';
 import { EXEC_TIMEOUT_MS } from '../config/exec-timeout.js';
 import { probeServer } from '../daemon-control.js';
 import { getErrorMessage } from '../types/api.js';
@@ -94,7 +94,7 @@ export interface TuiServerInfo {
   baseUrl: string;
   version?: string;
   hostname?: string;
-  /** `CODEMAN_INSTANCE`, empty string for the production layout. */
+  /** `CONCLAVE_INSTANCE`, empty string for the production layout. */
   instance: string;
   /** A server answered but rejected our credentials. */
   authRequired?: boolean;
@@ -118,7 +118,7 @@ export interface TuiResumeOptions {
 export interface TuiClientOptions {
   /** Skip discovery and talk to this origin. */
   baseUrl?: string;
-  /** Loopback port to probe. Outranks `CODEMAN_API_URL`, so a caller that names a port cannot be redirected by the ambient environment. */
+  /** Loopback port to probe. Outranks `CONCLAVE_API_URL`, so a caller that names a port cannot be redirected by the ambient environment. */
   port?: number | string;
   username?: string;
   password?: string;
@@ -246,7 +246,7 @@ export type TuiExecFile = (file: string, args: readonly string[]) => Promise<{ s
 /** One tmux session as degraded mode sees it. */
 export interface TuiTmuxSession {
   muxName: string;
-  /** The `codeman-<prefix>` fragment; mux names carry only the first 8 chars of the id. */
+  /** The `conclave-<prefix>` fragment; mux names carry only the first 8 chars of the id. */
   sessionIdPrefix: string;
   /** Full id, when `state.json` had exactly one session starting with the prefix. */
   sessionId?: string;
@@ -275,7 +275,7 @@ function normalizeOrigin(url: string): string {
 }
 
 /**
- * Origins to probe, in preference order. `CODEMAN_API_URL` (the variable hooks
+ * Origins to probe, in preference order. `CONCLAVE_API_URL` (the variable hooks
  * already get) wins outright; otherwise both schemes on loopback, https first
  * because a production install is HTTPS-only and a plain-http server rejects a
  * TLS handshake immediately rather than hanging.
@@ -288,8 +288,8 @@ export function tuiServerCandidates(env: { apiUrl?: string; port?: string | numb
 }
 
 // One credential reader for every client of the API (attach, tui, agent).
-export { parseEnvFile, readCodemanCredentials, basicAuthHeader };
-export type TuiCredentials = CodemanCredentials;
+export { parseEnvFile, readConclaveCredentials, basicAuthHeader };
+export type TuiCredentials = ConclaveCredentials;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Degraded mode
@@ -307,12 +307,12 @@ const defaultExecFile: TuiExecFile = async (file, args) => {
 };
 
 /**
- * Session names Codeman owns on this socket. Remote (`codeman-ssh-…`) and
- * docker (`codeman-dkr-…`) names deliberately fail this pattern (they live on
+ * Session names Conclave owns on this socket. Remote (`conclave-ssh-…`) and
+ * docker (`conclave-dkr-…`) names deliberately fail this pattern (they live on
  * their own sockets and must never be adopted), and the letters they use are
  * outside `[a-f0-9-]`, so this is the same fence `tmux-manager.ts` draws.
  */
-const MUX_NAME_PATTERN = /^(?:codeman|claudeman)-([a-f0-9-]+)$/;
+const MUX_NAME_PATTERN = /^(?:conclave|claudeman)-([a-f0-9-]+)$/;
 
 /** Field separator for `list-sessions -F`. Session names cannot contain a tab. */
 const TMUX_FIELD_SEPARATOR = '\t';
@@ -361,7 +361,7 @@ export function parseTmuxSessionList(stdout: string): TuiTmuxSession[] {
 /**
  * How tmux is sizing a session's window, as `readWindowSizing()` found it.
  *
- * Codeman pins every window it owns to the size the BROWSER dictates
+ * Conclave pins every window it owns to the size the BROWSER dictates
  * (`window-size manual` plus an explicit `resize-window`, see
  * `tmux-manager.ts`), which is what stops a stray attach from shrinking the web
  * terminal. The cost is paid by the terminal: a client of any other shape
@@ -392,7 +392,7 @@ export function parseWindowSizing(stdout: string): TuiWindowSizing | null {
  * Session-level tmux options, as `readSessionOptions()` found them. `null` is
  * "not set on this session", which restores by UNSETTING rather than by writing
  * a value back: writing tmux's inherited value would pin an option the session
- * never had, and Codeman's own `status off` is exactly such a session-level
+ * never had, and Conclave's own `status off` is exactly such a session-level
  * option that must survive the round trip.
  */
 export type TuiSessionOptions = Record<string, string | null>;
@@ -450,7 +450,7 @@ export function parsePrefixBinding(stdout: string, key: string, table: TuiKeyTab
  * Set by `TUI_SWITCH_ATTACH_HOOK` when that client attaches, read by the
  * `if-shell -F` guard on those keys. A dead pid matches no live client.
  */
-export const TUI_SWITCH_CLIENT_PID = '@codeman-tui-pid';
+export const TUI_SWITCH_CLIENT_PID = '@conclave-tui-pid';
 
 /**
  * Indexed so it does not replace a user's own `client-attached` hook. High
@@ -471,7 +471,7 @@ export function isTuiClientTty(value: string): boolean {
 
 /**
  * The terminal this process is attached to, when it is a safe tmux client tty.
- * `codeman tui` inherits that tty into `tmux attach-session`, which is how the
+ * `conclave tui` inherits that tty into `tmux attach-session`, which is how the
  * guard knows its own client before the client exists. A pipe (tests, no TTY)
  * is null: callers then must not bind `switch-client` for every client.
  */
@@ -508,20 +508,20 @@ export function tuiSwitchAttachHook(tty: string): string {
 }
 
 /**
- * Session option naming the tty of the `codeman tui` attach that owns the
+ * Session option naming the tty of the `conclave tui` attach that owns the
  * window size of this session. The follow hook below reads it, so a hook whose
  * owner is gone does nothing.
  */
-export const TUI_FOLLOW_OWNER = '@codeman-tui-follow';
+export const TUI_FOLLOW_OWNER = '@conclave-tui-follow';
 
 /**
- * Session option holding the pid of the `codeman tui` process that set
+ * Session option holding the pid of the `conclave tui` process that set
  * `TUI_FOLLOW_OWNER`. The startup sweep reads it to tell a leak from a live
  * attach. A tty cannot do that: Linux hands out the lowest free pty, so a new
  * terminal (or a browser tab's attach client) usually gets the number of the
  * one that just closed.
  */
-export const TUI_FOLLOW_PID = '@codeman-tui-follow-pid';
+export const TUI_FOLLOW_PID = '@conclave-tui-follow-pid';
 
 /** The event `TUI_FOLLOW_HOOKS` hooks, without its index. */
 const FOLLOW_HOOK_EVENT = 'client-active';
@@ -530,9 +530,9 @@ const FOLLOW_HOOK_EVENT = 'client-active';
  * The session hook that keeps a window following the attach's terminal, the
  * way plain tmux follows whichever client was used last.
  *
- * Why it is needed: the attach sets `window-size latest`, but Codeman's web
+ * Why it is needed: the attach sets `window-size latest`, but Conclave's web
  * resize (`resizeWindow()` in tmux-manager.ts) runs `resize-window`, and
- * Codeman's own attach (`setManualWindowSize()`) sets `manual`. Either puts
+ * Conclave's own attach (`setManualWindowSize()`) sets `manual`. Either puts
  * the window back on `manual` at the browser's size. A phone opening the
  * session mid-attach therefore pinned the window to the phone, and typing or
  * pasting in the terminal changed nothing until a detach and a fresh attach.
@@ -540,7 +540,7 @@ const FOLLOW_HOOK_EVENT = 'client-active';
  * `client-active[91]` puts `latest` back when the TUI's own client becomes the
  * latest one again: typing, pasting or resizing the terminal after another
  * client was used (measured on tmux 3.8). A browser resize makes the tab's
- * client the latest one, because Codeman resizes that client's pty first. A
+ * client the latest one, because Conclave resizes that client's pty first. A
  * forced resize at an unchanged size (the browser's Redraw, a closing pop-out
  * window, the split pane) would not, so `Session.resize()` nudges the pty
  * there; see its comment. The window then stays on `manual` at the browser's
@@ -598,7 +598,7 @@ export function parseFollowHooks(stdout: string): Record<string, FollowHookState
 }
 
 /** Between the global and the session listing in one `show-hooks` read. */
-const FOLLOW_READ_SPLIT = '@@codeman-follow-split@@';
+const FOLLOW_READ_SPLIT = '@@conclave-follow-split@@';
 
 /** Sessions this process armed, by socket: the sweep never takes them for a leak. */
 const armedHere = new Set<string>();
@@ -619,7 +619,7 @@ const LEGACY_TUI_SWITCH = /^switch-client -t (\S+?)(?: \\; set-window-option -t 
 /**
  * A root binding this TUI installed: the guarded `if-shell` form, or the
  * pre-guard `switch-client -t <mux>` form a killed TUI can leave behind.
- * A user's own `switch-client -n` or a target that is not a Codeman session
+ * A user's own `switch-client -n` or a target that is not a Conclave session
  * is not ours.
  */
 export function isTuiSwitchBinding(command: string): boolean {
@@ -643,7 +643,7 @@ export function tuiSwitchBindingTty(command: string): string | null {
  * `buildAttachBanner()` composes its text from this constant rather than
  * repeating the words.
  */
-export const ATTACH_BANNER_MARKER = 'back to the codeman dashboard';
+export const ATTACH_BANNER_MARKER = 'back to the conclave dashboard';
 
 /**
  * The tmux key tables an attach touches. `root` is the one without a prefix:
@@ -687,7 +687,7 @@ function unquoteTmuxValue(value: string): string {
 }
 
 /**
- * List Codeman's tmux sessions without a server, decorating them with whatever
+ * List Conclave's tmux sessions without a server, decorating them with whatever
  * `state.json` remembers. Attach is all this supports: there are no states, no
  * approvals and no previews when nothing is running the classification.
  *
@@ -744,13 +744,13 @@ export class TuiClient {
   private readonly statePath: string;
   private readonly socket: string;
   private readonly streams = new Set<SseStream>();
-  private readonly clientId = `codeman-tui-${process.pid}`;
+  private readonly clientId = `conclave-tui-${process.pid}`;
   private seq = 0;
   private server: TuiServerInfo | null = null;
 
   constructor(private readonly options: TuiClientOptions = {}) {
     this.base = options.baseUrl ? normalizeOrigin(options.baseUrl) : null;
-    const credentials = readCodemanCredentials(options.envFilePath ?? dataPath('.env'));
+    const credentials = readConclaveCredentials(options.envFilePath ?? dataPath('.env'));
     this.credentials = {
       username: options.username ?? credentials.username,
       ...((options.password ?? credentials.password) ? { password: options.password ?? credentials.password } : {}),
@@ -776,14 +776,14 @@ export class TuiClient {
    * which is the app's cue to fall back to `enumerateTmuxSessions()`.
    */
   async connect(): Promise<TuiServerInfo | null> {
-    // An explicit port outranks the ambient `CODEMAN_API_URL` (which every
-    // Codeman-managed session exports): a caller that named a port must not be
+    // An explicit port outranks the ambient `CONCLAVE_API_URL` (which every
+    // Conclave-managed session exports): a caller that named a port must not be
     // silently redirected at whatever server happens to own this shell.
     const candidates = this.base
       ? [this.base]
       : this.options.port !== undefined
         ? tuiServerCandidates({ port: this.options.port })
-        : tuiServerCandidates({ apiUrl: process.env.CODEMAN_API_URL, port: process.env.CODEMAN_PORT });
+        : tuiServerCandidates({ apiUrl: process.env.CONCLAVE_API_URL, port: process.env.CONCLAVE_PORT });
 
     const probes = await Promise.all(
       candidates.map((origin) => probeServer(`${origin}/api/status`, this.probeTimeoutMs))
@@ -797,7 +797,7 @@ export class TuiClient {
     this.base = candidates[index];
     const info: TuiServerInfo = {
       baseUrl: this.base,
-      instance: CODEMAN_INSTANCE,
+      instance: CONCLAVE_INSTANCE,
       hostname: this.resolveHostname(this.base),
     };
     if (probes[index].version) info.version = probes[index].version;
@@ -1101,7 +1101,7 @@ export class TuiClient {
   /**
    * One key table as `list-keys` prints it. ⚠️ tmux 3.7 through 3.7c (fixed in 3.8)
    * print NOTHING on stdout for `list-keys -T <table>` when the table holds exactly
-   * one binding (the line goes to a status message instead), which is the shape Codeman reduces the prefix table to. So a
+   * one binding (the line goes to a status message instead), which is the shape Conclave reduces the prefix table to. So a
    * blank answer is retried as the full listing: every line there names its table,
    * and both parsers already filter on it.
    */
@@ -1387,7 +1387,7 @@ export class TuiClient {
    * pty numbers, so a tty proves nothing.
    *
    * Runs at TUI startup and again before each attach dresses its sessions, so
-   * `codeman tui <n>` gets it too. One tmux call lists every owner.
+   * `conclave tui <n>` gets it too. One tmux call lists every owner.
    */
   async clearLeakedFollowTyping(): Promise<number> {
     let rows: string[];
@@ -1524,7 +1524,7 @@ export class TuiClient {
    * Is this session's active pane DEAD — the process it ran has exited and tmux
    * is holding the corpse on screen?
    *
-   * Codeman sets `remain-on-exit on` for every pane it owns, so a session whose
+   * Conclave sets `remain-on-exit on` for every pane it owns, so a session whose
    * agent exited does not disappear: it stays listed, the server still reports
    * it `idle`, and attaching hands the terminal to a pane that reads no input.
    * A beta tester hit exactly that and could not type or get out.
@@ -1618,7 +1618,7 @@ export class TuiClient {
    * self-healing.
    *
    * Only a bar carrying our own marker is touched, and it is put back the way
-   * Codeman creates its panes (`status off`), which is the only state this bar
+   * Conclave creates its panes (`status off`), which is the only state this bar
    * is ever applied over.
    *
    * The held-Ctrl detach alias is deliberately NOT swept here. It is invisible,

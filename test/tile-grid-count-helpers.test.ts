@@ -30,7 +30,7 @@ type Helpers = {
   TILE_GRID_COUNT_DEFAULT: number;
   TILE_GRID_MAX: number;
 };
-const T = windowStub.CodemanTileGrid as Helpers;
+const T = windowStub.ConclaveTileGrid as Helpers;
 const all = ['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8'];
 
 describe('sanitizeTileCount', () => {
@@ -107,16 +107,24 @@ describe('tileCellCols', () => {
 describe('reformTileCells', () => {
   it('growing 2 (2x1) to 6 (3x2): both stay in their cells, the four new ones fill in reading order', () => {
     expect(T.reformTileCells(['a', 'b'], 2, ['a', 'b'], ['c', 'd', 'e', 'f'], 3, 2)).toEqual([
-      'a', 'b', 'c',
-      'd', 'e', 'f',
+      'a',
+      'b',
+      'c',
+      'd',
+      'e',
+      'f',
     ]);
   });
 
   it('growing fills the holes first, in reading order', () => {
     // 5 of a 3x2 with the hole in the middle of the first row, then 6.
     expect(T.reformTileCells(['a', null, 'b', 'c', 'd', 'e'], 3, ['a', 'b', 'c', 'd', 'e'], ['f'], 3, 2)).toEqual([
-      'a', 'f', 'b',
-      'c', 'd', 'e',
+      'a',
+      'f',
+      'b',
+      'c',
+      'd',
+      'e',
     ]);
     // 3 of a 2x2 (hole first) growing to 4 keeps the shape: the hole fills.
     expect(T.reformTileCells([null, 'a', 'b', 'c'], 2, ['a', 'b', 'c'], ['d'], 2, 2)).toEqual(['d', 'a', 'b', 'c']);
@@ -124,14 +132,21 @@ describe('reformTileCells', () => {
 
   it('a 2x2 growing to 3x2 keeps every tile at its row and column', () => {
     expect(T.reformTileCells(['a', 'b', 'c', 'd'], 2, ['a', 'b', 'c', 'd'], ['e', 'f'], 3, 2)).toEqual([
-      'a', 'b', 'e',
-      'c', 'd', 'f',
+      'a',
+      'b',
+      'e',
+      'c',
+      'd',
+      'f',
     ]);
   });
 
   it('shrinking 6 (3x2) to 4 (2x2): a tile in the third column does not fit, so the kept ones pack', () => {
     expect(T.reformTileCells(['a', 'b', 'c', 'd', 'e', 'f'], 3, ['a', 'b', 'c', 'd'], [], 2, 2)).toEqual([
-      'a', 'b', 'c', 'd',
+      'a',
+      'b',
+      'c',
+      'd',
     ]);
   });
 
@@ -139,8 +154,10 @@ describe('reformTileCells', () => {
     // 3x2 to 2x2 keeping two tiles inside the first two columns: they stay at
     // their row and column, holes and all (packing would move b up).
     expect(T.reformTileCells([null, 'a', 'x', 'b', null, 'y'], 3, ['a', 'b'], [], 2, 2)).toEqual([
-      null, 'a',
-      'b', null,
+      null,
+      'a',
+      'b',
+      null,
     ]);
     // 2x2 to 2x1 keeping the first row.
     expect(T.reformTileCells(['a', 'b', 'c', 'd'], 2, ['a', 'b'], [], 2, 1)).toEqual(['a', 'b']);

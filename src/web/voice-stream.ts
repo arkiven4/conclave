@@ -4,7 +4,7 @@
  *
  * The browser cannot talk to that service directly — it would need the Claude
  * OAuth bearer token in page JavaScript, and the endpoint is not CORS-open — so
- * Codeman sits in the middle and is the only thing that ever holds the token.
+ * Conclave sits in the middle and is the only thing that ever holds the token.
  * See `docs/claude-voice-plan.md` for the protocol table this implements.
  *
  * Wire contract (mirrors the CLI's `connectVoiceStream`):
@@ -98,7 +98,7 @@ export function buildVoiceStreamUrl(params: VoiceStreamParams = {}, env: NodeJS.
 }
 
 /**
- * Upstream headers. Codeman identifies itself honestly (it is not the CLI), which
+ * Upstream headers. Conclave identifies itself honestly (it is not the CLI), which
  * the endpoint accepts; the bearer token is the only thing that authenticates.
  */
 export function buildVoiceStreamHeaders(
@@ -108,9 +108,9 @@ export function buildVoiceStreamHeaders(
 ): Record<string, string> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${accessToken}`,
-    'User-Agent': `codeman/${appVersion} (voice-bridge)`,
-    'x-app': 'codeman',
-    'anthropic-client-platform': 'codeman_web',
+    'User-Agent': `conclave/${appVersion} (voice-bridge)`,
+    'x-app': 'conclave',
+    'anthropic-client-platform': 'conclave_web',
   };
   const sanitized = sanitizeKeyterms(keyterms);
   if (sanitized) headers['x-config-keyterms'] = sanitized;

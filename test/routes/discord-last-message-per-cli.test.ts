@@ -25,7 +25,7 @@ import { createMockRouteContext, type MockRouteContext } from '../mocks/index.js
 const QUESTIONS = [
   'Should the sweep run daily or hourly?',
   'Do you want archived threads deleted as well?',
-  'Is one channel per Codeman acceptable?',
+  'Is one channel per Conclave acceptable?',
 ];
 const INTRO = 'I have three questions before I continue:';
 const OUTRO = 'Once you answer, I will apply the change.';
@@ -83,7 +83,7 @@ describe('the last message with several questions, per CLI', () => {
   }
 
   beforeEach(async () => {
-    home = mkdtempSync(join(tmpdir(), 'codeman-discord-last-'));
+    home = mkdtempSync(join(tmpdir(), 'conclave-discord-last-'));
     prevHome = process.env.HOME;
     prevCodexHome = process.env.CODEX_HOME;
     process.env.HOME = home;

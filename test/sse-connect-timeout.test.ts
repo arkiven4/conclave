@@ -58,7 +58,7 @@ const context = vm.createContext({
   EventSource: FakeEventSource,
   URLSearchParams,
   navigator: navigatorStub,
-  location: { protocol: 'http:', host: 'codeman.test', pathname: '/', search: '', hash: '' },
+  location: { protocol: 'http:', host: 'conclave.test', pathname: '/', search: '', hash: '' },
   document: {
     addEventListener: () => {},
     removeEventListener: () => {},
@@ -71,14 +71,14 @@ const context = vm.createContext({
   window: windowStub,
   MobileDetection: { isTouchDevice: () => false, isHandheldDevice: () => false, getDeviceType: () => 'desktop' },
 });
-vm.runInContext(`${read('constants.js')}\n${read('app.js')}\nglobalThis.__CodemanApp = CodemanApp;`, context);
-const CodemanApp = (context as unknown as { __CodemanApp: { prototype: object } }).__CodemanApp;
+vm.runInContext(`${read('constants.js')}\n${read('app.js')}\nglobalThis.__ConclaveApp = ConclaveApp;`, context);
+const ConclaveApp = (context as unknown as { __ConclaveApp: { prototype: object } }).__ConclaveApp;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type App = Record<string, any>;
 
 function makeApp(): App {
-  const app = Object.create(CodemanApp.prototype) as App;
+  const app = Object.create(ConclaveApp.prototype) as App;
   app._clientId = 'client-1';
   app.activeSessionId = null;
   app.reconnectAttempts = 0;
@@ -91,7 +91,7 @@ function makeApp(): App {
   app.eventSource = null;
   // What the constructor seeds (the policy constant lives in constants.js).
   app._sseConnectTimeout = null;
-  app._sseConnectTimeoutMs = (windowStub.CodemanSseStale as { CONNECT_TIMEOUT_MS?: number }).CONNECT_TIMEOUT_MS;
+  app._sseConnectTimeoutMs = (windowStub.ConclaveSseStale as { CONNECT_TIMEOUT_MS?: number }).CONNECT_TIMEOUT_MS;
   app.statuses = [] as string[];
   app.setConnectionStatus = vi.fn((s: string) => app.statuses.push(s));
   app._updateConnectionLossUi = vi.fn();
@@ -112,7 +112,7 @@ describe('SSE connect timeout', () => {
   });
 
   it('defaults to 15s', () => {
-    expect((windowStub.CodemanSseStale as { CONNECT_TIMEOUT_MS?: number }).CONNECT_TIMEOUT_MS).toBe(TIMEOUT);
+    expect((windowStub.ConclaveSseStale as { CONNECT_TIMEOUT_MS?: number }).CONNECT_TIMEOUT_MS).toBe(TIMEOUT);
     const app = makeApp();
     app.connectSSE();
     vi.advanceTimersByTime(TIMEOUT - 1);

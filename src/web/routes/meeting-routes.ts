@@ -61,7 +61,7 @@ export function registerMeetingRoutes(app: FastifyInstance, meetings: MeetingSer
 
   const self = async (req: FastifyRequest): Promise<string> => {
     const who = await asker(req);
-    if (who.id === ORG_ROOT) throw new AgentStoreError('"self" needs the X-Codeman-Parent-Session header', 'invalid');
+    if (who.id === ORG_ROOT) throw new AgentStoreError('"self" needs the X-Conclave-Parent-Session header', 'invalid');
     return who.id;
   };
 

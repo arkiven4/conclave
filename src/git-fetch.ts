@@ -5,7 +5,7 @@
  *
  * The status module (src/git-workspace-status.ts) is deliberately offline: "behind" is as of the last
  * fetch, so a number that is stale can only be made current by fetching. This is the only git command the
- * Git panel runs that writes, and the only git command Codeman runs on a timer. Cloning a repository and
+ * Git panel runs that writes, and the only git command Conclave runs on a timer. Cloning a repository and
  * managing worktrees write too, but those are things the user asked for at the moment they asked; this is
  * the one that can happen later, by itself. Nothing here commits, checks out, merges or touches the working
  * tree: `git fetch` updates remote-tracking
@@ -32,7 +32,7 @@
  *     most, a hard wall-clock bound on each spawn, and `FETCH_CONCURRENCY` git processes at a time for the
  *     whole run: one `Limiter`, shared by the scheduler's tick, not one bound per folder.
  *   - Non-interactive: `GIT_TERMINAL_PROMPT=0` and BatchMode ssh, so a private repository that needs a
- *     login fails fast instead of hanging the request on an invisible username prompt. Codeman collects
+ *     login fails fast instead of hanging the request on an invisible username prompt. Conclave collects
  *     no credentials; a repository the user's own git is already signed in to works because that is the
  *     user's existing setup, so unlike a clone no credential helper is disabled here. That BatchMode ssh is
  *     a default, never an override: `fetchEnvFor` keeps whatever the repository's `core.sshCommand`, the

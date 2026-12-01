@@ -94,7 +94,7 @@ export function findRepoRoot(from = dirname(fileURLToPath(import.meta.url))): st
     const pkg = join(dir, 'package.json');
     if (existsSync(pkg) && existsSync(join(dir, '.git'))) {
       try {
-        if (JSON.parse(readFileSync(pkg, 'utf-8')).name === 'aicodeman') return dir;
+        if (JSON.parse(readFileSync(pkg, 'utf-8')).name === 'conclave') return dir;
       } catch {
         return null;
       }
@@ -145,7 +145,7 @@ export function supportPrompt(request: string, dir: string, branch: string): str
     request,
     '',
     `You are in a git worktree of Conclave's own source code at ${dir} (branch ${branch}).`,
-    'Read CLAUDE.md and AGENTMEET.md first; their rules apply.',
+    'Read CLAUDE.md and CONCLAVE.md first; their rules apply.',
     'Make the smallest change that does what the user asked. Add or update a test when you change logic.',
     'Do NOT commit, push, start the server, or touch anything outside this folder: Conclave commits,',
     'checks and applies your change when the user clicks Apply.',

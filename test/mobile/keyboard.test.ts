@@ -362,7 +362,7 @@ describe('Virtual Keyboard', () => {
       // #672: a keyboard-driven height change makes Claude's inline renderer reprint
       // only the tail that fits and lose the rest, so the rows are held instead, and
       // --kb-clip has to keep the composer in view of a screen now taller than its box.
-      const modes = await page.evaluate(() => (window as any).__codemanKeyboardHoldModes);
+      const modes = await page.evaluate(() => (window as any).__conclaveKeyboardHoldModes);
       expect(modes).toEqual(['claude']);
       const rowsBefore = await page.evaluate(async () => {
         (window as any).__resizes = [];
@@ -446,7 +446,7 @@ describe('Virtual Keyboard', () => {
         heldRows: app._keyboardHeldRows,
         clip: (document.getElementById('terminalContainer') as HTMLElement).style.getPropertyValue('--kb-clip'),
         rows: app.terminal.rows,
-        fits: window.CodemanTerminalGeometry.clampTerminalDimensions(app.fitAddon.proposeDimensions()).rows,
+        fits: window.ConclaveTerminalGeometry.clampTerminalDimensions(app.fitAddon.proposeDimensions()).rows,
       }));
       expect(released).toEqual({ heldRows: 0, clip: '', rows: released.fits, fits: released.fits });
     });

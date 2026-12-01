@@ -18,7 +18,7 @@
  */
 export const RALPH_STATUS_CONTRACT = `## Status Reporting
 
-End EVERY response with exactly this block — Codeman parses it to track the loop:
+End EVERY response with exactly this block — Conclave parses it to track the loop:
 
 \`\`\`
 ---RALPH_STATUS---

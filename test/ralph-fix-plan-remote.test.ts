@@ -34,7 +34,7 @@ interface ServerInternals {
   discardPartiallyBuiltSession(sessionId: string): Promise<void>;
 }
 
-const WORKSPACE = join(homedir(), '.codeman-test-ralph-remote');
+const WORKSPACE = join(homedir(), '.conclave-test-ralph-remote');
 // A path on the remote host: nothing exists there locally.
 const REMOTE_PATH = '/nonexistent-remote-host-path/homelab-infrastructure';
 const SESSION_ID = 'f0e1d2c3b4a59687';

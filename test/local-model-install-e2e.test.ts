@@ -124,7 +124,7 @@ const archiveFetch: typeof fetch = async (input, init) => {
 };
 
 /**
- * One Codeman server as far as this feature goes: an install service with its own runtime
+ * One Conclave server as far as this feature goes: an install service with its own runtime
  * supervisor, over the data dir, the pin and the port of the test. It becomes `world.service`,
  * which is the one the routes ask.
  */
@@ -138,7 +138,7 @@ function startServer(processes: Partial<Pick<RuntimeSupervisorDeps, 'commandOfPi
       return world.runtime.spawn(command, args, options);
     },
     fetch,
-    env: { PATH: process.env.PATH, CODEMAN_PASSWORD: 'must-not-reach-the-runtime', OLLAMA_ORIGINS: '*' },
+    env: { PATH: process.env.PATH, CONCLAVE_PASSWORD: 'must-not-reach-the-runtime', OLLAMA_ORIGINS: '*' },
     commandOfPid: async () => undefined,
     kill: () => {},
     ...processes,
@@ -360,7 +360,7 @@ describe('the install from the first GET to Remove, real modules over a fake run
     expect(env.OLLAMA_CONTEXT_LENGTH).toBe(String(pick.context));
     expect(env.HOME).toBe(world.paths.homeDir);
     expect(env.OLLAMA_MODELS).toBe(world.paths.modelsDir);
-    expect(Object.keys(env).filter((key) => key.startsWith('CODEMAN_'))).toEqual([]);
+    expect(Object.keys(env).filter((key) => key.startsWith('CONCLAVE_'))).toEqual([]);
     expect(env).not.toHaveProperty('OLLAMA_ORIGINS');
     // One pull, one coding agent install.
     expect(runtime.state.pulls).toBe(1);

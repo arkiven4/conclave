@@ -60,10 +60,10 @@ function bareServer(live: string[] = [], persisted: string[] = []): CleanupServe
 function offerEntry(sessionId: string): RebootRestoreEntry {
   return {
     sessionId,
-    workingDir: `/tmp/codeman-agent-inbox-offer/${sessionId}`,
+    workingDir: `/tmp/conclave-agent-inbox-offer/${sessionId}`,
     mode: 'claude',
     resumeConversationId: `conv-${sessionId}`,
-    state: { id: sessionId, workingDir: `/tmp/codeman-agent-inbox-offer/${sessionId}` } as SessionState,
+    state: { id: sessionId, workingDir: `/tmp/conclave-agent-inbox-offer/${sessionId}` } as SessionState,
   };
 }
 

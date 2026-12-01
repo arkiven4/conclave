@@ -27,7 +27,7 @@ async function fixture() {
       text ??
         JSON.stringify({
           type: 'session_meta',
-          payload: { id, cwd: root, originator: 'codeman_managed', ...payload },
+          payload: { id, cwd: root, originator: 'conclave_managed', ...payload },
         }) + '\n'
     );
     return path;
@@ -60,7 +60,7 @@ it('allows an explicit resume identity but still requires native metadata and th
 });
 it.each(['partial', 'duplicate', 'oversized'] as const)('refuses %s metadata', async (kind) => {
   const f = await fixture();
-  const row = JSON.stringify({ type: 'session_meta', payload: { id: A, cwd: f.root, originator: 'codeman_managed' } });
+  const row = JSON.stringify({ type: 'session_meta', payload: { id: A, cwd: f.root, originator: 'conclave_managed' } });
   await f.put(
     A,
     {},
@@ -98,7 +98,7 @@ it.each([
     const expectedHome = join(f.root, configured);
     const siblingHome = join(f.root, wrongHome);
     const record =
-      JSON.stringify({ type: 'session_meta', payload: { id: A, cwd: f.root, originator: 'codeman_managed' } }) + '\n';
+      JSON.stringify({ type: 'session_meta', payload: { id: A, cwd: f.root, originator: 'conclave_managed' } }) + '\n';
     for (const home of [expectedHome, siblingHome]) {
       await mkdir(join(home, 'sessions'), { recursive: true });
       await writeFile(join(home, 'sessions', `rollout-${A}.jsonl`), record);
@@ -172,7 +172,7 @@ describe('remembered attribution on a large, never-pruned store', () => {
       path,
       JSON.stringify({
         type: 'session_meta',
-        payload: { id, cwd: f.root, originator: 'codeman_managed', ...payload },
+        payload: { id, cwd: f.root, originator: 'conclave_managed', ...payload },
       }) + '\n'
     );
     return path;

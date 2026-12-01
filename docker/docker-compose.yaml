@@ -1,51 +1,51 @@
-name: codeman
+name: conclave
 
 services:
-  codeman:
+  conclave:
     build:
       context: ..
       dockerfile: docker/server.Dockerfile
       args:
-        CODEMAN_RUNTIME_USER: ${CODEMAN_RUNTIME_USER}
+        CONCLAVE_RUNTIME_USER: ${CONCLAVE_RUNTIME_USER}
         GIT_USER_EMAIL: ${GIT_USER_EMAIL:-}
         GIT_USER_NAME: ${GIT_USER_NAME:-}
         PGID: ${PGID:-1000}
         PUID: ${PUID:-1000}
-    image: ${CODEMAN_IMAGE}
+    image: ${CONCLAVE_IMAGE}
     init: true
     restart: unless-stopped
     ports:
-      - "${CODEMAN_PORT}:${CODEMAN_PORT}"
+      - "${CONCLAVE_PORT}:${CONCLAVE_PORT}"
     environment:
       # Tells the self-updater to restart by exiting (the restart policy below
       # relaunches it) rather than by looking for an init system that is not
       # here. Also set in the image; repeated so a container started without the
       # image default still self-identifies.
-      CODEMAN_IN_CONTAINER: "1"
+      CONCLAVE_IN_CONTAINER: "1"
       # This file sets `restart: unless-stopped` below, so the updater may restart
       # the server by EXITING. Declared here and only here, never in the image: a
       # container started by plain `docker run` has no restart policy unless the
       # operator gave it one, and there the updater asks the daemon instead and
       # stages the update for a manual restart when it cannot get an answer.
-      CODEMAN_RESTART_BY_EXIT: "1"
-      CODEMAN_DOCKER_BRIDGE_HOOKS: ${CODEMAN_DOCKER_BRIDGE_HOOKS}
+      CONCLAVE_RESTART_BY_EXIT: "1"
+      CONCLAVE_DOCKER_BRIDGE_HOOKS: ${CONCLAVE_DOCKER_BRIDGE_HOOKS}
       # Host-side equivalent of the runtime user's HOME. Docker case seed,
       # credential and hook mounts are translated into the daemon namespace.
-      CODEMAN_DOCKER_HOST_HOME: ${CODEMAN_APPDATA_PATH}
-      CODEMAN_DOCKER_DISABLE_SWAP_LIMIT: ${CODEMAN_DOCKER_DISABLE_SWAP_LIMIT}
-      CODEMAN_CASES_PATH: ${CODEMAN_CASES_PATH}
-      # Passed through only so Codeman can use the same identity when it builds
+      CONCLAVE_DOCKER_HOST_HOME: ${CONCLAVE_APPDATA_PATH}
+      CONCLAVE_DOCKER_DISABLE_SWAP_LIMIT: ${CONCLAVE_DOCKER_DISABLE_SWAP_LIMIT}
+      CONCLAVE_CASES_PATH: ${CONCLAVE_CASES_PATH}
+      # Passed through only so Conclave can use the same identity when it builds
       # the Docker-case agent image.
-      CODEMAN_AGENT_IMAGE_GIT_USER_EMAIL: ${GIT_USER_EMAIL:-}
-      CODEMAN_AGENT_IMAGE_GIT_USER_NAME: ${GIT_USER_NAME:-}
+      CONCLAVE_AGENT_IMAGE_GIT_USER_EMAIL: ${GIT_USER_EMAIL:-}
+      CONCLAVE_AGENT_IMAGE_GIT_USER_NAME: ${GIT_USER_NAME:-}
       # Extra Host-header allowlist entries for a reverse-proxied deployment
       # (docker/README.md, "Reverse-proxy host allowlist"). Optional, so it
       # defaults to empty rather than requiring a line in every .env.
-      CODEMAN_ALLOWED_HOSTS: ${CODEMAN_ALLOWED_HOSTS:-}
-      CODEMAN_HOST: ${CODEMAN_HOST}
-      CODEMAN_PASSWORD: ${CODEMAN_PASSWORD}
-      CODEMAN_PORT: ${CODEMAN_PORT}
-      CODEMAN_USERNAME: ${CODEMAN_USERNAME}
+      CONCLAVE_ALLOWED_HOSTS: ${CONCLAVE_ALLOWED_HOSTS:-}
+      CONCLAVE_HOST: ${CONCLAVE_HOST}
+      CONCLAVE_PASSWORD: ${CONCLAVE_PASSWORD}
+      CONCLAVE_PORT: ${CONCLAVE_PORT}
+      CONCLAVE_USERNAME: ${CONCLAVE_USERNAME}
       GEMINI_API_KEY: ${GEMINI_API_KEY}
       PGID: ${PGID:-1000}
       PUID: ${PUID:-1000}
@@ -57,14 +57,14 @@ services:
       # Application data and CLI credentials persist on the configured host
       # path, rather than in a Docker-managed volume.
       - type: bind
-        source: ${CODEMAN_APPDATA_PATH}
-        target: /home/${CODEMAN_RUNTIME_USER}
+        source: ${CONCLAVE_APPDATA_PATH}
+        target: /home/${CONCLAVE_RUNTIME_USER}
       # Docker cases are sibling containers on the host daemon. Their workspace
-      # must be visible to Codeman at the same absolute path used by that daemon.
+      # must be visible to Conclave at the same absolute path used by that daemon.
       - type: bind
-        source: ${CODEMAN_CASES_PATH}
-        target: ${CODEMAN_CASES_PATH}
-      # Codeman uses the host daemon to create isolated Docker cases. This is
+        source: ${CONCLAVE_CASES_PATH}
+        target: ${CONCLAVE_CASES_PATH}
+      # Conclave uses the host daemon to create isolated Docker cases. This is
       # Docker-outside-of-Docker, not Docker-in-Docker.
       - type: bind
         source: ${DOCKER_SOCKET}
@@ -77,24 +77,24 @@ services:
       # silently discarded by the next `up`. See docs/docker-self-update.md.
       # Defaults to `..` — the build context above — which Compose resolves
       # against the project directory, so plain `docker compose up` works with
-      # no extra configuration. Set CODEMAN_REPO_PATH only to point elsewhere.
+      # no extra configuration. Set CONCLAVE_REPO_PATH only to point elsewhere.
       - type: bind
-        source: ${CODEMAN_REPO_PATH:-..}
-        target: /opt/codeman
+        source: ${CONCLAVE_REPO_PATH:-..}
+        target: /opt/conclave
       # Build artefacts live in named volumes layered OVER the repo bind mount,
       # so `npm install` and `npm run build` inside the container never write
       # into the host checkout. That keeps container-compiled native modules
       # (node-pty is built from source here) out of a checkout that may also be
-      # used to run Codeman natively, and keeps `git status` clean. Docker seeds
+      # used to run Conclave natively, and keeps `git status` clean. Docker seeds
       # an EMPTY named volume from the image, so the first start inherits the
       # image's already-built node_modules and dist rather than paying for a
       # bootstrap build.
       - type: volume
-        source: codeman-node-modules
-        target: /opt/codeman/node_modules
+        source: conclave-node-modules
+        target: /opt/conclave/node_modules
       - type: volume
-        source: codeman-dist
-        target: /opt/codeman/dist
+        source: conclave-dist
+        target: /opt/conclave/dist
     extra_hosts:
       - "host.docker.internal:host-gateway"
     security_opt:
@@ -122,7 +122,7 @@ services:
       test:
         - CMD-SHELL
         - >-
-          node -e "fetch('http://127.0.0.1:${CODEMAN_PORT}/api/status').then((response) => process.exit(response.status < 500 ? 0 : 1)).catch(() => process.exit(1))"
+          node -e "fetch('http://127.0.0.1:${CONCLAVE_PORT}/api/status').then((response) => process.exit(response.status < 500 ? 0 : 1)).catch(() => process.exit(1))"
       interval: 30s
       timeout: 5s
       retries: 3
@@ -134,5 +134,5 @@ volumes:
   # `up`, and they are seeded from the image on first use. Removing them (or
   # `docker compose down -v`) is the supported reset: the next start rebuilds
   # from the image.
-  codeman-node-modules:
-  codeman-dist:
+  conclave-node-modules:
+  conclave-dist:

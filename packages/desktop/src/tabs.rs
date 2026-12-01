@@ -1,4 +1,4 @@
-//! Server tabs: the pure half. One window holds a tab per Codeman server (or a
+//! Server tabs: the pure half. One window holds a tab per Conclave server (or a
 //! "New server" tab that shows the connect page), a strip across the top of
 //! the window draws them (`assets/tabs.html`), and an overview of every server
 //! (`assets/overview.html`) can take the place of the active tab. Everything
@@ -51,7 +51,7 @@ pub fn next_color<'a>(used: impl IntoIterator<Item = &'a str>) -> String {
 /// What a tab is called until the user names it: `This Mac` for a server on
 /// loopback, else the first label of its host name (`studio` for
 /// `studio.example.ts.net`), or the whole address for an IP literal. A port
-/// other than Codeman's 3000 (or the scheme's own) is added, so two servers on
+/// other than Conclave's 3000 (or the scheme's own) is added, so two servers on
 /// one machine do not look alike.
 pub fn default_name(url: &Url) -> String {
     let base = match url.host() {
@@ -99,10 +99,10 @@ pub fn renamed(typed: &str, shown: &str, default: Option<&str>) -> Option<Option
 
 /// The identifier of the WebKit data store (cookies and local storage) that a
 /// server's pages use. Each server gets one of its own, so two servers on one
-/// host (a Codeman on port 3000 and a beta on 5000) never share a login cookie,
+/// host (a Conclave on port 3000 and a beta on 5000) never share a login cookie,
 /// which carries the same name on both and is not told apart by port. Derived
 /// from the server's address, so the same server finds its store, and with it
-/// Codeman's per-device settings, at every launch. Two 64-bit FNV-1a hashes
+/// Conclave's per-device settings, at every launch. Two 64-bit FNV-1a hashes
 /// with different starting values: stable across Rust releases, which the
 /// standard library's hasher is not promised to be.
 pub fn store_id(server: &str) -> [u8; 16] {
@@ -149,7 +149,7 @@ pub fn after_close(len: usize, closed: usize) -> Option<usize> {
     }
 }
 
-/// Whether `id` can be handed to Codeman's page as a session id: what Codeman
+/// Whether `id` can be handed to Conclave's page as a session id: what Conclave
 /// makes (UUIDs) and nothing that could step out of a string.
 pub fn is_session_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 128 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
@@ -428,7 +428,7 @@ mod tests {
         assert_eq!(default_name(&u("http://build-01.lan:3000/")), "build-01");
         assert_eq!(default_name(&u("http://192.168.1.40:3000/")), "192.168.1.40");
         assert_eq!(
-            default_name(&u("http://192.168.1.40:8080/codeman/")),
+            default_name(&u("http://192.168.1.40:8080/conclave/")),
             "192.168.1.40:8080"
         );
         assert_eq!(default_name(&u("http://[fd00::1]:3000/")), "[fd00::1]");
@@ -640,7 +640,7 @@ mod tests {
 
     #[test]
     fn titles_and_hosts() {
-        assert_eq!(window_title(Some(" Codeman "), "atlas"), "Codeman");
+        assert_eq!(window_title(Some(" Conclave "), "atlas"), "Conclave");
         assert_eq!(window_title(Some(""), "atlas"), "atlas");
         assert_eq!(window_title(None, "atlas"), "atlas");
         assert!(same_host(&u("http://127.0.0.1:3000/"), &u("http://127.0.0.1:5000/")));

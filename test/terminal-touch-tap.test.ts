@@ -4,19 +4,19 @@ import vm from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { STOCK_CLIS } from '../src/config/cli-registry/stock.js';
 
-/** The wheel-forwarding rules, read off the registry as the server builds `window.__codemanWheelForward`. */
+/** The wheel-forwarding rules, read off the registry as the server builds `window.__conclaveWheelForward`. */
 const WHEEL_FORWARD = Object.fromEntries(
   STOCK_CLIS.filter((e) => e.capabilities.wheelForward.mode !== 'never').map((e) => [e.id, e.capabilities.wheelForward])
 );
 
 function loadTerminalUiHarness() {
-  const CodemanApp = function CodemanApp(this: any) {};
+  const ConclaveApp = function ConclaveApp(this: any) {};
   let now = 1_000;
   let keyboardVisible = false;
   let activeElement: unknown = null;
-  // The module hangs its constants off window (CodemanTerminalInput) and the URL branch of
+  // The module hangs its constants off window (ConclaveTerminalInput) and the URL branch of
   // the link provider opens through window.open, so tests need a handle on the same object.
-  const windowRef: Record<string, any> = { __codemanWheelForward: WHEEL_FORWARD };
+  const windowRef: Record<string, any> = { __conclaveWheelForward: WHEEL_FORWARD };
   const context = vm.createContext({
     window: windowRef,
     document: {
@@ -26,7 +26,7 @@ function loadTerminalUiHarness() {
       },
       getElementById: () => null,
     },
-    CodemanApp,
+    ConclaveApp,
     console: { warn: vi.fn(), log: vi.fn(), debug: vi.fn() },
     _crashDiag: { log: vi.fn() },
     performance: { now: () => now },
@@ -62,7 +62,7 @@ function loadTerminalUiHarness() {
   vm.runInContext(constants, context, { filename: 'constants.js' });
   vm.runInContext(code, context, { filename: 'terminal-ui.js' });
 
-  const app = new (CodemanApp as any)();
+  const app = new (ConclaveApp as any)();
   return {
     app,
     windowRef,
@@ -1208,7 +1208,7 @@ describe('terminal link tap', () => {
     // A shell has no TUI to own taps, so _classifyMobileTerminalTap short-circuits to
     // 'input' for the whole screen — gating link taps on the intent would leave every URL
     // in shell output (curl, npm, git remote) inert. The caret line is the real boundary.
-    const line = 'remote: https://github.com/Ark0N/Codeman.git';
+    const line = 'remote: https://github.com/arkiven4/conclave.git';
     const harness = loadTerminalUiHarness();
     const { app, windowRef } = harness;
     app.activeSessionId = 'sess-1';
@@ -1224,7 +1224,7 @@ describe('terminal link tap', () => {
     expect(app._classifyMobileTerminalTap(point.clientX, point.clientY)).toBe('input');
     expect(app._handleMobileTerminalTap(point, false)).toBe('link');
     expect(windowRef.open).toHaveBeenCalledWith(
-      'https://github.com/Ark0N/Codeman.git',
+      'https://github.com/arkiven4/conclave.git',
       '_blank',
       'noopener,noreferrer'
     );

@@ -173,15 +173,15 @@ describe('excludeAppendText', () => {
   it('adds only what is missing, after a newline the file lacked', () => {
     const r = excludeAppendText('*.log', ['/.claude/worktrees/', '/.claude/settings.local.json']);
     expect(r.added).toEqual(['/.claude/worktrees/', '/.claude/settings.local.json']);
-    expect(r.text.startsWith('\n# Added by Codeman')).toBe(true);
+    expect(r.text.startsWith('\n# Added by Conclave')).toBe(true);
     expect(r.text.endsWith('/.claude/settings.local.json\n')).toBe(true);
   });
   it('is a no-op when every line is present', () => {
     expect(excludeAppendText('/.claude/worktrees/\n', ['/.claude/worktrees/'])).toEqual({ text: '', added: [] });
   });
   it('agentSkillExcludeLine names the skill copy of a plain relative skills folder only', () => {
-    expect(agentSkillExcludeLine('.claude/skills')).toBe('/.claude/skills/codeman/');
-    expect(agentSkillExcludeLine('.agents/skills')).toBe('/.agents/skills/codeman/');
+    expect(agentSkillExcludeLine('.claude/skills')).toBe('/.claude/skills/conclave/');
+    expect(agentSkillExcludeLine('.agents/skills')).toBe('/.agents/skills/conclave/');
     for (const bad of ['', '/abs', 'a/../b', 'a//b', '.', 'x/', 'a b', '*', '!neg']) {
       expect(agentSkillExcludeLine(bad), bad).toBeNull();
     }
@@ -274,7 +274,7 @@ describe('git worktrees on a real repository', () => {
     // The main checkout stays clean: the worktree folder is excluded, not untracked.
     expect(git(repoDir, 'status', '--porcelain')).toBe('');
     expect(readFileSync(join(repoDir, '.git', 'info', 'exclude'), 'utf-8')).toContain('/.claude/worktrees/');
-    // A hooks file Codeman would write into the worktree does not make it dirty either.
+    // A hooks file Conclave would write into the worktree does not make it dirty either.
     mkdirSync(join(wtPath, '.claude'), { recursive: true });
     writeFileSync(join(wtPath, '.claude', 'settings.local.json'), '{}');
     expect(git(wtPath, 'status', '--porcelain')).toBe('');

@@ -28,7 +28,7 @@ type Api = { t(s: string): string; configure(o: Record<string, string>): void; s
 function translator(language: string) {
   const dom = new JSDOM(INDEX, { runScripts: 'outside-only', url: 'http://localhost/' });
   vm.runInContext(I18N, dom.getInternalVMContext(), { filename: 'i18n.js' });
-  const api = (dom.window as unknown as { CodemanI18n: Api }).CodemanI18n;
+  const api = (dom.window as unknown as { ConclaveI18n: Api }).ConclaveI18n;
   api.start();
   api.configure({ language });
   return { dom, api };
@@ -43,12 +43,12 @@ afterAll(() => {
 
 /**
  * Latin left once the names that stay are removed: Git (product), git and its commands, the
- * `.claude/worktrees/` path, the branch template, HEAD, and the display name (Codeman by default).
+ * `.claude/worktrees/` path, the branch template, HEAD, and the display name (Conclave by default).
  */
 const leftover = (text: string) =>
   text
     .replace(/git (worktree remove|branch -d)/g, '')
-    .replace(/\.claude\/worktrees\/|worktree-<name>|\bHEAD\b|\bGit\b|\bgit\b|\bCodeman\b/g, '')
+    .replace(/\.claude\/worktrees\/|worktree-<name>|\bHEAD\b|\bGit\b|\bgit\b|\bConclave\b/g, '')
     .match(/[A-Za-z]+/g) ?? [];
 
 /** Visible text of the static surfaces, one entry per text-bearing element (skips excluded). */
@@ -111,20 +111,20 @@ describe('the git worktree UI in zh-CN', () => {
       'No worktrees yet. Create one below.',
       'detached HEAD',
       'main checkout',
-      'not created by Codeman',
+      'not created by Conclave',
       'locked',
       'missing',
       'Open',
       'Start a session in this worktree',
       'Remove…',
-      'git worktree remove refuses while the worktree has uncommitted or untracked files. Codeman never forces it.',
+      'git worktree remove refuses while the worktree has uncommitted or untracked files. Conclave never forces it.',
       'Its folder is gone. Removing it clears the record git keeps of it, so the name can be used again.',
       'Also delete its branch (git branch -d keeps a branch that is not merged)',
       'Remove worktree',
       'Cancel',
       'Name: letters, digits, ".", "_" and "-", starting with a letter or digit, at most 64 characters.',
       'A launch is already in progress',
-      'Codeman did not answer.',
+      'Conclave did not answer.',
       'Worktrees…',
       '2 sessions',
     ];

@@ -49,7 +49,7 @@ beforeAll(async () => {
     });
   });
   await new Promise<void>((resolve) => receiver.listen(0, '127.0.0.1', resolve));
-  receiverUrl = `http://127.0.0.1:${(receiver.address() as AddressInfo).port}/codeman-topic`;
+  receiverUrl = `http://127.0.0.1:${(receiver.address() as AddressInfo).port}/conclave-topic`;
 });
 
 afterAll(() => new Promise<void>((resolve) => receiver.close(() => resolve())));
@@ -89,8 +89,8 @@ describe('sendPushNotifications -> webhook (the headless case)', () => {
     await send('hook:permission_prompt', { sessionId: 's1', sessionName: 'w1-app', tool_name: 'Bash' });
     expect(got).toHaveLength(1);
     expect(got[0]).toEqual({
-      url: '/codeman-topic',
-      title: 'codeman:box: Permission Required',
+      url: '/conclave-topic',
+      title: 'conclave:box: Permission Required',
       body: '[w1-app] Tool: Bash',
     });
     // Web Push had nobody to send to, and the webhook did not need it.
@@ -132,7 +132,7 @@ describe('sendPushNotifications -> webhook (the headless case)', () => {
     const all = await headlessServer({ scope: 'all' });
     await all.send('hook:stop', { sessionId: 's1', sessionName: 'w1-app' });
     expect(got).toHaveLength(1);
-    expect(got[0].title).toBe('codeman:box: Response Complete');
+    expect(got[0].title).toBe('conclave:box: Response Complete');
   });
 
   it('sends nothing while disabled, and nothing for an event Web Push does not carry', async () => {

@@ -1,6 +1,6 @@
 {
-  "name": "Codeman",
-  "short_name": "Codeman",
+  "name": "Conclave",
+  "short_name": "Conclave",
   "description": "Claude Code session manager",
   "start_url": "./",
   "scope": "./",

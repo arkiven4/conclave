@@ -3,9 +3,9 @@
  *
  * Split like webhook-notify.ts, so the parts that matter are testable without a network:
  *   - pure: `sanitiseReply`, `threadNameFor`, `buildPost`, `discordConfigProblem`, `maskToken`
- *   - store: `~/.codeman/discord.json` (bot token, 0600 via tmp+rename) and
- *     `~/.codeman/discord-bridge.json` (sessionId -> threadId, not secret) and
- *     `~/.codeman/discord-reply-dedupe.json` (bounded reply IDs/timestamps, private).
+ *   - store: `~/.conclave/discord.json` (bot token, 0600 via tmp+rename) and
+ *     `~/.conclave/discord-bridge.json` (sessionId -> threadId, not secret) and
+ *     `~/.conclave/discord-reply-dedupe.json` (bounded reply IDs/timestamps, private).
  *     Allowed replies are claimed before attachments or typing; store failures never cost a reply.
  *     An unreadable file is never overwritten; invalid readable ID metadata can heal.
  *   - IO: `DiscordApi` (REST, injected fetch), `DiscordGateway` (inbound WebSocket, injected
@@ -183,9 +183,9 @@ export const RECEIVED_DIR = DISCORD_RECEIVED_DIR;
  * is told. No apostrophes: it is rendered into a shell command.
  */
 export const DISCORD_STARTUP_HINT =
-  'Codeman note: if you are blocked on something only the user can do (a physical step such as ' +
+  'Conclave note: if you are blocked on something only the user can do (a physical step such as ' +
   'pressing a button, an answer you cannot work out, or a wait that timed out), run: ' +
-  'codeman notify "message that leads with the action" --urgent (lead with the action). The user reads a Discord thread for ' +
+  'conclave notify "message that leads with the action" --urgent (lead with the action). The user reads a Discord thread for ' +
   'this tab and their reply is typed to you as one line; a file they attach is saved and its path is ' +
   'given in that line. Add --file <path> to send a file from your working folder. Not for routine progress.';
 
@@ -516,7 +516,7 @@ export class DiscordApi {
         Authorization: `Bot ${this.token()}`,
         // A form body sets its own multipart Content-Type (with the boundary).
         ...(isForm ? {} : { 'Content-Type': 'application/json' }),
-        'User-Agent': 'DiscordBot (https://github.com/Ark0N/Codeman, 1)',
+        'User-Agent': 'DiscordBot (https://github.com/arkiven4/conclave, 1)',
       },
       body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
       redirect: 'manual',
@@ -724,7 +724,7 @@ export class DiscordGateway {
               d: {
                 token: this.token(),
                 intents: GATEWAY_INTENTS,
-                properties: { os: 'linux', browser: 'codeman', device: 'codeman' },
+                properties: { os: 'linux', browser: 'conclave', device: 'conclave' },
               },
             })
           );
@@ -772,10 +772,10 @@ export class DiscordGateway {
 // ---------------------------------------------------------------------------
 
 /**
- * Create or re-verify `<workingDir>/.codeman-discord`, or null when it is not safe to write there.
+ * Create or re-verify `<workingDir>/.conclave-discord`, or null when it is not safe to write there.
  * Same safeguards as the prompt uploads folder: the workspace is probed with the bounded probe before
  * the first disk touch (a dead mount must not hang the event loop), a symlink or a non-directory at
- * the folder is refused (an agent could plant `.codeman-discord -> ~/.ssh`), and the folder ignores
+ * the folder is refused (an agent could plant `.conclave-discord -> ~/.ssh`), and the folder ignores
  * itself with a `.gitignore` of `*`, written once with O_EXCL so an `git add -A` never commits what was
  * sent and a file already there stays the user's.
  */
@@ -1092,7 +1092,7 @@ export class DiscordBridge {
     const key = `${msg.event}:${msg.sessionId ?? ''}`;
     const t = this.now();
     const prev = this.lastSent.get(key);
-    // A deliberate post (an agent's own `codeman notify`) is never deduped: a second, different message is real.
+    // A deliberate post (an agent's own `conclave notify`) is never deduped: a second, different message is real.
     // Automatic events are, and say so, which is not the same answer as "the bridge is off" (null).
     if (!opts.deliberate && prev !== undefined && t - prev < DEDUPE_WINDOW_MS) {
       return { ok: true, deduped: true, at: t };
@@ -1177,7 +1177,7 @@ export class DiscordBridge {
         buildPost(
           {
             event: 'discord:test',
-            title: 'Codeman test notification',
+            title: 'Conclave test notification',
             body: 'If you can read this, the Discord bridge can post. Replies in session threads are typed into that tab.',
             urgency: 'info',
             host,

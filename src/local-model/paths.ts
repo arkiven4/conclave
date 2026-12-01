@@ -2,7 +2,7 @@
  * @fileoverview Where everything of the local model lives on disk. One pure function, so the
  * runtime, the install job and uninstall all name the same folders.
  *
- * Layout, all under the data dir (`dataPath()`, so a second Codeman instance has its own):
+ * Layout, all under the data dir (`dataPath()`, so a second Conclave instance has its own):
  *
  * ```
  * local-model.json                          the state file (mode 0600)

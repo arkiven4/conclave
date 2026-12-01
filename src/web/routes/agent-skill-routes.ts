@@ -1,5 +1,5 @@
 /**
- * @fileoverview AgentMeet skill lifecycle routes (BRAINSTORM.md P2 step 6). Same `self` + write gate
+ * @fileoverview Conclave skill lifecycle routes (BRAINSTORM.md P2 step 6). Same `self` + write gate
  * as agent-knowledge-routes.ts (`resolveCaller`): agents write only their own skills, humans do the rest.
  *
  * - GET  /api/agents/learned?limit=                     "What agents learned" feed (newest first)

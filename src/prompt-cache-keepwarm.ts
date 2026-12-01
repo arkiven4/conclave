@@ -10,7 +10,7 @@
  * payoff is concentrated in gaps of one to four hours, which is why there is a cap after the
  * last real prompt rather than an indefinite loop.
  *
- * Codeman owns the idle policy for these sessions (Discussion #554): a launch with keep-warm
+ * Conclave owns the idle policy for these sessions (Discussion #554): a launch with keep-warm
  * on also carries `idleCompaction: false` in its one `--settings` JSON, so Claude Code's own
  * idle compaction (which fires at 90% of the TTL, a minute before the nudge) cannot replace
  * the conversation with a summary first. That is decided once per launch in
@@ -34,7 +34,7 @@
 import type { KeepWarmStatus, PromptCacheStatus, StatusLineExporter } from './types/index.js';
 
 /** The nudge. Under 100 chars on purpose: a longer burst reads as a paste to Claude Code. */
-export const KEEP_WARM_NUDGE = 'Codeman cache keep-alive: no action needed, reply with just "ok".';
+export const KEEP_WARM_NUDGE = 'Conclave cache keep-alive: no action needed, reply with just "ok".';
 /** Nudge this long before `expires_at`. The nudge's own request is what refreshes the timer. */
 export const KEEP_WARM_LEAD_MS = 5 * 60_000;
 /** Re-check cadence while a transient guard (working, dialog, draft in the composer) defers. */
@@ -49,7 +49,7 @@ export const KEEP_WARM_RECENT_INPUT_MS = 3 * 60_000;
  * Ceiling on the keep-alive window. The window normally closes on the turn's own idle prompt
  * (Claude Code sends it about a minute after the turn ends, so a slow turn must not outlast a
  * short fixed window) or earlier, at any other submit; the ceiling covers a turn whose idle
- * prompt never arrives, such as a workspace without Codeman's hooks.
+ * prompt never arrives, such as a workspace without Conclave's hooks.
  */
 export const KEEP_WARM_TURN_WINDOW_MS = 10 * 60_000;
 /** Default cap: hours after the last real prompt during which nudges are sent. */
@@ -78,7 +78,7 @@ export interface KeepWarmFacts {
   /** Whether this launch carries the statusLine exporter; undefined when unknown. */
   statusLine?: StatusLineExporter;
   cache: PromptCacheStatus | null | undefined;
-  /** Idle by Codeman's own probe and not mid-turn. */
+  /** Idle by Conclave's own probe and not mid-turn. */
   idle: boolean;
   /** A pid and no recorded agent exit (`paneExit`: an exited agent's pane keeps its pid). */
   paneAlive: boolean;

@@ -1,12 +1,12 @@
 # Pi (pi.dev) sessions
 
-Codeman can drive [Pi](https://pi.dev) (`@earendil-works/pi-coding-agent`, MIT) as a
+Conclave can drive [Pi](https://pi.dev) (`@earendil-works/pi-coding-agent`, MIT) as a
 session backend, alongside Claude Code, OpenCode, Codex, Gemini and Antigravity.
 `pi` is a sixth **run mode**: its own PTY, its own tmux session, its own tab colour
 (rose). It is not a location overlay like Docker or remote-SSH cases, and it is not
 a web tab.
 
-Tracking issue: [#206](https://github.com/Ark0N/Codeman/issues/206). The design
+Tracking issue: [#206](https://github.com/arkiven4/conclave/issues/206). The design
 rationale behind each decision below lives in `docs/pi-integration-plan.md`.
 
 ## Install
@@ -20,10 +20,10 @@ curl -fsSL https://pi.dev/install.sh | sh
 Both installers end up going through global npm, so either one uninstalls with
 `npm uninstall -g @earendil-works/pi-coding-agent`.
 
-Codeman finds the binary via `which pi` and then the usual global-bin locations
+Conclave finds the binary via `which pi` and then the usual global-bin locations
 (`~/.local/bin`, `/usr/local/bin`, `~/.bun/bin`, `~/.npm-global/bin`, `~/bin`).
 
-**`pi` is a short, generic name**, so unlike the other CLI resolvers Codeman does
+**`pi` is a short, generic name**, so unlike the other CLI resolvers Conclave does
 not trust a `which` hit on its own: it runs `pi --version` once and requires
 semver-shaped output. Anything else is rejected as "not installed" and the
 rejected path is logged. Check what it resolved:
@@ -46,12 +46,12 @@ Pi supports 15+ providers. Two ways in:
   and Radius. Credentials land in `~/.pi/agent/auth.json` and pi refreshes them
   itself. OpenRouter's flow accepts a pasted redirect URL, which is what makes it
   workable over remote SSH.
-- **API keys** — exported in the environment of the **Codeman server process**.
+- **API keys** — exported in the environment of the **Conclave server process**.
 
 ⚠️ **Provider API keys cannot be sent as per-session `envOverrides`.** Pi reads
 about 34 provider variables (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
 `DEEPSEEK_API_KEY`, `HF_TOKEN`, `BASETEN_API_KEY`, …) that share no common prefix.
-Codeman's env allowlist is a single global list applied to every mode at once, so
+Conclave's env allowlist is a single global list applied to every mode at once, so
 admitting bare provider keys for pi would widen the allowlist for Claude, Codex,
 Gemini and everything else too. Only the **`PI_*`** prefix was added, which covers
 every documented pi input: `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR`,
@@ -64,7 +64,7 @@ every documented pi input: `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR`,
 Note if you authenticate with a Claude Pro/Max subscription: third-party harness
 usage bills as Anthropic "extra usage" per token rather than against plan limits.
 
-## What Codeman wires up
+## What Conclave wires up
 
 `PiConfig` (per session, persisted in `state.json`, round-trips through respawn):
 
@@ -83,20 +83,20 @@ the result is interpolated into the pane's `bash -c "…"` command.
 The Run button sends **no `PiConfig` at all**: pi has no permission prompts to
 bypass, and project trust is a decision the person at the terminal makes.
 
-## What Codeman deliberately does NOT wire up
+## What Conclave deliberately does NOT wire up
 
 - **`--api-key`.** Never. It would put a provider secret on the spawn command
   line, visible in `ps`, tmux server state and logs. `PI_*` overrides go through
   socket-scoped `tmux setenv` for exactly this reason.
 - **`--tui-mode`.** Which TUI you get stays your choice, in pi's `tuiMode` setting.
   Fullscreen is the default since pi 1.0.0: the wheel and clicks reach pi, and because
-  Codeman strips pi's mouse enables, a drag selects text in the browser rather than
+  Conclave strips pi's mouse enables, a drag selects text in the browser rather than
   using pi's own selection or scrollbar drag. With **Wheel Scrolls Local History** on,
   the wheel does nothing in fullscreen pi: the setting pins it to a local buffer pi
   leaves empty, and pi has no paging fallback. `tuiMode: regular`, the default below
   1.0.0, is inline with terminal-owned scrollback and emits no mouse enables at all. A
   pi from 0.84.0 set to fullscreen enables mouse tracking the same way the 1.0.0
-  default does, and Codeman treats it the same.
+  default does, and Conclave treats it the same.
 - **`--name`, `--no-session`, `-p`/`--print`, `--mode json`, `--mode rpc`,
   `--tools`/`--exclude-tools`, `-e`/`--extension`, `--skill`,
   `--system-prompt`.** Tracked as follow-ups in the plan doc.
@@ -106,8 +106,8 @@ bypass, and project trust is a decision the person at the terminal makes.
 **Pi has no permission prompts and no sandbox.** There is no
 `--dangerously-skip-permissions` analog and none is needed: tools run with the
 user's own permissions, always. A pi session can read, write and execute anything
-the Codeman user can. If you need isolation, use a **Docker case** — that is the
-isolation story, here as everywhere else in Codeman.
+the Conclave user can. If you need isolation, use a **Docker case** — that is the
+isolation story, here as everywhere else in Conclave.
 
 Pi's "project trust" prompt is **not** a safety boundary (upstream says so too).
 It gates *loading* repo-local `.pi/` config, extensions and skills, and
@@ -120,7 +120,7 @@ directory does not trigger it.
 and executes repository-supplied TypeScript** and runs an npm install for missing
 project packages. Treat it exactly as seriously as that sounds.
 
-**Multi-user mode:** for an owner without the privileged-command grant, Codeman
+**Multi-user mode:** for an owner without the privileged-command grant, Conclave
 materializes `approveProjectTrust: false` so the pane launches with
 `--no-approve` and the prompt never appears. Merely *omitting* `--approve` would
 not be a clamp, since pi's own default is to ask and the session user could just
@@ -143,23 +143,23 @@ set -g extended-keys-format csi-u
 `extended-keys-format` needs tmux 3.5+; on 3.2–3.4 `extended-keys on` alone works
 (pi falls back to xterm `modifyOtherKeys`).
 
-Codeman's browser input path sends `\r` for submit, so basic use works
+Conclave's browser input path sends `\r` for submit, so basic use works
 unconfigured — what degrades is newline-in-editor, mostly when you attach to the
-pane directly (`codeman tui`).
+pane directly (`conclave tui`).
 
 ⚠️ Upstream notes the setting may need a full `tmux kill-server` to take effect.
-**Never run `tmux kill-server` on Codeman's socket** — it would kill every live
+**Never run `tmux kill-server` on Conclave's socket** — it would kill every live
 session, `w1`/`w2`/`w3` included.
 
 **Measured (tmux 3.4, pi 0.84.1): no `kill-server` is needed.** Setting the option
-server-scoped on Codeman's own socket takes effect on the ALREADY-RUNNING server;
+server-scoped on Conclave's own socket takes effect on the ALREADY-RUNNING server;
 the next pi session starts without the warning. Existing sessions keep the old
 setting until they respawn.
 
 ```bash
-tmux -L codeman set -s extended-keys on
-tmux -L codeman set -s extended-keys-format csi-u   # tmux 3.5+ only, see below
-tmux -L codeman show-options -s | grep extended     # verify
+tmux -L conclave set -s extended-keys on
+tmux -L conclave set -s extended-keys-format csi-u   # tmux 3.5+ only, see below
+tmux -L conclave show-options -s | grep extended     # verify
 ```
 
 On **tmux 3.4 and older, `extended-keys-format` does not exist** and the second
@@ -172,13 +172,13 @@ Pi tells you which state it is in: an unconfigured session prints
 startup banner, so you can verify the change by starting a new pi session.
 
 ⚠️ Use `-L <socket>` and `-s`, never `-g` on your default socket, and never
-`kill-server`. Codeman does not set this for you: it is a server-wide tmux option
+`kill-server`. Conclave does not set this for you: it is a server-wide tmux option
 and silently changing key encoding for every session of every backend is not
-Codeman's call to make.
+Conclave's call to make.
 
 ## Typing from the browser (local echo)
 
-On touch devices Codeman buffers typed characters in the `LocalEchoOverlay` and
+On touch devices Conclave buffers typed characters in the `LocalEchoOverlay` and
 flushes them to the PTY on Enter. Pi gets that `'buffer'` policy, the same as
 Claude, Gemini and OpenCode.
 
@@ -228,13 +228,13 @@ command override instead.
 
 ## Known gaps
 
-- **No idle/completion hook.** Pi has no hook system Codeman can install into, so
+- **No idle/completion hook.** Pi has no hook system Conclave can install into, so
   idle detection reads the screen: the registry entry's `workDetect` names pi's
   composer rule (`─`) as the glyph that arms the idle check and the spinner pi embeds
   in that rule while a turn runs (`── ⠏ Working ───`) as the working line, measured
   on pi 1.1.0. Without it a pi session that had started a turn never left `busy`,
   since pi never draws Claude's `❯`. Pi 0.84.0 shipped an `agent_settled` extension
-  event that is a genuine idle signal; a Codeman pi extension using it is still the
+  event that is a genuine idle signal; a Conclave pi extension using it is still the
   highest-value follow-up.
 - **No response viewer.** Pi writes JSONL v3 session files under
   `~/.pi/agent/sessions/`; nothing reads them yet.

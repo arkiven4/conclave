@@ -1,10 +1,10 @@
 /**
  * @fileoverview zh-CN coverage for the toasts shown when a window could not be
- * opened, and for the Codeman desktop app's own toasts.
+ * opened, and for the Conclave desktop app's own toasts.
  *
  * The literals are read from their sources: the transcript and detached
  * preview toasts from panels-ui.js, and the desktop shim's toasts from
- * packages/desktop/src/assets.rs (a Rust file whose strings reach Codeman's
+ * packages/desktop/src/assets.rs (a Rust file whose strings reach Conclave's
  * `showToast`), so a reworded toast on either side without an entry fails
  * here. The download toasts carry a file name and go through the pattern
  * rule, which must keep the name exactly as written.
@@ -30,7 +30,7 @@ function translator(language: string) {
     url: 'http://localhost/',
   });
   vm.runInContext(I18N, dom.getInternalVMContext(), { filename: 'i18n.js' });
-  const api = (dom.window as unknown as { CodemanI18n: Api }).CodemanI18n;
+  const api = (dom.window as unknown as { ConclaveI18n: Api }).ConclaveI18n;
   api.configure({ language });
   return { api, dom };
 }

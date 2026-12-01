@@ -2,19 +2,19 @@
 # Corrects ownership - host bind mounts, and the image-baked CLI prefix -
 # then drops to PUID:PGID.
 #
-# Compose binds CODEMAN_APPDATA_PATH and CODEMAN_CASES_PATH from the host. When
+# Compose binds CONCLAVE_APPDATA_PATH and CONCLAVE_CASES_PATH from the host. When
 # either path does not exist yet - a first run, a cleared application-data
 # directory, a restored backup - the Docker daemon creates it owned by root,
 # and an unprivileged server cannot then create its own state directory. The
 # result is a container that restarts forever on:
 #
-#   Failed to start web server: EACCES: permission denied, mkdir '/home/<user>/.codeman'
+#   Failed to start web server: EACCES: permission denied, mkdir '/home/<user>/.conclave'
 #
 # Running this as root and dropping afterwards removes that failure mode without
 # leaving the server privileged. The same root start also lets it re-assert
-# /opt/codeman-cli's ownership on every start, not just at image build time -
+# /opt/conclave-cli's ownership on every start, not just at image build time -
 # see the comment at that chown below for why that matters for anyone who
-# runs the compose file directly rather than through Start-Codeman.sh.
+# runs the compose file directly rather than through Start-Conclave.sh.
 #
 # Capabilities this script needs against the compose file's `cap_drop: ALL`
 # (test/docker-entrypoint.test.ts pins the list against docker-compose.yaml):
@@ -38,11 +38,11 @@ fi
 
 # Everything below runs as root and calls stat, chown, id, setpriv and friends
 # by bare name, so the lookup path must not contain a directory the runtime
-# account can write to. /opt/codeman-cli/bin is exactly that (it is chowned to
+# account can write to. /opt/conclave-cli/bin is exactly that (it is chowned to
 # PUID:PGID so sessions can update the agent CLIs in place), and the image
 # appends it to PATH for the server's sake. Resolve root's commands through the
 # system directories only, and hand the image's full PATH back to the server at
-# the exec below, since Codeman resolves the agent CLIs through it.
+# the exec below, since Conclave resolves the agent CLIs through it.
 runtime_path=$PATH
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
@@ -85,7 +85,7 @@ writable_as_runtime() {
   setpriv --reuid "$PUID" --regid "$PGID" --groups "$supplementary" test -w "$1" 2>/dev/null
 }
 
-for target in "${HOME:-}" "${CODEMAN_CASES_PATH:-}"; do
+for target in "${HOME:-}" "${CONCLAVE_CASES_PATH:-}"; do
   [ -n "$target" ] && [ -d "$target" ] || continue
   owner=$(stat -c '%u:%g' "$target")
   [ "$owner" = "${PUID}:${PGID}" ] && continue
@@ -93,7 +93,7 @@ for target in "${HOME:-}" "${CODEMAN_CASES_PATH:-}"; do
   # Only ever correct a directory the DAEMON created: root-owned, because
   # neither PUID nor PGID existed yet when it materialised the missing bind
   # source. Anything else - a host tree that legitimately belongs to some
-  # OTHER account, such as an existing CODEMAN_CASES_PATH the README already
+  # OTHER account, such as an existing CONCLAVE_CASES_PATH the README already
   # allows pointing at a normal project directory - is not this container's
   # to reassign; recursively chowning it on every mismatch silently rewrote
   # a credentials tree or a projects directory to PUID:PGID with one log
@@ -127,24 +127,24 @@ for target in "${HOME:-}" "${CODEMAN_CASES_PATH:-}"; do
   exit 1
 done
 
-# /opt/codeman-cli (the four agent CLIs) is chowned to PUID:PGID once, at
+# /opt/conclave-cli (the four agent CLIs) is chowned to PUID:PGID once, at
 # image BUILD time, from the PUID/PGID build args - server.Dockerfile's own
 # comment on that RUN step explains why it lives in its own prefix rather than
-# /usr/local. Unlike HOME/CODEMAN_CASES_PATH above, that bake happens only
+# /usr/local. Unlike HOME/CONCLAVE_CASES_PATH above, that bake happens only
 # when the image is actually rebuilt (`docker compose up --build`, which
-# Start-Codeman.sh always does) - a deployment that instead runs the compose
+# Start-Conclave.sh always does) - a deployment that instead runs the compose
 # file directly (Unraid's Compose Manager, a native Debian systemd unit, any
 # `docker compose up`/`restart` with no --build) can change PUID/PGID in .env
 # and restart without ever rebuilding, at which point the container runs as
 # the NEW uid while the CLI directory is still owned by the OLD one baked into
 # the image layer - silently breaking the very "self-update a CLI in place"
 # fix this directory exists for. Re-assert it here, every start, unconditionally:
-# unlike the host bind mounts above, this is pure image content Codeman itself
+# unlike the host bind mounts above, this is pure image content Conclave itself
 # populated, never host data that might legitimately belong to someone else,
 # so there is no ownership to be careful about - it is always correct for it
 # to be owned by whoever this container is about to run as.
-if [ -d /opt/codeman-cli ] && [ "$(stat -c '%u:%g' /opt/codeman-cli)" != "${PUID}:${PGID}" ]; then
-  chown -R "${PUID}:${PGID}" /opt/codeman-cli
+if [ -d /opt/conclave-cli ] && [ "$(stat -c '%u:%g' /opt/conclave-cli)" != "${PUID}:${PGID}" ]; then
+  chown -R "${PUID}:${PGID}" /opt/conclave-cli
 fi
 
 # Discarding group 0 is right for root's own group, but it also discards a

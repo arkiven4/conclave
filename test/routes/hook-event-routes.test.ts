@@ -99,7 +99,7 @@ describe('hook-event-routes', () => {
       );
     });
 
-    it('answers an AgentMeet Stop block as a BARE {decision, reason} body (claude reads it top-level)', async () => {
+    it('answers an Conclave Stop block as a BARE {decision, reason} body (claude reads it top-level)', async () => {
       const { createAgent, recordAgentSession } = await import('../../src/agents/agent-store.js');
       const { claudeProjectsDir } = await import('../../src/utils/claude-transcript.js');
       const fs = await import('node:fs/promises');
@@ -243,7 +243,7 @@ describe('hook-event-routes', () => {
      * The pane's live conversation id, reported by the CLI process itself. This
      * is what lets the response viewer stop guessing from ~/.claude/history.jsonl
      * — a guess that could never run at all for a pane the user drives by
-     * attaching to tmux, because `lastSubmitAt` only ever saw Codeman's own
+     * attaching to tmux, because `lastSubmitAt` only ever saw Conclave's own
      * write path.
      */
     it('adopts the conversation id first-hand from a prompt_submitted hook', async () => {
@@ -456,7 +456,7 @@ describe('hook-event-routes', () => {
     /**
      * The run summary files every `stop` as a warning, and the Away digest lists warnings under
      * Needs Attention, so a keep-alive turn's hooks would add a row there (and to the session's
-     * Summary timeline) for every nudge. They are Codeman's own turn, not the agent's.
+     * Summary timeline) for every nudge. They are Conclave's own turn, not the agent's.
      */
     it("keeps a keep-alive turn's stop and idle prompt out of the run summary", async () => {
       const sessionId = harness.ctx._sessionId;

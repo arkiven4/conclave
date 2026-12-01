@@ -1,5 +1,5 @@
 /**
- * The Session Options "Prompt cache" readout (`CodemanPromptCache.format`, constants.js):
+ * The Session Options "Prompt cache" readout (`ConclavePromptCache.format`, constants.js):
  * the one sentence that tells the user whether the next turn reads the conversation
  * from cache or re-processes it cold. Loaded the way the other constants.js policies are.
  */
@@ -37,7 +37,7 @@ function loadApi(): Api {
   const context = vm.createContext({ window: {}, globalThis: {} });
   const source = readFileSync(resolve(import.meta.dirname, '../src/web/public/constants.js'), 'utf8');
   vm.runInContext(source, context, { filename: 'constants.js' });
-  return (context.window as { CodemanPromptCache: Api }).CodemanPromptCache;
+  return (context.window as { ConclavePromptCache: Api }).ConclavePromptCache;
 }
 const loadFormat = () => loadApi().format;
 
@@ -208,7 +208,7 @@ describe('Keep-warm switch and its Status line', () => {
     const box = { checked: false, disabled: false, closest: () => row };
     const elements: Record<string, unknown> = { keepWarmStatus: line, modalKeepWarmEnabled: box };
     const document = { getElementById: (id: string) => elements[id] ?? null };
-    const window = { CodemanPromptCache: loadApi() };
+    const window = { ConclavePromptCache: loadApi() };
     return (statusLine: string, keepWarm: KeepWarm | undefined, checked: boolean) => {
       box.checked = checked;
       const self = {

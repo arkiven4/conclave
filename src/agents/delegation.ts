@@ -1,5 +1,5 @@
 /**
- * @fileoverview AgentMeet delegation engine (BRAINSTORM.md P3 §3, §4, §8): turns a hand-off into a task,
+ * @fileoverview Conclave delegation engine (BRAINSTORM.md P3 §3, §4, §8): turns a hand-off into a task,
  * starts a worker session for it, watches it, and records the structured result.
  *
  * All guards live here, never in a prompt: e-stop, the org rule (down and sideways only), the depth limit,
@@ -240,11 +240,11 @@ export async function cancelTask(id: string, by: string, deps: DelegationDeps): 
 /** First prompt of a worker: the brief, and how to hand the answer back. */
 export function workerPrompt(t: Task, senderName: string): string {
   return [
-    `AgentMeet task ${t.id} from ${senderName}: ${t.title}`,
+    `Conclave task ${t.id} from ${senderName}: ${t.title}`,
     '',
     t.brief,
     '',
-    'When finished (or blocked), call the `report_result` tool of the agentmeet MCP server exactly once with',
+    'When finished (or blocked), call the `report_result` tool of the conclave MCP server exactly once with',
     '{status: done|partial|blocked|failed, summary (what you did and found, short), files (paths you changed or',
     'made), evidence (commands run, test output lines)}. Your sender reads only that, not this conversation.',
     t.deadlineMinutes ? `You have ${t.deadlineMinutes} minutes; the task is cancelled after that.` : '',

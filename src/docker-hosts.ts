@@ -5,7 +5,7 @@
  * analog of the remote-SSH feature in `remote-hosts.ts`. Instead of a local tmux
  * pane running `ssh host` into a durable remote tmux server, a local tmux pane
  * runs `docker exec -it` into a durable IN-CONTAINER tmux server. The container is
- * scoped to the CASE (`codeman-case-<name>`), so multiple sessions can `docker
+ * scoped to the CASE (`conclave-case-<name>`), so multiple sessions can `docker
  * exec` into the same long-lived container.
  *
  * This module mirrors `remote-hosts.ts`:
@@ -51,7 +51,7 @@ const DOCKER_HOSTS_FILE = 'docker-hosts.json';
 const DOCKER_CASES_FILE = 'docker-cases.json';
 
 /** Locally-built base image (see scripts/build-agent-image.mjs). */
-export const DEFAULT_AGENT_IMAGE = 'codeman/agent:base';
+export const DEFAULT_AGENT_IMAGE = 'conclave/agent:base';
 
 /** HOME inside the base image (the `agent` user). Cred mounts + hook-secret land under it. */
 export const CONTAINER_HOME = '/home/agent';
@@ -82,8 +82,8 @@ function containerBinaryFor(mode: SessionMode): string | undefined {
 
 /** Per-case container name prefix. The `case` letters deliberately do NOT matter to
  * tmux; this is a DOCKER name (`^[a-zA-Z0-9][a-zA-Z0-9_.-]+$`), and case names are
- * already validated `^[a-zA-Z0-9_-]+$`, so `codeman-case-<name>` is always valid. */
-const CONTAINER_NAME_PREFIX = 'codeman-case-';
+ * already validated `^[a-zA-Z0-9_-]+$`, so `conclave-case-<name>` is always valid. */
+const CONTAINER_NAME_PREFIX = 'conclave-case-';
 
 /** Sensible resource defaults (all overridable per host). */
 export const DEFAULT_DOCKER_RESOURCES: DockerResourceLimits = {
@@ -229,7 +229,7 @@ export function hostGatewayAlias(engine: DockerEngine): string {
 }
 
 /**
- * Rewrite the server's own `CODEMAN_API_URL` to a container-reachable one by
+ * Rewrite the server's own `CONCLAVE_API_URL` to a container-reachable one by
  * swapping ONLY the hostname for the engine's host-gateway alias, preserving
  * scheme AND port (prod is HTTPS on 3000, so hardcoding http://…:3000 breaks
  * every hook). Falls back to `https://<alias>:3000` when the input is absent or
@@ -250,7 +250,7 @@ export function containerApiUrl(processApiUrl: string | undefined, engine: Docke
 
 /**
  * Stable hash of the drift-relevant `docker create` inputs, stored on the
- * container as the `codeman.confighash` label. On launch, a mismatch between the
+ * container as the `conclave.confighash` label. On launch, a mismatch between the
  * desired hash and the running container's label triggers the recreate-on-drift
  * prompt (host config edits actually take effect).
  */
@@ -325,15 +325,15 @@ export function toSessionDocker(host: DockerHost, dockerCase: DockerCase): Sessi
  * One container may back SEVERAL adopted cases, each pointing at a different
  * directory inside it — that is the whole reason to adopt the same container
  * twice, and it is safe because the in-container tmux session is named per
- * SESSION (`dockerTmuxSessionName`, `codeman-dkr-<id8>`) and not per case, so a
+ * SESSION (`dockerTmuxSessionName`, `conclave-dkr-<id8>`) and not per case, so a
  * session teardown kills exactly one session and its siblings on the shared
  * in-container tmux server are untouched. Nothing else reaches an adopted
  * container's lifecycle either: stop/remove throw at the builder, recreate
  * refuses `owned === false`, and the orphan reaper filters on the
- * `codeman.managed=1` label that only Codeman-created containers carry.
+ * `conclave.managed=1` label that only Conclave-created containers carry.
  *
  * So the conflicts that remain are NOT about the tmux server:
- *  - `owned-case`  the container backs a case Codeman CREATED, whose lifecycle
+ *  - `owned-case`  the container backs a case Conclave CREATED, whose lifecycle
  *                  it owns; a recreate or delete there would destroy the
  *                  adopted case's container out from under it.
  *  - `other-owner` already adopted by a different user. Adoption hands out a
@@ -378,7 +378,7 @@ export function classifyAdoptContainerConflict(params: {
 }
 
 /**
- * An ADOPTED container is one the user built and runs themselves. Codeman may
+ * An ADOPTED container is one the user built and runs themselves. Conclave may
  * only exec into it; it must never create, start, stop, restart or remove it.
  * Every lifecycle branch routes through this one predicate so a new call site
  * cannot silently opt out.
@@ -412,9 +412,9 @@ export interface DockerMount {
 /**
  * Resolve a bind source into the Docker daemon's filesystem namespace.
  *
- * A bare-host Codeman process and its Docker daemon see the same HOME, so the
+ * A bare-host Conclave process and its Docker daemon see the same HOME, so the
  * source is returned unchanged. In Docker-outside-of-Docker deployments,
- * `runtimeHome` is the path inside Codeman while `daemonHome` is the host path
+ * `runtimeHome` is the path inside Conclave while `daemonHome` is the host path
  * bind-mounted there. Sources beneath HOME must therefore be translated before
  * they are sent through the Docker socket.
  */
@@ -434,9 +434,9 @@ export function resolveDockerDaemonMountSource(source: string, runtimeHome: stri
  */
 export interface DockerCreateContext {
   docker: SessionDocker;
-  /** Codeman session id (only the first 8 chars are used, for the codeman.session label). */
+  /** Conclave session id (only the first 8 chars are used, for the conclave.session label). */
   sessionId: string;
-  /** CODEMAN_INSTANCE ('' for prod) — scopes the boot reaper so a beta never reaps prod. */
+  /** CONCLAVE_INSTANCE ('' for prod) — scopes the boot reaper so a beta never reaps prod. */
   instance: string;
   /** Pre-resolved uid/userns tokens: ['--user','1000:0'] | ['--userns','keep-id'] | []. */
   userArgs: string[];
@@ -444,7 +444,7 @@ export interface DockerCreateContext {
   credentialMounts: DockerMount[];
   /** Extra bind mounts (e.g. the read-only hook-secret file). */
   extraMounts: DockerMount[];
-  /** Create-time env (NON-secret, committed-safe): HOME, TERM, COLORTERM, CODEMAN_API_URL, CODEMAN_HOOK_SECRET_FILE. */
+  /** Create-time env (NON-secret, committed-safe): HOME, TERM, COLORTERM, CONCLAVE_API_URL, CONCLAVE_HOOK_SECRET_FILE. */
   envCreate: Record<string, string>;
   /** Whether to add `--add-host <alias>:host-gateway` (skipped on Docker Desktop, where the alias is native). */
   addHostGateway: boolean;
@@ -517,13 +517,13 @@ export function buildDockerCreateArgs(ctx: DockerCreateContext): string[] {
     '--name',
     shellescape(docker.containerName),
     '--label',
-    'codeman.managed=1',
+    'conclave.managed=1',
     '--label',
-    shellescape(`codeman.instance=${instance}`),
+    shellescape(`conclave.instance=${instance}`),
     '--label',
-    shellescape(`codeman.session=${sessionId.slice(0, 8)}`),
+    shellescape(`conclave.session=${sessionId.slice(0, 8)}`),
     '--label',
-    shellescape(`codeman.confighash=${docker.configHash ?? dockerConfigHash(docker)}`),
+    shellescape(`conclave.confighash=${docker.configHash ?? dockerConfigHash(docker)}`),
     '--pull=never',
     '--init',
     '--restart',
@@ -598,8 +598,8 @@ const SAFE_PACKAGE = /^[@A-Za-z0-9][@A-Za-z0-9/._-]*$/;
 /**
  * npm packages the agent image installs in its shared layer, from the STOCK catalogue.
  *
- * ⚠️ Stock, deliberately, NOT the merged registry. A user's `~/.codeman/clis.json` must not
- * change what lands inside an image tagged `codeman/agent:base`, or two machines holding that
+ * ⚠️ Stock, deliberately, NOT the merged registry. A user's `~/.conclave/clis.json` must not
+ * change what lands inside an image tagged `conclave/agent:base`, or two machines holding that
  * same tag hold different images and every cache-hit decision downstream is a lie.
  *
  * ⚠️ An entry carrying `discovery.install.agentImageLayer` is excluded here — see that field's
@@ -637,8 +637,8 @@ export function agentImageNpmPackages(): string[] {
  * ⚠️ Mirrors `GIT_HOST_CLI_BUILD_ARGS` in `scripts/lib/cli-catalog.mjs`; the parity test pins them.
  */
 export const GIT_HOST_CLI_BUILD_ARGS: ReadonlyArray<readonly [string, string]> = [
-  ['CODEMAN_AGENT_IMAGE_INSTALL_GH', 'CODEMAN_INSTALL_GH'],
-  ['CODEMAN_AGENT_IMAGE_INSTALL_AZ', 'CODEMAN_INSTALL_AZ'],
+  ['CONCLAVE_AGENT_IMAGE_INSTALL_GH', 'CONCLAVE_INSTALL_GH'],
+  ['CONCLAVE_AGENT_IMAGE_INSTALL_AZ', 'CONCLAVE_INSTALL_AZ'],
 ];
 
 /**
@@ -646,8 +646,8 @@ export const GIT_HOST_CLI_BUILD_ARGS: ReadonlyArray<readonly [string, string]> =
  * ⚠️ Mirrors `GIT_IDENTITY_BUILD_ARGS` in `scripts/lib/cli-catalog.mjs`; the parity test pins them.
  */
 export const GIT_IDENTITY_BUILD_ARGS: ReadonlyArray<readonly [string, string]> = [
-  ['CODEMAN_AGENT_IMAGE_GIT_USER_NAME', 'GIT_USER_NAME'],
-  ['CODEMAN_AGENT_IMAGE_GIT_USER_EMAIL', 'GIT_USER_EMAIL'],
+  ['CONCLAVE_AGENT_IMAGE_GIT_USER_NAME', 'GIT_USER_NAME'],
+  ['CONCLAVE_AGENT_IMAGE_GIT_USER_EMAIL', 'GIT_USER_EMAIL'],
 ];
 
 /**
@@ -700,13 +700,13 @@ export const CONTAINER_CLAUDE_DIR = `${CONTAINER_HOME}/.claude`;
 /** In-container path of the seeded (writable) `~/.claude.json`. */
 export const CLAUDE_JSON_HOME = `${CONTAINER_HOME}/.claude.json`;
 /** In-container path of the read-only host-seeded `~/.claude.json` (copied into HOME at launch). */
-export const CLAUDE_JSON_SEED = `${CONTAINER_HOME}/.codeman/claude.seed.json`;
+export const CLAUDE_JSON_SEED = `${CONTAINER_HOME}/.conclave/claude.seed.json`;
 /** Read-only seed paths for the files copied into the container's `.claude`. */
-const CLAUDE_CREDS_SEED = `${CONTAINER_HOME}/.codeman/claude-creds.seed.json`;
-const CLAUDE_SETTINGS_SEED = `${CONTAINER_HOME}/.codeman/claude-settings.seed.json`;
-const CLAUDE_STATS_SEED = `${CONTAINER_HOME}/.codeman/claude-stats.seed.json`;
+const CLAUDE_CREDS_SEED = `${CONTAINER_HOME}/.conclave/claude-creds.seed.json`;
+const CLAUDE_SETTINGS_SEED = `${CONTAINER_HOME}/.conclave/claude-settings.seed.json`;
+const CLAUDE_STATS_SEED = `${CONTAINER_HOME}/.conclave/claude-stats.seed.json`;
 /** Staging root for read-only host-cred seed mounts (codex/gemini/gcloud/opencode). */
-const CRED_SEED_DIR = `${CONTAINER_HOME}/.codeman/cred-seeds`;
+const CRED_SEED_DIR = `${CONTAINER_HOME}/.conclave/cred-seeds`;
 
 /**
  * PURE: merge the host `~/.claude.json` into a config that makes an
@@ -751,7 +751,7 @@ function readHostClaudeTheme(home: string): string | undefined {
 /**
  * Resolve the read-only seed mount for `~/.claude.json`. Reads the host file, merges
  * in the seamless-onboarding flags + workspace trust (buildSeamlessClaudeConfig),
- * writes the result to a per-container seed file under `~/.codeman/docker-seeds/`,
+ * writes the result to a per-container seed file under `~/.conclave/docker-seeds/`,
  * and returns its mount. The launch chain copies it to `~/.claude.json` inside HOME
  * once — giving Claude a NORMAL writable, already-onboarded config (no atomic-rename
  * EBUSY, no re-auth, no theme/trust prompts). Falls back to the RAW host file when
@@ -891,7 +891,7 @@ const CRED_STORES: CredStorePolicy[] = [
   // holds user-defined custom providers. Consequence to document: in-container pi
   // sessions are invisible host-side, so `pi -c` inside a Docker case only sees
   // that container's own history (unlike codex, whose `sessions/` is shared RW
-  // precisely because Codeman reads it host-side).
+  // precisely because Conclave reads it host-side).
   {
     rel: '.pi/agent',
     seedFiles: ['auth.json', 'settings.json', 'trust.json', 'models.json', 'models-store.json'],
@@ -921,12 +921,12 @@ const CRED_STORES: CredStorePolicy[] = [
   { rel: '.config/opencode', seedWhole: true },
   // GitHub CLI: `hosts.yml` holds the token wherever no system keyring exists (the
   // Docker server image, a headless Linux host), `config.yml` the preferences. An
-  // agent image built with CODEMAN_INSTALL_GH=1 routes github.com git credentials
+  // agent image built with CONCLAVE_INSTALL_GH=1 routes github.com git credentials
   // through `gh`, so this seed is what lets an agent clone/push a private repo. A
   // token that lives in a desktop keyring is not in `hosts.yml` and does not carry
   // in; sign `gh` in inside the container. OPT-IN: seeded only when the same switch
   // that builds gh into the agent image is on, never merely because the file exists.
-  { rel: '.config/gh', seedFiles: ['hosts.yml', 'config.yml'], enabledByEnv: 'CODEMAN_AGENT_IMAGE_INSTALL_GH' },
+  { rel: '.config/gh', seedFiles: ['hosts.yml', 'config.yml'], enabledByEnv: 'CONCLAVE_AGENT_IMAGE_INSTALL_GH' },
   // Azure CLI: only the sign-in state. `~/.azure` also accumulates `logs/`,
   // `commands/`, telemetry and (on a bare host) `cliextensions/`, none of which is
   // needed to authenticate; the agent image carries its own extensions outside HOME.
@@ -935,7 +935,7 @@ const CRED_STORES: CredStorePolicy[] = [
   // OPT-IN like gh: the MSAL cache holds refresh tokens for the whole Azure account.
   {
     rel: '.azure',
-    enabledByEnv: 'CODEMAN_AGENT_IMAGE_INSTALL_AZ',
+    enabledByEnv: 'CONCLAVE_AGENT_IMAGE_INSTALL_AZ',
     seedFiles: [
       'azureProfile.json',
       'msal_token_cache.json',
@@ -949,11 +949,11 @@ const CRED_STORES: CredStorePolicy[] = [
   // that dir ALSO holds agent.db/history.db/models.db (SQLite caches) and
   // terminal-sessions/blobs/cache (large, regenerable), so seed only the
   // config files. UNLIKE pi/grok, `sessions/` is SHARED (RW), not
-  // host-invisible: Codeman reads `~/.omp/agent/sessions/**/*.jsonl`
+  // host-invisible: Conclave reads `~/.omp/agent/sessions/**/*.jsonl`
   // HOST-SIDE for history recovery and --resume pinning
   // (omp-transcript.ts, omp-session-resolver.ts) — the same reason codex's
   // `sessions/` is shared rather than seeded. Without this, an in-container
-  // OMP conversation would be invisible to Codeman's own history-scan/resume
+  // OMP conversation would be invisible to Conclave's own history-scan/resume
   // logic, silently breaking the kill-survival feature for Docker cases.
   {
     rel: '.omp/agent',
@@ -1025,14 +1025,14 @@ export interface DockerDriftStatus {
   /** Container exists (daemon reachable AND a container with this name is present). */
   exists: boolean;
   running: boolean;
-  /** The desired configHash no longer matches the container's codeman.confighash label. */
+  /** The desired configHash no longer matches the container's conclave.confighash label. */
   drifted: boolean;
   currentHash?: string;
 }
 
 /**
  * Drift check (docs/docker-cases-plan.md §4): compare the DESIRED configHash
- * against the existing container's `codeman.confighash` label so docker-host
+ * against the existing container's `conclave.confighash` label so docker-host
  * config edits actually take effect instead of being silently ignored by the
  * idempotent inspect-or-create launch chain. `exists:false` (no container /
  * daemon down) means there is nothing to drift. No-op under VITEST.
@@ -1041,7 +1041,7 @@ export async function checkDockerConfigDrift(
   docker: Pick<SessionDocker, 'engine' | 'context' | 'daemonHost' | 'containerName' | 'configHash' | 'owned'>
 ): Promise<DockerDriftStatus> {
   if (IS_TEST_MODE) return { exists: false, running: false, drifted: false };
-  // An ADOPTED container carries no `codeman.confighash` label — it was never
+  // An ADOPTED container carries no `conclave.confighash` label — it was never
   // created from our config — so every comparison would report drift and the
   // launch gate would demand a recreate we are not allowed to perform. Ownership
   // of its configuration belongs to the user; report "no drift" and never offer
@@ -1055,7 +1055,7 @@ export async function checkDockerConfigDrift(
         ...argv.slice(1),
         'inspect',
         '-f',
-        '{{.State.Running}}\t{{index .Config.Labels "codeman.confighash"}}',
+        '{{.State.Running}}\t{{index .Config.Labels "conclave.confighash"}}',
         docker.containerName,
       ],
       { timeout: DOCKER_PROBE_TIMEOUT_MS }
@@ -1080,7 +1080,7 @@ export async function removeDockerContainer(
   // caller — recreate-on-drift, case delete, a future teardown — may remove it.
   if (isAdoptedContainer(docker)) {
     throw new Error(
-      `Refusing to remove adopted container "${docker.containerName}": Codeman does not own its lifecycle.`
+      `Refusing to remove adopted container "${docker.containerName}": Conclave does not own its lifecycle.`
     );
   }
   if (IS_TEST_MODE) return;
@@ -1259,7 +1259,7 @@ function buildAgentImage(
   try {
     buildArgPairs = agentImageBuildArgPairs();
   } catch (err) {
-    // A malformed CODEMAN_AGENT_IMAGE_* value: report it like any other build failure.
+    // A malformed CONCLAVE_AGENT_IMAGE_* value: report it like any other build failure.
     return Promise.resolve({ ok: false, built: false, alreadyPresent: false, error: String((err as Error).message) });
   }
   const argv = dockerEngineArgv(docker);
@@ -1364,7 +1364,7 @@ export interface DockerContainerInfo {
 
 /**
  * List the engine's containers for the adoption picker (mirror of
- * `listRemoteCodemanSessions`). Read-only and NEVER throws: an unreachable
+ * `listRemoteConclaveSessions`). Read-only and NEVER throws: an unreachable
  * daemon, a missing engine or zero containers all return `[]`, because this
  * feeds a convenience picker whose input the user can always type by hand.
  *
@@ -1453,7 +1453,7 @@ export async function probeAdoptableContainer(
       exists: true,
       running: false,
       image,
-      error: `container "${docker.containerName}" exists but is not running (Codeman never starts a container it does not own — start it yourself, then retry)`,
+      error: `container "${docker.containerName}" exists but is not running (Conclave never starts a container it does not own — start it yourself, then retry)`,
     };
   }
   // One exec resolves tmux plus every requested CLI, so adoption costs a single
@@ -1609,7 +1609,7 @@ export async function detectDockerBridgeGateway(engine: DockerEngine = 'docker')
 
 /**
  * Instance-scoped boot reaper: `docker rm -f` any MANAGED container that belongs
- * to THIS instance (by the `codeman.instance` label) but whose case is no longer
+ * to THIS instance (by the `conclave.instance` label) but whose case is no longer
  * in `docker-cases.json`. The instance scoping is what stops a beta from reaping
  * prod's containers (the cross-instance hazard). No-op under VITEST. Best-effort.
  */
@@ -1628,9 +1628,9 @@ export async function reapOrphanedDockerContainers(
         'ps',
         '-a',
         '--filter',
-        'label=codeman.managed=1',
+        'label=conclave.managed=1',
         '--format',
-        '{{.Names}}\t{{index .Labels "codeman.instance"}}',
+        '{{.Names}}\t{{index .Labels "conclave.instance"}}',
       ],
       { timeout: DOCKER_PROBE_TIMEOUT_MS }
     );
@@ -1648,7 +1648,7 @@ export async function reapOrphanedDockerContainers(
   const expected = new Set(cases.map((c) => c.container ?? dockerContainerName(c.name)));
   // ADOPTED containers are never reapable, and this guard is deliberately
   // independent of the two conditions that already cover them (we never applied
-  // the `codeman.managed=1` label filtered on above, and they are referenced by a
+  // the `conclave.managed=1` label filtered on above, and they are referenced by a
   // live case so they are in `expected`). An adopted container is the user's
   // property; it must survive even if a future edit narrows either condition.
   const adopted = new Set(

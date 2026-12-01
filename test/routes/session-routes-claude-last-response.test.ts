@@ -84,7 +84,7 @@ describe('GET /api/sessions/:id/last-response (claude)', () => {
   let previousHome: string | undefined;
 
   beforeEach(async () => {
-    testHome = mkdtempSync(join(tmpdir(), 'codeman-claude-rv-'));
+    testHome = mkdtempSync(join(tmpdir(), 'conclave-claude-rv-'));
     previousHome = process.env.HOME;
     process.env.HOME = testHome;
     harness = await createEnvelopeHarness();
@@ -308,7 +308,7 @@ describe('GET /api/sessions/:id/last-response (claude)', () => {
   });
 
   /**
-   * The brief response is what agent pollers hash (skills/codeman/preamble.sh
+   * The brief response is what agent pollers hash (skills/conclave/preamble.sh
    * last_text()). It must stay the last assistant row and must NEVER be derived
    * from messages.at(-1), which can be the user's own queued prompt.
    */
@@ -448,7 +448,7 @@ describe('GET /api/sessions/:id/last-response (claude conversation pinning)', ()
   const NOW = 1_770_000_000_000;
 
   beforeEach(async () => {
-    testHome = mkdtempSync(join(tmpdir(), 'codeman-claude-pin-'));
+    testHome = mkdtempSync(join(tmpdir(), 'conclave-claude-pin-'));
     previousHome = process.env.HOME;
     process.env.HOME = testHome;
     harness = await createEnvelopeHarness();
@@ -535,7 +535,7 @@ describe('GET /api/sessions/:id/last-response (claude conversation pinning)', ()
     expect(pane.adoptClaudeSessionId).toHaveBeenCalledWith('after-clear');
   });
 
-  it('stays put when the pane has never submitted through Codeman', async () => {
+  it('stays put when the pane has never submitted through Conclave', async () => {
     const pane = addPane('pane-1', 'pane-conversation', 0);
     writeTranscript('pane-conversation', 'my own answer', NOW - 60_000);
     writeTranscript('unrelated-conversation', 'a stranger answer', NOW);
@@ -547,7 +547,7 @@ describe('GET /api/sessions/:id/last-response (claude conversation pinning)', ()
 
   /**
    * The whole point of the UserPromptSubmit hook: a pane driven by attaching to
-   * tmux directly never bumps `lastSubmitAt` (only Codeman's own write path
+   * tmux directly never bumps `lastSubmitAt` (only Conclave's own write path
    * does), so before this the correlation could not run at all for it and the
    * viewer stayed pinned to the launch conversation for the pane's whole life.
    */
@@ -609,7 +609,7 @@ describe('GET /api/sessions/:id/last-response (relocated Claude config folder, #
   const NOW = 1_770_000_000_000;
 
   beforeEach(async () => {
-    testHome = mkdtempSync(join(tmpdir(), 'codeman-claude-relocated-'));
+    testHome = mkdtempSync(join(tmpdir(), 'conclave-claude-relocated-'));
     relocated = join(testHome, 'claude-clients', 'acme');
     previousHome = process.env.HOME;
     previousConfigDir = process.env.CLAUDE_CONFIG_DIR;
@@ -665,7 +665,7 @@ describe('GET /api/sessions/:id/last-response (relocated Claude config folder, #
       id: 'pane-1',
       mode: 'claude',
       workingDir: WORKDIR,
-      docker: opts.docker ? { containerName: 'codeman-case-acme' } : undefined,
+      docker: opts.docker ? { containerName: 'conclave-case-acme' } : undefined,
     });
     pane.claudeSessionId = conversationId;
     pane.lastSubmitAt = opts.lastSubmitAt ?? 0;
@@ -727,7 +727,7 @@ describe('GET /api/sessions/:id/last-response (relocated Claude config folder, #
     expect(pane.adoptClaudeSessionId).toHaveBeenCalledWith('after-clear');
   });
 
-  it("keeps a Docker session off its override, which names a folder inside the container", async () => {
+  it('keeps a Docker session off its override, which names a folder inside the container', async () => {
     const home = join(testHome, '.claude');
     writeTranscript(home, 'conversation-a', 'what the host folder holds');
     writeTranscript(relocated, 'conversation-a', 'a host folder that only shares the path');

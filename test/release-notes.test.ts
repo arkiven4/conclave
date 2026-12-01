@@ -11,7 +11,7 @@ const root = resolve(import.meta.dirname, '..');
 const realChangelog = readFileSync(resolve(root, 'CHANGELOG.md'), 'utf8');
 
 /** A release the way changesets writes it: one hashed bullet, the rest nested under it. */
-const CHANGELOG = `# aicodeman
+const CHANGELOG = `# conclave
 
 ## 2.1.0
 
@@ -94,7 +94,7 @@ describe('release notes', () => {
 
   it('links the comparison with the previous release, and only when there is one', () => {
     expect(previousVersion(CHANGELOG, '2.1.0')).toBe('2.0.0');
-    expect(notes('2.1.0')).toContain('compare/codeman@2.0.0...codeman@2.1.0');
+    expect(notes('2.1.0')).toContain('compare/conclave@2.0.0...conclave@2.1.0');
     expect(previousVersion(CHANGELOG, '1.9.0')).toBeNull();
     expect(notes('1.9.0')).not.toContain('Full Changelog');
   });
@@ -235,7 +235,7 @@ describe('Release workflow', () => {
   const workflow = readFileSync(resolve(root, '.github/workflows/release.yml'), 'utf8');
 
   it('titles the release after the product and keeps the tag the updater parses', () => {
-    expect(workflow).toContain('-f name="Codeman ${VERSION}"');
+    expect(workflow).toContain('-f name="Conclave ${VERSION}"');
     expect(workflow).toContain('-f tag_name="$NEW_TAG"');
   });
 

@@ -8,7 +8,7 @@ import { extractHighlights, versionSection, buildWhatsNew } from '../scripts/lib
 
 const root = resolve(import.meta.dirname, '..');
 
-const CHANGELOG = `# aicodeman
+const CHANGELOG = `# conclave
 
 ## 1.2.0
 
@@ -90,7 +90,7 @@ describe('shipped whats-new.json', () => {
     const pkg = readFileSync(resolve(root, 'package.json'), 'utf8');
     expect(pkg).toMatch(/"version-packages": "changeset version && node scripts\/generate-whats-new\.mjs/);
     const ui = readFileSync(resolve(root, 'src/web/public/settings-ui.js'), 'utf8');
-    expect(ui).toContain("'codeman-whats-new-seen'");
+    expect(ui).toContain("'conclave-whats-new-seen'");
     expect(ui).toContain("fetch('/whats-new.json'");
     expect(readFileSync(resolve(root, 'src/web/public/app.js'), 'utf8')).toContain(
       'this.checkWhatsNew?.(data.version)'
@@ -105,23 +105,23 @@ describe('the announcement in zh-CN', () => {
   });
   vm.runInContext(readFileSync(resolve(root, 'src/web/public/i18n.js'), 'utf8'), dom.getInternalVMContext());
   const api = (
-    dom.window as unknown as { CodemanI18n: { t(s: string): string; configure(o: Record<string, string>): void } }
-  ).CodemanI18n;
+    dom.window as unknown as { ConclaveI18n: { t(s: string): string; configure(o: Record<string, string>): void } }
+  ).ConclaveI18n;
   api.configure({ language: 'zh-CN' });
 
   it('translates the button and the toast frame, keeping the version and the English highlights', () => {
     expect(api.t("See what's new")).toBe('查看更新内容');
-    expect(api.t('Codeman updated to v1.41.2: Tab layouts (#538) · Split view')).toBe(
-      'Codeman 已更新到 v1.41.2：Tab layouts (#538) · Split view'
+    expect(api.t('Conclave updated to v1.41.2: Tab layouts (#538) · Split view')).toBe(
+      'Conclave 已更新到 v1.41.2：Tab layouts (#538) · Split view'
     );
-    expect(api.t('Codeman updated to v1.41.2: A · B · C (+5 more)')).toBe(
-      'Codeman 已更新到 v1.41.2：A · B · C（另有 5 项）'
+    expect(api.t('Conclave updated to v1.41.2: A · B · C (+5 more)')).toBe(
+      'Conclave 已更新到 v1.41.2：A · B · C（另有 5 项）'
     );
   });
 
   it('builds the strings the pattern expects', () => {
     const ui = readFileSync(resolve(root, 'src/web/public/settings-ui.js'), 'utf8');
-    expect(ui).toContain('`Codeman updated to v${runningVersion}: ${shown}${more}`');
+    expect(ui).toContain('`Conclave updated to v${runningVersion}: ${shown}${more}`');
     expect(ui).toContain('` (+${notes.highlights.length - 3} more)`');
     expect(ui).toContain(`label: "See what's new"`);
   });

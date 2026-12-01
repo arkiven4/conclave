@@ -114,7 +114,7 @@ describe('review', () => {
     await recordAgentSession('sess-ty', { agentId: 'ty', startedAt: 1, mode: 'shell' });
     const typed: string[] = [];
     expect(await runReview(fakeSession('sess-ty', typed), 'manual')).toBe('typed');
-    expect(typed[0]).toMatch(/^AgentMeet learning review.*\r$/s);
+    expect(typed[0]).toMatch(/^Conclave learning review.*\r$/s);
     expect(typed[0]).not.toContain('\n');
     await setEstop(true);
     expect(await runReview(fakeSession('sess-ty', typed), 'manual')).toBe('skipped');

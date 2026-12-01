@@ -1,6 +1,6 @@
 # Repository Guidelines
 
-> **AgentMeet fork:** read [`AGENTMEET.md`](AGENTMEET.md) first: project spec, working rules, and `docs/agentmeet/` design docs. Codeman's rules below still apply to its code.
+> **Conclave fork:** read [`CONCLAVE.md`](CONCLAVE.md) first: project spec, working rules, and `docs/conclave/` design docs. Conclave's rules below still apply to its code.
 
 Canonical agent/contributor guidance for this repository lives in [CLAUDE.md](CLAUDE.md) —
 project structure, build/test/lint commands, code style, testing safety rules
@@ -16,4 +16,4 @@ Quick pointers:
 - Tests: `npm test` (the CI gate, safe to run bare) or `npm test -- test/<file>.test.ts` for one file
 - Route tests use `app.inject()`; new tests needing a socket bind port 0 (`new WebServer(0, …)` + `boundPort`); mobile tests use `createTestServer()` and read `server.boundPort`
 - Branch off `master` for all work; Conventional Commit-style messages (`fix(mobile): ...`)
-- Never commit secrets or local state from `~/.codeman/`
+- Never commit secrets or local state from `~/.conclave/`

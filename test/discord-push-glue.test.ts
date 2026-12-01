@@ -73,7 +73,7 @@ describe('bridge deps', () => {
 describe('sendPushNotifications -> Discord', () => {
   it('posts a permission prompt with zero push subscriptions, with the rendered screen as the tail', async () => {
     const s = server();
-    s.sessions.set('s1', { muxName: 'codeman-s1', textOutput: '', mode: 'claude' });
+    s.sessions.set('s1', { muxName: 'conclave-s1', textOutput: '', mode: 'claude' });
     const capture = vi.fn(() => 'Which option?\n──────────\n  1. Cap GPUs\n\n  2. Cap CPU\n');
     s.mux = { capturePaneText: capture };
     await s.sendPushNotifications('hook:permission_prompt', {
@@ -101,7 +101,7 @@ describe('sendPushNotifications -> Discord', () => {
 
   it('reads the whole last message from the transcript on a finished turn, and keeps the screen for a dialog', async () => {
     const s = server();
-    s.sessions.set('s5', { muxName: 'codeman-s5', textOutput: '', mode: 'claude' });
+    s.sessions.set('s5', { muxName: 'conclave-s5', textOutput: '', mode: 'claude' });
     const reader = vi.fn(async () => ({ text: 'The full answer.\n\n- one\n- two', timestamp: '2026-10-30T00:00:00Z' }));
     s.lastResponseFor = reader;
     s.mux = { capturePaneText: () => 'screen\n❯\n  status' };
@@ -122,7 +122,7 @@ describe('sendPushNotifications -> Discord', () => {
     'a finished turn in a %s tab posts the whole last message',
     async (mode) => {
       const s = server();
-      s.sessions.set('s6', { muxName: 'codeman-s6', textOutput: '', mode });
+      s.sessions.set('s6', { muxName: 'conclave-s6', textOutput: '', mode });
       s.lastResponseFor = vi.fn(async () => ({ text: '1. First?\n2. Second?\n3. Third?' }));
       s.mux = { capturePaneText: () => 'screen' };
       await s.sendPushNotifications('hook:idle_prompt', { sessionId: 's6', sessionName: 'w6' });
@@ -133,7 +133,7 @@ describe('sendPushNotifications -> Discord', () => {
 
   it('a shell tab has no turns, so it keeps the screen tail', async () => {
     const s = server();
-    s.sessions.set('s7', { muxName: 'codeman-s7', textOutput: '', mode: 'shell' });
+    s.sessions.set('s7', { muxName: 'conclave-s7', textOutput: '', mode: 'shell' });
     s.lastResponseFor = vi.fn(async () => ({ text: 'x' }));
     s.mux = { capturePaneText: () => 'prompt$' };
     await s.sendPushNotifications('hook:idle_prompt', { sessionId: 's7', sessionName: 'w7' });

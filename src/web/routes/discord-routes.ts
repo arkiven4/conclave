@@ -39,7 +39,7 @@ export interface DiscordRouteDeps {
 }
 
 /**
- * A Docker case exports CODEMAN_SESSION_ID cut to 8 characters, so accept a unique prefix of at
+ * A Docker case exports CONCLAVE_SESSION_ID cut to 8 characters, so accept a unique prefix of at
  * least that length. Anything ambiguous or shorter is left as given and 404s like any unknown id.
  */
 function resolveSessionId(ctx: SessionPort, req: FastifyRequest, id: string): string {
@@ -83,7 +83,7 @@ export function _resetNotifyBuckets(): void {
  * A file a session may send: a regular file, at most MAX_FILE_BYTES, whose REAL path (symlinks
  * followed) lies inside the session's working folder and is not on the attachment blocklist. The
  * blocklist matters as much as the folder: with a home directory as the session folder, confinement
- * alone would let a CLI be talked into posting ~/.codeman/discord.json, an ssh key or a `.env`.
+ * alone would let a CLI be talked into posting ~/.conclave/discord.json, an ssh key or a `.env`.
  * Returns the bytes, or the reason.
  */
 async function fileProblem(
@@ -178,7 +178,7 @@ export function registerDiscordRoutes(app: FastifyInstance, deps: DiscordRouteDe
       reply.code(400);
       return createErrorResponse(ApiErrorCode.INVALID_INPUT, 'Save the bot token and parent channel ID first');
     }
-    // 200 even when delivery failed: the request to Codeman worked, `data.ok` says whether Discord did.
+    // 200 even when delivery failed: the request to Conclave worked, `data.ok` says whether Discord did.
     return { success: true, data: await deps.bridge.sendTest(cfg, deps.hostTitle()) };
   });
 

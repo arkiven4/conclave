@@ -164,7 +164,7 @@ export function registerRebootRestoreRoutes(app: FastifyInstance, ctx: RebootRes
           failures.push({ sessionId: entry.sessionId, reason: 'workspace-forbidden' });
           continue;
         }
-        // A session that ran on the model Codeman runs on this Mac is rebuilt only while that
+        // A session that ran on the model Conclave runs on this Mac is rebuilt only while that
         // model can be started on: its own runtime is up and its digest is the one stored at
         // install time. Asked before anything is built, like the two session routes; the
         // session's own launch guard would refuse the start too, but only after the session
@@ -254,7 +254,7 @@ export function registerRebootRestoreRoutes(app: FastifyInstance, ctx: RebootRes
           // idle events for respawn, no Approvals Inbox item, no red tab on a
           // blocking dialog. The boot-time sweep finished hours ago, so the click
           // path installs them itself. `hooks: 'always'` is the capability that says
-          // this CLI installs Codeman's hooks into the workspace.
+          // this CLI installs Conclave's hooks into the workspace.
           if (workspaceHooksEnabled && getCli(session.mode)?.capabilities.hooks === 'always') {
             await applyWorkspaceHooks(session.workingDir, true).catch((err: unknown) =>
               console.warn(`[reboot-restore] hook install failed for ${session.workingDir}: ${getErrorMessage(err)}`)
@@ -293,7 +293,7 @@ export function registerRebootRestoreRoutes(app: FastifyInstance, ctx: RebootRes
           // count this session's historical tokens into the lifetime totals, demote
           // a pinned record to `stopped` (which this pass reads as an intentional
           // kill, making the session permanently unrestorable) and delete the
-          // workspace's `.codeman-uploads`. This undoes only the construction.
+          // workspace's `.conclave-uploads`. This undoes only the construction.
           await ctx
             .discardPartiallyBuiltSession(entry.sessionId)
             .catch((discardErr: unknown) =>

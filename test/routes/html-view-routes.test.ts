@@ -117,10 +117,10 @@ describe('html-view routes', () => {
     expect(res.body).toBe('<h1>hi</h1>');
   });
 
-  it("serves exactly the sandbox CSP with open network, replacing Codeman's own policy (owner decision)", async () => {
+  it("serves exactly the sandbox CSP with open network, replacing Conclave's own policy (owner decision)", async () => {
     // Owner decision 2026-10-13 (#547): a rendered page reaches the network like a
     // file opened from disk, so the policy is the `sandbox` directive alone. Built
-    // with Codeman's own security headers registered first, as in production, to
+    // with Conclave's own security headers registered first, as in production, to
     // prove their `default-src 'self'` policy does not survive onto the page.
     const app = Fastify({ logger: false });
     registerSecurityHeaders(app, false);
@@ -216,8 +216,8 @@ describe('html-view routes', () => {
   describe('outside the workspace', () => {
     let outsideDir: string;
     const saved = {
-      confine: process.env.CODEMAN_ATTACHMENT_CONFINE,
-      blocked: process.env.CODEMAN_ATTACHMENT_BLOCKED_PATHS,
+      confine: process.env.CONCLAVE_ATTACHMENT_CONFINE,
+      blocked: process.env.CONCLAVE_ATTACHMENT_BLOCKED_PATHS,
     };
 
     beforeEach(() => {
@@ -228,8 +228,8 @@ describe('html-view routes', () => {
 
     afterEach(() => {
       for (const [key, value] of [
-        ['CODEMAN_ATTACHMENT_CONFINE', saved.confine],
-        ['CODEMAN_ATTACHMENT_BLOCKED_PATHS', saved.blocked],
+        ['CONCLAVE_ATTACHMENT_CONFINE', saved.confine],
+        ['CONCLAVE_ATTACHMENT_BLOCKED_PATHS', saved.blocked],
       ] as const) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
@@ -241,7 +241,7 @@ describe('html-view routes', () => {
     });
 
     it('refuses a page in a blocked tree', async () => {
-      process.env.CODEMAN_ATTACHMENT_BLOCKED_PATHS = outsideDir;
+      process.env.CONCLAVE_ATTACHMENT_BLOCKED_PATHS = outsideDir;
       expect((await open(join(outsideDir, 'report.html'))).statusCode).toBe(403);
     });
 
@@ -252,7 +252,7 @@ describe('html-view routes', () => {
       expect((await harness.app.inject({ method: 'GET', url })).statusCode).toBe(200);
       const inside = await openUrl();
 
-      process.env.CODEMAN_ATTACHMENT_CONFINE = '1';
+      process.env.CONCLAVE_ATTACHMENT_CONFINE = '1';
       expect((await harness.app.inject({ method: 'GET', url })).statusCode).toBe(404);
       // A page minted from inside the workspace is not affected.
       expect((await harness.app.inject({ method: 'GET', url: inside })).statusCode).toBe(200);
@@ -266,7 +266,7 @@ describe('html-view routes', () => {
     });
 
     it('refuses every out-of-workspace page when attachments are confined to the workspace', async () => {
-      process.env.CODEMAN_ATTACHMENT_CONFINE = '1';
+      process.env.CONCLAVE_ATTACHMENT_CONFINE = '1';
       expect((await open(join(outsideDir, 'report.html'))).statusCode).toBe(403);
       // The workspace itself is still fine.
       expect((await open(join(workspace, 'index.html'))).statusCode).toBe(200);
@@ -276,8 +276,8 @@ describe('html-view routes', () => {
   describe('in a worktree outside the workspace (#765 follow-up)', () => {
     let sibling: string;
     const saved = {
-      confine: process.env.CODEMAN_ATTACHMENT_CONFINE,
-      blocked: process.env.CODEMAN_ATTACHMENT_BLOCKED_PATHS,
+      confine: process.env.CONCLAVE_ATTACHMENT_CONFINE,
+      blocked: process.env.CONCLAVE_ATTACHMENT_BLOCKED_PATHS,
     };
 
     beforeEach(() => {
@@ -289,8 +289,8 @@ describe('html-view routes', () => {
 
     afterEach(() => {
       for (const [key, value] of [
-        ['CODEMAN_ATTACHMENT_CONFINE', saved.confine],
-        ['CODEMAN_ATTACHMENT_BLOCKED_PATHS', saved.blocked],
+        ['CONCLAVE_ATTACHMENT_CONFINE', saved.confine],
+        ['CONCLAVE_ATTACHMENT_BLOCKED_PATHS', saved.blocked],
       ] as const) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
@@ -312,13 +312,13 @@ describe('html-view routes', () => {
       const res = await open(join(sibling, 'report.html'));
       const url = JSON.parse(res.body).data.url as string;
 
-      process.env.CODEMAN_ATTACHMENT_CONFINE = '1';
+      process.env.CONCLAVE_ATTACHMENT_CONFINE = '1';
       expect((await open(join(sibling, 'report.html'))).statusCode).toBe(403);
       // A page minted before confinement was switched on stops serving too.
       expect((await harness.app.inject({ method: 'GET', url })).statusCode).toBe(404);
-      delete process.env.CODEMAN_ATTACHMENT_CONFINE;
+      delete process.env.CONCLAVE_ATTACHMENT_CONFINE;
 
-      process.env.CODEMAN_ATTACHMENT_BLOCKED_PATHS = sibling;
+      process.env.CONCLAVE_ATTACHMENT_BLOCKED_PATHS = sibling;
       expect((await open(join(sibling, 'report.html'))).statusCode).toBe(403);
     });
 
@@ -326,7 +326,7 @@ describe('html-view routes', () => {
       mkdirSync(join(root, 'reports'));
       writeFileSync(join(root, 'reports', 'report.html'), '<p>report</p>');
       expect((await open(join(root, 'reports', 'report.html'))).statusCode).toBe(200);
-      process.env.CODEMAN_ATTACHMENT_CONFINE = '1';
+      process.env.CONCLAVE_ATTACHMENT_CONFINE = '1';
       expect((await open(join(root, 'reports', 'report.html'))).statusCode).toBe(403);
     });
   });

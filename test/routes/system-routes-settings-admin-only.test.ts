@@ -1,7 +1,7 @@
 /**
  * @fileoverview Multi-user mode: server-wide settings writes are admin-only.
  *
- * `~/.codeman/settings.json` is ONE file for the whole server (feature switches, the
+ * `~/.conclave/settings.json` is ONE file for the whole server (feature switches, the
  * plan-usage collection switch, run mode, respawn presets, the tunnel). Before this,
  * any signed-in NON-ADMIN could rewrite it through PUT /api/settings, although
  * docs/multi-user-plan.md makes settings writes admin-only. Pinned here:
@@ -100,13 +100,13 @@ const EVERYTHING = {
 };
 
 describe('server-wide settings writes are admin-only in multi-user mode', () => {
-  const savedMultiUser = process.env.CODEMAN_MULTIUSER;
+  const savedMultiUser = process.env.CONCLAVE_MULTIUSER;
   let harness: RouteTestHarness | undefined;
   let tunnel: ReturnType<typeof makeTunnelManager>;
 
   async function as(user: typeof NON_ADMIN | typeof ADMIN | null, register = registerSystemRoutes) {
-    if (user) process.env.CODEMAN_MULTIUSER = '1';
-    else delete process.env.CODEMAN_MULTIUSER;
+    if (user) process.env.CONCLAVE_MULTIUSER = '1';
+    else delete process.env.CONCLAVE_MULTIUSER;
     harness = await createRouteTestHarness(register, user ? { authUser: user } : undefined);
     tunnel = makeTunnelManager();
     (harness.ctx as unknown as { tunnelManager: unknown }).tunnelManager = tunnel;
@@ -121,8 +121,8 @@ describe('server-wide settings writes are admin-only in multi-user mode', () => 
   afterEach(async () => {
     await harness?.app.close();
     harness = undefined;
-    if (savedMultiUser === undefined) delete process.env.CODEMAN_MULTIUSER;
-    else process.env.CODEMAN_MULTIUSER = savedMultiUser;
+    if (savedMultiUser === undefined) delete process.env.CONCLAVE_MULTIUSER;
+    else process.env.CONCLAVE_MULTIUSER = savedMultiUser;
   });
 
   describe('PUT /api/settings', () => {
@@ -164,7 +164,7 @@ describe('server-wide settings writes are admin-only in multi-user mode', () => 
     ] as const) {
       it(`writes, reconciles watchers and starts the tunnel for ${label}`, async () => {
         const { app, ctx } = await as(user);
-        // Single-user mode with no CODEMAN_PASSWORD needs the COD-55 tunnel acknowledgement
+        // Single-user mode with no CONCLAVE_PASSWORD needs the COD-55 tunnel acknowledgement
         // (multi-user mode counts as authenticated); that guard is not what this file tests.
         const payload = user ? EVERYTHING : { ...EVERYTHING, acknowledgeUnauthTunnel: true };
         const res = await app.inject({ method: 'PUT', url: '/api/settings', payload });

@@ -25,7 +25,7 @@ import { tmpdir, homedir } from 'node:os';
 import { spawn } from 'node:child_process';
 import {
   applyStatusLineConfig,
-  ensureCodemanHooks,
+  ensureConclaveHooks,
   ensureStatusLineExporterScript,
   findEffectiveUserStatusLineCommand,
   generateBackgroundWakeScript,
@@ -33,7 +33,7 @@ import {
   generateStatusLineCommand,
   generateSubagentStopGuardScript,
   readPlanUsageTelemetryEnabled,
-  refreshStaleCodemanHooks,
+  refreshStaleConclaveHooks,
   resolveStatusLineCliCommand,
   settingsWriteBlocker,
   stripCaseEnvKeys,
@@ -65,7 +65,7 @@ describe('generateHooksConfig', () => {
     expect(config.hooks.UserPromptSubmit).toHaveLength(1);
     const command = (config.hooks.UserPromptSubmit as Array<{ hooks: Array<{ command: string }> }>)[0].hooks[0].command;
     expect(command).toContain('"event":"prompt_submitted"');
-    expect(command).toContain('$CODEMAN_SESSION_ID');
+    expect(command).toContain('$CONCLAVE_SESSION_ID');
     // ⚠️ Claude Code injects a UserPromptSubmit hook's stdout into the model's
     // context ("Exit code 0 - stdout shown to Claude"), so without this the API
     // envelope is pasted into the user's own prompt on every turn. Every other
@@ -150,8 +150,8 @@ describe('generateHooksConfig', () => {
     const config = generateHooksConfig();
     const notifHooks = config.hooks.Notification as Array<{ hooks: Array<{ command: string }> }>;
     const cmd = notifHooks[0].hooks[0].command;
-    expect(cmd).toContain('$CODEMAN_API_URL');
-    expect(cmd).toContain('$CODEMAN_SESSION_ID');
+    expect(cmd).toContain('$CONCLAVE_API_URL');
+    expect(cmd).toContain('$CONCLAVE_SESSION_ID');
     expect(cmd).not.toContain('localhost');
   });
 
@@ -161,7 +161,7 @@ describe('generateHooksConfig', () => {
     expect(notifHooks[0].hooks[0].command).toContain('|| true');
   });
 
-  // On --https/tailscale installs CODEMAN_API_URL is HTTPS with a self-signed cert.
+  // On --https/tailscale installs CONCLAVE_API_URL is HTTPS with a self-signed cert.
   // A `-k`-less hook curl exits 60 there, the `|| true` swallows it, and every hook
   // event (stop, permission_prompt, elicitation_dialog, idle_prompt, teammate_idle,
   // task_completed) dies silently — killing respawn's idle signals and the wait
@@ -206,7 +206,7 @@ describe('generateHooksConfig', () => {
 });
 
 describe('writeHooksConfig', () => {
-  const testDir = join(tmpdir(), 'codeman-hooks-test-' + Date.now());
+  const testDir = join(tmpdir(), 'conclave-hooks-test-' + Date.now());
 
   beforeEach(() => {
     if (!existsSync(testDir)) {
@@ -292,8 +292,8 @@ describe('writeHooksConfig', () => {
     symlinkSync(outsideFile, join(caseDir, '.claude', 'settings.local.json'));
 
     await writeHooksConfig(caseDir);
-    await ensureCodemanHooks(caseDir);
-    await refreshStaleCodemanHooks(caseDir);
+    await ensureConclaveHooks(caseDir);
+    await refreshStaleConclaveHooks(caseDir);
     await updateCaseModel(caseDir, 'opus');
     await stripCaseEnvKeys(caseDir, ['CLAUDE_CODE_KEEP']);
     await applyStatusLineConfig(caseDir, true);
@@ -319,7 +319,7 @@ describe('writeHooksConfig', () => {
     expect(parsed.hooks).toBeDefined();
   });
 
-  it('should upgrade Codeman-owned hooks that predate background rewake', async () => {
+  it('should upgrade Conclave-owned hooks that predate background rewake', async () => {
     const claudeDir = join(testDir, '.claude');
     const settingsPath = join(claudeDir, 'settings.local.json');
     mkdirSync(claudeDir, { recursive: true });
@@ -327,12 +327,12 @@ describe('writeHooksConfig', () => {
     delete oldHooks.PostToolUse;
     writeFileSync(settingsPath, JSON.stringify({ hooks: oldHooks }, null, 2));
 
-    await refreshStaleCodemanHooks(testDir);
+    await refreshStaleConclaveHooks(testDir);
 
     const parsed = JSON.parse(readFileSync(settingsPath, 'utf-8'));
     expect(parsed.hooks.PostToolUse).toHaveLength(1);
-    expect(JSON.stringify(parsed.hooks.PostToolUse)).toContain('CODEMAN_BACKGROUND_REWAKE_V3');
-    expect(JSON.stringify(parsed.hooks.SubagentStop)).toContain('CODEMAN_SUBAGENT_STOP_GUARD_V1');
+    expect(JSON.stringify(parsed.hooks.PostToolUse)).toContain('CONCLAVE_BACKGROUND_REWAKE_V3');
+    expect(JSON.stringify(parsed.hooks.SubagentStop)).toContain('CONCLAVE_SUBAGENT_STOP_GUARD_V1');
   });
 
   it('should replace an older rewake script version without duplicating it', async () => {
@@ -349,7 +349,7 @@ describe('writeHooksConfig', () => {
           {
             type: 'command',
             command: 'node',
-            args: ['-e', 'const CODEMAN_BACKGROUND_REWAKE_V1 = true; process.exit(0);'],
+            args: ['-e', 'const CONCLAVE_BACKGROUND_REWAKE_V1 = true; process.exit(0);'],
             asyncRewake: true,
             timeout: 21600,
           },
@@ -358,14 +358,14 @@ describe('writeHooksConfig', () => {
     ];
     writeFileSync(settingsPath, JSON.stringify({ hooks }, null, 2));
 
-    await refreshStaleCodemanHooks(testDir);
+    await refreshStaleConclaveHooks(testDir);
 
     const parsed = JSON.parse(readFileSync(settingsPath, 'utf-8'));
     const serialized = JSON.stringify(parsed.hooks.PostToolUse);
     expect(parsed.hooks.PostToolUse).toHaveLength(1);
     expect(parsed.hooks.PostToolUse[0].hooks).toHaveLength(1);
-    expect(serialized).toContain('CODEMAN_BACKGROUND_REWAKE_V3');
-    expect(serialized).not.toContain('CODEMAN_BACKGROUND_REWAKE_V1');
+    expect(serialized).toContain('CONCLAVE_BACKGROUND_REWAKE_V3');
+    expect(serialized).not.toContain('CONCLAVE_BACKGROUND_REWAKE_V1');
   });
 
   it('heals a hooks block written before UserPromptSubmit existed', async () => {
@@ -378,7 +378,7 @@ describe('writeHooksConfig', () => {
     delete hooks.UserPromptSubmit;
     writeFileSync(settingsPath, JSON.stringify({ hooks }, null, 2));
 
-    await refreshStaleCodemanHooks(testDir);
+    await refreshStaleConclaveHooks(testDir);
 
     const parsed = JSON.parse(readFileSync(settingsPath, 'utf-8'));
     expect(JSON.stringify(parsed.hooks.UserPromptSubmit)).toContain('prompt_submitted');
@@ -396,7 +396,7 @@ describe('writeHooksConfig', () => {
     writeFileSync(settingsPath, JSON.stringify({ hooks: generateHooksConfig().hooks }, null, 2));
     const before = readFileSync(settingsPath, 'utf-8');
 
-    await refreshStaleCodemanHooks(testDir);
+    await refreshStaleConclaveHooks(testDir);
 
     expect(readFileSync(settingsPath, 'utf-8')).toBe(before);
   });
@@ -406,18 +406,18 @@ describe('writeHooksConfig', () => {
     const settingsPath = join(claudeDir, 'settings.local.json');
     mkdirSync(claudeDir, { recursive: true });
     const oldSettings = JSON.stringify({ hooks: generateHooksConfig().hooks }, null, 2).replaceAll(
-      'CODEMAN_BACKGROUND_REWAKE_V3',
-      'CODEMAN_BACKGROUND_REWAKE_V2'
+      'CONCLAVE_BACKGROUND_REWAKE_V3',
+      'CONCLAVE_BACKGROUND_REWAKE_V2'
     );
     writeFileSync(settingsPath, oldSettings);
 
-    await refreshStaleCodemanHooks(testDir);
+    await refreshStaleConclaveHooks(testDir);
 
     const parsed = JSON.parse(readFileSync(settingsPath, 'utf-8'));
     const postToolUse = JSON.stringify(parsed.hooks.PostToolUse);
     expect(parsed.hooks.PostToolUse).toHaveLength(1);
-    expect(postToolUse).toContain('CODEMAN_BACKGROUND_REWAKE_V3');
-    expect(postToolUse).not.toContain('CODEMAN_BACKGROUND_REWAKE_V2');
+    expect(postToolUse).toContain('CONCLAVE_BACKGROUND_REWAKE_V3');
+    expect(postToolUse).not.toContain('CONCLAVE_BACKGROUND_REWAKE_V2');
   });
 
   it('should not add rewake hooks to a user-owned hook configuration', async () => {
@@ -434,13 +434,13 @@ describe('writeHooksConfig', () => {
     };
     writeFileSync(settingsPath, JSON.stringify({ hooks: userHooks }, null, 2));
 
-    await refreshStaleCodemanHooks(testDir);
+    await refreshStaleConclaveHooks(testDir);
 
     const parsed = JSON.parse(readFileSync(settingsPath, 'utf-8'));
     expect(parsed.hooks).toEqual(userHooks);
   });
 
-  it('should preserve user hook events while installing Codeman hooks', async () => {
+  it('should preserve user hook events while installing Conclave hooks', async () => {
     const claudeDir = join(testDir, '.claude');
     mkdirSync(claudeDir, { recursive: true });
     writeFileSync(join(claudeDir, 'settings.local.json'), JSON.stringify({ hooks: { oldHook: [] } }, null, 2));
@@ -452,7 +452,7 @@ describe('writeHooksConfig', () => {
     expect(parsed.hooks.Notification).toBeDefined();
   });
 
-  it('should safely add Codeman hooks to an existing managed-case settings file', async () => {
+  it('should safely add Conclave hooks to an existing managed-case settings file', async () => {
     const claudeDir = join(testDir, '.claude');
     const settingsPath = join(claudeDir, 'settings.local.json');
     mkdirSync(claudeDir, { recursive: true });
@@ -461,13 +461,13 @@ describe('writeHooksConfig', () => {
     };
     writeFileSync(settingsPath, JSON.stringify({ hooks: userHooks, permissions: { allow: ['Read'] } }, null, 2));
 
-    await ensureCodemanHooks(testDir);
+    await ensureConclaveHooks(testDir);
 
     const parsed = JSON.parse(readFileSync(settingsPath, 'utf-8'));
     expect(parsed.permissions).toEqual({ allow: ['Read'] });
     expect(parsed.hooks.PostToolUse).toEqual(expect.arrayContaining(userHooks.PostToolUse));
-    expect(JSON.stringify(parsed.hooks)).toContain('CODEMAN_BACKGROUND_REWAKE_V3');
-    expect(JSON.stringify(parsed.hooks)).toContain('CODEMAN_SUBAGENT_STOP_GUARD_V1');
+    expect(JSON.stringify(parsed.hooks)).toContain('CONCLAVE_BACKGROUND_REWAKE_V3');
+    expect(JSON.stringify(parsed.hooks)).toContain('CONCLAVE_SUBAGENT_STOP_GUARD_V1');
   });
 
   it('should not replace a malformed managed-case settings file', async () => {
@@ -476,7 +476,7 @@ describe('writeHooksConfig', () => {
     mkdirSync(claudeDir, { recursive: true });
     writeFileSync(settingsPath, '{ malformed');
 
-    await ensureCodemanHooks(testDir);
+    await ensureConclaveHooks(testDir);
 
     expect(readFileSync(settingsPath, 'utf-8')).toBe('{ malformed');
   });
@@ -500,7 +500,7 @@ describe('writeHooksConfig', () => {
 });
 
 describe('background task rewake helper', () => {
-  const testDir = join(tmpdir(), 'codeman-background-rewake-test-' + Date.now());
+  const testDir = join(tmpdir(), 'conclave-background-rewake-test-' + Date.now());
 
   beforeEach(() => {
     mkdirSync(testDir, { recursive: true });
@@ -621,10 +621,10 @@ describe('background task rewake helper', () => {
       outputPath,
       [
         'launcher output',
-        '=== CODEMAN_RESULT_BEGIN ===',
+        '=== CONCLAVE_RESULT_BEGIN ===',
         'Summary line',
         'Detail after the old 30-line preview boundary',
-        '=== CODEMAN_RESULT_END ===',
+        '=== CONCLAVE_RESULT_END ===',
       ].join('\n')
     );
 
@@ -649,14 +649,14 @@ describe('background task rewake helper', () => {
 
     const result = await resultPromise;
     expect(result.code).toBe(2);
-    expect(result.stderr).toContain('<codeman-background-result>');
+    expect(result.stderr).toContain('<conclave-background-result>');
     expect(result.stderr).toContain('Summary line');
     expect(result.stderr).toContain('Detail after the old 30-line preview boundary');
   });
 });
 
 describe('subagent stop guard helper', () => {
-  const testDir = join(tmpdir(), 'codeman-subagent-stop-guard-test-' + Date.now());
+  const testDir = join(tmpdir(), 'conclave-subagent-stop-guard-test-' + Date.now());
 
   beforeEach(() => {
     mkdirSync(testDir, { recursive: true });
@@ -1241,8 +1241,8 @@ describe('Hook Config Generation - Extended', () => {
     const config = generateHooksConfig();
     const notifHooks = config.hooks.Notification as Array<{ hooks: Array<{ command: string }> }>;
     const cmd = notifHooks[0].hooks[0].command;
-    expect(cmd).toContain('$CODEMAN_API_URL');
-    expect(cmd).toContain('$CODEMAN_SESSION_ID');
+    expect(cmd).toContain('$CONCLAVE_API_URL');
+    expect(cmd).toContain('$CONCLAVE_SESSION_ID');
   });
 
   it('should generate POST curl commands', () => {
@@ -1372,7 +1372,7 @@ describe('readPlanUsageTelemetryEnabled', () => {
 });
 
 describe('resolveStatusLineCliCommand', () => {
-  const testDir = join(tmpdir(), 'codeman-statusline-cli-test-' + Date.now());
+  const testDir = join(tmpdir(), 'conclave-statusline-cli-test-' + Date.now());
 
   beforeEach(() => {
     mkdirSync(testDir, { recursive: true });
@@ -1398,13 +1398,13 @@ describe('resolveStatusLineCliCommand', () => {
     expect(existsSync(cmd!)).toBe(true);
     const stat = statSync(cmd!);
     expect(stat.mode & 0o111).not.toBe(0); // executable
-    expect(readFileSync(cmd!, 'utf-8')).toContain('CODEMAN_STATUSLINE_EXPORTER_V');
+    expect(readFileSync(cmd!, 'utf-8')).toContain('CONCLAVE_STATUSLINE_EXPORTER_V');
   });
 
   it('refreshes a stale exporter script atomically: executable on arrival, no temp file left behind', async () => {
     const scriptPath = (await resolveStatusLineCliCommand(testDir, true))!;
     // Simulate a script an older build wrote (different marker suffix).
-    writeFileSync(scriptPath, '#!/bin/sh\n# CODEMAN_STATUSLINE_EXPORTER_V0\necho stale\n');
+    writeFileSync(scriptPath, '#!/bin/sh\n# CONCLAVE_STATUSLINE_EXPORTER_V0\necho stale\n');
     chmodSync(scriptPath, 0o644);
 
     const again = await resolveStatusLineCliCommand(testDir, true);
@@ -1417,7 +1417,7 @@ describe('resolveStatusLineCliCommand', () => {
 
   it('survives concurrent refreshes in the same millisecond (sessions created at once)', async () => {
     const scriptPath = (await resolveStatusLineCliCommand(testDir, true))!;
-    writeFileSync(scriptPath, '#!/bin/sh\n# CODEMAN_STATUSLINE_EXPORTER_V0\necho stale\n');
+    writeFileSync(scriptPath, '#!/bin/sh\n# CONCLAVE_STATUSLINE_EXPORTER_V0\necho stale\n');
     // A frozen clock makes every writer agree on the timestamp, which is what two
     // session creates in one millisecond do. A temp name built from pid + Date.now()
     // is then shared: the first rename consumes it, every later rename fails ENOENT,
@@ -1450,7 +1450,7 @@ describe('resolveStatusLineCliCommand', () => {
     expect(parsed.statusLine.command).toBe('echo my-own-prompt');
   });
 
-  it('self-heals: strips a legacy disk-written exporter from an older Codeman build', async () => {
+  it('self-heals: strips a legacy disk-written exporter from an older Conclave build', async () => {
     // Simulate a workspace touched by the pre-fix applyStatusLineConfig(dir, true).
     await applyStatusLineConfig(testDir, true);
     const settingsPath = join(testDir, '.claude', 'settings.local.json');
@@ -1476,8 +1476,8 @@ describe('resolveStatusLineCliCommand', () => {
 });
 
 describe('statusline exporter script (real shell execution)', () => {
-  const testDir = join(tmpdir(), 'codeman-statusline-script-exec-test-' + Date.now());
-  const binDir = join(tmpdir(), 'codeman-statusline-script-exec-bin-' + Date.now());
+  const testDir = join(tmpdir(), 'conclave-statusline-script-exec-test-' + Date.now());
+  const binDir = join(tmpdir(), 'conclave-statusline-script-exec-bin-' + Date.now());
 
   beforeEach(() => {
     mkdirSync(testDir, { recursive: true });
@@ -1522,9 +1522,9 @@ describe('statusline exporter script (real shell execution)', () => {
   }
 
   const baseEnv = {
-    CODEMAN_SESSION_ID: 'x',
-    CODEMAN_API_URL: 'http://127.0.0.1:1',
-    CODEMAN_HOOK_SECRET_FILE: '/dev/null',
+    CONCLAVE_SESSION_ID: 'x',
+    CONCLAVE_API_URL: 'http://127.0.0.1:1',
+    CONCLAVE_HOOK_SECRET_FILE: '/dev/null',
   };
 
   it('no-user-statusline branch: the POST runs in the foreground and its OWN stdout becomes the footer', async () => {
@@ -1543,24 +1543,24 @@ describe('statusline exporter script (real shell execution)', () => {
   it('asks curl to fail on HTTP errors (-f) so an error body never becomes the footer', async () => {
     const scriptPath = await resolveStatusLineCliCommand(testDir, true);
     expect(readFileSync(scriptPath!, 'utf-8')).toContain('curl -sfk');
-    expect(readFileSync(scriptPath!, 'utf-8')).not.toContain('echo codeman');
+    expect(readFileSync(scriptPath!, 'utf-8')).not.toContain('echo conclave');
   });
 
   it('wrap branch: never blocks a reader-to-EOF on a slow/hung curl (background subshell closes stdin too)', async () => {
     writeFakeCurl(`sleep 3`);
-    const result = await runExporter({ ...baseEnv, CODEMAN_USER_STATUSLINE_CMD: 'echo my-own-statusline' });
+    const result = await runExporter({ ...baseEnv, CONCLAVE_USER_STATUSLINE_CMD: 'echo my-own-statusline' });
     expect(result.stdout.trim()).toBe('my-own-statusline');
     expect(result.durationMs).toBeLessThan(1000);
   }, 10000);
 
-  it('curl is bounded with --max-time so a HUNG (not just refused) Codeman cannot wedge the render', async () => {
+  it('curl is bounded with --max-time so a HUNG (not just refused) Conclave cannot wedge the render', async () => {
     const scriptPath = await resolveStatusLineCliCommand(testDir, true);
     expect(readFileSync(scriptPath!, 'utf-8')).toContain('--max-time');
   });
 });
 
 describe('findEffectiveUserStatusLineCommand', () => {
-  const testDir = join(tmpdir(), 'codeman-statusline-precedence-test-' + Date.now());
+  const testDir = join(tmpdir(), 'conclave-statusline-precedence-test-' + Date.now());
   const userSettingsPath = join(homedir(), '.claude', 'settings.json');
 
   beforeEach(() => {
@@ -1619,7 +1619,7 @@ describe('findEffectiveUserStatusLineCommand', () => {
     expect(await findEffectiveUserStatusLineCommand(testDir)).toBe('echo project-local');
   });
 
-  it('skips a legacy Codeman-marked entry in project settings.local.json and falls through', async () => {
+  it('skips a legacy Conclave-marked entry in project settings.local.json and falls through', async () => {
     await applyStatusLineConfig(testDir, true); // simulates a pre-fix disk-written exporter
     const projectClaudeDir = join(testDir, '.claude');
     writeFileSync(

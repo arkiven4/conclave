@@ -1,6 +1,6 @@
 # A model that runs on this Mac
 
-Codeman can set up a coding model that runs on the Mac the server runs on: no account and
+Conclave can set up a coding model that runs on the Mac the server runs on: no account and
 no API key, and the session's prompts and files go to a model on this Mac rather than a
 cloud provider (the coding agent itself may still check for updates). One button on the welcome screen opens a window that
 shows what fits this Mac, installs the choice and ends on a coding agent session that
@@ -23,7 +23,7 @@ fits this Mac's memory at a context a coding agent can work with, and under it e
 model of the catalogue that fits (eleven models today: a 16 GB Mac sees one of them, a 512 GB
 Mac all eleven). What the catalogue answers today, before the runtime measured anything (the
 budget is then an estimate: 2/3 of the memory below 36 GB, 3/4 from 36 GB, less 1 GiB, and
-never more than the memory less 6, 8 or 12 GiB for macOS, Codeman, a browser and the agent):
+never more than the memory less 6, 8 or 12 GiB for macOS, Conclave, a browser and the agent):
 
 | Memory           | Budget  | What it gets                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ---------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -147,9 +147,9 @@ Every step can be repeated: Resume and "Try again" enter the step the job stoppe
   a mismatch deletes the file. Unpacking is `/usr/bin/tar` into a temporary folder, then one
   rename.
 - **No administrator rights.** Everything lives in the data directory.
-- **Supervised by Codeman.** The runtime is a non-detached child of the server: started at
+- **Supervised by Conclave.** The runtime is a non-detached child of the server: started at
   boot once a model is installed and not stopped, restarted at most three times after a
-  crash, sent SIGTERM at shutdown. It is not a login item: it stops with Codeman, and a
+  crash, sent SIGTERM at shutdown. It is not a login item: it stops with Conclave, and a
   leftover from a server that was killed is taken back at the next start (see below).
 - **Its environment is an allowlist.** `PATH`, `TMPDIR`, `LANG` and the proxy variables are
   copied from the server. `HOME` is a private folder. Exactly these are set:
@@ -157,14 +157,14 @@ Every step can be repeated: Resume and "Try again" enter the step the job stoppe
   `OLLAMA_NO_CLOUD=1`, `OLLAMA_KEEP_ALIVE=10m`, `OLLAMA_NUM_PARALLEL=1`,
   `OLLAMA_MAX_LOADED_MODELS=1`, and four memory settings of the llama.cpp runner:
   `OLLAMA_KV_CACHE_TYPE=q8_0`, `OLLAMA_FLASH_ATTENTION=1`, `LLAMA_ARG_CACHE_RAM=1024` and
-  `LLAMA_ARG_CTX_CHECKPOINTS=8` (see "How much memory a model needs" above). No `CODEMAN_*`
+  `LLAMA_ARG_CTX_CHECKPOINTS=8` (see "How much memory a model needs" above). No `CONCLAVE_*`
   variable and none of the user's own `OLLAMA_*` or `LLAMA_ARG_*` settings reach it.
 - **The port is chosen once**, by binding, from 11435 across 20 ports, and stored. 11434 is
   left alone: it is the default of a runtime the user may run themselves, which is never
   touched.
 - **An orphan is recognized.** The pid and the port are stored. At boot a listener on the
-  port that answers `/api/version` and whose pid runs a binary under Codeman's runtime folder
-  is Codeman's own leftover from a server that was killed: it is adopted or replaced. Any
+  port that answers `/api/version` and whose pid runs a binary under Conclave's runtime folder
+  is Conclave's own leftover from a server that was killed: it is adopted or replaced. Any
   other listener is "Port 11435 is in use by another program", with "Use another port" as
   the way out.
 
@@ -172,7 +172,7 @@ Every step can be repeated: Resume and "Try again" enter the step the job stoppe
 
 Before the runtime exists the budget is an estimate from the installed memory. Right after
 it starts, the runtime prints the device total in its log line "inference compute"
-(`total="37.4 GiB"` on a 48 GB MacBook). Codeman reads that line, stores the figure and
+(`total="37.4 GiB"` on a 48 GB MacBook). Conclave reads that line, stores the figure and
 judges the chosen model against it before a byte of the model is downloaded. A model that no
 longer fits ends the job there with "does not fit" and the next model to try. From then on
 the window shows the measured budget and the word "estimated" is gone.
@@ -212,7 +212,7 @@ own stock install command, through the same runner as App Settings > CLIs
 (`src/cli-install-runner.ts`). The rules:
 
 - Only a CLI that is a harness row of the local model catalogue.
-- Only the **compiled** stock command. A `~/.codeman/clis.json` override cannot change what
+- Only the **compiled** stock command. A `~/.conclave/clis.json` override cannot change what
   runs here.
 - Only after the person's consent click, on a screen that showed the literal command.
 - Admin only in multi-user mode, and written to the admin audit log (`cli_install`, with
@@ -241,7 +241,7 @@ the agent, so a session with one agent and a session with another run on the sam
 | Pi               | 2,096 tokens, 4 tools (v1.5.2)                                      | yes                       | A complete tool round trip against a real model: tool call, tool result, final answer, the file on disk                                     |
 | DeepSeek Harness | about 7,650 tokens, 25 tools (0.1.1-rc.2); 6,983, 27 tools (0.2.2-rc.1) | **no**                | A tool round trip on a scripted endpoint only, on both versions. Against a real model the launch and the model name reached the runtime, and no turn finished |
 
-How to read the last column: the runs of 2026-11-10 were made on **Linux**, through Codeman's
+How to read the last column: the runs of 2026-11-10 were made on **Linux**, through Conclave's
 own custom model launch, against Ollama 0.13.0 with a 1.7B model on a CPU ("a real model") or
 against a scripted endpoint that replays that runtime's stream of a tool call. A scripted run
 proves the agent's side of the protocol, not what a model does with its prompt. None of them
@@ -250,7 +250,7 @@ ran on a Mac or on the pinned runtime. Every agent sent the `name:tag` model nam
 Three things follow from how the agents differ:
 
 - **Pi is told the model's window.** Without it Pi takes an unknown model for a
-  128,000-token one and never compacts before the real window is full. Codeman now writes the
+  128,000-token one and never compacts before the real window is full. Conclave now writes the
   endpoint's context length into the model list it gives Pi (the custom model feature as a
   whole, not only this window). Two things remain: a custom model session gives Pi a home
   directory of its own, so Pi fetches its two search tools again at every start (it needs the
@@ -266,8 +266,8 @@ Three things follow from how the agents differ:
   ([custom-model-endpoints.md](custom-model-endpoints.md)); what is missing is a finished turn
   on this feature's runtime. On today's version (0.2.2-rc.1 with dsh-TUI 0.19.0) two more
   things were seen: a setup guide opens in every session until a person has finished it once
-  (a person in a tab presses through it; a script must not, see the codeman skill), and its
-  transcript file was renamed, so Codeman's response viewer and `last-response` are empty for
+  (a person in a tab presses through it; a script must not, see the conclave skill), and its
+  transcript file was renamed, so Conclave's response viewer and `last-response` are empty for
   a dsh session on that version until the reader learns the new name.
 - **OpenCode and DeepSeek Harness send a second, small request** beside the first prompt (a
   title, a side question). The runtime answers one request at a time, so it queues.
@@ -326,7 +326,7 @@ checks, in this order:
 
 - no job that changes the model in use is running or stopped: until an install or a switch
   ended, nothing is started ("The model on this Mac is being changed and is not ready");
-- the runtime child Codeman started is alive (whatever else answers on the port is not
+- the runtime child Conclave started is alive (whatever else answers on the port is not
   ours);
 - the digest the runtime reports for the model in use is the one stored when it was checked;
 - the model asked for is the model in use. Another model that is on this Mac is not started
@@ -336,8 +336,8 @@ That check runs wherever a new agent process comes to be on the endpoint: a sess
 with the model, a model applied to a running session (which restarts its agent), the attach
 that starts an agent in a session that has none or whose agent exited, and the rebuild of a
 session after a reboot (that entry is skipped with "the local model is not ready" and stays
-on offer). An agent that is already running when Codeman restarts is not started by
-Codeman, so it is not asked: it keeps running on its port, see below.
+on offer). An agent that is already running when Conclave restarts is not started by
+Conclave, so it is not asked: it keeps running on its port, see below.
 
 A different digest refuses the launch: "The model on this Mac changed since it was
 installed. Remove it and install it again." The digest is also read again at boot and when
@@ -345,8 +345,8 @@ the runtime is started.
 
 ### From a Claude Code session: cloud plus local
 
-The codeman skill ([`skills/codeman`](../skills/codeman/SKILL.md#claude-in-the-cloud-a-local-model-on-this-mac))
-lets an agent in a Codeman session hand work to this model, so Claude in the cloud plans and
+The conclave skill ([`skills/conclave`](../skills/conclave/SKILL.md#claude-in-the-cloud-a-local-model-on-this-mac))
+lets an agent in a Conclave session hand work to this model, so Claude in the cloud plans and
 reviews while the model on this Mac does the bulk: summaries, classification, first drafts, and
 files that should not leave the machine. `local_model` reads `GET /api/local-model` and says what
 is installed or why nothing can run, with the coding agents the model can be run with and the
@@ -371,8 +371,8 @@ The installed screen lists what is on this Mac, the model in use first:
 | A row says    | It means                                                                                                                                                              |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | In use        | The model sessions start on                                                                                                                                           |
-| Ready         | Codeman downloaded and checked it. **Use** switches to it                                                                                                             |
-| Not checked   | The runtime lists it and Codeman never checked it: a model an earlier Remove kept, or one another program pulled through the runtime's port. It can only be deleted   |
+| Ready         | Conclave downloaded and checked it. **Use** switches to it                                                                                                             |
+| Not checked   | The runtime lists it and Conclave never checked it: a model an earlier Remove kept, or one another program pulled through the runtime's port. It can only be deleted   |
 | Changed       | It was checked, and the runtime now reports another digest under its name. It is never started; delete it and install it again                                        |
 | Missing       | It was checked, and the runtime no longer lists it. **Delete** drops the entry                                                                                        |
 
@@ -425,7 +425,7 @@ install does; a checked model is never deleted that way.
 
 ## Where everything is
 
-All under the data directory (`~/.codeman`, or the instance's own):
+All under the data directory (`~/.conclave`, or the instance's own):
 
 ```
 local-model.json                           the state file (mode 0600), with the list of checked models
@@ -442,7 +442,7 @@ somewhere else. The user's own `~/.ollama` is never created, read or removed.
 
 `local-model.json` is not part of a config backup. `custom-model-hosts.json` and
 `settings.json` are, so restoring an older backup can take the endpoint record away while
-the model stays installed. The record is put back the next time Codeman starts (the setting
+the model stays installed. The record is put back the next time Conclave starts (the setting
 is left as the backup had it). A restore can also bring a record back after a Remove: it
 then points at a port nothing listens on, is an ordinary endpoint again, and can be deleted
 in App Settings.
@@ -475,7 +475,7 @@ window says one sentence wherever the person commits or finishes, and only when
 > Coding agents use git and Python. This Mac has no developer tools yet, so macOS will offer
 > to install them the first time an agent needs one.
 
-Codeman itself only ever runs `/usr/bin/xcode-select -p` for this, bounded, and never `git`
+Conclave itself only ever runs `/usr/bin/xcode-select -p` for this, bounded, and never `git`
 or `python3`.
 
 ## What to know before relying on it
@@ -484,11 +484,11 @@ or `python3`.
   `localhost`, can use the model server and change its models. That is why the endpoint
   record lists one model, why the sweep leaves it alone, and why the digest is compared
   before a session starts.
-- **A Codeman restart stops the runtime.** A session that is mid-answer on the local model
+- **A Conclave restart stops the runtime.** A session that is mid-answer on the local model
   loses that answer. The runtime is started again with the server, and the first request
   loads the model again (seconds).
 - **An open session keeps calling the runtime's port.** The coding agent was given the
-  address when it started. While the runtime is stopped, or for the seconds of a Codeman
+  address when it started. While the runtime is stopped, or for the seconds of a Conclave
   restart, its requests go to a port nothing of ours holds, and any program on this Mac could
   bind that port and answer them. That is why Stop and "Use another port" are refused while
   a session uses the model: close those sessions first.
@@ -517,7 +517,7 @@ or `python3`.
 ## Keeping the catalogue current
 
 The catalogue (`src/config/local-model-catalog.ts`) and the runtime pin are compiled into
-Codeman on purpose: no file or download decides what is recommended or run. What the
+Conclave on purpose: no file or download decides what is recommended or run. What the
 registry serves can still move away from them: a tag is pushed again or removed, the build
 a Mac downloads changes size, Ollama ships a new version. The workflow
 `.github/workflows/local-model-catalog.yml` looks for that every Monday at 06:00 UTC. It
@@ -578,7 +578,7 @@ alone; what it found is in the run's summary. The schedule runs the copy of the 
   the hash compare, so nobody gets it, but find out why before moving the pin.
 
 Close the issue once the fix is merged. A catalogue or pin change reaches users only in a
-release: an installed Codeman keeps the catalogue it was built with until it is updated.
+release: an installed Conclave keeps the catalogue it was built with until it is updated.
 
 ## Source
 

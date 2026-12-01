@@ -19,7 +19,7 @@ import { join } from 'node:path';
 // A folder of this file's own for the sessions below, never the machine's real `/tmp`:
 // a create writes the workspace hooks and the agent skill (on by default) into its
 // working dir, and those would outlive the run there.
-const WORK_DIR = mkdtempSync(join(tmpdir(), 'codeman-lightspeed-'));
+const WORK_DIR = mkdtempSync(join(tmpdir(), 'conclave-lightspeed-'));
 afterAll(() => rmSync(WORK_DIR, { recursive: true, force: true }));
 
 // Helper to parse SSE events from raw text
@@ -1050,8 +1050,8 @@ describe('Operation Lightspeed', () => {
       const caseEvent = events.find((e) => e.event === 'case:created');
       expect(caseEvent).toBeDefined();
 
-      // Cleanup (containment-gated: never touch prod ~/codeman-cases)
-      safeRmHomeTree(join(homedir(), 'codeman-cases', caseName));
+      // Cleanup (containment-gated: never touch prod ~/conclave-cases)
+      safeRmHomeTree(join(homedir(), 'conclave-cases', caseName));
     });
 
     it('should deliver session:created to every client, even those with a mismatched filter', async () => {

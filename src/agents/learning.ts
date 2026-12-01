@@ -1,5 +1,5 @@
 /**
- * @fileoverview `/learn` and the curator (BRAINSTORM.md P2 step 6; Hermes `learn_prompt.py`, `curator.py`).
+ * @fileoverview `/learn` and the curator (BRAINSTORM.md P2 step 6; the reference agent `learn_prompt.py`, `curator.py`).
  *
  * Both are ONE headless call of the agent's review CLI (`review.cli ?? preferredCli`, its
  * `capabilities.review.oneShot`) answering JSON, applied here through the normal skill writers

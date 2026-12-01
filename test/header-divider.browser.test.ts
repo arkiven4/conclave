@@ -55,7 +55,7 @@ describe('header divider (real Chromium)', () => {
     );
     await p.goto(ORIGIN);
     if (options.stored)
-      await p.evaluate((w) => localStorage.setItem('codeman-header-right-width', String(w)), options.stored);
+      await p.evaluate((w) => localStorage.setItem('conclave-header-right-width', String(w)), options.stored);
     if (options.chip) {
       await p.evaluate((html) => {
         const chip = document.getElementById('planUsageChip')!;
@@ -99,10 +99,10 @@ describe('header divider (real Chromium)', () => {
     expect(after.width).toBeLessThan(before.width - 100);
     expect(after.height).toBeGreaterThan(before.height + 10);
     expect((await box('.session-tabs-host')).width).toBeGreaterThan(before.width / 2);
-    expect(await p.evaluate(() => localStorage.getItem('codeman-header-right-width'))).not.toBeNull();
+    expect(await p.evaluate(() => localStorage.getItem('conclave-header-right-width'))).not.toBeNull();
     await p.locator('.header-divider').dblclick();
     expect(Math.abs((await box('#headerRight')).width - before.width)).toBeLessThan(2);
-    expect(await p.evaluate(() => localStorage.getItem('codeman-header-right-width'))).toBeNull();
+    expect(await p.evaluate(() => localStorage.getItem('conclave-header-right-width'))).toBeNull();
     await p.close();
   });
 
@@ -128,7 +128,7 @@ describe('header divider (real Chromium)', () => {
 
   it('never stores a width below the minimum, and widens on the first ArrowLeft after a held ArrowRight', async () => {
     await open({ chip: true });
-    const stored = () => p.evaluate(() => Number(localStorage.getItem('codeman-header-right-width')));
+    const stored = () => p.evaluate(() => Number(localStorage.getItem('conclave-header-right-width')));
     // a drag into the window's last pixels used to store a negative width, which the next load dropped
     await dragTo(-6);
     expect(await stored()).toBeGreaterThanOrEqual(160);
@@ -230,7 +230,7 @@ describe('header divider (real Chromium)', () => {
     it(`leaves a stored narrow width alone in ${name}, where the handle is hidden`, async () => {
       await open({ chip: true, stored: 180, root, body });
       // the stored width is read at init, which already ran inside open() before storage was set
-      await p.evaluate(() => localStorage.setItem('codeman-header-right-width', '180'));
+      await p.evaluate(() => localStorage.setItem('conclave-header-right-width', '180'));
       await p.reload();
       await p.addScriptTag({ content: controller });
       await settled();
@@ -243,7 +243,7 @@ describe('header divider (real Chromium)', () => {
 
   it('does not pin the toolbar to a stored width on a narrow viewport', async () => {
     await open({ chip: true, width: 700 });
-    await p.evaluate(() => localStorage.setItem('codeman-header-right-width', '300'));
+    await p.evaluate(() => localStorage.setItem('conclave-header-right-width', '300'));
     await p.reload();
     await p.addScriptTag({ content: controller });
     await settled();

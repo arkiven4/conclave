@@ -97,7 +97,7 @@ function harness(awaitBeforeGuard = false): Harness {
     workingDir: '/tmp',
     mode: 'codex',
     mux,
-    muxSession: { muxName: 'codeman-test', sessionId: 'test', createdAt: 1, pid: 1 },
+    muxSession: { muxName: 'conclave-test', sessionId: 'test', createdAt: 1, pid: 1 },
   } as unknown as ConstructorParameters<typeof Session>[0]);
   const access = session as unknown as { ptyProcess: { write(data: string): void } | null };
   access.ptyProcess = { write: (data: string) => pty.push(data) };

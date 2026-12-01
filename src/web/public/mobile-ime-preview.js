@@ -42,7 +42,7 @@
   const KEEP_COMPOSING_KEYCODES = new Set([20, 229, 16, 17, 18]);
   const CONTROL_OR_LINE_BREAK = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 
-  // Shared with CodemanIosNativeInput.isSupported(); keep platform gating here
+  // Shared with ConclaveIosNativeInput.isSupported(); keep platform gating here
   // because the preview predates and loads before the native input owner.
   function isIosWebKitTouch(nav = global.navigator) {
     const userAgent = String(nav && nav.userAgent ? nav.userAgent : '');

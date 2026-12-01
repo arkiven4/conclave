@@ -1,5 +1,5 @@
 /**
- * @fileoverview AgentMeet member side of hub + members (BRAINSTORM.md P3 §6). A member keeps no agent data:
+ * @fileoverview Conclave member side of hub + members (BRAINSTORM.md P3 §6). A member keeps no agent data:
  * it long-polls the hub for jobs, starts the CLI locally with the snapshot the hub built, and forwards every
  * agent call its sessions make (`/api/agents/self/*`, `/api/tasks*`) to the hub. Connection is member → hub only.
  *
@@ -247,7 +247,7 @@ export function createMemberClient(deps: MemberDeps) {
       if (d?.jobId && d.sessionId) await setSession(localId, { ...e, jobId: d.jobId, hubSessionId: d.sessionId });
       else if (res?.status === 403)
         await setSession(localId, { ...e, cli: undefined }); // refused for good: stop asking
-      else deps.log?.(`[agentmeet member] hub did not adopt offline session ${localId}: HTTP ${res?.status ?? '-'}`);
+      else deps.log?.(`[conclave member] hub did not adopt offline session ${localId}: HTTP ${res?.status ?? '-'}`);
     }
   }
 
@@ -281,7 +281,7 @@ export function createMemberClient(deps: MemberDeps) {
       return 0;
     } catch (err) {
       status = { state: 'offline', lastError: (err as Error).message.slice(0, 200), at: Date.now() };
-      deps.log?.(`[agentmeet member] hub unreachable: ${status.lastError}`);
+      deps.log?.(`[conclave member] hub unreachable: ${status.lastError}`);
       return 10_000;
     }
   }

@@ -66,7 +66,7 @@ Hooks are configured in settings files:
 
 Claude Code's current event surface is broader than the detailed subset below. In
 particular, `TeammateIdle` and `TaskCompleted` are supported lifecycle events used
-by Codeman; they are not stale or plugin-defined event names.
+by Conclave; they are not stale or plugin-defined event names.
 
 ### PreToolUse
 
@@ -148,7 +148,7 @@ idle Claude turn when the hook exits with code 2. The hook's stderr is delivered
 to Claude as a system reminder. This implies `"async": true`; ordinary async
 hooks do not wake an idle turn, and their output waits for the next interaction.
 
-Codeman uses this on `PostToolUse(Bash)`: a self-contained Node helper extracts
+Conclave uses this on `PostToolUse(Bash)`: a self-contained Node helper extracts
 the background task ID from the Bash result, watches the originating transcript
 and, for subagents, the top-level parent transcript for the matching completion
 notification, and exits 2. Claude records a subagent's Bash result in its
@@ -157,7 +157,7 @@ The task ID keeps each wake targeted. The helper does not send terminal input,
 so it cannot submit a user's partially written prompt.
 
 For script-dispatched Codex work, `codex-run.sh` writes the final response
-between `CODEMAN_RESULT_BEGIN/END` markers in the background task output. The
+between `CONCLAVE_RESULT_BEGIN/END` markers in the background task output. The
 rewake helper includes a maximum of 64 KiB of that report in its feedback. UI
 subagent discovery and dispatcher result delivery are separate contracts.
 
@@ -232,7 +232,7 @@ The hook input includes `agent_id`, `agent_transcript_path`, and
 `{"decision":"block","reason":"..."}` to keep the subagent running and feed
 the reason back to it.
 
-Codeman uses this to prevent premature reports from workers that still own live
+Conclave uses this to prevent premature reports from workers that still own live
 Monitor or background-Bash processes. It derives candidate task IDs from the
 subagent transcript, but requires a matching live Linux process descriptor for
 `tasks/<id>.output`; historical task text by itself is not treated as active.

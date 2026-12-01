@@ -1,5 +1,5 @@
 /**
- * @fileoverview The shared runner of a STOCK CLI's install command: the one place Codeman
+ * @fileoverview The shared runner of a STOCK CLI's install command: the one place Conclave
  * executes an install one-liner, used by `POST /api/clis/:id/install`
  * (src/web/routes/cli-registry-routes.ts) and by the local model install job.
  *
@@ -9,7 +9,7 @@
  *
  * What lives here:
  *  - `installEnv()` and `npmGlobalPrefixWritable()`: the installer's environment is the
- *    server's minus every `CODEMAN_*` variable, with npm's global prefix pointed at a place
+ *    server's minus every `CONCLAVE_*` variable, with npm's global prefix pointed at a place
  *    the server user can write. test/routes/cli-registry-routes.test.ts imports both from the
  *    route module, which re-exports them from here.
  *  - `runInstallCommand()`: `shell: true`, its own process group, output capped, the whole
@@ -117,13 +117,13 @@ export async function npmGlobalPrefixWritable(source: NodeJS.ProcessEnv): Promis
 }
 
 /**
- * The server's environment minus every `CODEMAN_*` variable. An install script is third-party
- * code, and those variables carry Codeman's own secrets and wiring (`CODEMAN_PASSWORD`, the
+ * The server's environment minus every `CONCLAVE_*` variable. An install script is third-party
+ * code, and those variables carry Conclave's own secrets and wiring (`CONCLAVE_PASSWORD`, the
  * data dir, the tmux socket), none of which an installer needs.
  *
  * It also points `NPM_CONFIG_PREFIX` at `$HOME/.local` so an `npm install -g` lands somewhere the
- * server user can write and Codeman's resolvers already search (`~/.local/bin`):
- *  - inside the Docker Compose container (`CODEMAN_IN_CONTAINER=1`), so installs survive an image
+ * server user can write and Conclave's resolvers already search (`~/.local/bin`):
+ *  - inside the Docker Compose container (`CONCLAVE_IN_CONTAINER=1`), so installs survive an image
  *    update (the image's own prefix is image content);
  *  - on a native install whose npm global prefix is not writable by the server user (a system node
  *    under `/usr`, installed by root). Without this `npm install -g` died with EACCES (exit 243),
@@ -136,13 +136,13 @@ export function installEnv(
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(source)) {
-    if (!key.startsWith('CODEMAN_')) env[key] = value;
+    if (!key.startsWith('CONCLAVE_')) env[key] = value;
   }
-  // ⚠️ In the Docker Compose deployment the image sets NPM_CONFIG_PREFIX=/opt/codeman-cli, which is IMAGE
-  // content: `Update-Codeman.sh` recreates the container and every CLI installed there (dsh, pi, ...)
+  // ⚠️ In the Docker Compose deployment the image sets NPM_CONFIG_PREFIX=/opt/conclave-cli, which is IMAGE
+  // content: `Update-Conclave.sh` recreates the container and every CLI installed there (dsh, pi, ...)
   // vanishes. HOME is the persistent bind mount and `~/.local/bin` is already on every resolver's search
   // list, so npm-based installs are redirected there. curl|bash installers already target HOME.
-  if (source.CODEMAN_IN_CONTAINER === '1' && source.HOME) {
+  if (source.CONCLAVE_IN_CONTAINER === '1' && source.HOME) {
     redirectNpmPrefix(env, source.HOME);
   } else if (process.platform !== 'win32' && source.HOME && !source.NPM_CONFIG_PREFIX && !prefixWritable(env)) {
     redirectNpmPrefix(env, source.HOME);
@@ -169,7 +169,7 @@ async function installEnvFor(command: string, source: NodeJS.ProcessEnv = proces
   const usesNpm = /\bnpm\b/.test(command);
   const probeNeeded =
     usesNpm &&
-    source.CODEMAN_IN_CONTAINER !== '1' &&
+    source.CONCLAVE_IN_CONTAINER !== '1' &&
     process.platform !== 'win32' &&
     !!source.HOME &&
     !source.NPM_CONFIG_PREFIX;

@@ -88,7 +88,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'edit-routes-'));
 });
 afterEach(async () => {
-  delete process.env.CODEMAN_MULTIUSER;
+  delete process.env.CONCLAVE_MULTIUSER;
   await Promise.all(opened.splice(0).map((s) => s.remove()));
   rmSync(dir, { recursive: true, force: true });
 });
@@ -205,7 +205,7 @@ describe('GET /api/sessions/:id/edits', () => {
   });
 
   it('multi-user: another user’s session is not found and nothing is read', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app, read } = await setup({}, { authUser: { username: 'bob', role: 'user' } });
     session.owner = 'alice';
     const res = await app.inject({ method: 'GET', url: `${URL}?sync=1` });
@@ -228,7 +228,7 @@ describe('GET /api/sessions/:id/edits/:entryId', () => {
   });
 
   it('multi-user: another user’s diff is not found', async () => {
-    process.env.CODEMAN_MULTIUSER = '1';
+    process.env.CONCLAVE_MULTIUSER = '1';
     const { app } = await setup({}, { authUser: { username: 'bob', role: 'user' } });
     await app.inject({ method: 'GET', url: `${URL}?sync=1` });
     session.owner = 'alice';

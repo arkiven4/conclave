@@ -1,7 +1,7 @@
 /**
  * @fileoverview The Mac app's host shim refuses `document.execCommand('paste')`.
  *
- * Codeman's Cmd+V handler (`_handleImagePaste`, src/web/public/image-input.js)
+ * Conclave's Cmd+V handler (`_handleImagePaste`, src/web/public/image-input.js)
  * calls `document.execCommand('paste')` on its hidden paste trap. In a
  * WKWebView WebKit answers that call with its "Paste" access menu and holds the
  * page until it is picked, so the key's own paste, which carries a copied

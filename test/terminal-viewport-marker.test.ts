@@ -21,9 +21,9 @@ const topRow = (terminal: HeadlessTerminal) => {
 };
 
 function loadHarness(terminal: HeadlessTerminal) {
-  const CodemanApp = function CodemanApp(this: unknown) {};
+  const ConclaveApp = function ConclaveApp(this: unknown) {};
   const context = vm.createContext({
-    CodemanApp,
+    ConclaveApp,
     window: {},
     globalThis: {},
     document: { getElementById: () => null, querySelector: () => null },
@@ -37,7 +37,7 @@ function loadHarness(terminal: HeadlessTerminal) {
   vm.runInContext(read('src/web/public/constants.js'), context, { filename: 'constants.js' });
   vm.runInContext(read('src/web/public/terminal-ui.js'), context, { filename: 'terminal-ui.js' });
 
-  const app = new (CodemanApp as unknown as new () => Record<string, any>)();
+  const app = new (ConclaveApp as unknown as new () => Record<string, any>)();
   Object.assign(app, {
     terminal,
     pendingWrites: [],

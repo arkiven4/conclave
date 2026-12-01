@@ -3,19 +3,19 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key>
-	<string>Codeman</string>
+	<string>Conclave</string>
 	<key>CFBundleDisplayName</key>
-	<string>Codeman</string>
+	<string>Conclave</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.getcodeman.desktop</string>
+	<string>com.getconclave.desktop</string>
 	<key>CFBundleVersion</key>
 	<string>__VERSION__</string>
 	<key>CFBundleShortVersionString</key>
 	<string>__VERSION__</string>
 	<key>CFBundleExecutable</key>
-	<string>codeman-desktop</string>
+	<string>conclave-desktop</string>
 	<key>CFBundleIconFile</key>
-	<string>Codeman</string>
+	<string>Conclave</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -32,19 +32,19 @@
 	<key>NSSupportsAutomaticGraphicsSwitching</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string>MIT License, Codeman Contributors</string>
+	<string>MIT License, Conclave Contributors</string>
 	<!-- Voice dictation and gesture control ask for these; without the
 	     strings macOS kills the app the first time a page requests them. -->
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Codeman uses the microphone for voice dictation when you turn it on.</string>
+	<string>Conclave uses the microphone for voice dictation when you turn it on.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Codeman uses the camera for hand-gesture control when you turn it on.</string>
+	<string>Conclave uses the camera for hand-gesture control when you turn it on.</string>
 	<!-- macOS 15 asks before an app reaches the local network (a LAN address,
 	     a .local name), and shows this text in that question. A process the
 	     app starts counts as the app (Apple TN3179), so a server started with
-	     "Start Codeman on this Mac" runs under the same answer. -->
+	     "Start Conclave on this Mac" runs under the same answer. -->
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Codeman connects to Codeman servers on your local network. A Codeman server you start from this app uses the same permission for what it reaches on the network.</string>
+	<string>Conclave connects to Conclave servers on your local network. A Conclave server you start from this app uses the same permission for what it reaches on the network.</string>
 	<!-- App Transport Security would block plain http:// to a host NAME
 	     (my-mac.local, a LAN box). IP literals are exempt, which is why
 	     http://127.0.0.1 works without this. -->

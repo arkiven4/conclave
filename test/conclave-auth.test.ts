@@ -23,8 +23,8 @@ let app: FastifyInstance;
 let saved: string | undefined;
 
 beforeEach(async () => {
-  saved = process.env.CODEMAN_MULTIUSER;
-  process.env.CODEMAN_MULTIUSER = '1';
+  saved = process.env.CONCLAVE_MULTIUSER;
+  process.env.CONCLAVE_MULTIUSER = '1';
   await rm(dataPath('users.json'), { force: true });
   invalidateUsersCache();
   await createUser({ username: 'boss', role: 'admin', password: 'long-enough-1' });
@@ -40,14 +40,14 @@ beforeEach(async () => {
 afterEach(async () => {
   await app.close();
   setSessionLookup(() => undefined);
-  if (saved === undefined) delete process.env.CODEMAN_MULTIUSER;
-  else process.env.CODEMAN_MULTIUSER = saved;
+  if (saved === undefined) delete process.env.CONCLAVE_MULTIUSER;
+  else process.env.CONCLAVE_MULTIUSER = saved;
   await rm(dataPath('users.json'), { force: true });
   invalidateUsersCache();
 });
 
 const asAgent = (sid: string, token: string) =>
-  app.inject({ url: '/api/whoami', headers: { 'x-codeman-parent-session': sid, 'x-conclave-agent-token': token } });
+  app.inject({ url: '/api/whoami', headers: { 'x-conclave-parent-session': sid, 'x-conclave-agent-token': token } });
 
 describe('agent token', () => {
   it('signs the pane in as its session owner', async () => {

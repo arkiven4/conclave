@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * @fileoverview `codeman notify`: what it sends, what it prints and the exit code, driven with a
+ * @fileoverview `conclave notify`: what it sends, what it prints and the exit code, driven with a
  * recording fake transport plus the real `postJson` against a local server. Port: ephemeral 127.0.0.1.
  */
 import { createServer, type Server } from 'node:http';
@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { postJson, runNotify, type JsonPost } from '../src/cli-notify.js';
 
-const ENV = { CODEMAN_SESSION_ID: 'abc12345-full-id', CODEMAN_API_URL: 'http://127.0.0.1:3000' };
+const ENV = { CONCLAVE_SESSION_ID: 'abc12345-full-id', CONCLAVE_API_URL: 'http://127.0.0.1:3000' };
 
 function fake(status: number, error?: string, delivery?: { ok: boolean; error?: string }) {
   const post = vi.fn<JsonPost>(async () => ({ status, error, delivery }));
@@ -16,11 +16,11 @@ function fake(status: number, error?: string, delivery?: { ok: boolean; error?: 
 }
 
 describe('runNotify', () => {
-  it('refuses outside a Codeman session, before any request', async () => {
+  it('refuses outside a Conclave session, before any request', async () => {
     const post = fake(200);
     const r = await runNotify({ message: 'hi' }, {}, '/work', post);
     expect(r.code).toBe(1);
-    expect(r.err).toMatch(/inside a Codeman session/);
+    expect(r.err).toMatch(/inside a Conclave session/);
     expect(post).not.toHaveBeenCalled();
   });
 
@@ -47,7 +47,7 @@ describe('runNotify', () => {
     expect(post.mock.calls[0].slice(0, 2)).toEqual(['http://h:1', '/api/sessions/other/discord-notify']);
   });
 
-  it('exits 1 when Codeman answered 200 but Discord refused the post, so a blocked agent knows nobody was told', async () => {
+  it('exits 1 when Conclave answered 200 but Discord refused the post, so a blocked agent knows nobody was told', async () => {
     const r = await runNotify(
       { message: 'x' },
       ENV,

@@ -25,7 +25,7 @@
  * (`LOCAL_MODEL_ENDPOINT_ID`). A new endpoint may not take that id. While the record is the
  * managed one (`isManagedLocalEndpoint()`: the local model state file records it as ours) it
  * is not edited, deleted or re-discovered from here: its `models` must stay the one model the
- * install checked, and its `baseUrl` the port of the runtime Codeman supervises. It is changed
+ * install checked, and its `baseUrl` the port of the runtime Conclave supervises. It is changed
  * and removed through the local model routes.
  */
 
@@ -42,7 +42,7 @@ import { customModelHostsWriteErrorResponse, mutateCustomModelHosts } from '../.
 import { isLocalModelEndpointId, isManagedLocalEndpoint } from '../../local-model/connect.js';
 import type { CliEntry } from '../../config/cli-registry/types.js';
 
-const CODEMAN_CONFIG_DIR = getDataDir();
+const CONCLAVE_CONFIG_DIR = getDataDir();
 const DISCOVER_TIMEOUT_MS = 8000;
 const PROPS_TIMEOUT_MS = 5000;
 
@@ -940,7 +940,7 @@ function managedEndpointRefusal(): ApiResponse<never> {
 export function registerCustomModelRoutes(app: FastifyInstance): void {
   app.get('/api/model-endpoints', async (req): Promise<RedactedHost[]> => {
     if (isMultiUserMode() && !isAdmin(req)) return [];
-    const hosts = await readCustomModelHosts(CODEMAN_CONFIG_DIR);
+    const hosts = await readCustomModelHosts(CONCLAVE_CONFIG_DIR);
     return hosts.map(redactApiKey);
   });
 
@@ -962,7 +962,7 @@ export function registerCustomModelRoutes(app: FastifyInstance): void {
           return { result: createErrorResponse(ApiErrorCode.ALREADY_EXISTS, 'Model endpoint already exists') };
         }
         return { hosts: [...hosts, host], result: { success: true, data: { host: redactApiKey(host) } } };
-      }, CODEMAN_CONFIG_DIR);
+      }, CONCLAVE_CONFIG_DIR);
     } catch (err) {
       return refusedHostsWrite(err, reply);
     }
@@ -992,7 +992,7 @@ export function registerCustomModelRoutes(app: FastifyInstance): void {
         const next = [...hosts];
         next[index] = host;
         return { hosts: next, result: { success: true, data: { host: redactApiKey(host) } } };
-      }, CODEMAN_CONFIG_DIR);
+      }, CONCLAVE_CONFIG_DIR);
     } catch (err) {
       return refusedHostsWrite(err, reply);
     }
@@ -1010,7 +1010,7 @@ export function registerCustomModelRoutes(app: FastifyInstance): void {
         return next.length === hosts.length
           ? { result: { success: true, data: { id } } }
           : { hosts: next, result: { success: true, data: { id } } };
-      }, CODEMAN_CONFIG_DIR);
+      }, CONCLAVE_CONFIG_DIR);
     } catch (err) {
       return refusedHostsWrite(err, reply);
     }
@@ -1022,7 +1022,7 @@ export function registerCustomModelRoutes(app: FastifyInstance): void {
       const denied = adminOnly(req, reply);
       if (denied) return denied;
       const { id } = req.params as { id: string };
-      const hosts = await readCustomModelHosts(CODEMAN_CONFIG_DIR);
+      const hosts = await readCustomModelHosts(CONCLAVE_CONFIG_DIR);
       const index = hosts.findIndex((item) => item.id === id);
       if (index === -1) return createErrorResponse(ApiErrorCode.NOT_FOUND, 'Model endpoint not found');
       const host = hosts[index];
@@ -1050,7 +1050,7 @@ export function registerCustomModelRoutes(app: FastifyInstance): void {
           if (at === -1) return { result: createErrorResponse(ApiErrorCode.NOT_FOUND, 'Model endpoint not found') };
           current[at] = applyDiscoveredModels(current[at], result);
           return { hosts: current, result: { success: true, data: { models: current[at].models ?? [] } } };
-        }, CODEMAN_CONFIG_DIR);
+        }, CONCLAVE_CONFIG_DIR);
       } catch (err) {
         return refusedHostsWrite(err, reply);
       }
@@ -1072,7 +1072,7 @@ export function registerCustomModelRoutes(app: FastifyInstance): void {
       }>
     > => {
       const { id } = req.params as { id: string };
-      const hosts = await readCustomModelHosts(CODEMAN_CONFIG_DIR);
+      const hosts = await readCustomModelHosts(CONCLAVE_CONFIG_DIR);
       const host = hosts.find((item) => item.id === id);
       if (!host) return createErrorResponse(ApiErrorCode.NOT_FOUND, 'Model endpoint not found');
       if (isBlockedWebviewUrl(host.baseUrl)) {

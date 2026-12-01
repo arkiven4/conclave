@@ -10,10 +10,10 @@
  * @loadorder 1.5 of 16
  */
 
-(function initCodemanI18n(global) {
+(function initConclaveI18n(global) {
   'use strict';
 
-  const DEFAULT_NAME = 'Codeman';
+  const DEFAULT_NAME = 'Conclave';
   const SUPPORTED_LANGUAGES = new Set(['en', 'zh-CN']);
   const TRANSLATABLE_ATTRIBUTES = ['title', 'aria-label', 'placeholder'];
   const SKIP_SELECTOR = [
@@ -56,8 +56,8 @@
     'Default Codex model may only contain letters, digits, ".", "_", "-" and "/"':
       'Codex 默认模型只能包含字母、数字、"."、"_"、"-" 和 "/"',
     'Allow network access': '允许网络访问',
-    "Lets commands in Codex's workspace-write sandbox use the network, which the Codeman skill needs to reach this server. Those commands can then call Codeman's API, which can start a session outside the sandbox with no approval prompt, even when a password is set. So with this on, Codex's sandbox does not contain a prompt-injected command: treat it as close to Bypass. Applies to every new local Codex session, not scheduled jobs. It does not change Codex's sandbox mode: a folder Codex runs read-only (one it does not trust) keeps the network closed and asks per command.":
-      '允许 Codex 的 workspace-write 沙箱中的命令使用网络，Codeman 技能需要网络才能连接到此服务器。这些命令随后可以调用 Codeman 的 API，而该 API 可以在沙箱之外启动会话且不弹出审批提示，即使设置了密码也是如此。因此开启后，Codex 的沙箱无法约束被提示注入的命令：请把它视为接近“绕过审批与沙箱”。应用于所有新的本地 Codex 会话，不包括定时任务。它不会改变 Codex 的沙箱模式：Codex 以只读方式运行的文件夹（即它不信任的文件夹）仍会保持网络关闭，并逐条命令询问。',
+    "Lets commands in Codex's workspace-write sandbox use the network, which the Conclave skill needs to reach this server. Those commands can then call Conclave's API, which can start a session outside the sandbox with no approval prompt, even when a password is set. So with this on, Codex's sandbox does not contain a prompt-injected command: treat it as close to Bypass. Applies to every new local Codex session, not scheduled jobs. It does not change Codex's sandbox mode: a folder Codex runs read-only (one it does not trust) keeps the network closed and asks per command.":
+      '允许 Codex 的 workspace-write 沙箱中的命令使用网络，Conclave 技能需要网络才能连接到此服务器。这些命令随后可以调用 Conclave 的 API，而该 API 可以在沙箱之外启动会话且不弹出审批提示，即使设置了密码也是如此。因此开启后，Codex 的沙箱无法约束被提示注入的命令：请把它视为接近“绕过审批与沙箱”。应用于所有新的本地 Codex 会话，不包括定时任务。它不会改变 Codex 的沙箱模式：Codex 以只读方式运行的文件夹（即它不信任的文件夹）仍会保持网络关闭，并逐条命令询问。',
     'Skip to terminal': '跳转到终端',
     'Go to main page': '返回主页',
     'Session tabs': '会话标签页',
@@ -134,7 +134,7 @@
     'Open attachment history': '打开附件历史',
     'File Viewer': '文件查看器',
     'Open file viewer': '打开文件查看器',
-    'Open Codeman across all displays': '在所有显示器上打开 {name}',
+    'Open Conclave across all displays': '在所有显示器上打开 {name}',
     'Split: open a second session beside this one': '分屏：在旁边打开第二个会话',
     'Split: close the second session': '分屏：关闭第二个会话',
     'Close split': '关闭分屏',
@@ -204,7 +204,8 @@
     // pop-out window's title as a handle back onto the tiles.
     'Drag to move the tile, or out of the window to open it on its own': '拖动可移动窗格，拖出窗口可在独立窗口中打开',
     'Drag out of the window to open the tile on its own': '拖出窗口可在独立窗口中打开此窗格',
-    "Drag onto a Codeman window's tiles to dock this session there": '拖到 {name} 窗口的窗格上，即可将此会话停靠到那里',
+    "Drag onto a Conclave window's tiles to dock this session there":
+      '拖到 {name} 窗口的窗格上，即可将此会话停靠到那里',
     'Resize tile columns': '调整窗格列宽',
     'Resize tile rows': '调整窗格行高',
     Attach: '附加',
@@ -214,7 +215,7 @@
     'The agent exited': '智能体已退出',
     'It cannot be restarted in place: close it from ⋯ (Close session).': '无法原地重启：请通过 ⋯（关闭会话）关闭它。',
     'Could not attach the session': '无法附加会话',
-    // The tab's exited-agent badge (app.js applyPaneExitBadge, Ark0N/Codeman#446);
+    // The tab's exited-agent badge (app.js applyPaneExitBadge, arkiven4/conclave#446);
     // its exit-code forms and the tab's accessible name are patterns.
     exited: '已退出',
     // The Run button family (session-ui.js _applyRunMode; "Run CC", "Run SH" ...
@@ -250,7 +251,7 @@
     'Copied response as Markdown': '已将回复复制为 Markdown',
     'Failed to copy response as Markdown': '无法将回复复制为 Markdown',
     'No response content to copy': '没有可复制的回复内容',
-    'Codeman version': '{name}版本',
+    'Conclave version': '{name}版本',
     Stop: '停止',
     Watching: '监视中',
     Orchestrator: '编排器',
@@ -260,7 +261,8 @@
     'This session has ended or is no longer available.': '此会话已结束或不再可用。',
     // A pop-out whose session a dashboard took back, when it cannot close itself (app.js _showSoloReleased).
     'Session moved': '会话已移走',
-    'This session is back in a Codeman window. This one can be closed.': '此会话已回到 {name} 窗口中。可以关闭此窗口。',
+    'This session is back in a Conclave window. This one can be closed.':
+      '此会话已回到 {name} 窗口中。可以关闭此窗口。',
 
     // Welcome / quick start / common actions
     'Manage AI Coding tools in persistent tmux sessions.': '在持久化 tmux 会话中管理 AI 编程工具。',
@@ -317,13 +319,13 @@
     'No worktrees yet. Create one below.': '还没有工作树。请在下方创建。',
     'detached HEAD': '游离 HEAD',
     'main checkout': '主检出',
-    'not created by Codeman': '非 {name} 创建',
+    'not created by Conclave': '非 {name} 创建',
     locked: '已锁定',
     missing: '已丢失',
     Open: '打开',
     'Start a session in this worktree': '在此工作树中启动会话',
     'Remove…': '移除…',
-    'git worktree remove refuses while the worktree has uncommitted or untracked files. Codeman never forces it.':
+    'git worktree remove refuses while the worktree has uncommitted or untracked files. Conclave never forces it.':
       '工作树中有未提交或未跟踪的文件时，git worktree remove 会拒绝执行。{name} 从不强制移除。',
     'Its folder is gone. Removing it clears the record git keeps of it, so the name can be used again.':
       '它的文件夹已不存在。移除它会清除 git 保存的记录，这个名称便可再次使用。',
@@ -336,7 +338,7 @@
     'Name: letters, digits, ".", "_" and "-", starting with a letter or digit, at most 64 characters.':
       '名称：字母、数字、"."、"_" 和 "-"，以字母或数字开头，最多 64 个字符。',
     'A launch is already in progress': '已有启动正在进行',
-    'Codeman did not answer.': '{name} 没有响应。',
+    'Conclave did not answer.': '{name} 没有响应。',
     'Add Case': '添加案例',
     'Open sessions': '打开会话',
     'Recent Sessions': '最近会话',
@@ -471,7 +473,7 @@
     'Visual theme for this device (not synced)': '此设备的视觉主题（不同步）',
     'Daylight Blue': '日光蓝',
     'Daylight Green': '日光绿',
-    'OG Codeman': '经典 {name}',
+    'OG Conclave': '经典 {name}',
     Performance: '性能',
     'WebGL Renderer': 'WebGL 渲染器',
     'Header Displays': '顶部栏显示',
@@ -505,7 +507,7 @@
     "Show each agent's CLI logo before the session name on tabs and the home screen's tab list. Off leaves the status dot and the shell's SH badge. Tiles, split headers and the Run menus keep their logos.":
       '在标签页和主界面的标签列表中，于会话名称前显示每个智能体的 CLI 图标。关闭后仍保留状态圆点和 Shell 的 SH 标记。平铺、分屏标题栏和运行菜单中的图标不受影响。',
     'Detach Tiles': '分离窗格',
-    "Drag a tile's header out of the browser to open it in its own window, or onto another Codeman window's tiles to move it there. A popped-out window's title drags back onto tiles.":
+    "Drag a tile's header out of the browser to open it in its own window, or onto another Conclave window's tiles to move it there. A popped-out window's title drags back onto tiles.":
       '将窗格的标题栏拖出浏览器，即可在独立窗口中打开它；拖到另一个 {name} 窗口的窗格上，即可将它移到那里。弹出窗口的标题也可以拖回窗格中。',
     // Tab Layout and Header Stats Style (Discussion #426). The header style's
     // "Tiles" is 磁贴, never 平铺: that is the tile grid's word (the Tiles
@@ -542,7 +544,7 @@
     // scope tag. The Session Options → Git strings are in that group's own block further down.
     'Bottom bar': '底部栏',
     'Git status': 'Git 状态',
-    "Shows, at the right of the bottom bar, when the active session's repository (or each repository inside its folder, up to two levels down) has uncommitted files or commits that are not pushed. Click it for the list. Read-only apart from Fetch: Codeman never commits or changes the repository, and `git fetch` runs only when you click Fetch in that window, or on the interval below if you turned it on. It is the only git command the Git window runs that writes, and the only one Codeman runs on a timer (cloning and worktree management write too, but only when you asked for them at the moment you asked). Not shown for Docker or remote sessions. Off by default.":
+    "Shows, at the right of the bottom bar, when the active session's repository (or each repository inside its folder, up to two levels down) has uncommitted files or commits that are not pushed. Click it for the list. Read-only apart from Fetch: Conclave never commits or changes the repository, and `git fetch` runs only when you click Fetch in that window, or on the interval below if you turned it on. It is the only git command the Git window runs that writes, and the only one Conclave runs on a timer (cloning and worktree management write too, but only when you asked for them at the moment you asked). Not shown for Docker or remote sessions. Off by default.":
       '在底部栏右侧显示当前会话的仓库（或其文件夹内向下两层以内的每个仓库）是否有未提交的文件或未推送的提交。点击可查看列表。除拉取外只读：{name} 从不提交或更改仓库，而拉取是 Git 窗口运行的唯一会写入的 git 命令，也是 {name} 唯一会按间隔自行运行的命令（克隆和工作树管理也会写入，但只在您当时要求时才运行），它只在您点击该窗口中的拉取按钮时运行，或在您开启了下方的定时后按间隔运行。Docker 和远程会话不显示。默认关闭。',
     'Git status: group files by folder': 'Git 状态：按文件夹分组显示文件',
     'In the Git window, show changed files under their folders, collapsed until you click a folder. Off lists every file by its full path. On by default.':
@@ -554,7 +556,7 @@
     'Seconds one git command may run before that repository is reported as unreadable (5 to 120, default 30). Raise it for repositories on a slow network share.':
       '单条 git 命令可运行的秒数，超时后该仓库会被报告为无法读取（5 到 120，默认 30）。仓库位于较慢的网络共享上时请调高此值。',
     'Git fetch on an interval': 'Git 定时拉取',
-    'Runs `git fetch` for the repositories the Git window lists on a timer, so the "behind" number is current without a click. Off by default: this is the only git command the Git panel runs that writes, and the only one Codeman runs on a timer (cloning and worktree management write too, but only when you asked for them at the moment you asked), so nothing runs until you turn it on. A session can override both the switch and the interval in Session Options → Git.':
+    'Runs `git fetch` for the repositories the Git window lists on a timer, so the "behind" number is current without a click. Off by default: this is the only git command the Git panel runs that writes, and the only one Conclave runs on a timer (cloning and worktree management write too, but only when you asked for them at the moment you asked), so nothing runs until you turn it on. A session can override both the switch and the interval in Session Options → Git.':
       '按间隔为 Git 窗口列出的仓库运行拉取，这样“落后”的数字无需点击就是最新的。默认关闭：这是 Git 窗口运行的唯一会写入的 git 命令，也是 {name} 唯一会按间隔自行运行的命令（克隆和工作树管理也会写入，但只在您当时要求时才运行），所以在您开启之前不会有任何运行。会话可以在“会话选项 → Git”中同时覆盖开关和间隔。',
     'Git fetch: how often': 'Git 定时拉取：多久一次',
     'Seconds between runs for a session that has no override of its own (30 to 3600, default 300). Only a session that is on (here, or in Session Options → Git) is fetched, and sessions sharing one folder are fetched by one run.':
@@ -576,11 +578,11 @@
     'Could not read the edit history.': '无法读取编辑历史。',
     'Edit history is only available for Claude sessions outside Docker.':
       '编辑历史仅适用于 Docker 之外的 Claude 会话。',
-    'Edit history is not available for a tmux session opened outside Codeman.':
-      '在 Codeman 之外打开的 tmux 会话无法使用编辑历史。',
+    'Edit history is not available for a tmux session opened outside Conclave.':
+      '在 Conclave 之外打开的 tmux 会话无法使用编辑历史。',
     'Showing saved entries only: {reason}': '仅显示已保存的条目：{reason}',
-    'No transcript found for this session yet. It is picked up with the next prompt; until then a CLAUDE_CONFIG_DIR set outside Codeman cannot be found.':
-      '尚未找到此会话的记录。它会在下一次提示时被识别；在此之前，在 Codeman 之外设置的 CLAUDE_CONFIG_DIR 无法被找到。',
+    'No transcript found for this session yet. It is picked up with the next prompt; until then a CLAUDE_CONFIG_DIR set outside Conclave cannot be found.':
+      '尚未找到此会话的记录。它会在下一次提示时被识别；在此之前，在 Conclave 之外设置的 CLAUDE_CONFIG_DIR 无法被找到。',
     'No transcript found on the remote host yet (Claude writes it with the first prompt). A CLAUDE_CONFIG_DIR set only in a shell profile (.profile, .bash_profile, .zshrc) cannot be found.':
       '远程主机上尚未找到记录（Claude 会在第一次提示时写入）。仅在 shell 配置文件（.profile、.bash_profile、.zshrc）中设置的 CLAUDE_CONFIG_DIR 无法被找到。',
     'No edits yet.': '暂无编辑。',
@@ -704,7 +706,7 @@
       '在顶部栏显示文件查看器按钮（打开当前会话的文件浏览器面板）',
     'Show the attachments button in header (opens the attachment history drawer)':
       '在顶部栏显示附件按钮（打开附件历史抽屉）',
-    'Show the multi-monitor button in the header (opens Codeman spanned across all displays)':
+    'Show the multi-monitor button in the header (opens Conclave spanned across all displays)':
       '在顶部栏显示多显示器按钮（跨所有显示器打开 {name}）',
     'Show the session manager button in the header (opens the session manager — sessions also stay reachable via the Ctrl+K palette)':
       '在顶部栏显示会话管理器按钮（也可通过 Ctrl+K 面板访问会话）',
@@ -722,9 +724,9 @@
     'Monitor Claude Code background agents in real-time': '实时监视 Claude Code 后台智能体',
     'Only show subagent windows when their parent tab is selected': '仅在选中父标签页时显示子智能体窗口',
     'Automatically detect and popup new images in session directories': '自动检测并弹出会话目录中的新图像',
-    'Expose Codeman via Cloudflare Tunnel for remote access': '通过 Cloudflare 隧道远程访问 {name}',
-    'Codeman version currently running': '当前运行的{name}版本',
-    'Check GitHub for a newer Codeman release': '检查 GitHub 上是否有新版 {name}',
+    'Expose Conclave via Cloudflare Tunnel for remote access': '通过 Cloudflare 隧道远程访问 {name}',
+    'Conclave version currently running': '当前运行的{name}版本',
+    'Check GitHub for a newer Conclave release': '检查 GitHub 上是否有新版 {name}',
 
     // Input settings
     Input: '输入',
@@ -788,8 +790,8 @@
     "Lets agents read another session's output in bounded pages and type a prompt into a local Codex composer, then press Enter once after checking it is unchanged (the inspect, stage and submit commands). Experimental: the commands and their HTTP routes may change in any release. Off by default; while off those routes refuse every request.":
       '允许智能体分页读取另一个会话的输出（每页有上限），并把提示词输入本地 Codex 输入框，确认未被改动后只按一次 Enter（即 inspect、stage 和 submit 命令）。实验性功能：这些命令及其 HTTP 路由可能在任何版本中变化。默认关闭；关闭时这些路由拒绝所有请求。',
     'Pin tab names on the CLI': '在 CLI 上固定标签名',
-    "Launch every Claude session with its tab name, so the CLI's prompt label and /resume list match your tabs. Claude then stops generating its own titles for those sessions, and a rename in Codeman holds only until the next turn. Applies from the next session start or respawn, no server restart needed.":
-      '以标签名启动每个 Claude 会话，让 CLI 的提示框标签和 /resume 列表与你的标签一致。Claude 随后不再为这些会话生成自己的标题，在 Codeman 中的重命名也只保留到下一轮。从下一次会话启动或重新生成时生效，无需重启服务器。',
+    "Launch every Claude session with its tab name, so the CLI's prompt label and /resume list match your tabs. Claude then stops generating its own titles for those sessions, and a rename in Conclave holds only until the next turn. Applies from the next session start or respawn, no server restart needed.":
+      '以标签名启动每个 Claude 会话，让 CLI 的提示框标签和 /resume 列表与你的标签一致。Claude 随后不再为这些会话生成自己的标题，在 Conclave 中的重命名也只保留到下一轮。从下一次会话启动或重新生成时生效，无需重启服务器。',
     'Thinking Effort': '思考强度',
     Low: '低',
     Medium: '中',
@@ -814,8 +816,8 @@
     'Toast display time': '弹出提示显示时长',
     'How long the corner pop-ups stay on screen.': '角落弹出提示在屏幕上停留的时长。',
     'Browser notification display time': '浏览器通知显示时长',
-    'How long a desktop notification stays up before Codeman closes it. Your OS may close it sooner.':
-      '桌面通知在 Codeman 关闭它之前保持显示的时长。系统可能会更早关闭它。',
+    'How long a desktop notification stays up before Conclave closes it. Your OS may close it sooner.':
+      '桌面通知在 Conclave 关闭它之前保持显示的时长。系统可能会更早关闭它。',
     Critical: '严重',
     'Per-Event Settings': '按事件设置',
     'Permission prompts': '权限提示',
@@ -886,11 +888,11 @@
     'Set working directory': '设置工作目录',
     // Session Options > Session > Working folder (session-ui.js openSessionOptions).
     'Working folder': '工作目录',
-    "Where this session's CLI runs, on the machine hosting Codeman.":
+    "Where this session's CLI runs, on the machine hosting Conclave.":
       '此会话的 CLI 运行所在的目录，位于运行{name}的机器上。',
     "Where this session's CLI runs, on the remote host it reaches over SSH, not on this machine.":
       '此会话的 CLI 运行所在的目录，位于通过 SSH 连接的远程主机上，而不是本机。',
-    "On the machine hosting Codeman, mounted into the Docker container this session's CLI runs in.":
+    "On the machine hosting Conclave, mounted into the Docker container this session's CLI runs in.":
       '位于运行{name}的机器上，并挂载到此会话 CLI 运行所在的 Docker 容器中。',
     'Path copied': '路径已复制',
     'Copy failed': '复制失败',
@@ -925,9 +927,9 @@
     // Session Options → Git (the tab's blurb, its group head, its hint and its three rows in index.html, plus
     // the save toast session-ui.js raises). 'Status' is not a key here: that row's text is built at runtime
     // by updateGitFetchStatus, and 'Git' stays a technical name.
-    "Whether Codeman fetches this session's repositories on a timer.": '{name} 是否按间隔拉取此会话的仓库。',
+    "Whether Conclave fetches this session's repositories on a timer.": '{name} 是否按间隔拉取此会话的仓库。',
     'Fetch on an interval': '按间隔拉取',
-    "Fetching is the only git command the Git panel runs that writes, and the only one Codeman runs on a timer, so nothing runs until you turn it on (here, or in App Settings → Bottom bar). Cloning and worktree management write too, but only when you asked for them at the moment you asked. The panel's Fetch button is always just a click.":
+    "Fetching is the only git command the Git panel runs that writes, and the only one Conclave runs on a timer, so nothing runs until you turn it on (here, or in App Settings → Bottom bar). Cloning and worktree management write too, but only when you asked for them at the moment you asked. The panel's Fetch button is always just a click.":
       '拉取是 Git 窗口运行的唯一会写入的 git 命令，也是 {name} 唯一会按间隔自行运行的命令，所以在您开启之前（这里，或“应用设置 → 底部栏”）不会有任何运行。克隆和工作树管理也会写入，但只在您当时要求时才运行。该窗口中的拉取按钮始终只是一次点击。',
     'Follow the app setting': '跟随应用设置',
     'Uses the app-wide switch and interval for this session. Switch it off to pick your own.':
@@ -1009,7 +1011,7 @@
     'Could not open a new window for this session': '无法在新窗口中打开此会话',
     'Could not open a new window for this preview': '无法在新窗口中打开此预览',
     'Could not open a new window for this dashboard': '无法在新窗口中打开此网页标签',
-    // The Codeman desktop app's shim when the app would not open the window a
+    // The Conclave desktop app's shim when the app would not open the window a
     // page asked for (packages/desktop/src/assets.rs).
     'Could not open a new window': '无法打开新窗口',
     // A subagent transcript or a detached preview whose window.open came back
@@ -1035,7 +1037,7 @@
     'Checking out release…': '正在检出发行版…',
     'Installing dependencies…': '正在安装依赖…',
     'Building…': '正在构建…',
-    'Restarting Codeman…': '正在重启 {name}…',
+    'Restarting Conclave…': '正在重启 {name}…',
     'Try again': '重试',
     'Could not check for updates. Try again later.': '无法检查更新，请稍后重试。',
     'The previous version is still running.': '先前版本仍在运行。',
@@ -1154,9 +1156,9 @@
     '4. Kickstart Prompt': '4. 启动提示词',
     'Sent only when /init completes but Claude stays idle · Auto-accept presses Enter for plan approvals and default options':
       '仅在 /init 完成后 Claude 仍空闲时发送；自动接受会对计划审批和默认选项按 Enter',
-    'One autonomous work cycle: whenever Claude goes idle, Codeman sends the update prompt, optionally runs /clear + /init, and kickstarts the next round — repeating for the chosen duration. All settings below belong to this loop; configure them, then press Enable.':
+    'One autonomous work cycle: whenever Claude goes idle, Conclave sends the update prompt, optionally runs /clear + /init, and kickstarts the next round — repeating for the chosen duration. All settings below belong to this loop; configure them, then press Enable.':
       '一个自主工作循环：Claude 每次空闲时，{name}都会发送更新提示词，可选执行 /clear + /init，并启动下一轮，持续到设定时长。下方设置均属于此循环；配置后点击“启用”。',
-    'If Claude pauses on a usage limit ("limit reached · resets 3pm"), Codeman waits for the reset time and automatically continues the work. Independent of the respawn loop below.':
+    'If Claude pauses on a usage limit ("limit reached · resets 3pm"), Conclave waits for the reset time and automatically continues the work. Independent of the respawn loop below.':
       '如果 Claude 因使用限制暂停（“limit reached · resets 3pm”），{name}会等待限制重置并自动继续工作。此功能独立于下方的重生循环。',
 
     // Search, session and panel surfaces
@@ -1273,24 +1275,24 @@
     'Auto (directory name)': '自动（目录名）',
     'Custom name shown in the tab (right-click tab to rename inline)':
       '标签页中显示的自定义名称（右键标签可直接重命名）',
-    'Name to identify this case in Codeman': '用于在{name}中标识此案例的名称',
-    'Name to identify this remote case in Codeman': '用于在{name}中标识此远程案例的名称',
-    'Absolute path on the remote host. Codeman will not create or delete it.':
+    'Name to identify this case in Conclave': '用于在{name}中标识此案例的名称',
+    'Name to identify this remote case in Conclave': '用于在{name}中标识此远程案例的名称',
+    'Absolute path on the remote host. Conclave will not create or delete it.':
       '远程主机上的绝对路径；{name}不会创建或删除该目录。',
     'Absolute path to an existing project folder, e.g. /home/you/my-project':
       '现有项目文件夹的绝对路径，例如 /home/you/my-project',
-    'Letters, numbers, hyphens, underscores only. Created in ~/codeman-cases/':
-      '仅允许字母、数字、连字符和下划线；将在 ~/codeman-cases/ 中创建。',
+    'Letters, numbers, hyphens, underscores only. Created in ~/conclave-cases/':
+      '仅允许字母、数字、连字符和下划线；将在 ~/conclave-cases/ 中创建。',
     'Letters, numbers, hyphens, underscores only. Created inside the parent folder below.':
       '仅允许字母、数字、连字符和下划线；将在下方的父文件夹中创建。',
-    'A fresh workspace under ~/codeman-cases, scaffolded with its own CLAUDE.md.':
-      '在 ~/codeman-cases 下新建工作区，并生成独立的 CLAUDE.md。',
+    'A fresh workspace under ~/conclave-cases, scaffolded with its own CLAUDE.md.':
+      '在 ~/conclave-cases 下新建工作区，并生成独立的 CLAUDE.md。',
     'A fresh workspace in a folder you choose, scaffolded with its own CLAUDE.md.':
       '在你选择的文件夹中新建工作区，并生成独立的 CLAUDE.md。',
     'Create in a custom folder': '在自定义文件夹中创建',
     '📁 Create in a custom folder': '📁 在自定义文件夹中创建',
-    'By default a new case is created under ~/codeman-cases. Choose another folder and the case is created there instead; it is listed like any other case.':
-      '新案例默认创建在 ~/codeman-cases 下。选择其他文件夹后，案例会改为创建在那里，并像其他案例一样列出。',
+    'By default a new case is created under ~/conclave-cases. Choose another folder and the case is created there instead; it is listed like any other case.':
+      '新案例默认创建在 ~/conclave-cases 下。选择其他文件夹后，案例会改为创建在那里，并像其他案例一样列出。',
     'Parent Folder': '父文件夹',
     'Pick the folder the new case folder should be created inside.': '选择要在其中创建新案例文件夹的文件夹。',
     'Choose the folder to create the case in': '选择要在其中创建案例的文件夹',
@@ -1305,7 +1307,7 @@
       '在加固的隔离容器中运行此案例。首次使用时会自动构建基础镜像；必须安装 Docker/Podman。',
     'Run in an isolated Docker container': '在隔离的 Docker 容器中运行',
     'Attach to an existing container': '接入已在运行的容器',
-    'On: Codeman only runs docker exec into a container you already built and run — it never creates, starts, stops or removes it. The CLIs must already be installed and logged in inside it.':
+    'On: Conclave only runs docker exec into a container you already built and run — it never creates, starts, stops or removes it. The CLIs must already be installed and logged in inside it.':
       '开启后，{name}只会 docker exec 进入你自己构建并运行的容器，绝不创建、启动、停止或删除它；容器内必须已安装并登录好相应 CLI。',
     'Container Name': '容器名称',
     'Pick from the running containers or type a name.': '从正在运行的容器中选择，或直接输入名称。',
@@ -1315,9 +1317,9 @@
       '容器内已存在的路径。接入不挂载任何目录，因此它不必与主机工作区路径相同。',
     'Already have a container running?': '已经有正在运行的容器？',
     'Attach to it instead': '改为接入该容器',
-    'Codeman only runs docker exec into it and never touches its lifecycle.':
+    'Conclave only runs docker exec into it and never touches its lifecycle.':
       '{name}只会 docker exec 进入它，绝不触碰其生命周期。',
-    'Absolute HOST directory, bind-mounted into the container. Codeman scaffolds CLAUDE.md + hooks into it.':
+    'Absolute HOST directory, bind-mounted into the container. Conclave scaffolds CLAUDE.md + hooks into it.':
       '绑定挂载到容器中的主机绝对目录；{name}会在其中生成 CLAUDE.md 和 hooks。',
     'A reusable docker host profile. Reuse the same ID across cases to share settings.':
       '可复用的 Docker 主机配置；多个案例使用同一 ID 可共享设置。',
@@ -1348,7 +1350,7 @@
       '可选；每行一个 KEY=VALUE，每项都会成为 ssh -o 选项。',
 
     // Settings descriptions and remaining common controls
-    'Use the GPU-accelerated WebGL terminal renderer (desktop only). Turn off to force the DOM renderer if you hit GPU glitches. Codeman also auto-falls-back to the DOM renderer after repeated GPU stalls.':
+    'Use the GPU-accelerated WebGL terminal renderer (desktop only). Turn off to force the DOM renderer if you hit GPU glitches. Conclave also auto-falls-back to the DOM renderer after repeated GPU stalls.':
       '使用 GPU 加速的 WebGL 终端渲染器（仅桌面端）。如遇 GPU 显示问题，可关闭以强制使用 DOM 渲染器；多次 GPU 卡顿后{name}也会自动回退。',
     'Show A-/A+ font size buttons in header': '在顶部栏显示 A-/A+ 字体大小按钮',
     'Show Claude plan usage limits (5-hour & weekly) in the header. Applies to newly created sessions.':
@@ -1366,8 +1368,8 @@
     'Scroll local history (when mouse passthrough is active)': '滚动本地历史（鼠标直通启用时）',
     'Plain wheel/trackpad pages the terminal scrollback': '使用普通滚轮/触控板翻阅终端历史',
     'Camera hand-tracking overlay (applied on reload)': '摄像头手势跟踪覆盖层（重新加载后生效）',
-    'Enable the camera hand-tracking gesture overlay (applied on reload). The instance must run with CODEMAN_GESTURE=1.':
-      '启用摄像头手势跟踪覆盖层（重新加载后生效）；实例必须以 CODEMAN_GESTURE=1 运行。',
+    'Enable the camera hand-tracking gesture overlay (applied on reload). The instance must run with CONCLAVE_GESTURE=1.':
+      '启用摄像头手势跟踪覆盖层（重新加载后生效）；实例必须以 CONCLAVE_GESTURE=1 运行。',
     'How Claude CLI is started in screen sessions. Auto Mode runs without routine prompts behind a background safety classifier (needs Claude Code 2.1.207+ and Opus 4.6+/Sonnet 4.6+/Fable 5)':
       '设置 Claude CLI 在会话中的启动方式。自动模式由后台安全分类器保护，无需常规确认（需要 Claude Code 2.1.207+ 和 Opus 4.6+/Sonnet 4.6+/Fable 5）。',
     'Auto-enable for new sessions (otherwise auto-enables on Ralph pattern detection)':
@@ -1419,8 +1421,8 @@
     'Remove Tab': '移除标签页',
     'Remove All Tabs': '移除所有标签页',
     'Use arrows to reorder. Changes are saved automatically.': '使用方向键重新排序；更改会自动保存。',
-    // Sessions opened outside Codeman (foreign-sessions.js, the close dialog and Session Options).
-    'Opened outside Codeman': '在 Codeman 之外打开',
+    // Sessions opened outside Conclave (foreign-sessions.js, the close dialog and Session Options).
+    'Opened outside Conclave': '在 Conclave 之外打开',
     'Also scan containers and remote hosts (slower)': '同时扫描容器和远程主机（较慢）',
     'Scan containers and remote hosts again': '重新扫描容器和远程主机',
     '⟳ all': '⟳ 全部',
@@ -1432,26 +1434,26 @@
     'this machine': '本机',
     container: '容器',
     remote: '远程',
-    'No sessions found outside Codeman.': '未发现在 Codeman 之外打开的会话。',
+    'No sessions found outside Conclave.': '未发现在 Conclave 之外打开的会话。',
     'Could not reach the server.': '无法连接服务器。',
     'Could not open that session. Refreshing the list.': '无法打开该会话，正在刷新列表。',
     'Close Tab': '关闭标签页',
     'Detaches only. The tmux session keeps running for whoever started it.':
       '仅断开连接。该 tmux 会话会继续运行，供其启动者使用。',
-    'Where the tmux session was when it was opened here. It was started outside Codeman and keeps running if this tab closes.':
-      '该 tmux 会话在此处打开时所在的位置。它是在 Codeman 之外启动的，关闭此标签页后仍会继续运行。',
-    'Git status is not available for a tmux session opened outside Codeman.':
-      '在 Codeman 之外打开的 tmux 会话无法使用 Git 状态。',
+    'Where the tmux session was when it was opened here. It was started outside Conclave and keeps running if this tab closes.':
+      '该 tmux 会话在此处打开时所在的位置。它是在 Conclave 之外启动的，关闭此标签页后仍会继续运行。',
+    'Git status is not available for a tmux session opened outside Conclave.':
+      '在 Conclave 之外打开的 tmux 会话无法使用 Git 状态。',
     // Run a model on this Mac (local-model-ui.js: the welcome button, the chooser window and its
     // App Settings group). The first block is the page's and the module's own text; sizes and
     // names fill the {placeholder} slots.
     'Model on this Mac': '此 Mac 上的模型',
-    'Run a coding model on the Mac that Codeman runs on. No account and no API key.':
+    'Run a coding model on the Mac that Conclave runs on. No account and no API key.':
       '在运行 {name} 的这台 Mac 上运行编程模型。无需账号，也无需 API 密钥。',
     'Run a model on this Mac': '在此 Mac 上运行模型',
     'Run a local model': '运行本地模型',
     'Local model': '本地模型',
-    'The Mac that Codeman runs on, which is not always the device you are reading on.':
+    'The Mac that Conclave runs on, which is not always the device you are reading on.':
       '指运行 {name} 的那台 Mac，不一定是你正在使用的这台设备。',
     '{chip}, {memory} GB memory, {free} GB free': '{chip}，内存 {memory} GB，可用磁盘空间 {free} GB',
     '{chip}, {memory} GB memory': '{chip}，内存 {memory} GB',
@@ -1467,7 +1469,7 @@
     'The switch to {model} is paused': '切换到 {model} 的操作已暂停',
     'The switch to {model} stopped': '切换到 {model} 的操作已中止',
     'The switch waits until you continue.': '切换会等你点击继续后再进行。',
-    'You can close this window. The switch continues while Codeman is running.':
+    'You can close this window. The switch continues while Conclave is running.':
       '可以关闭此窗口。只要 {name} 在运行，切换就会继续。',
     // The models on this Mac: the list of the installed screen, its states and its two actions.
     'Models on this Mac': '此 Mac 上的模型',
@@ -1513,7 +1515,7 @@
     '{speed} tokens/s': '{speed} Token/秒',
     'about {speed} tokens/s': '约 {speed} Token/秒',
     'Runs with': '搭配',
-    'Not on this Mac yet. Codeman installs it for you.': '此 Mac 上尚未安装，{name} 会为你一并安装。',
+    'Not on this Mac yet. Conclave installs it for you.': '此 Mac 上尚未安装，{name} 会为你一并安装。',
     'The first answer can take minutes.': '第一次回答可能需要几分钟。',
     'No account and no API key. The model runs only on this Mac.': '无需账号，也无需 API 密钥。模型只在此 Mac 上运行。',
     'Install on this Mac': '安装到此 Mac',
@@ -1545,9 +1547,9 @@
     Connecting: '正在连接',
     'Download of the model': '模型下载进度',
     '0 of {total} GB': '已下载 0 GB，共 {total} GB',
-    'You can close this window. The download continues while Codeman is running.':
+    'You can close this window. The download continues while Conclave is running.':
       '你可以关闭此窗口。只要 {name} 在运行，下载就会继续。',
-    'You can close this window. The install continues while Codeman is running.':
+    'You can close this window. The install continues while Conclave is running.':
       '你可以关闭此窗口。只要 {name} 在运行，安装就会继续。',
     'The download waits until you continue.': '下载会等你点击继续后再进行。',
     'The install waits until you continue.': '安装会等你点击继续后再进行。',
@@ -1576,7 +1578,7 @@
     'Install {cli}': '安装 {cli}',
     'Installing {cli}. You can start a session with another agent meanwhile.':
       '正在安装 {cli}。在此期间，你可以用其他智能体开始会话。',
-    '{cli} is not on this Mac yet. Codeman installs it with this command:':
+    '{cli} is not on this Mac yet. Conclave installs it with this command:':
       '此 Mac 上尚未安装 {cli}。{name} 会用下面这条命令安装它：',
     '{cli} needs a setup of its own. Set it up from the Run menu, then start a session with it here.':
       '{cli} 需要单独设置。请先在"运行"菜单中完成设置，然后就可以在这里用它开始会话。',
@@ -1589,7 +1591,7 @@
     'Recommended for this Mac': '为此 Mac 推荐',
     'This Mac can run a small model. It handles small edits and questions. It does not replace a cloud model.':
       '此 Mac 可以运行小型模型。它能处理小幅修改和问答，但不能替代云端模型。',
-    'Codeman has not run this on a Mac like this yet.': '{name} 尚未在同类 Mac 上运行过它。',
+    'Conclave has not run this on a Mac like this yet.': '{name} 尚未在同类 Mac 上运行过它。',
     'The best fit is a small model. It handles small edits and questions. It does not replace a cloud model.':
       '最适合的是一个小型模型。它能处理小幅修改和问答，但不能替代云端模型。',
     '{model} fits the memory of this Mac too, but its download needs about {missing} GB more free disk space.':
@@ -1598,7 +1600,7 @@
     Tight: '偏紧',
     Slow: '较慢',
     'Speed unknown': '速度未知',
-    'Codeman recommends a local model only on a Mac with Apple silicon.':
+    'Conclave recommends a local model only on a Mac with Apple silicon.':
       '{name} 仅在搭载 Apple 芯片的 Mac 上推荐本地模型。',
     'Local coding models need Apple silicon, and this Mac has an Intel processor.':
       '本地编程模型需要 Apple 芯片，而此 Mac 使用的是 Intel 处理器。',
@@ -1606,13 +1608,13 @@
       '此 Mac 只有 {memory} GB 内存，无法运行能够驱动编程智能体的模型。',
     'This Mac can give a model about {budget} GB of memory, and the smallest model a coding agent can work with needs about {need} GB.':
       '此 Mac 可分配给模型的内存约为 {budget} GB，而编程智能体能够使用的最小模型约需 {need} GB。',
-    'Codeman could not read how much memory this Mac has, so it recommends no model here.':
+    'Conclave could not read how much memory this Mac has, so it recommends no model here.':
       '{name} 无法读取此 Mac 的内存大小，因此在此不推荐任何模型。',
     'Free up about {missing} GB of disk space to install the smallest model that fits this Mac.':
       '请腾出约 {missing} GB 磁盘空间，以便安装适合此 Mac 的最小模型。',
     'Local models need macOS {minimum} or newer, and this Mac runs macOS {version}.':
       '本地模型需要 macOS {minimum} 或更高版本，而此 Mac 运行的是 macOS {version}。',
-    'No coding agent that Codeman can connect to a local model is available on this Mac.':
+    'No coding agent that Conclave can connect to a local model is available on this Mac.':
       '此 Mac 上没有 {name} 可以连接到本地模型的编程智能体。',
     // The tag of a model row (LOCAL_MODEL_TAG_LABELS in src/types/local-model.ts). Tight and Slow are
     // the entries above.
@@ -1627,13 +1629,13 @@
     'The runtime download was damaged and has been deleted. Try again.': '下载的运行时已损坏，已被删除。请重试。',
     'The runtime could not be unpacked on this Mac.': '无法在此 Mac 上解压运行时。',
     'The runtime did not start on this Mac.': '运行时未能在此 Mac 上启动。',
-    'The runtime keeps stopping, so Codeman no longer restarts it.': '运行时反复停止，因此 {name} 不再重新启动它。',
+    'The runtime keeps stopping, so Conclave no longer restarts it.': '运行时反复停止，因此 {name} 不再重新启动它。',
     'The model on this Mac is not running. Start it first.': '此 Mac 上的模型没有在运行。请先启动它。',
     'Port {port} is in use by another program.': '端口 {port} 已被其他程序占用。',
     'The disk is full. Free up space, then try again.': '磁盘已满。请腾出空间，然后重试。',
     'The download keeps stopping. The network may be damaging data. Try again or use another network.':
       '下载反复中断。网络可能正在损坏数据。请重试，或换一个网络。',
-    '{model} is no longer offered under this name. Update Codeman or pick another model.':
+    '{model} is no longer offered under this name. Update Conclave or pick another model.':
       '{model} 已不再以此名称提供。请更新 {name}，或选择其他模型。',
     '{model} does not fit in the memory of this Mac after all.': '{model} 终究装不进此 Mac 的内存。',
     '{model} loaded with a context of {actual} tokens instead of {wanted}.':
@@ -1645,7 +1647,7 @@
     '{cli} could not be installed.': '无法安装 {cli}。',
     'A saved model connection named {id} already exists and was not created here. Rename or delete it in App Settings, then try again.':
       '已存在名为 {id} 的已保存模型连接，而它不是在这里创建的。请在“应用设置”中重命名或删除它，然后重试。',
-    'Codeman could not save the connection to the model.': '{name} 无法保存与模型的连接。',
+    'Conclave could not save the connection to the model.': '{name} 无法保存与模型的连接。',
     'The model on this Mac changed since it was installed. Remove it and install it again.':
       '此 Mac 上的模型在安装后发生了变化。请移除后重新安装。',
     'The model on this Mac is being changed and is not ready. Finish or undo that in the local model window first.':
@@ -1672,9 +1674,9 @@
       '此 Mac 上没有安装 {cli}。请先在本地模型窗口中安装一个编程智能体。',
     '{model} could not be deleted from this Mac.': '无法从此 Mac 删除 {model}。',
     // What the endpoint routes answer for the record of the model on this Mac (shown as a toast).
-    'This endpoint belongs to the model Codeman runs on this Mac. Change or remove it in the local model window.':
+    'This endpoint belongs to the model Conclave runs on this Mac. Change or remove it in the local model window.':
       '此端点属于 {name} 在此 Mac 上运行的模型。请在本地模型窗口中更改或移除它。',
-    'This endpoint id is reserved for the model Codeman runs on this Mac. Pick another id.':
+    'This endpoint id is reserved for the model Conclave runs on this Mac. Pick another id.':
       '此端点标识已保留给 {name} 在此 Mac 上运行的模型。请换一个标识。',
     'Coding agents use git and Python. This Mac has no developer tools yet, so macOS will offer to install them the first time an agent needs one.':
       '编程智能体会用到 git 和 Python。此 Mac 尚未安装开发者工具，因此在智能体首次需要时，macOS 会提示安装。',
@@ -1684,7 +1686,7 @@
 
   const textState = new WeakMap();
   const attributeState = new WeakMap();
-  let language = normalizeLanguage(global.__codemanLanguage);
+  let language = normalizeLanguage(global.__conclaveLanguage);
   let displayName = DEFAULT_NAME;
   let observer = null;
   let applying = false;
@@ -1742,8 +1744,8 @@
       [/^You're up to date \(v(.+)\)\.$/, (_m, version) => `已是最新版本（v${version}）。`],
       [/^Update available: v(.+)$/, (_m, version) => `有可用更新：v${version}`],
       [
-        /^Codeman updated to v([^:\s]+): (.+?)(?: \(\+(\d+) more\))?$/,
-        (_m, version, shown, more) => `Codeman 已更新到 v${version}：${shown}${more ? `（另有 ${more} 项）` : ''}`,
+        /^Conclave updated to v([^:\s]+): (.+?)(?: \(\+(\d+) more\))?$/,
+        (_m, version, shown, more) => `Conclave 已更新到 v${version}：${shown}${more ? `（另有 ${more} 项）` : ''}`,
       ],
       [/^Selected: (.+)$/, (_m, value) => `已选择：${value}`],
       [/^Case renamed to "(.+)"$/, (_m, name) => `案例已重命名为“${name}”`],
@@ -1771,7 +1773,7 @@
       [/^Worktree (\S+) was kept: ([\s\S]+)$/, (_m, wt, why) => `工作树 ${wt} 已保留：${why}`],
       // A pick, drop or paste that mixed admitted files with refused ones (image-input.js).
       [/^(\d+) files? skipped: unsupported type$/, (_m, n) => `已跳过 ${n} 个不支持类型的文件`],
-      // The Codeman desktop app's download toasts (packages/desktop/src/assets.rs).
+      // The Conclave desktop app's download toasts (packages/desktop/src/assets.rs).
       // The file name is user text: it passes through untranslated.
       [/^Downloaded (.+) to Downloads$/, (_m, name) => `已将 ${name} 下载到“下载”文件夹`],
       [/^Download of (.+) failed$/, (_m, name) => `下载 ${name} 失败`],
@@ -1912,7 +1914,7 @@
 
   function brand(source) {
     if (!source || displayName === DEFAULT_NAME) return source;
-    return source.replace(/Codeman/g, displayName).replace(/codeman(?=:)/g, displayName);
+    return source.replace(/Conclave/g, displayName).replace(/conclave(?=:)/g, displayName);
   }
 
   function t(source, variables = {}) {
@@ -2020,8 +2022,8 @@
     const previousDisplayName = displayName;
     language = normalizeLanguage(options.language ?? language);
     displayName = normalizeDisplayName(options.displayName ?? displayName);
-    global.__codemanLanguage = language;
-    global.__codemanDisplayName = displayName;
+    global.__conclaveLanguage = language;
+    global.__conclaveDisplayName = displayName;
     document.documentElement.lang = language;
     document.documentElement.dataset.language = language;
     if (previousDisplayName !== displayName) {
@@ -2078,8 +2080,8 @@
     },
   });
 
-  global.CodemanI18n = api;
-  global.codemanT = t;
+  global.ConclaveI18n = api;
+  global.conclaveT = t;
   const nativeConfirm = typeof global.confirm === 'function' ? global.confirm.bind(global) : null;
   const nativeAlert = typeof global.alert === 'function' ? global.alert.bind(global) : null;
   if (nativeConfirm) global.confirm = (message) => nativeConfirm(t(String(message)));

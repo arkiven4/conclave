@@ -890,7 +890,7 @@ html.mobile-init .file-browser-panel {
     display: none;
   }
 
-  /* The exited-agent mute, a third time, for the phone (Ark0N/Codeman#446).
+  /* The exited-agent mute, a third time, for the phone (arkiven4/conclave#446).
      The rule above enlarges the working dot and gives it a green glow with
      !important, and `status` deliberately stays `busy` for a pane whose agent
      died mid-turn — so without this a phone renders a 9px grey dot still
@@ -3136,7 +3136,7 @@ html.mobile-init .file-browser-panel {
     color: var(--green);
   }
 
-  /* An exited agent (Ark0N/Codeman#446): neutral, since nothing is running behind
+  /* An exited agent (arkiven4/conclave#446): neutral, since nothing is running behind
      the row. The dot and the row take `--exited` too and keep their base rules. */
   .mobile-overview-pill--exited {
     border-color: var(--text-muted);
