@@ -76,7 +76,7 @@ way a small team does:
 On Linux or macOS with Node.js 22+, tmux and git installed:
 
 ```bash
-git clone https://github.com/YOUR-ORG/conclave.git
+git clone https://github.com/arkiven4/conclave.git
 cd conclave
 npm ci --ignore-scripts      # install dependencies without running their install scripts
 npm rebuild node-pty         # build the one native part (the terminal)
@@ -118,7 +118,7 @@ git --version
 ### 2. Get the code
 
 ```bash
-git clone https://github.com/YOUR-ORG/conclave.git
+git clone https://github.com/arkiven4/conclave.git
 cd conclave
 ```
 
@@ -148,6 +148,27 @@ node dist/index.js web
 Open **http://127.0.0.1:3000** in your browser. To use another port: `node dist/index.js web --port 3100`.
 
 To keep it running after you close the terminal, start it with `-d` (see [Everyday commands](#everyday-commands)).
+
+### 6. Start automatically at boot (recommended)
+
+Install it as a service, so it starts by itself after every reboot and always uses the same port:
+
+```bash
+node dist/index.js service install --port 3000   # Linux: systemd user service; macOS: LaunchAgent
+node dist/index.js service status                # installed? running?
+```
+
+On Linux this also turns on "lingering", so Conclave starts at boot even before you log in. Logs:
+`journalctl --user -u conclave-web -f`. To remove it: `node dist/index.js service uninstall`.
+
+After you pull a new version, rebuild and restart the service:
+
+```bash
+git pull
+npm ci --ignore-scripts && npm rebuild node-pty
+npm run build
+systemctl --user restart conclave-web            # macOS: launchctl kickstart -k gui/$(id -u)/com.conclave.web
+```
 
 ---
 
