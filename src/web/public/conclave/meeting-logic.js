@@ -10,7 +10,7 @@ const STATE = {
   rest: ['Not started', 'listening'],
 };
 
-export function tileState(meeting, id, live, approval, speaker) {
+export function tileState(meeting, id, live, approval, speaker, activity) {
   const active = meeting.state === 'running' || meeting.state === 'closing';
   const last = meeting.turns.findLast((turn) => turn.by === id);
   const opening = active && meeting.waiting.includes(id);
@@ -24,21 +24,28 @@ export function tileState(meeting, id, live, approval, speaker) {
           ? 'speaking'
           : recent && last.skipped === 'timeout' && !opening && !live?.working
             ? 'stuck'
-            : !live || (recent && last.skipped === 'unreachable' && !opening && !live.working)
-              ? 'offline'
-              : opening
-                ? 'speaking'
-                : live.working
-                  ? 'working'
-                  : active && meeting.queue.includes(id)
-                    ? 'waiting'
-                    : last?.round === meeting.round
-                      ? 'done'
-                      : live.sessionId
-                        ? 'idle'
-                        : 'rest';
+            : activity?.active
+              ? 'working'
+              : !live || (recent && last.skipped === 'unreachable' && !opening && !live.working)
+                ? 'offline'
+                : opening
+                  ? 'speaking'
+                  : live.working
+                    ? 'working'
+                    : active && meeting.queue.includes(id)
+                      ? 'waiting'
+                      : last?.round === meeting.round
+                        ? 'done'
+                        : live.sessionId
+                          ? 'idle'
+                          : 'rest';
   const [label, pose, thought] = STATE[mood];
-  return { mood, pose, thought, label: mood === 'done' && last?.pass ? 'Passed' : label };
+  return {
+    mood,
+    pose: !activity?.active && pose === 'working' ? 'listening' : pose,
+    thought,
+    label: mood === 'done' && last?.pass ? 'Passed' : label,
+  };
 }
 
 const priority = Object.keys(STATE);

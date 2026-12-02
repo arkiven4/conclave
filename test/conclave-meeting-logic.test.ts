@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { ActivityDetails, DelegationTree } from '../src/web/public/conclave/meeting-activity.js';
 import {
   enqueueSpeech,
   listenerReaction,
@@ -18,7 +19,15 @@ describe('live meeting tiles', () => {
     expect(tileState(meeting, 'ann', working, true, 'ann')).toMatchObject({ mood: 'needs', pose: 'needs' });
     expect(tileState(meeting, 'ann', working, false, '')).toMatchObject({ mood: 'speaking', pose: 'listening' });
     expect(tileState(meeting, 'bob', idle, false, '')).toMatchObject({ mood: 'waiting', pose: 'listening' });
-    expect(tileState(meeting, 'bob', working, false, '')).toMatchObject({ mood: 'working', pose: 'working' });
+    expect(tileState(meeting, 'bob', working, false, '')).toMatchObject({ mood: 'working', pose: 'listening' });
+    expect(tileState(meeting, 'ann', working, false, '', { active: { at: 10 } })).toMatchObject({
+      mood: 'working',
+      pose: 'working',
+    });
+    expect(tileState(meeting, 'ann', working, true, '', { active: { at: 10 } })).toMatchObject({
+      mood: 'needs',
+      pose: 'needs',
+    });
     expect(tileState(meeting, 'bob', null, false, '')).toMatchObject({ mood: 'offline' });
     expect(tileState(meeting, 'cam', idle, false, '')).toMatchObject({ mood: 'idle' });
     expect(tileState({ ...meeting, state: 'paused' }, 'ann', idle, false, '')).toMatchObject({ mood: 'idle' });
@@ -106,5 +115,49 @@ describe('enqueueSpeech cap', () => {
     expect(second).toHaveLength(40);
     expect(second[0]).toBe(first[0]);
     expect(second.at(-1)?.text).toBe('y2.');
+  });
+});
+
+describe('meeting activity details', () => {
+  type Node = { type: unknown; props: { children?: unknown; dangerouslySetInnerHTML?: unknown } };
+  function content(input: unknown): string[] {
+    if (Array.isArray(input)) return input.flatMap(content);
+    if (typeof input === 'string') return [input];
+    if (!input || typeof input !== 'object' || !('props' in input)) return [];
+    const node = input as Node;
+    expect(node.type).not.toBe('script');
+    expect(node.props.dangerouslySetInnerHTML).toBeUndefined();
+    return content(node.props.children);
+  }
+
+  it('loads the meeting module and keeps prompt, thought and command strings as text', async () => {
+    vi.stubGlobal('document', { baseURI: 'http://localhost/conclave/', body: { style: {} } });
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    vi.stubGlobal('window', { addEventListener: () => {} });
+    try {
+      expect(typeof (await import('../src/web/public/conclave/meeting.js')).MeetingPage).toBe('function');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    const prompt = '<script>prompt</script>';
+    const thought = '<img onerror="thought">';
+    const detail = '<div>command</div>';
+    expect(
+      content(
+        ActivityDetails({
+          name: 'Ann',
+          activity: { prompt, thought, calls: [{ call: 'call', name: 'Bash', detail }] },
+        })
+      )
+    ).toEqual(expect.arrayContaining([prompt, thought, detail]));
+  });
+
+  it('renders a cycle of delegations once per edge', () => {
+    const tasks = [
+      { from: 'Ann', to: 'Bob', state: 'done' },
+      { from: 'Bob', to: 'Ann', state: 'running' },
+    ];
+    const text = content(DelegationTree({ tasks, name: (id: string) => id })).join(' ');
+    expect(text).toMatch(/Ann.*Bob.*done.*Ann.*running/);
   });
 });

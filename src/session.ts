@@ -600,6 +600,7 @@ export class Session extends EventEmitter {
   private _wireActivityAt: number;
   private _wireActivitySettleUntil: number;
   private _claudeSessionId: string | null = null;
+  activityConversationId?: string;
   // Set only when the id came from the CLI's own UserPromptSubmit/Stop hook
   // payload, keyed on this pane's $CONCLAVE_SESSION_ID. That binding is a fact,
   // not a correlation: it never consults cwd, so a sibling pane on the same
@@ -1844,6 +1845,11 @@ export class Session extends EventEmitter {
     this._contextReport = report;
     this._autoOps.checkAutoCompact();
     this._autoOps.checkAutoClear();
+  }
+
+  get contextUsedPercent(): number | undefined {
+    const report = this._contextReport;
+    return report?.windowSize ? Math.min(100, (100 * report.tokens) / report.windowSize) : undefined;
   }
 
   /** Prompt-cache keep-warm opt-in; undefined means the app-wide default applies. */

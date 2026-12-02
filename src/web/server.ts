@@ -358,6 +358,12 @@ import { stripAnsi as stripAnsiText } from '../utils/index.js';
 import { startCuratorScheduler, stopCuratorScheduler } from '../agents/learning.js';
 import { createChatService } from './chat-service.js';
 import { registerChatRoutes } from './routes/chat-routes.js';
+import { readingsFromPlanUsage } from '../agents/usage-monitor.js';
+import { listTasks as listAgentTasks } from '../agents/task-store.js';
+import { createMeetingActivity } from './meeting-activity.js';
+import { isActivityFormat, resolveActivitySource } from './meeting-activity-readers.js';
+import { getMeeting } from '../agents/meeting-store.js';
+import { getWorkspace } from '../agents/workspace-store.js';
 import { createMeetingService } from './meeting-service.js';
 import { refreshCliMcpAllow } from '../agents/cli-mcp.js';
 import { enabledCliIds } from '../config/cli-registry/index.js';
@@ -1682,7 +1688,67 @@ export class WebServer extends EventEmitter {
         },
       });
       void meetings.recover().catch((e) => console.warn('[meetings] recover:', e));
-      registerMeetingRoutes(this.app, meetings, (e) => this.broadcast(SseEvent.MeetingReaction, e));
+      const meetingViewer = (viewer: { clientId: string; username: string | null }) => {
+        if (isMultiUserMode() !== (viewer.username !== null)) return;
+        return this.sse.meetingViewer(viewer.clientId, viewer.username);
+      };
+      const activity = createMeetingActivity({
+        meeting: getMeeting,
+        workspace: getWorkspace,
+        tasks: listAgentTasks,
+        connected: (viewer) => !!meetingViewer(viewer),
+        authorize: async ({ username }) => {
+          if (username === null) return !isMultiUserMode();
+          const user = await findUser(username).catch(() => undefined);
+          return user?.role === 'admin' && !user.disabled && !user.mustChangePassword;
+        },
+        send: (viewer, payload) => {
+          const reply = meetingViewer(viewer);
+          if (reply) this.sse.sendMeetingActivity(reply, payload);
+        },
+        session: (ws, agent) => {
+          const id = chat.sessionOf(ws.id, agent);
+          const s = id && this.sessions.get(id);
+          if (!s || s.remote || s.docker || s.adopt || s.paneExit) return;
+          const format = getCli(s.mode)?.capabilities.transcript;
+          if (!isActivityFormat(format)) return;
+          const conversation =
+            format === 'claude-jsonl'
+              ? s.claudeSessionIdIsFirstHand
+                ? (s.claudeSessionId ?? s.id)
+                : s.id
+              : s.activityConversationId;
+          const env = s.getEnvOverridesForPersist();
+          const plan =
+            !s.customModel &&
+            !env?.CLAUDE_CONFIG_DIR &&
+            !env?.CODEX_HOME &&
+            !env?.COPILOT_HOME &&
+            [...readingsFromPlanUsage(getLatestPlanUsage(), Date.now()), ...rt.monitor.list()].find(
+              (r) => r.source === s.mode && r.tier === 'subscription'
+            );
+          return {
+            id: s.id,
+            identity: s.id + ':' + (conversation ?? ''),
+            busy: s.isWorking,
+            model: s.displayModel?.model,
+            context: s.contextUsedPercent,
+            planRemaining: plan ? plan.remainingPct : undefined,
+            needsApproval:
+              s.screenBlocked || approvalInbox.listPending().some((a) => a.sessionId === s.id && a.kind !== 'idle'),
+            resolve: () =>
+              resolveActivitySource({
+                id: s.id,
+                format,
+                conversation,
+                cwd: s.workingDir,
+                createdAt: s.createdAt,
+                env,
+              }),
+          };
+        },
+      });
+      registerMeetingRoutes(this.app, meetings, (e) => this.broadcast(SseEvent.MeetingReaction, e), activity);
       // Support agent (BRAINSTORM W): changes Conclave's own source in a worktree; live only on Apply.
       {
         const repo = findRepoRoot();
@@ -3741,7 +3807,13 @@ export class WebServer extends EventEmitter {
   private async discordFullText(session: Session): Promise<{ text: string; version?: string } | undefined> {
     if (!this.lastResponseFor) return undefined;
     // A CLI with a transcript reader, or whose pane the viewer segments into turns; a shell has neither.
-    if (getCli(session.mode)?.capabilities.transcript === 'none' && !isExternalCliTranscriptMode(session.mode)) {
+    const format = getCli(session.mode)?.capabilities.transcript;
+    if (
+      (!format ||
+        format === 'none' ||
+        (isActivityFormat(format) && format !== 'claude-jsonl' && format !== 'codex-rollout')) &&
+      !isExternalCliTranscriptMode(session.mode)
+    ) {
       return undefined;
     }
     const r = await this.lastResponseFor(session);

@@ -12,6 +12,7 @@
  * - POST /api/meetings/:mid/share                     { agentId? } (user; none clears the stage)
  * - POST /api/meetings/:mid/next                      { agentId } (user; who speaks next this round)
  * - POST /api/meetings/:mid/react                     { emoji } (user; transient)
+ * - POST /api/meetings/:mid/activity                   { clientId, open } (user; room lease)
  * - POST /api/meetings/:mid/mode                       { mode } (user; from the next round)
  * - POST /api/agents/self/meeting/say                 { text?, pass?, summary? } (agent)
  * - POST /api/agents/self/meeting/next                { agentId } (moderator)
@@ -27,12 +28,15 @@ import { ORG_ROOT } from '../../agents/org-store.js';
 import { getWorkspace } from '../../agents/workspace-store.js';
 import { ApiErrorCode, createErrorResponse } from '../../types/api.js';
 import { StaleExpirationMap } from '../../utils/stale-expiration-map.js';
+import { isMultiUserMode } from '../../config/multiuser.js';
+import type { MeetingActivity } from '../meeting-activity.js';
 import type { MeetingService } from '../meeting-service.js';
 import { agentErrorReply, agentGate } from './agent-routes.js';
 import { asker, humanOnly } from './agent-org-routes.js';
 
 const ReactionSchema = z.object({ emoji: z.enum(['👍', '👏', '❤️', '😂', '🎉', '👀']) }).strict();
-const ReactionParams = z.object({ mid: z.string().regex(MEETING_ID_PATTERN) });
+const ActivitySchema = z.object({ clientId: z.string().uuid(), open: z.boolean() }).strict();
+const MeetingParams = z.object({ mid: z.string().regex(MEETING_ID_PATTERN) });
 const agentIdSchema = z.string().regex(AGENT_ID_PATTERN);
 const InstructSchema = z.object({ text: z.string().trim().min(1).max(4000), to: agentIdSchema.optional() }).strict();
 const WhoSchema = z.object({ agentId: agentIdSchema }).strict();
@@ -51,7 +55,8 @@ const EndSchema = z
 export function registerMeetingRoutes(
   app: FastifyInstance,
   meetings: MeetingService,
-  broadcastReaction: (reaction: { mid: string; emoji: string }) => void
+  broadcastReaction: (reaction: { mid: string; emoji: string }) => void,
+  activity: MeetingActivity
 ): void {
   type W = { Params: { id: string } };
   type M = { Params: { mid: string; action?: string } };
@@ -103,6 +108,21 @@ export function registerMeetingRoutes(
     })
   );
 
+  app.addHook('onClose', async () => activity.close());
+  app.post<M>(
+    '/api/meetings/:mid/activity',
+    handle(async (req: FastifyRequest<M>) => {
+      humanOnly(req, 'opens meeting activity');
+      const { mid } = MeetingParams.parse(req.params);
+      const { clientId, open } = ActivitySchema.parse(req.body);
+      const m = await getMeeting(mid);
+      if (!m || !(await getWorkspace(m.workspace))) throw new AgentStoreError('Meeting not found', 'not_found');
+      const multiUser = isMultiUserMode();
+      if (multiUser && !req.authUser) throw new AgentStoreError('Sign in to open meeting activity', 'forbidden');
+      return activity.lease(m, { clientId, username: multiUser ? (req.authUser?.username ?? null) : null }, open);
+    })
+  );
+
   const reactions = new StaleExpirationMap<string, true>({ ttlMs: 1000, refreshOnGet: false });
   app.addHook('onClose', async () => reactions.dispose());
 
@@ -110,7 +130,7 @@ export function registerMeetingRoutes(
     if (!agentGate(req, reply)) return;
     try {
       humanOnly(req, 'reacts in meetings');
-      const { mid } = ReactionParams.parse(req.params);
+      const { mid } = MeetingParams.parse(req.params);
       const { emoji } = ReactionSchema.parse(req.body);
       const m = await getMeeting(mid);
       if (!m) throw new AgentStoreError('Meeting not found', 'not_found');

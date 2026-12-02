@@ -2,6 +2,19 @@
 
 const listeners = new Map(); // name -> Set<fn>
 const handlers = new Map(); // name -> the one EventSource listener for it
+const random = crypto.getRandomValues(new Uint8Array(16));
+random[6] = (random[6] & 0x0f) | 0x40;
+random[8] = (random[8] & 0x3f) | 0x80;
+const hex = Array.from(random, (byte) => byte.toString(16).padStart(2, '0')).join('');
+export const eventClientId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+const connectionListeners = new Set();
+
+export function onEventConnection(fn) {
+  connectionListeners.add(fn);
+  fn(es?.readyState === EventSource.OPEN);
+  return () => connectionListeners.delete(fn);
+}
+
 let es = null;
 let retry = null;
 let onState = () => {};
@@ -24,11 +37,15 @@ function handler(name) {
 export function connectEvents(stateFn) {
   onState = stateFn;
   const open = () => {
-    es = new EventSource('api/events');
+    es = new EventSource('api/events?clientId=' + eventClientId);
     for (const name of listeners.keys()) es.addEventListener(name, handler(name));
-    es.onopen = () => onState('live');
+    es.onopen = () => {
+      onState('live');
+      for (const fn of connectionListeners) fn(true);
+    };
     es.onerror = () => {
       onState('offline');
+      for (const fn of connectionListeners) fn(false);
       es.close();
       retry = setTimeout(open, 3000);
     };

@@ -8,11 +8,12 @@
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { getCli } from '../config/cli-registry/index.js';
-import { agentStopHookCommand } from '../hooks-config.js';
+import { agentConversationHookCommand, agentStopHookCommand } from '../hooks-config.js';
 import { writeFileAtomic } from './agent-store.js';
 
 export const AGY_HOOK_NAME = 'conclave-turn-end';
 export const OPENCODE_PLUGIN_FILE = 'conclave-turn-end.js';
+export const COPILOT_ACTIVITY_HOOK_FILE = 'conclave-meeting-activity.json';
 const PLUGIN_MARKER = '// conclave-turn-end (written by Conclave Conclave; safe to delete)';
 
 /** lstat every component below `root`: false when any existing one is not a plain directory. */
@@ -29,8 +30,20 @@ export function opencodePluginSource(): string {
   return `${PLUGIN_MARKER}
 import { spawn } from "node:child_process";
 const CMD = ${JSON.stringify(agentStopHookCommand())};
+const IDENTITY = ${JSON.stringify(agentConversationHookCommand())};
+let last;
+function report(sessionId) {
+  if (!process.env.CONCLAVE_SESSION_ID || !sessionId || last === sessionId) return;
+  last = sessionId;
+  const p = spawn("sh", ["-c", IDENTITY], { stdio: ["pipe", "ignore", "ignore"] });
+  p.on("error", () => { if (last === sessionId) last = undefined; });
+  p.stdin.on("error", () => {});
+  p.stdin.end(JSON.stringify({ sessionId }));
+}
 export const ConclaveTurnEnd = async () => ({
+  "chat.message": async ({ sessionID }) => report(sessionID),
   event: async ({ event }) => {
+    if (event.type === "session.created" && !event.properties?.info?.parentID) report(event.properties?.info?.id);
     if (event.type !== "session.idle" || !process.env.CONCLAVE_SESSION_ID) return;
     const p = spawn("sh", ["-c", CMD], { stdio: ["pipe", "ignore", "ignore"] });
     p.stdin.end("{}");
@@ -53,9 +66,13 @@ async function ensureAgyHook(workingDir: string): Promise<boolean> {
     } catch {
       return false; // never rewrite a file we cannot read back
     }
-    if (Object.hasOwn(doc, AGY_HOOK_NAME)) return true;
   }
-  doc[AGY_HOOK_NAME] = { Stop: [{ type: 'command', command: agentStopHookCommand(), timeout: 30 }] };
+  const legacy = { Stop: [{ type: 'command', command: agentStopHookCommand(), timeout: 30 }] };
+  if (Object.hasOwn(doc, AGY_HOOK_NAME) && JSON.stringify(doc[AGY_HOOK_NAME]) !== JSON.stringify(legacy)) return true;
+  doc[AGY_HOOK_NAME] = {
+    ...legacy,
+    PreInvocation: [{ type: 'command', command: agentConversationHookCommand(), timeout: 3 }],
+  };
   await fs.mkdir(join(workingDir, '.agents'), { recursive: true });
   await writeFileAtomic(file, JSON.stringify(doc, null, 2) + '\n');
   return true;
@@ -105,9 +122,24 @@ async function ensureOpencodePlugin(workingDir: string): Promise<boolean> {
   return true;
 }
 
+async function ensureCopilotActivityHook(workingDir: string): Promise<boolean> {
+  const parts = ['.github', 'hooks'];
+  if (!(await plainDirs(workingDir, parts))) return false;
+  const path = join(workingDir, ...parts, COPILOT_ACTIVITY_HOOK_FILE);
+  const entry = { type: 'command', bash: agentConversationHookCommand(), timeoutSec: 3 };
+  const body =
+    JSON.stringify({ version: 1, hooks: { sessionStart: [entry], userPromptSubmitted: [entry] } }, null, 2) + '\n';
+  await fs.mkdir(join(workingDir, ...parts), { recursive: true });
+  if (await fs.lstat(path).catch(() => undefined)) return false;
+  await fs.writeFile(path, body, { flag: 'wx' });
+  return true;
+}
+
 /** Installs the CLI's file-based turn-end hook in `workingDir`. False = not installed (left as found). */
 export async function ensureTurnEndHook(mode: string, workingDir: string): Promise<boolean> {
-  const kind = getCli(mode)?.capabilities.agentStopHook;
+  const capabilities = getCli(mode)?.capabilities;
+  if (capabilities?.transcript === 'copilot-jsonl') return ensureCopilotActivityHook(workingDir).catch(() => false);
+  const kind = capabilities?.agentStopHook;
   if (kind === 'agy-hooks-json') return ensureAgyHook(workingDir).catch(() => false);
   if (kind === 'opencode-plugin') return ensureOpencodePlugin(workingDir).catch(() => false);
   if (kind === 'cursor-hooks-json') return ensureCursorHook(workingDir).catch(() => false);

@@ -196,6 +196,17 @@ export class SseStreamManager {
     return true;
   }
 
+  meetingViewer(clientId: string, username: string | null): FastifyReply | undefined {
+    const reply = this.sseClientsById.get(clientId);
+    if (!reply) return;
+    const user = this.sseClientIdentity.get(reply);
+    return username === null || (user?.role === 'admin' && user.username === username) ? reply : undefined;
+  }
+
+  sendMeetingActivity(reply: FastifyReply, payload: unknown): void {
+    this.sendSSEPreformatted(reply, `event: ${SseEvent.MeetingActivity}\ndata: ${JSON.stringify(payload)}\n\n`);
+  }
+
   /** Send a single SSE event to a specific client. */
   sendSSE(reply: FastifyReply, event: string, data: unknown): void {
     try {

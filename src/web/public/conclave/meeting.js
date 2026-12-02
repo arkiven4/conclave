@@ -12,6 +12,7 @@ import { BASE, link, navigate } from './router.js';
 import { agentAvatar } from './workspaces.js';
 import { APPEARANCE_KEY, appearance, meetingDefaults, useReducedMotion } from './pages.js';
 import { BREATH_MS, SETTLE_MS, enqueueSpeech, stepSpotlight, tileState, urgencyOrder } from './meeting-logic.js';
+import { ActivityDetails, ActivityTicker, DelegationTree, useMeetingActivity } from './meeting-activity.js';
 import { CharacterTile, confetti, useTileVisibility } from './meeting-motion.js';
 
 const enc = encodeURIComponent;
@@ -223,6 +224,11 @@ function Tile({
   onStage,
   onNote,
   onPin,
+  onDetail,
+  activity,
+  waitingOn,
+  delegatedTo,
+  pageVisible,
   pinned,
   spotlight,
   tiles,
@@ -244,6 +250,19 @@ function Tile({
     tiles.current.set(a, element);
     return () => tiles.current.delete(a);
   }, [a]);
+  const failure = activity?.failure?.call;
+  const previousFailure = useRef(failure);
+  useEffect(() => {
+    const changed = previousFailure.current !== failure;
+    previousFailure.current = failure;
+    if (!changed || !failure || Date.now() - activity.failure.at > 8000 || !motion || !visible || leaving) return;
+    const frame = tile.current?.querySelector('.tile-character, .avs');
+    const shake = frame?.animate?.(
+      [{ translate: '0' }, { translate: '-4px' }, { translate: '4px' }, { translate: '-2px' }, { translate: '0' }],
+      { duration: 480, easing: 'ease-out' }
+    );
+    return () => shake?.cancel();
+  }, [failure, motion, visible, leaving]);
   const talking = speech?.by === a && speech.phase === 'line';
   const isCharacter = /^character:[a-f0-9]{64}$/.test(ag.avatar ?? '');
   const [shownThought, setShownThought] = useState(false);
@@ -268,7 +287,7 @@ function Tile({
     (!visible ? ' call-offscreen' : '')}
     style=${{ backgroundImage: tileBackground(BASE + bg) }}
     onClick=${(e) => {
-      if (!leaving && !e.target.closest('button')) onPin(a);
+      if (!leaving && !e.target.closest('button') && !window.getSelection()?.toString()) onDetail(a);
     }}
     inert=${leaving || undefined}
   >
@@ -294,7 +313,11 @@ function Tile({
         />`
       : html`<${AnimatedAvatar}
           src=${agentAvatar(ag)}
-          mood=${talking ? 'speaking' : mood === 'speaking' ? 'idle' : mood}
+          mood=${talking
+            ? 'speaking'
+            : mood === 'speaking' || (mood === 'working' && !activity?.active)
+              ? 'idle'
+              : mood}
         />`}
     ${leaving
       ? html`<span class="call-bubble">Goodbye</span><span class="call-particles" aria-hidden="true"></span>`
@@ -312,7 +335,17 @@ function Tile({
       >${thought}</span
     >`}
     <span class="tile-bar">
-      <span class="name">${ag.name}</span>
+      ${!leaving &&
+      html`<${ActivityTicker}
+        activity=${activity}
+        visible=${visible && pageVisible}
+        waiting=${waitingOn}
+        delegated=${delegatedTo}
+        stalled=${mood === 'stuck'}
+      />`}
+      <button type="button" class="name" aria-label=${'Activity for ' + ag.name} onClick=${() => onDetail(a)}>
+        ${ag.name}
+      </button>
       ${m.moderator === a && html`<span class="badge">moderator</span>`}
       <span class="spacer"></span>
       <span class=${'tile-state st-' + mood}>${leaving ? 'Leaving' : label}</span>
@@ -351,12 +384,14 @@ function Tile({
 }
 
 /** Minutes and seconds since the meeting started, ticking once a second. */
-function Elapsed({ since }) {
+function Elapsed({ since, visible }) {
   const [, tick] = useState(0);
   useEffect(() => {
+    if (!visible) return;
+    tick((x) => x + 1);
     const t = setInterval(() => tick((x) => x + 1), 1000);
     return () => clearInterval(t);
-  }, []);
+  }, [visible]);
   const s = Math.max(0, Math.round((Date.now() - since) / 1000));
   const h = Math.floor(s / 3600);
   const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
@@ -374,6 +409,8 @@ export function MeetingPage({ id, mid }) {
   const [to, setTo] = useState('');
   const [invite, setInvite] = useState('');
   const [tab, setTab] = useState('Chat');
+  const [detail, setDetail] = useState(null);
+  const detailTab = useRef(null);
   const [panel, setPanel] = useState(() => window.innerWidth > 900);
   const [focus, setFocus] = useState(false);
   const [list, setList] = useState(() => window.innerWidth > 760);
@@ -387,6 +424,7 @@ export function MeetingPage({ id, mid }) {
   const [queued, setQueued] = useState([]);
   const [speech, setSpeech] = useState(null);
   const [pageVisible, setPageVisible] = useState(() => !document.hidden);
+  const feed = useMeetingActivity(mid, m?.workspace === id && m.state !== 'ended');
   const [quality, setQuality] = useState(() => appearance().characterQuality);
   const reduced = useReducedMotion();
   const motion = !reduced && pageVisible;
@@ -435,6 +473,10 @@ export function MeetingPage({ id, mid }) {
       offReaction();
     };
   }, [mid]);
+
+  useEffect(() => {
+    if (panel && (tab === 'Activity' || tab === 'Tree')) detailTab.current?.focus();
+  }, [panel, tab, detail]);
 
   const who = m?.participants.join(',');
   useEffect(() => {
@@ -680,6 +722,11 @@ export function MeetingPage({ id, mid }) {
     if (document.activeElement?.closest('.tile, .meet-agents')) pinControl.current = document.activeElement;
     setPin({ id: a });
   };
+  const openDetail = (a) => {
+    setDetail(a);
+    setTab('Activity');
+    setPanel(true);
+  };
   const toggleTranscript = () => {
     if (panel && tab === 'Transcript') setPanel(false);
     else {
@@ -690,7 +737,14 @@ export function MeetingPage({ id, mid }) {
   const states = Object.fromEntries(
     (m ? [...m.participants, ...leavingIds] : []).map((a) => [
       a,
-      tileState(m, a, live[a], asking.has(live[a]?.sessionId), inRoom ? speech?.by : null),
+      tileState(
+        m,
+        a,
+        live[a],
+        feed.agents[a]?.needsApproval || asking.has(live[a]?.sessionId),
+        inRoom ? speech?.by : null,
+        feed.agents[a]
+      ),
     ])
   );
   const urgent = m ? urgencyOrder(m.participants, states) : [];
@@ -706,6 +760,7 @@ export function MeetingPage({ id, mid }) {
       e.metaKey ||
       (e.shiftKey && e.key !== '?') ||
       help.current?.open ||
+      target.closest?.('.meeting-activity-details, .activity-tree') ||
       target.isContentEditable ||
       target.closest?.('input, textarea, select, [role="textbox"]')
     )
@@ -756,6 +811,28 @@ export function MeetingPage({ id, mid }) {
     if (d) d.open = false;
   };
   const sideTabs = ['Chat', 'Transcript', `Decisions${m.decisions.length ? ` (${m.decisions.length})` : ''}`];
+  if (tab === 'Tree') sideTabs.push('Tree');
+  else if (detail) sideTabs.push('Activity');
+  const needs =
+    !ended &&
+    urgent
+      .filter((a) => states[a].mood === 'needs' || states[a].mood === 'stuck')
+      .map((a) => `${name(a)} · ${states[a].mood === 'needs' ? 'approval' : 'stalled'}`)
+      .join(' / ');
+  const waitingOn = (a) =>
+    m.state === 'running' && m.queue.includes(a)
+      ? m.waiting
+          .filter((id) => id !== a)
+          .map(name)
+          .join(', ')
+      : '';
+  const delegatedTo = (a) => {
+    if (ended) return '';
+    const targets = new Set(
+      feed.tasks.filter((t) => t.from === a && (t.state === 'queued' || t.state === 'running')).map((t) => name(t.to))
+    );
+    return [...targets].join(', ');
+  };
 
   return html`<div class=${'meeting' + (panel ? ' with-panel' : '') + (!pageVisible ? ' call-hidden' : '')}>
     <header class="meet-head" ref=${header}>
@@ -782,7 +859,7 @@ export function MeetingPage({ id, mid }) {
       ${m.startedAt &&
       !ended &&
       html`<span class=${'meet-pill' + (m.state === 'running' ? ' live' : '')}
-        ><span class="meet-live-dot" aria-hidden="true"></span><${Elapsed} since=${m.startedAt}
+        ><span class="meet-live-dot" aria-hidden="true"></span><${Elapsed} since=${m.startedAt} visible=${pageVisible}
       /></span>`}
       <a
         class="btn small"
@@ -791,6 +868,7 @@ export function MeetingPage({ id, mid }) {
         >Back to #${m.channel}</a
       >
     </header>
+    ${needs && html`<p class="error meet-note meet-needs" role="status"><strong>Needs you</strong> · ${needs}</p>`}
     ${err && html`<p class="error meet-note" role="alert">${err}</p>`}
     ${ended && m.endedReason && html`<p class="meta meet-note">Ended: ${m.endedReason}.</p>`}
 
@@ -877,6 +955,11 @@ export function MeetingPage({ id, mid }) {
                 pinned=${pinned === a}
                 spotlight=${spotlight === a}
                 onPin=${select}
+                onDetail=${openDetail}
+                activity=${ended ? null : feed.agents[a]}
+                pageVisible=${pageVisible}
+                waitingOn=${waitingOn(a)}
+                delegatedTo=${delegatedTo(a)}
                 quality=${reduced ? 'avatar' : quality}
                 motion=${motion}
                 speech=${inRoom ? speech : null}
@@ -905,6 +988,7 @@ export function MeetingPage({ id, mid }) {
               html`<button
                 key=${t}
                 role="tab"
+                ref=${t === 'Activity' || t === 'Tree' ? detailTab : undefined}
                 aria-selected=${tab === t.split(' ')[0]}
                 class=${tab === t.split(' ')[0] ? 'on' : ''}
                 onClick=${() => setTab(t.split(' ')[0])}
@@ -913,6 +997,17 @@ export function MeetingPage({ id, mid }) {
               </button>`
           )}
         </div>
+        ${tab === 'Activity' &&
+        detail &&
+        html`<${ActivityDetails}
+          activity=${ended && feed.agents[detail] ? { ...feed.agents[detail], active: undefined } : feed.agents[detail]}
+          name=${name(detail)}
+          visible=${pageVisible && !ended}
+          waiting=${waitingOn(detail)}
+          delegated=${delegatedTo(detail)}
+          stalled=${states[detail]?.mood === 'stuck'}
+        />`}
+        ${tab === 'Tree' && html`<${DelegationTree} tasks=${feed.tasks} name=${name} />`}
         ${tab === 'Decisions' &&
         html`<section class="meet-summary">
           ${!m.summary &&
@@ -1033,6 +1128,21 @@ export function MeetingPage({ id, mid }) {
       <div role="group" class="call-view" aria-label="Room view">
         <button class="btn small" aria-pressed=${list} onClick=${() => setList(!list)}>Agents</button>
         <button class="btn small" aria-pressed=${focus} onClick=${() => setFocus(!focus)}>Focus</button>
+        <button
+          class="btn small"
+          aria-pressed=${panel && tab === 'Tree'}
+          onClick=${() => {
+            if (panel && tab === 'Tree') {
+              setTab('Chat');
+              setPanel(false);
+            } else {
+              setTab('Tree');
+              setPanel(true);
+            }
+          }}
+        >
+          Tree
+        </button>
         <button class="btn small" aria-pressed=${panel && tab === 'Transcript'} onClick=${toggleTranscript}>
           Transcript
         </button>

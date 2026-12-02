@@ -601,6 +601,7 @@ const OPENCODE: CliEntry = {
     // Conclave review: one headless call (a local model through a Custom Model Endpoint, budget mode).
     review: { oneShot: ['run', '{prompt}'], modelArgs: ['-m', '{model}'] },
     ...agentDefaults(),
+    transcript: 'opencode-sqlite',
     ...AGENTS_DIR_SKILL,
     altScreen: 'strip-mux-and-mouse',
     echo: { policy: 'buffer', anchor: { kind: 'cursor' }, predictProfile: undefined },
@@ -1198,6 +1199,7 @@ const ANTIGRAVITY: CliEntry = {
   capabilities: {
     agentStopHook: 'agy-hooks-json',
     ...agentDefaults(),
+    transcript: 'agy-jsonl',
     ...AGENTS_DIR_SKILL,
     altScreen: 'strip-mux-only',
     echo: { policy: 'buffer', anchor: { kind: 'cursor' } },
@@ -2028,6 +2030,7 @@ const COPILOT: CliEntry = {
   },
   capabilities: {
     ...agentDefaults(),
+    transcript: 'copilot-jsonl',
     // A full-screen TUI that turns mouse tracking on itself (measured on 1.0.94: alt screen,
     // mouse reporting on). Kept, xterm reports a plain drag to the TUI instead of selecting, so
     // Auto Copy and "mark text, copy on select" silently do nothing; stripped, a drag is a local

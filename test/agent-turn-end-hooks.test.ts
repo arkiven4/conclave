@@ -1,11 +1,18 @@
 import { describe, it, expect } from 'vitest';
+import Fastify from 'fastify';
+import { registerHookEventRoutes } from '../src/web/routes/hook-event-routes.js';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { renderLaunch } from '../src/config/cli-registry/argv.js';
 import { getCli } from '../src/config/cli-registry/index.js';
-import { agentStopHookCommand } from '../src/hooks-config.js';
+import { agentConversationHookCommand, agentStopHookCommand } from '../src/hooks-config.js';
 import { writeMcpConfig } from '../src/agents/snapshot.js';
-import { ensureTurnEndHook, AGY_HOOK_NAME, OPENCODE_PLUGIN_FILE } from '../src/agents/turn-end-hooks.js';
+import {
+  ensureTurnEndHook,
+  AGY_HOOK_NAME,
+  COPILOT_ACTIVITY_HOOK_FILE,
+  OPENCODE_PLUGIN_FILE,
+} from '../src/agents/turn-end-hooks.js';
 import { resolveWaitSignals, sessionHookOptions } from '../src/web/session-wait-registry.js';
 
 const tmp = () => fs.mkdtemp(join('/tmp', 'turnend-'));
@@ -34,6 +41,13 @@ describe('agent turn-end hooks', () => {
     const doc = JSON.parse(await fs.readFile(join(dir, '.agents', 'hooks.json'), 'utf-8'));
     expect(Object.keys(doc)).toEqual(['mine', AGY_HOOK_NAME]);
     expect(doc[AGY_HOOK_NAME].Stop[0].command).toBe(agentStopHookCommand());
+    expect(doc[AGY_HOOK_NAME].PreInvocation[0].command).toBe(agentConversationHookCommand());
+    doc[AGY_HOOK_NAME] = { Stop: doc[AGY_HOOK_NAME].Stop };
+    await fs.writeFile(join(dir, '.agents', 'hooks.json'), JSON.stringify(doc));
+    await ensureTurnEndHook('antigravity', dir);
+    expect(JSON.parse(await fs.readFile(join(dir, '.agents', 'hooks.json'), 'utf-8'))[AGY_HOOK_NAME]).toHaveProperty(
+      'PreInvocation'
+    );
 
     const bad = await tmp();
     await fs.mkdir(join(bad, '.agents'));
@@ -55,6 +69,46 @@ describe('agent turn-end hooks', () => {
     expect(await ensureTurnEndHook('opencode', dir)).toBe(false);
     expect(await fs.readFile(f, 'utf-8')).toBe('user code');
     expect(await ensureTurnEndHook('claude', dir)).toBe(false); // claude has its own hooks
+  });
+
+  it('copilot: writes an identity-only hook without replacing a project file', async () => {
+    const dir = await tmp();
+    const path = join(dir, '.github', 'hooks', COPILOT_ACTIVITY_HOOK_FILE);
+    expect(await ensureTurnEndHook('copilot', dir)).toBe(true);
+    const { hooks } = JSON.parse(await fs.readFile(path, 'utf-8'));
+    expect(hooks.sessionStart[0].bash).toBe(agentConversationHookCommand());
+    expect(hooks.userPromptSubmitted[0].bash).toBe(agentConversationHookCommand());
+    await fs.writeFile(path, 'user file');
+    expect(await ensureTurnEndHook('copilot', dir)).toBe(false);
+    expect(await fs.readFile(path, 'utf-8')).toBe('user file');
+  });
+
+  it('binds a local managed pane to the conversation reported by its hook', async () => {
+    const id = 'meeting-hook-pane';
+    const pane = { mode: 'antigravity', activityConversationId: undefined, remote: false };
+    const app = Fastify();
+    const ctx = { sessions: new Map([[id, pane]]) };
+    registerHookEventRoutes(app, ctx as unknown as Parameters<typeof registerHookEventRoutes>[1]);
+    const report = (conversationId: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/hook-event',
+        payload: { event: 'prompt_submitted', sessionId: id, data: { meetingConversation: { conversationId } } },
+      });
+    try {
+      await report('no-agent-config');
+      expect(pane.activityConversationId).toBeUndefined();
+      await writeMcpConfig(id);
+      await report('../bad-id');
+      expect(pane.activityConversationId).toBeUndefined();
+      expect((await report('exact-conversation-id')).statusCode).toBe(200);
+      expect(pane.activityConversationId).toBe('exact-conversation-id');
+      pane.remote = true;
+      await report('remote-conversation');
+      expect(pane.activityConversationId).toBe('exact-conversation-id');
+    } finally {
+      await app.close();
+    }
   });
 
   it('wait until=stop opens only for agent sessions of a hook CLI', async () => {

@@ -67,6 +67,7 @@ const dshSeqBySession = new Map<string, { seq: number; at: number }>();
 const DSH_SEQ_STALE_WINDOW_MS = 60_000;
 const DSH_SEQ_MAX_SESSIONS = 500;
 
+import { existingMcpConfigPath } from '../../agents/snapshot.js';
 import { onAgentHookEvent, reviewSessionOf } from '../../agents/review.js';
 
 export function registerHookEventRoutes(
@@ -75,8 +76,33 @@ export function registerHookEventRoutes(
 ): void {
   app.post('/api/hook-event', async (req, reply) => {
     const { event, sessionId, data } = parseBody(HookEventSchema, req.body);
-    if (!ctx.sessions.has(sessionId)) {
+    const sessionForHook = ctx.sessions.get(sessionId);
+    if (!sessionForHook) {
       return createErrorResponse(ApiErrorCode.NOT_FOUND, 'Session not found');
+    }
+
+    if (data && Object.hasOwn(data, 'meetingConversation')) {
+      const identity = data.meetingConversation;
+      const format = getCli(sessionForHook.mode)?.capabilities.transcript;
+      if (
+        event === 'prompt_submitted' &&
+        identity &&
+        typeof identity === 'object' &&
+        !sessionForHook.remote &&
+        !sessionForHook.docker &&
+        !sessionForHook.adopt &&
+        existingMcpConfigPath(sessionId)
+      ) {
+        const payload = identity as Record<string, unknown>;
+        const id =
+          format === 'agy-jsonl'
+            ? payload.conversationId
+            : format === 'opencode-sqlite' || format === 'copilot-jsonl'
+              ? payload.sessionId
+              : undefined;
+        if (typeof id === 'string' && /^[a-z\d][a-z\d_-]{0,127}$/i.test(id)) sessionForHook.activityConversationId = id;
+      }
+      return {};
     }
 
     // DeepSeek status-bridge ordering: drop a stale retried report (see

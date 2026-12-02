@@ -514,6 +514,8 @@ export const ChatRead = 'chat:read' as const;
 export const Conclaveing = 'agent:meeting' as const;
 /** Conclave: a transient reaction in a meeting (`{ mid, emoji }`). */
 export const MeetingReaction = 'agent:meetingReaction' as const;
+/** Conclave: activity for a leased meeting, sent only to its viewers. */
+export const MeetingActivity = 'agent:meetingActivity' as const;
 
 // ─── Namespace Re-export ─────────────────────────────────────────────────────
 
@@ -749,4 +751,5 @@ export const SseEvent = {
   ChatRead,
   Conclaveing,
   MeetingReaction,
+  MeetingActivity,
 } as const;

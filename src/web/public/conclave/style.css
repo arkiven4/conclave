@@ -6757,3 +6757,131 @@ span.dot {
     column-gap: 8px;
   }
 }
+
+.meet-needs {
+  padding-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.tile-bar:has(.tile-activity) {
+  flex-wrap: wrap;
+}
+.tile-bar .name {
+  color: inherit;
+  border: 0;
+  font-family: inherit;
+  min-height: 28px;
+  cursor: pointer;
+}
+.tile-bar .name:hover {
+  text-decoration: underline;
+}
+.tile-bar .name:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+.tile-activity {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 0 0 100%;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.82);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.25;
+  text-align: start;
+}
+.activity-line,
+.activity-metrics {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.activity-metrics {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.activity-line > span,
+.activity-usage,
+.activity-badges {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.activity-line > .activity-duration {
+  flex: none;
+  margin-inline-start: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.activity-context {
+  white-space: nowrap;
+}
+.activity-context meter {
+  width: 25px;
+  vertical-align: middle;
+}
+.activity-pass,
+.activity-fail {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.activity-pass i,
+.activity-fail i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.activity-fail i {
+  background: var(--error);
+}
+.tile:has(.tile-activity).speaking .call-bubble {
+  bottom: 94px;
+}
+.gallery.small .tile-activity,
+.gallery.call-focus .tile:not(.spotlight) .tile-activity {
+  max-height: 49px;
+  overflow: hidden;
+}
+.meeting-activity-details,
+.activity-tree {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.activity-calls {
+  padding-inline-start: 22px;
+}
+.activity-calls > li {
+  margin-block-end: 8px;
+}
+.activity-tree ul ul {
+  padding-inline-start: min(10px, 3vw);
+}
+
+.meeting-activity-details .tile-activity {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.meeting-activity-details :is(.activity-line > span:first-child, .activity-usage, .activity-badges) {
+  white-space: normal;
+}
+.tile-activity {
+  grid-template-columns: minmax(0, 1fr);
+}
+.activity-usage {
+  max-width: 100%;
+}
+.activity-calls .meta {
+  margin-inline-start: 6px;
+}
+@container (max-width: 480px) {
+  .tile .activity-metrics {
+    display: none;
+  }
+}

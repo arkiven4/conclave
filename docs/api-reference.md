@@ -188,6 +188,24 @@ The route is for human users and requires admin access in multi-user mode. It re
 Reactions are transient. A second reaction from the same IP within one second returns
 `429 RATE_LIMITED`. A reaction to an ended meeting returns `409 CONFLICT`.
 
+## Meeting activity
+
+`POST /api/meetings/:mid/activity` accepts `{ clientId, open }`. Use a UUID for
+`clientId` and pass that same ID to `GET /api/events?clientId=<uuid>`. The route is for human
+users and requires admin access in multi-user mode, like the meeting controls.
+
+With `open: true`, the route opens or renews a 45-second room lease and returns
+`{ success: true, data: { mid, agents, tasks } }`. It returns `data: null` when there is no eligible
+connected stream or the meeting has ended. Send `open: false` to release it and receive `data: null`.
+The server drops disconnected leases and stops local reads when the last lease closes or expires.
+
+The `agent:meetingActivity` SSE event uses the same payload. Its `agents` map contains only changed
+entries, using `null` to remove an entry. Each agent carries a bounded list of timestamped `say`, `tool`,
+`result` and `usage` events plus the latest call, usage and status summaries when available.
+`tasks` is the current list of recent or open workspace delegations involving a meeting participant.
+Only that room's leased streams receive the event. Remote and Docker sessions use their existing
+state with no transcript activity.
+
 ## Agent characters
 
 These endpoints use the same access rules as agent profiles. In multi-user mode

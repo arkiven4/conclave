@@ -263,27 +263,51 @@ function parseLastPrompt(tail: string): string | undefined {
 }
 
 /** Every rollout file under `sessions/`, newest first. */
-async function listRollouts(root: string): Promise<Array<{ path: string; mtimeMs: number; size: number }>> {
+async function listRollouts(
+  root: string,
+  since?: number
+): Promise<Array<{ path: string; mtimeMs: number; size: number }>> {
   const files: Array<{ path: string; mtimeMs: number; size: number }> = [];
-  const walk = async (dir: string, depth: number): Promise<void> => {
+  const earliest = since === undefined ? undefined : new Date(since - 86_400_000);
+  const from =
+    earliest &&
+    [earliest.getFullYear(), earliest.getMonth() + 1, earliest.getDate()]
+      .map((n) => String(n).padStart(2, '0'))
+      .join('/');
+  const walk = async (dir: string, depth: number, date = ''): Promise<void> => {
     if (depth > MAX_WALK_DEPTH) return;
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => null);
     if (!entries) return;
     for (const entry of entries) {
       const full = join(dir, entry.name);
       if (entry.isDirectory()) {
-        await walk(full, depth + 1);
+        const nextDate = date ? `${date}/${entry.name}` : entry.name;
+        if (from && (depth >= 3 || nextDate < from.slice(0, nextDate.length))) continue;
+        await walk(full, depth + 1, nextDate);
         continue;
       }
       if (!entry.isFile() || !entry.name.endsWith('.jsonl')) continue;
       const st = await stat(full).catch(() => null);
-      if (!st || st.size < MIN_ROLLOUT_BYTES) continue;
+      if (!st || st.size < (since === undefined ? MIN_ROLLOUT_BYTES : 1) || (since !== undefined && st.mtimeMs < since))
+        continue;
       files.push({ path: full, mtimeMs: st.mtimeMs, size: st.size });
     }
   };
   await walk(root, 0);
   files.sort((a, b) => b.mtimeMs - a.mtimeMs);
   return files;
+}
+
+/** Find the pane's own rollout, without preview reads or choosing a sibling by cwd. */
+export async function findLiveCodexRollout(root: string, sessionId: string, cwd: string, since: number) {
+  const files = await listRollouts(root, since);
+  for (const file of files.slice(0, MAX_ROLLOUTS)) {
+    const identity = identityCache.get(file.path) ?? parseIdentity(await readHead(file.path, HEAD_BYTES));
+    if (shouldCacheIdentity(identity, file.size)) identityCache.set(file.path, identity);
+    if (identity.originator === `conclave_${sessionId}` && identity.cwd === cwd && identity.threadSource !== 'subagent')
+      return file.path;
+  }
+  return null;
 }
 
 /**

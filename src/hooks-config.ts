@@ -421,6 +421,18 @@ export function agentStopHookCommand(): string {
   );
 }
 
+export function agentConversationHookCommand(): string {
+  return (
+    `[ -n "$CONCLAVE_SESSION_ID" ] && [ -n "$CONCLAVE_API_URL" ] || { echo '{}'; exit 0; }; ` +
+    `DATA=$(cat); [ -n "$DATA" ] || DATA='{}'; ` +
+    `printf '{"event":"prompt_submitted","sessionId":"%s","data":{"meetingConversation":%s}}' "$CONCLAVE_SESSION_ID" "$DATA" | ` +
+    `curl -sk --max-time 2 -o /dev/null -X POST "$CONCLAVE_API_URL/api/hook-event" ` +
+    `-H 'Content-Type: application/json' ` +
+    `-H "X-Conclave-Hook-Secret: $(cat "$CONCLAVE_HOOK_SECRET_FILE" 2>/dev/null)" ` +
+    `--data @- 2>/dev/null; echo '{}'`
+  );
+}
+
 export function generateHooksConfig(): { hooks: Record<string, unknown[]> } {
   // Read Claude Code's stdin JSON and forward it as the data field.
   // Falls back to empty object if stdin is unavailable or malformed.
