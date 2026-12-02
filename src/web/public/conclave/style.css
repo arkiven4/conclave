@@ -6598,7 +6598,7 @@ span.dot {
 .tile:has(.tile-character) {
   aspect-ratio: 1.3;
 }
-.tile:has(.tile-character) .tile-state:is(.st-idle, .st-done, .st-rest, .st-waiting) {
+.tile:has(.tile-character) .tile-state:is(.st-idle, .st-done, .st-rest, .st-waiting, .st-stuck) {
   background: rgb(0 0 0 / 0.6);
 }
 .tile:has(.tile-character) .tile-doing {
@@ -6961,4 +6961,142 @@ span.dot {
   padding: 0;
   border: 0;
   background: none;
+}
+
+.replaying .meet-note {
+  padding-bottom: 6px;
+}
+.replaying .gallery *,
+.replaying .gallery *::before,
+.replaying .gallery *::after {
+  animation: none;
+  transition: none;
+}
+.replaying .meet-bar-mid {
+  grid-column: 1 / -1;
+  justify-self: stretch;
+  overflow: visible;
+}
+.replay-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 640px);
+  min-width: 0;
+  margin-inline: auto;
+}
+.replay-position {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.replay-position input {
+  flex: 1 1 130px;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.replay-position span {
+  white-space: nowrap;
+}
+.replay-controls select,
+.replay-search input {
+  min-height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.replay-panel {
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.replay-panel h3 {
+  margin: 4px 0 8px;
+}
+.replay-lane {
+  display: grid;
+  grid-template-columns: minmax(75px, 2fr) 3fr;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 4px;
+  font-size: 13px;
+}
+.replay-track {
+  position: relative;
+  height: 2px;
+  background: var(--border-strong);
+}
+.replay-track i {
+  position: absolute;
+  top: -3px;
+  width: 4px;
+  height: 8px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: var(--accent);
+}
+.replay-track::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: var(--replay-position, 0%);
+  width: 2px;
+  height: 10px;
+  background: var(--text);
+}
+.replay-track i.failed {
+  background: var(--error);
+}
+.replay-search {
+  display: flex;
+  gap: 6px;
+  margin-block: 10px;
+}
+.replay-search input {
+  flex: 1;
+  min-width: 0;
+}
+.replay-turns {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.replay-turns li + li {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.replay-turns p {
+  margin: 4px 0 8px;
+}
+@media (max-width: 760px) {
+  .replaying .meet-head {
+    padding-inline: 12px;
+  }
+  .replaying .meet-head .btn.small {
+    display: inline-flex;
+    flex: none;
+  }
+  .replaying .meet-main {
+    min-height: 0;
+  }
+  .replaying .meet-chat {
+    flex: 0 0 45%;
+  }
+}
+/* Two agents sit side by side when both side panels are open. */
+@container (min-width: 480px) {
+  .gallery.n2:not(.small, .call-focus) .tile {
+    flex-basis: min(460px, calc(50cqw - 12px));
+  }
 }

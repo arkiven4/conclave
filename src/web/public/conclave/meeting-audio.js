@@ -195,7 +195,7 @@ export function createMeetingAudio() {
       if (document.hidden) park();
       else claim();
     },
-    say(line, preferred, done) {
+    say(line, preferred, done, rate = 1) {
       stopVoice();
       if (ended || !ready()) return false;
       lineBy = line.by;
@@ -207,6 +207,7 @@ export function createMeetingAudio() {
           utterance.voice = selected;
           utterance.lang = selected.lang;
           utterance.volume = prefs.volume;
+          utterance.rate = rate;
           let wordAt = -Infinity;
           const finish = () => {
             voice = undefined;

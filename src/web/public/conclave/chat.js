@@ -4025,10 +4025,17 @@ export function ChatPage({ id, channel, me, shell, view }) {
                   </button>`}
               <//>`
           )}
-          ${meetings.length > 0 &&
+          ${(meetings.length > 0 || me?.role === 'admin') &&
           !unreadsOnly &&
           html`<${Section} label="Meetings">
             <ul class="side-list">
+              ${me?.role === 'admin' &&
+              shown('Demo meeting') &&
+              html`<li>
+                <a href=${`${BASE}w/${enc(id)}/m/demo`} onClick=${link(`/w/${enc(id)}/m/demo`)}>
+                  <span class="hash" aria-hidden="true">◷</span><span class="grow">Demo meeting</span>
+                </a>
+              </li>`}
               ${meetings
                 .filter((mt) => shown(mt.topic))
                 .slice(0, 8)

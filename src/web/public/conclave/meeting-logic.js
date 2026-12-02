@@ -82,21 +82,20 @@ export const SETTLE_MS = 400;
 /** At most this many bubbles wait, so speech never falls minutes behind the transcript. */
 const MAX_QUEUED = 40;
 
+export function speechLines(turn) {
+  if (turn.pass || turn.skipped) return [];
+  const lines = splitSpeech(turn.text);
+  return lines.map((text, i) => ({
+    by: turn.by,
+    text,
+    breath: i === 0,
+    settle: i === lines.length - 1,
+    ms: Math.max(1100, Math.min(6200, text.length * 55)),
+  }));
+}
+
 export function enqueueSpeech(queue, turns, participants) {
-  const next = [
-    ...queue,
-    ...turns.flatMap((turn) => {
-      if (turn.pass || turn.skipped || !participants.includes(turn.by)) return [];
-      const lines = splitSpeech(turn.text);
-      return lines.map((text, i) => ({
-        by: turn.by,
-        text,
-        breath: i === 0,
-        settle: i === lines.length - 1,
-        ms: Math.max(1100, Math.min(6200, text.length * 55)),
-      }));
-    }),
-  ];
+  const next = [...queue, ...turns.filter((turn) => participants.includes(turn.by)).flatMap(speechLines)];
   return queue.length && next.length > MAX_QUEUED
     ? [next[0], ...next.slice(1 - MAX_QUEUED)]
     : next.slice(0, MAX_QUEUED);

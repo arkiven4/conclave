@@ -244,7 +244,9 @@ function App() {
     // /w/<id>/m/<meeting> a meeting room.
     const [wid, kind, ch] = path.slice(3).split('/').map(decodeURIComponent);
     page =
-      kind === 'm' && ch ? html`<${MeetingPage} key=${ch} id=${wid} mid=${ch} language=${profile.language} />` : null;
+      kind === 'm' && ch && (ch !== 'demo' || boot.me.role === 'admin')
+        ? html`<${MeetingPage} key=${`${wid}/${ch}`} id=${wid} mid=${ch} language=${profile.language} />`
+        : null;
     // The chat brings its own global header and workspace bar, so it skips the top bar.
     if (!page)
       return html`<${ChatPage}

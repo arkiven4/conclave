@@ -127,7 +127,8 @@ it('waits for a trusted gesture and the window lock, then cancels on hide, mute,
   another.configure(next);
   another.gesture({ isTrusted: true });
   const fourth = grant();
-  another.say(line, 'en-US', done);
+  another.say(line, 'en-US', done, 4);
+  expect(synth.speak).toHaveBeenLastCalledWith(expect.objectContaining({ rate: 4 }));
   another.destroy();
   await fourth;
   expect(synth.cancel).toHaveBeenCalledTimes(4);

@@ -23,11 +23,7 @@ const inset = (g, P, s) =>
   s && g.drawImage(P.img, s[0] + 2, s[1] + 2, s[2] - 4, s[3] - 4, s[4] + 2, s[5] + 2, s[2] - 4, s[3] - 4);
 const PIV = [S / 2, S * 0.555];
 function draw(a, now, dt) {
-  const P = a.P,
-    g = a.g,
-    s = now / 1000,
-    w = ((s + a.ph) / a.bp) * 6.283,
-    br = Math.sin(w);
+  const s = now / 1000;
   if (a.typeAt && now >= a.typeAt) {
     a.typeAt = 0;
     a.want = ['type', 'type'];
@@ -113,6 +109,13 @@ function draw(a, now, dt) {
     }
     if (m.k && m.f >= TR && m.k !== a.want[i]) m.f = Math.min(m.f, TR);
   });
+  paint(a, now, ev, hop);
+}
+
+function paint(a, now, ev, hop) {
+  const { P, g } = a;
+  const s = now / 1000;
+  const br = Math.sin(((s + a.ph) / a.bp) * 6.283);
   const arm = (i) => {
     const m = a.arm[i];
     if (!m.k) return P.arm[i].rest[0];
@@ -209,7 +212,7 @@ function draw(a, now, dt) {
     g.drawImage(P.img, L[0], L[1], L[2], L[3], L[4], L[5] + L[3] - hgt, L[2], hgt);
     g.globalAlpha = 1;
   }
-  if (a.base === 'done') {
+  if (a.base === 'done' && now - a.sparkT < 2600) {
     const q = (now - a.sparkT) / 1000;
     for (let j = 0; j < 10; j++) {
       const an = j * 0.628,
@@ -230,6 +233,18 @@ function draw(a, now, dt) {
       g.restore();
     }
   }
+}
+
+function drawReplay(a, time, pose, cue) {
+  const line = cue?.phase === 'line';
+  const talkingFor = line ? Math.max(0, time - cue.at) : 0;
+  const phase = (time + a.ph * 1000) % 4700;
+  a.base = pose;
+  a.mo = line ? [1, 3, 2, 0][Math.floor(talkingFor / 185) % 4] : pose === 'done' ? 3 : 0;
+  a.arm[1].k = line ? 'talk' : '';
+  a.arm[1].f = (talkingFor / 1000) * 16;
+  a.py.v = cue?.phase === 'breath' ? Math.sin((Math.PI * Math.max(0, time - cue.at)) / (cue.end - cue.at)) * 3 : 0;
+  paint(a, time, phase < 120 ? 'x' : pose === 'done' ? 'y' : 'c', 0);
 }
 
 export function drawStill(g, layout, img, room) {
@@ -322,7 +337,10 @@ const loadImage = async (url) => {
   return img;
 };
 
-export async function create(canvas, { assets, layout, recipe, quality, signal, paused = false, onError, mouthLevel }) {
+export async function create(
+  canvas,
+  { assets, layout, recipe, quality, signal, paused = false, onError, mouthLevel, replaySeed }
+) {
   const g = canvas.getContext('2d');
   if (!g) throw new Error('Character preview needs Canvas 2D.');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -358,8 +376,8 @@ export async function create(canvas, { assets, layout, recipe, quality, signal, 
     gap: 1000 / QUALITY[quality],
     last: now,
     next: now,
-    bp: rnd(4, 5.4),
-    ph: rnd(0, 5),
+    bp: replaySeed === undefined ? rnd(4, 5.4) : 4 + (replaySeed % 1400) / 1000,
+    ph: replaySeed === undefined ? rnd(0, 5) : (replaySeed % 5000) / 1000,
     roll: new Sp(0, 55, 9),
     yaw: new Sp(0, 70, 14),
     py: new Sp(0, 120, 14),
@@ -406,7 +424,7 @@ export async function create(canvas, { assets, layout, recipe, quality, signal, 
     if (motion.matches) {
       stop();
       drawStill(g, layout, img, room);
-    } else if (!paused && !signal?.aborted) {
+    } else if (replaySeed === undefined && !paused && !signal?.aborted) {
       if (!players.size) document.addEventListener('visibilitychange', visibility);
       a.last = a.next = now;
       players.add(a);
@@ -419,6 +437,14 @@ export async function create(canvas, { assets, layout, recipe, quality, signal, 
     motion.addEventListener('change', onMotion);
   }
   return {
+    renderAt: (time, pose, cue) => {
+      if (document.hidden || motion.matches) return;
+      try {
+        drawReplay(a, time, pose, cue);
+      } catch {
+        a.fail();
+      }
+    },
     setState: (state) => setState(a, state),
     inhale: () => {
       a.brow.s += 5;

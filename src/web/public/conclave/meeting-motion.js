@@ -1,7 +1,7 @@
 import { html, useEffect, useLayoutEffect, useRef, useState } from './vendor/htm-preact-standalone-3.1.1.js';
 import { api } from './api.js';
 import { characterAssetUrl } from './character/assets.js';
-import { create, SIZE } from './character/player.js';
+import { create, QUALITY, SIZE } from './character/player.js';
 import { agentAvatar } from './workspaces.js';
 import { listenerReaction } from './meeting-logic.js';
 
@@ -42,6 +42,7 @@ export function CharacterTile({
   mouthLevel,
   glance,
   layout,
+  replayTime,
 }) {
   const canvas = useRef(null);
   const player = useRef(null);
@@ -55,6 +56,8 @@ export function CharacterTile({
   const lastNod = useRef(-Infinity);
   const lastBrows = useRef(-Infinity);
   const id = agent.id;
+  const replay = replayTime !== undefined;
+  const replaySeed = replay ? [...id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 0) : undefined;
 
   useEffect(() => {
     if (!seen.current || leaving) return;
@@ -98,6 +101,7 @@ export function CharacterTile({
           paused: true,
           onError: still,
           mouthLevel: () => mouthLevel(id),
+          replaySeed,
         });
         if (signal.aborted) return next.destroy();
         player.current = next;
@@ -119,27 +123,32 @@ export function CharacterTile({
       player.current?.destroy();
       player.current = null;
     };
-  }, [bundle, id, quality, leaving]);
+  }, [bundle, id, quality, leaving, replaySeed]);
 
   useLayoutEffect(() => {
     player.current?.pause(!visible);
   }, [visible, ready]);
   useLayoutEffect(() => {
-    player.current?.setState(pose);
-  }, [pose, ready]);
+    if (!replay) player.current?.setState(pose);
+  }, [pose, ready, replay]);
 
   const cue = speech?.by === id ? speech : null;
+  const frameMs = 1000 / QUALITY[quality];
+  const frameTime = replay && QUALITY[quality] ? Math.floor(replayTime / frameMs) * frameMs : 0;
+  useLayoutEffect(() => {
+    if (replay && visible && motion) player.current?.renderAt?.(frameTime, pose, cue);
+  }, [replay, frameTime, pose, cue, visible, motion, ready]);
   useLayoutEffect(() => {
     const p = player.current;
-    if (!p || !visible || !motion) return;
+    if (replay || !p || !visible || !motion) return;
     if (cue?.phase === 'breath') p.inhale();
     if (cue?.phase === 'line') p.speak();
     return () => p.hush();
-  }, [cue, visible, motion, ready]);
+  }, [cue, visible, motion, ready, replay]);
 
   useEffect(() => {
     const p = player.current;
-    if (!p || !visible || !motion || leaving) return;
+    if (replay || !p || !visible || !motion || leaving) return;
     if (!speaker || speaker === id) {
       p.lookAt();
       return;
@@ -157,16 +166,16 @@ export function CharacterTile({
       250 + Math.random() * 450
     );
     return () => clearTimeout(timer);
-  }, [speaker, visible, motion, ready, leaving, layout]);
+  }, [speaker, visible, motion, ready, leaving, layout, replay]);
 
   useEffect(() => {
-    if (glance?.id === id && visible && motion) player.current?.glance();
-  }, [glance]);
+    if (!replay && glance?.id === id && visible && motion) player.current?.glance();
+  }, [glance, replay]);
 
   const line = speech?.phase === 'line' && speech.by !== id ? speech : null;
   useEffect(() => {
     const p = player.current;
-    if (!p || !line || !visible || !motion || leaving) return;
+    if (replay || !p || !line || !visible || !motion || leaving) return;
     const reaction = listenerReaction(line.text, agent);
     if (!reaction.nod && !reaction.brows) return;
     const timer = setTimeout(
@@ -184,7 +193,7 @@ export function CharacterTile({
       250 + Math.random() * 450
     );
     return () => clearTimeout(timer);
-  }, [line, visible, motion, ready, leaving]);
+  }, [line, visible, motion, ready, leaving, replay]);
 
   const src = leaving ? agentAvatar(agent) : fallback;
   return html`<canvas
