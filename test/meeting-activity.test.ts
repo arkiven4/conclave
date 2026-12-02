@@ -9,6 +9,7 @@ import { SseStreamManager } from '../src/web/sse-stream-manager.js';
 import type { Db } from '../src/agents/conclave-db.js';
 import type { Meeting } from '../src/agents/meeting-store.js';
 import type { Workspace } from '../src/agents/workspace-store.js';
+import type { Task } from '../src/agents/task-store.js';
 import type { ActivityCall } from '../src/types/meeting-activity.js';
 import {
   createActivityReader,
@@ -57,7 +58,16 @@ describe('activity transcripts', () => {
       {
         type: 'user',
         timestamp: iso(2030),
-        message: { content: [{ type: 'tool_result', tool_use_id: 'tool1', is_error: true, content: 'Exit code 1' }] },
+        message: {
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: 'tool1',
+              is_error: true,
+              content: 'Exit code 1\npassword=\x1b[31mhunter123\x1b[0m\nTests  1 failed (1)',
+            },
+          ],
+        },
       },
     ]);
     await writeFile(path, body);
@@ -73,7 +83,17 @@ describe('activity transcripts', () => {
       test: false,
       failed: true,
       counts: { Bash: 1 },
-      calls: [{ at: 30, end: 2030, name: 'Bash', step: 'Testing', ok: false }],
+      calls: [
+        {
+          at: 30,
+          end: 2030,
+          name: 'Bash',
+          step: 'Testing',
+          ok: false,
+          screen: { kind: 'terminal' },
+          output: 'Exit code 1\npassword=[REDACTED]\nTests  1 failed (1)',
+        },
+      ],
     });
     expect(JSON.stringify(snap)).not.toContain('old room');
     expect(await reader.read()).toEqual([]);
@@ -115,6 +135,15 @@ describe('activity transcripts', () => {
         ),
         row('event_msg', { type: 'exec_command_end', call_id: 'call1', exit_code: 0 }, 1000),
         row(
+          'response_item',
+          {
+            type: 'function_call_output',
+            call_id: 'call1',
+            output: 'Chunk ID: abc\nWall time: 0.1s\nProcess exited with code 0\nFinal output:\nTests  1 passed (1)',
+          },
+          1001
+        ),
+        row(
           'event_msg',
           {
             type: 'token_count',
@@ -145,8 +174,52 @@ describe('activity transcripts', () => {
       tokens: 40,
       context: 30,
       model: 'model-two',
+      calls: [{ output: 'Tests  1 passed (1)' }],
     });
     reader.close();
+  });
+
+  it('limits previews to tool input and matching terminal results', async () => {
+    const path = join(dir, 'previews.jsonl');
+    const message = (type: string, at: number, content: object[]) => ({
+      type,
+      timestamp: iso(at),
+      message: { content },
+    });
+    const tool = (id: string, name: string, input: object) => ({ type: 'tool_use', id, name, input });
+    const result = (tool_use_id: string, content: string) => ({ type: 'tool_result', tool_use_id, content });
+    await writeFile(
+      path,
+      lines([
+        message('assistant', 10, [
+          tool('read', 'Read', { file_path: 'config.ts' }),
+          tool('edit', 'Edit', { file_path: 'config.ts', old_string: 'password=hunter123', new_string: '<script>' }),
+          tool('plan', 'TodoWrite', { todos: [{ content: 'token=hunter123', status: 'in_progress' }] }),
+          tool('shell', 'Bash', { command: 'npm test' }),
+        ]),
+        message('user', 20, [
+          result('read', 'Full file contents'),
+          result('unknown', 'Unattributed output'),
+          result('shell', 'a'.repeat(5000) + '\npassword=hunter123'),
+        ]),
+      ])
+    );
+    const reader = createActivityReader({ format: 'claude-jsonl', path }, 1);
+    const buffer = new ActivityBuffer();
+    try {
+      for (const { key, event } of await reader.read()) buffer.add(key, event);
+      const snap = buffer.snapshot(false, 20);
+      expect(snap.calls).toMatchObject([
+        { name: 'Read' },
+        { screen: { kind: 'editor', file: 'config.ts', patch: '-password=[REDACTED]\n+<script>' } },
+        { screen: { kind: 'tasks', items: [{ title: 'token=[REDACTED]', status: 'in_progress' }] } },
+        { output: expect.stringMatching(/password=\[REDACTED\]$/) },
+      ]);
+      expect(snap.calls.at(-1)!.output!.length).toBeLessThanOrEqual(4000);
+      expect(JSON.stringify(snap)).not.toMatch(/hunter123|Full file contents|Unattributed output/);
+    } finally {
+      reader.close();
+    }
   });
 
   it('reads Antigravity planner rows and ignores an unpaired result', async () => {
@@ -375,7 +448,7 @@ describe('activity rules and lifecycle', () => {
       ])
     );
     const workspaces = new Map(
-      [...rooms.keys()].map((id) => [id, { id, agents: ['ann'], sensitive: true, caseName: id } as Workspace])
+      [...rooms.keys()].map((id) => [id, { id, agents: ['ann', 'bob'], sensitive: true, caseName: id } as Workspace])
     );
     const connected = new Set(['viewer-a', 'viewer-b', 'unleased']);
     const authorized = new Set(['viewer-a', 'viewer-b']);
@@ -384,7 +457,17 @@ describe('activity rules and lifecycle', () => {
     const activity = createMeetingActivity({
       meeting: async (mid) => rooms.get(mid),
       workspace: async (id) => workspaces.get(id),
-      tasks: async () => [],
+      tasks: async () => [
+        {
+          id: 'task-a',
+          caseName: 'room-a',
+          from: 'ann',
+          to: 'bob',
+          state: 'running',
+          title: 'Check token=hunter123',
+          createdAt: 2,
+        } as Task,
+      ],
       session: (ws) => (ws.id === 'room-a' ? { id: 'pane-a', identity: 'pane-a', busy: false, resolve } : undefined),
       connected: (viewer) => connected.has(viewer.clientId),
       authorize: async ({ clientId }) => authorized.has(clientId),
@@ -403,6 +486,7 @@ describe('activity rules and lifecycle', () => {
         expect.objectContaining({
           mid: 'room-a',
           agents: { ann: expect.objectContaining({ prompt: 'Room A' }) },
+          tasks: [{ id: 'task-a', from: 'ann', to: 'bob', state: 'running', title: 'Check token=[REDACTED]' }],
         })
       );
       expect(activity.lease(rooms.get('room-a')!, { ...a, username: 'other' }, false)).toBeNull();

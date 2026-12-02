@@ -62,7 +62,14 @@ export class ActivityBuffer {
   add(key: string, event: ActivityEvent) {
     const previous = this.ring.get(key);
     if (previous && (event.kind !== 'usage' || event.at < previous.at)) return;
-    this.ring.set(key, event);
+    this.ring.set(
+      key,
+      event.kind === 'result'
+        ? { ...event, output: undefined }
+        : event.kind === 'tool'
+          ? { ...event, screen: undefined }
+          : event
+    );
     if (this.ring.size > ACTIVITY_CAP) this.ring.delete(this.ring.keys().next().value!);
     this.lastAt = Math.max(this.lastAt ?? 0, event.at);
 
@@ -80,6 +87,7 @@ export class ActivityBuffer {
         if (!call) break;
         call.end ??= Math.max(call.at, event.at);
         call.ok = event.ok ?? call.ok;
+        if (call.screen?.kind === 'terminal' && event.output) call.output = event.output;
         if (call.testCommand && call.at >= (this.latestTest?.at ?? 0)) {
           const ok =
             event.exitCode !== undefined

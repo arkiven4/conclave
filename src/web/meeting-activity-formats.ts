@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from 'node:util';
 import { redactSecrets } from '../agents/text-safety.js';
 import { codexContentText, codexMessageFromLine, isCodexInjectedContext } from '../codex-rollout-format.js';
 import type { ActivityEvent } from '../types/meeting-activity.js';
@@ -11,8 +12,9 @@ export const array = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
 const string = (x: unknown) => (typeof x === 'string' && x ? x : undefined);
 const numeric = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : undefined);
 export const timestamp = (x: unknown) => numeric(x) ?? (typeof x === 'string' ? Date.parse(x) : NaN);
+const redacted = (text: string) => redactSecrets(stripVTControlCharacters(text));
 export const safeText = (x: unknown, max = TEXT_LIMIT) =>
-  typeof x === 'string' ? redactSecrets(x).trim().slice(0, max) || undefined : undefined;
+  typeof x === 'string' ? redacted(x).trim().slice(0, max) || undefined : undefined;
 
 export function parseJson(text: string): unknown {
   try {
@@ -49,16 +51,65 @@ function tool(emit: Emit, at: number, rawId: unknown, rawName: unknown, rawInput
     command ?? safeText(input.file_path ?? input.filePath ?? input.path ?? input.pattern ?? input.query, 400);
   const step = command && TOOL_NAMES.test(name) ? stepKind(command) : undefined;
   const testCommand = step === 'Testing' && rawCommand && !/[;&|\n]/.test(rawCommand.trim());
-  emit({ kind: 'tool', at, call, name, detail, step, running, testCommand: testCommand || undefined }, `tool:${call}`);
+  const screen =
+    command && TOOL_NAMES.test(name) ? { kind: 'terminal' as const } : screenPreview(name, input, rawInput);
+  emit(
+    { kind: 'tool', at, call, name, detail, step, running, testCommand: testCommand || undefined, screen },
+    `tool:${call}`
+  );
 }
 
-function result(emit: Emit, at: number, rawId: unknown, ok?: boolean, exitCode?: number) {
+function screenPreview(name: string, input: Record<string, unknown>, raw: unknown) {
+  if (/^(?:update_plan|todo_?write)$/i.test(name)) {
+    const items = array(input.plan ?? input.todos)
+      .slice(0, 20)
+      .flatMap((entry) => {
+        const item = record(entry);
+        const title = safeText(item.step ?? item.content, 180);
+        const status = safeText(item.status, 32);
+        return title ? [{ title, status: status ?? 'pending' }] : [];
+      });
+    return { kind: 'tasks' as const, items };
+  }
+  if (!/^(?:apply_patch|(?:multi)?edit|edit_file|replace_file_content|write(?:_file)?)$/i.test(name)) return;
+  const file = safeText(input.file_path ?? input.filePath ?? input.path ?? input.TargetFile, 400);
+  const rawPatch =
+    input.patch ??
+    input.patchText ??
+    input.diff ??
+    (typeof raw === 'string' && raw.startsWith('*** Begin Patch') ? raw : undefined);
+  const patch = safeText(rawPatch, 4000);
+  const edits = array(input.edits).length ? array(input.edits).slice(0, 10).map(record) : [input];
+  const changes = edits.flatMap((edit) => {
+    const before = edit.old_string ?? edit.oldString ?? edit.TargetContent;
+    const after = edit.new_string ?? edit.newString ?? edit.ReplacementContent;
+    return typeof before === 'string' && typeof after === 'string'
+      ? [...before.split('\n').map((line) => '-' + line), ...after.split('\n').map((line) => '+' + line)]
+      : [];
+  });
+  const content = string(input.content ?? input.CodeContent);
+  const text = content && redacted(content).slice(0, 4000);
+  if (file || patch || text)
+    return { kind: 'editor' as const, file, patch: patch ?? safeText(changes.join('\n'), 4000), text };
+  return undefined;
+}
+
+function result(emit: Emit, at: number, rawId: unknown, ok?: boolean, exitCode?: number, rawOutput?: unknown) {
   const call = safeText(rawId, 160);
-  if (call)
-    emit(
-      { kind: 'result', at, call, ok: ok === false ? false : exitCode !== undefined ? exitCode === 0 : ok, exitCode },
-      `result:${call}:${ok}:${exitCode}`
-    );
+  if (!call) return;
+  const clean = redacted(codexContentText(rawOutput)).trimEnd();
+  const output = clean.length > 4000 ? clean.slice(0, 2000) + '\n…\n' + clean.slice(-1990) : clean || undefined;
+  emit(
+    {
+      kind: 'result',
+      at,
+      call,
+      ok: ok === false ? false : exitCode !== undefined ? exitCode === 0 : ok,
+      exitCode,
+      output,
+    },
+    `result:${call}:${ok}:${exitCode}${output ? ':output' : ''}`
+  );
 }
 
 function parseClaude(row: Record<string, unknown>, emit: Emit) {
@@ -85,7 +136,8 @@ function parseClaude(row: Record<string, unknown>, emit: Emit) {
         at,
         block.tool_use_id,
         block.is_error === true || toolData.interrupted === true ? false : block.is_error === false ? true : undefined,
-        exit ?? (shellSucceeded ? 0 : undefined)
+        exit ?? (shellSucceeded ? 0 : undefined),
+        output || [toolData.stdout, toolData.stderr].filter((part) => typeof part === 'string').join('\n')
       );
     }
   }
@@ -117,13 +169,20 @@ function parseCodex(row: Record<string, unknown>, emit: Emit) {
     if (p.type === 'function_call_output' || p.type === 'custom_tool_call_output') {
       const output = codexContentText(p.output);
       const exit = /^Chunk ID: [^\n]+\nWall time: [^\n]+\nProcess exited with code (-?\d+)(?:\n|$)/.exec(output);
-      result(emit, at, p.call_id, p.is_error === true ? false : undefined, exit ? Number(exit[1]) : undefined);
+      result(
+        emit,
+        at,
+        p.call_id,
+        p.is_error === true ? false : undefined,
+        exit ? Number(exit[1]) : undefined,
+        exit ? output.replace(/^[\s\S]*?\n(?:Final output|Output):\n/, '') : output
+      );
     }
   }
   if (row.type !== 'event_msg') return;
   if (p.type === 'exec_command_end') {
     const exit = typeof p.exit_code === 'number' ? p.exit_code : undefined;
-    result(emit, at, p.call_id, undefined, exit);
+    result(emit, at, p.call_id, undefined, exit, p.aggregated_output || p.stdout || p.stderr);
   }
   if (p.type === 'token_count') {
     const info = record(p.info);
@@ -152,7 +211,14 @@ function parseAntigravity(row: Record<string, unknown>, emit: Emit) {
   if (row.type === 'GENERIC' || row.type === 'TOOL_RESULT' || row.type === 'ERROR_MESSAGE') {
     const failed = row.type === 'ERROR_MESSAGE' || !!row.error || row.status === 'ERROR' || row.status === 'FAILED';
     const exit = numeric(row.exit_code ?? record(row.result).exit_code);
-    result(emit, at, row.tool_use_id ?? row.tool_call_id, failed ? false : undefined, exit);
+    result(
+      emit,
+      at,
+      row.tool_use_id ?? row.tool_call_id,
+      failed ? false : undefined,
+      exit,
+      record(row.result).output ?? (row.type === 'TOOL_RESULT' ? row.content : undefined)
+    );
   }
 }
 
@@ -167,9 +233,10 @@ function parseCopilot(row: Record<string, unknown>, emit: Emit) {
   }
   if (row.type === 'tool.execution_start') tool(emit, at, d.toolCallId, d.toolName, d.arguments);
   if (row.type === 'tool.execution_complete') {
-    const exitCode = numeric(record(d.result).exitCode);
+    const data = record(d.result);
+    const exitCode = numeric(data.exitCode);
     const ok = d.success === false ? false : undefined;
-    result(emit, at, d.toolCallId, ok, exitCode);
+    result(emit, at, d.toolCallId, ok, exitCode, data.content ?? data.output);
   }
   if (row.type === 'assistant.usage') usage(emit, at, [d.inputTokens, d.outputTokens], d.model);
   if (row.type === 'session.model_change') usage(emit, at, [], d.selectedModel);
@@ -221,7 +288,7 @@ export function openCodeRow(row: Record<string, unknown>) {
       if (state.status === 'completed' || state.status === 'error') {
         const end = numeric(record(state.time).end) ?? timestamp(row.updated);
         const exit = numeric(record(state.metadata).exit);
-        result(emit, end, data.callID, state.status === 'error' ? false : undefined, exit);
+        result(emit, end, data.callID, state.status === 'error' ? false : undefined, exit, state.output ?? state.error);
       }
     }
   });

@@ -142,7 +142,7 @@ export function createMeetingActivity(deps: Deps) {
           (t.createdAt >= (meeting.startedAt ?? meeting.createdAt) || t.state === 'queued' || t.state === 'running')
       )
       .slice(0, 80)
-      .map(({ id, from, to, state }) => ({ id, from, to, state }));
+      .map(({ id, from, to, state, title }) => ({ id, from, to, state, title: safeText(title, 180) }));
     const serialized = JSON.stringify(tasks);
     if (!sweep(mid, room)) return;
     if (Object.keys(changed).length || serialized !== room.lastTasks) {

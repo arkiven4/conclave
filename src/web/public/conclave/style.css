@@ -1583,10 +1583,9 @@ button.chip.on {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-height: 420px;
+  min-height: 260px;
   flex: 1;
 }
-/* While a terminal is on the stage the tiles shrink to a one-row strip: face, name, state, stage button. */
 .invite {
   display: flex;
   gap: 8px;
@@ -3659,8 +3658,83 @@ button.file-card {
   gap: 8px;
   padding: 6px 0;
 }
-.stage-head .av {
-  border-radius: 50%;
+.stage-camera {
+  border-radius: 4px;
+  object-fit: cover;
+}
+.screen-caption {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.screen-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.screen-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.screen-scroll :is(h3, p, pre) {
+  margin: 0 0 8px;
+}
+.screen-scroll pre {
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.screen-line {
+  display: grid;
+  grid-template-columns: 5ch 5ch minmax(0, 1fr);
+  gap: 5px;
+}
+.screen-line[data-change='add'] {
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
+}
+.screen-line[data-change='remove'] {
+  background: color-mix(in srgb, var(--error) 15%, transparent);
+}
+.screen-test-bar {
+  display: flex;
+  height: 8px;
+  margin-bottom: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.screen-test-bar .test-passed {
+  background: var(--ok);
+}
+.screen-test-bar .test-failed {
+  background: var(--error);
+}
+.screen-test-bar .test-skipped {
+  background: var(--muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .screen-slide {
+    animation: screen-enter 180ms ease-out both;
+  }
+}
+@keyframes screen-enter {
+  from {
+    opacity: 0.6;
+    transform: translateY(5px);
+  }
+}
+@media (max-width: 760px) {
+  .meet-main:has(> .stage) {
+    gap: 8px;
+  }
+  .meet-main .stage {
+    min-height: 220px;
+  }
 }
 
 /* Phone menu (the workspace bar is hidden under 760px). */
@@ -5333,6 +5407,8 @@ main.page h2 {
   gap: 10px;
 }
 .stage .term-frame {
+  min-width: 0;
+  min-height: 0;
   border: 2px solid var(--working);
 }
 
@@ -5825,14 +5901,6 @@ span.dot {
 .tile-state.st-skipped {
   background: var(--error);
 }
-.stage-head .tile-state {
-  background: var(--surface-2);
-  color: var(--text);
-}
-.stage-head .tile-state.st-working {
-  background: var(--working);
-  color: #fff;
-}
 .tile-btns {
   position: absolute;
   top: 8px;
@@ -5871,7 +5939,7 @@ span.dot {
   opacity: 0.4;
   cursor: default;
 }
-/* A terminal on the stage turns the tiles into a scrolling strip under it. */
+/* A shared screen leaves room for a scrolling camera strip. */
 .gallery.small {
   flex: none;
   flex-wrap: nowrap;
@@ -6262,7 +6330,7 @@ span.dot {
     aspect-ratio: 3 / 4;
     padding: 12px 8px 44px;
   }
-  .gallery.n1 .tile {
+  .gallery.n1:not(.small) .tile {
     flex-basis: 100%;
     aspect-ratio: 4 / 3;
   }
@@ -6884,4 +6952,13 @@ span.dot {
   .tile .activity-metrics {
     display: none;
   }
+}
+.gallery.small .activity-metrics,
+.gallery.call-focus .tile:not(.spotlight) .activity-metrics {
+  display: none;
+}
+.screen-scroll pre code {
+  padding: 0;
+  border: 0;
+  background: none;
 }

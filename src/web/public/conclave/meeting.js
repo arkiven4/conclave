@@ -14,6 +14,7 @@ import { APPEARANCE_KEY, appearance, meetingDefaults, useReducedMotion } from '.
 import { BREATH_MS, SETTLE_MS, enqueueSpeech, stepSpotlight, tileState, urgencyOrder } from './meeting-logic.js';
 import { ActivityDetails, ActivityTicker, DelegationTree, useMeetingActivity } from './meeting-activity.js';
 import { CharacterTile, confetti, useTileVisibility } from './meeting-motion.js';
+import { SharedScreen, useSharedScreen } from './meeting-screen.js';
 
 const enc = encodeURIComponent;
 export const MODES = [
@@ -222,6 +223,8 @@ function Tile({
   live,
   state,
   onStage,
+  presenting,
+  showingTerminal,
   onNote,
   onPin,
   onDetail,
@@ -275,14 +278,13 @@ function Tile({
   const bg = ag.background
     ? `backgrounds/${ag.background}.webp`
     : BACKGROUNDS[[...ag.id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 0) % BACKGROUNDS.length];
-  const onStageNow = m.shared === a;
   return html`<li
     ref=${tile}
     class=${'tile mood-' +
     mood +
     (spotlight ? ' spotlight' : '') +
     (talking ? ' speaking' : '') +
-    (onStageNow ? ' shared' : '') +
+    (presenting ? ' shared' : '') +
     (leaving ? ' leaving' : '') +
     (!visible ? ' call-offscreen' : '')}
     style=${{ backgroundImage: tileBackground(BASE + bg) }}
@@ -363,10 +365,10 @@ function Tile({
       <button
         class="tbtn"
         disabled=${!live?.sessionId}
-        title=${onStageNow ? 'Hide terminal' : 'Show terminal'}
-        aria-label=${(onStageNow ? 'Hide terminal of ' : 'Show terminal of ') + ag.name}
-        aria-pressed=${onStageNow}
-        onClick=${() => onStage(onStageNow ? null : a)}
+        title=${showingTerminal ? 'Hide terminal' : 'Show terminal'}
+        aria-label=${(showingTerminal ? 'Hide terminal of ' : 'Show terminal of ') + ag.name}
+        aria-pressed=${showingTerminal}
+        onClick=${() => onStage(showingTerminal ? null : a)}
       >
         <${Icon} d=${ICON.term} size=${16} />
       </button>
@@ -425,6 +427,7 @@ export function MeetingPage({ id, mid }) {
   const [speech, setSpeech] = useState(null);
   const [pageVisible, setPageVisible] = useState(() => !document.hidden);
   const feed = useMeetingActivity(mid, m?.workspace === id && m.state !== 'ended');
+  const { view: screen, pinned: screenPinned, setPin: setScreenPin } = useSharedScreen(m, feed, live, pageVisible);
   const [quality, setQuality] = useState(() => appearance().characterQuality);
   const reduced = useReducedMotion();
   const motion = !reduced && pageVisible;
@@ -453,8 +456,6 @@ export function MeetingPage({ id, mid }) {
   }, []);
   const log = useRef(null);
   const msgBox = useRef(null);
-  const stageFrame = useRef(null);
-  const [shareWho, setShareWho] = useState('');
 
   useEffect(() => {
     Promise.all([api(`api/meetings/${enc(mid)}`), api(`api/workspaces/${enc(id)}`), api('api/agents')])
@@ -621,8 +622,9 @@ export function MeetingPage({ id, mid }) {
         )
       : [];
   const order = m && exit !== 'closed' ? [...m.participants, ...leavingIds] : [];
-  if (spotlight) {
-    const i = order.indexOf(spotlight);
+  const firstCamera = pinned || screen?.agent || spotlight;
+  if (firstCamera) {
+    const i = order.indexOf(firstCamera);
     if (i > 0) order.unshift(...order.splice(i, 1));
   }
   useEffect(() => {
@@ -636,7 +638,7 @@ export function MeetingPage({ id, mid }) {
     return () => clearInterval(timer);
   }, [speaker, motion, m?.state]);
 
-  const layout = JSON.stringify([order, spotlight, focus, panel, list, !!m?.shared, leavingIds]);
+  const layout = JSON.stringify([order, spotlight, focus, panel, list, !!screen, leavingIds]);
   useLayoutEffect(() => {
     const prior = positions.current;
     positions.current = new Map();
@@ -760,7 +762,7 @@ export function MeetingPage({ id, mid }) {
       e.metaKey ||
       (e.shiftKey && e.key !== '?') ||
       help.current?.open ||
-      target.closest?.('.meeting-activity-details, .activity-tree') ||
+      target.closest?.('.meeting-activity-details, .activity-tree, .screen-scroll') ||
       target.isContentEditable ||
       target.closest?.('input, textarea, select, [role="textbox"]')
     )
@@ -793,7 +795,11 @@ export function MeetingPage({ id, mid }) {
     </main>`;
 
   const name = (a) => (a === 'human' ? 'You' : (agents.get(a)?.name ?? a));
-  const stage = m.shared && live[m.shared]?.sessionId;
+  const liveStage = m.shared && live[m.shared]?.sessionId;
+  const shareTerminal = async (agentId) => {
+    const result = await act('share', agentId ? { agentId } : {});
+    if (result.ok) setScreenPin(null);
+  };
   const modeLabel = MODES.find(([v]) => v === m.mode)?.[1] ?? m.mode;
   const others = (ws?.agents ?? []).filter((a) => !m.participants.includes(a));
   const ended = m.state === 'ended';
@@ -846,7 +852,6 @@ export function MeetingPage({ id, mid }) {
             STATE_LABEL[m.state],
             m.round && `round ${m.round} of ${m.limits.maxRounds}`,
             m.moderator && `moderator ${name(m.moderator)}`,
-            stage && `${name(m.shared)} is sharing its terminal`,
           ]
             .filter(Boolean)
             .join(' · ')}
@@ -896,38 +901,18 @@ export function MeetingPage({ id, mid }) {
         <div class="call-subtitle" ref=${subtitle} aria-live=${panel && tab === 'Chat' ? 'off' : 'polite'}>
           ${inRoom && speech?.phase === 'line' && html`<strong>${name(speech.by)}</strong> ${speech.text}`}
         </div>
-        ${stage &&
-        html`<div class="stage">
-          <div class="stage-head">
-            <img
-              class="av"
-              src=${agentAvatar(agents.get(m.shared) ?? { id: m.shared, name: m.shared })}
-              alt=""
-              width="24"
-              height="24"
-            />
-            <strong>${name(m.shared)}</strong>
-            <span class="meta"> ${agents.get(m.shared)?.preferredCli ?? ''} · ${ws?.caseName ?? ''} </span>
-            <span class="spacer"></span>
-            <span class=${'tile-state st-' + (live[m.shared]?.working ? 'working' : 'idle')}
-              >${live[m.shared]?.working ? 'Working' : 'Idle'}</span
-            >
-          </div>
-          <iframe
-            ref=${stageFrame}
-            class="term-frame"
-            title=${`Terminal of ${name(m.shared)}`}
-            src=${`session/${enc(stage)}`}
-            key=${stage}
-          ></iframe>
-          <div class="stage-actions">
-            <button class="btn primary" onClick=${() => stageFrame.current?.focus()}>
-              Take control (type into ${name(m.shared)})
-            </button>
-            <button class="btn" onClick=${() => act('share', {})}>Stop sharing</button>
-            <span class="meta">This is ${name(m.shared)}'s real session, not a copy.</span>
-          </div>
-        </div>`}
+        ${screen &&
+        html`<${SharedScreen}
+          view=${screen}
+          presenter=${screen.agent && (agents.get(screen.agent) ?? { id: screen.agent, name: screen.agent })}
+          name=${name}
+          tasks=${feed.tasks}
+          pinned=${screenPinned}
+          setPin=${setScreenPin}
+          motion=${motion}
+          stopShare=${() => shareTerminal(null)}
+          ended=${ended}
+        />`}
         ${exit === 'closed' &&
         html`<div class="pg-box">
           <h2>The meeting has ended.</h2>
@@ -938,7 +923,7 @@ export function MeetingPage({ id, mid }) {
           </ul>`}
         </div>`}
         <ul
-          class=${'gallery' + (stage ? ' small' : focus ? ' call-focus' : '') + ` n${Math.min(order.length, 5)}`}
+          class=${'gallery' + (screen ? ' small' : focus ? ' call-focus' : '') + ` n${Math.min(order.length, 5)}`}
           style=${{ '--call-tiles': Math.max(1, order.length - 1) }}
           aria-label="Participants"
         >
@@ -967,7 +952,9 @@ export function MeetingPage({ id, mid }) {
                 leaving=${exit === 'leaving' || leavingIds.includes(a)}
                 glance=${glance}
                 layout=${layout}
-                onStage=${(x) => act('share', x ? { agentId: x } : {})}
+                presenting=${screen?.agent === a}
+                showingTerminal=${screen?.kind === 'live' && screen.agent === a}
+                onStage=${shareTerminal}
                 onNote=${(x) => {
                   setTo(x);
                   setTab('Chat');
@@ -1252,27 +1239,30 @@ export function MeetingPage({ id, mid }) {
             </select>`
         )}
         ${!ended &&
-        (stage
-          ? html`<button class="mbtn on" onClick=${() => act('share', {})}>
+        (liveStage
+          ? html`<button class="mbtn on" onClick=${() => shareTerminal(null)}>
               <span class="mbtn-ic"><${Icon} d=${ICON.share} /></span><span class="mbtn-l">Stop sharing</span>
             </button>`
           : pop(
               ICON.share,
-              'Share terminal',
-              html`<label for="mt-share">Whose terminal?</label>
+              'Screen',
+              html`<label for="mt-share">View to share</label>
                 <select
                   id="mt-share"
-                  value=${shareWho}
+                  value=""
                   onChange=${(e) => {
                     const v = e.currentTarget.value;
                     closePop(e);
-                    if (v) act('share', { agentId: v }).then(() => setShareWho(''));
+                    e.currentTarget.value = '';
+                    if (v === 'tasks') setScreenPin({ kind: 'tasks' });
+                    else if (v) void shareTerminal(v.slice('agent:'.length));
                   }}
                 >
-                  <option value="">Pick an agent</option>
+                  <option value="">Choose a view</option>
+                  <option value="tasks">Tasks</option>
                   ${m.participants
                     .filter((a) => live[a]?.sessionId)
-                    .map((a) => html`<option key=${a} value=${a}>${name(a)}</option>`)}
+                    .map((a) => html`<option key=${a} value=${'agent:' + a}>${name(a)} · Live terminal</option>`)}
                 </select>`
             ))}
         <button class=${'mbtn' + (panel ? ' on' : '')} aria-pressed=${panel} onClick=${() => setPanel(!panel)}>

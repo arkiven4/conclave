@@ -201,8 +201,10 @@ The server drops disconnected leases and stops local reads when the last lease c
 
 The `agent:meetingActivity` SSE event uses the same payload. Its `agents` map contains only changed
 entries, using `null` to remove an entry. Each agent carries a bounded list of timestamped `say`, `tool`,
-`result` and `usage` events plus the latest call, usage and status summaries when available.
-`tasks` is the current list of recent or open workspace delegations involving a meeting participant.
+`result` and `usage` events plus the latest call, usage and status summaries when available. Call summaries
+may include bounded, redacted previews for terminal commands and their output, edits, and structured plans.
+`tasks` is the current list of recent or open workspace delegations involving a meeting participant and
+includes redacted task titles.
 Only that room's leased streams receive the event. Remote and Docker sessions use their existing
 state with no transcript activity.
 
