@@ -256,6 +256,10 @@ if (isGlobalInstall) {
 
         const { mkdirSync, copyFileSync } = await import('fs');
         mkdirSync(vendorDir, { recursive: true });
+        execSync(
+            `npx esbuild "${join(import.meta.dirname, 'character-three.js')}" --bundle --minify --format=esm --outfile="${join(srcDir, 'web', 'public', 'conclave', 'vendor', 'character-three.js')}"`,
+            { stdio: 'pipe' }
+        );
         copyFileSync(join(xtermDir, 'css', 'xterm.css'), join(vendorDir, 'xterm.css'));
 
         // Minify xterm JS for dev vendor dir (npm packages don't ship .min.js)

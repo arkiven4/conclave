@@ -180,6 +180,26 @@ See [Cron Jobs](wiki/Cron-Jobs.md) for the UI, scheduling, and prompt-file rules
 See the [complete cron guide](cron-guide.md) for the `cron:runCreated` and
 `cron:runUpdated` SSE events.
 
+## Agent characters
+
+These endpoints use the same access rules as agent profiles. In multi-user mode
+they require an administrator. Only a human can save or remove a character.
+
+| Method and path | Response |
+| --- | --- |
+| `GET /api/agents/:id/character` | `data: null` for an agent without a character, or metadata with `recipe`, `layout`, `hash` and `assets`. |
+| `PUT /api/agents/:id/character` | Replaces the character atomically. Returns its metadata and the agent's selected `avatar`, if set. The first save selects the character still as the avatar. |
+| `DELETE /api/agents/:id/character` | Removes the character and clears the avatar selection if it used the character. |
+| `GET /api/agents/:id/character/:asset/:hash.webp` | Raw `image/webp` with `nosniff` and private immutable caching. `asset` is `sheet`, `room` or `still`. |
+
+A PUT takes a JSON object with `recipe`, `layout`, and base64 strings for `sheet`,
+`room` and `still`. The recipe uses the character creator's preset names. The
+layout describes the sprite atlas with numeric rectangles. Limits are
+2 MiB for the sheet, 100 KiB each for the room and still, and 64 KiB for the
+layout. The metadata's `hash` is stable for the same recipe. The `assets` map
+provides each image's SHA-256 hash for its download URL. Only current assets
+are served. Characters are included in agent backups.
+
 ## Long-polling (agent wait)
 
 Three calls block until something happens instead of answering immediately. They

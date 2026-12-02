@@ -6415,3 +6415,43 @@ span.dot {
 .sp-past .sp-details {
   margin-top: 6px;
 }
+
+.pg-avatar-kind {
+  margin-bottom: 16px;
+}
+.pg-character-parts {
+  display: grid;
+  gap: 16px;
+}
+.pg-character-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 8px;
+}
+.pg-character-fields label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.pg-character-fields select {
+  width: 100%;
+  min-height: 36px;
+}
+.pg-character-preview {
+  display: block;
+  width: 100%;
+  max-width: 400px;
+  aspect-ratio: 1;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+@media (min-width: 761px) {
+  .pg-character .pg-detail-side {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .pg-character-parts {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}

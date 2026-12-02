@@ -34,6 +34,7 @@ import { z } from 'zod';
 import { ApiErrorCode, createErrorResponse } from '../../types.js';
 import { isMultiUserMode } from '../../config/multiuser.js';
 import {
+  AGENT_ID_PATTERN,
   AgentCreateSchema,
   AgentStoreError,
   createAgent,
@@ -46,6 +47,15 @@ import {
   updateAgentSession,
 } from '../../agents/agent-store.js';
 import { requireAdmin } from '../route-helpers.js';
+import { AGENT_TOKEN_HEADER } from '../conclave-auth.js';
+import {
+  CHARACTER_BODY_LIMIT,
+  CharacterAsset,
+  deleteCharacter,
+  getCharacter,
+  getCharacterImage,
+  saveCharacter,
+} from '../../agents/character-store.js';
 import type { RespawnPort, SessionPort } from '../ports/index.js';
 import { enabledCliIds, getCli } from '../../config/cli-registry/index.js';
 import { cliTakesSessionModel } from '../../session.js';
@@ -245,6 +255,62 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & Res
     }
   });
 
+  const characterParams = z.object({ id: z.string().regex(AGENT_ID_PATTERN) }).strict();
+  const imageParams = characterParams.extend({ asset: CharacterAsset, hash: z.string().regex(/^[a-f0-9]{64}$/) });
+  app.get('/api/agents/:id/character', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      const { id } = characterParams.parse(req.params);
+      return reply.header('Cache-Control', 'no-store').send({ success: true, data: await getCharacter(id) });
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.get('/api/agents/:id/character/:asset/:hash.webp', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      const { id, asset, hash } = imageParams.parse(req.params);
+      const bytes = await getCharacterImage(id, asset, hash);
+      return reply
+        .type('image/webp')
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Cache-Control', 'private, max-age=31536000, immutable')
+        .send(bytes);
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  const humanCharacterWrite = async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!agentGate(req, reply)) return;
+    if (req.headers[AGENT_TOKEN_HEADER] !== undefined || req.headers['x-conclave-parent-session'] !== undefined) {
+      reply.code(403).send(createErrorResponse(ApiErrorCode.FORBIDDEN, 'Only the user changes an agent character'));
+    }
+  };
+  app.put(
+    '/api/agents/:id/character',
+    { onRequest: humanCharacterWrite, bodyLimit: CHARACTER_BODY_LIMIT },
+    async (req, reply) => {
+      try {
+        const { id } = characterParams.parse(req.params);
+        return { success: true, data: await saveCharacter(id, req.body) };
+      } catch (err) {
+        return agentErrorReply(reply, err);
+      }
+    }
+  );
+
+  app.delete('/api/agents/:id/character', { onRequest: humanCharacterWrite }, async (req, reply) => {
+    try {
+      const { id } = characterParams.parse(req.params);
+      await deleteCharacter(id);
+      return { success: true };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
   // MCP registration for CLIs that only read their user-level MCP config (capabilities.agentMcpRegister).
   app.get('/api/agents/cli-mcp', async (req, reply) => {
     if (!agentGate(req, reply)) return;
@@ -286,7 +352,7 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & Res
   app.post('/api/agents/backup', { bodyLimit: 60 * 1024 * 1024 }, async (req, reply) => {
     if (!agentGate(req, reply)) return;
     try {
-      if (req.headers['x-conclave-parent-session'])
+      if (req.headers[AGENT_TOKEN_HEADER] !== undefined || req.headers['x-conclave-parent-session'] !== undefined)
         throw new AgentStoreError('Only the user restores the agents store', 'forbidden');
       const b = z
         .object({

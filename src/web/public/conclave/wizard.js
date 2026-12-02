@@ -5,6 +5,7 @@
  */
 import { html, useEffect, useRef, useState } from './vendor/htm-preact-standalone-3.1.1.js';
 import { api, errorText } from './api.js';
+import { characterAssetUrl } from './character/assets.js';
 
 export const AVATAR_STYLES = ['notionists', 'lorelei', 'open-peeps', 'pixel-art', 'thumbs', 'voxel-bot'];
 export const LANGUAGES = [
@@ -16,6 +17,16 @@ export const LANGUAGES = [
   ['de', 'Deutsch'],
   ['fr', 'Français'],
 ];
+
+export function agentAvatar(a) {
+  const [style, ...rest] = String(a.avatar || '').split(':');
+  if (style === 'character' && /^[a-f0-9]{64}$/.test(rest[0]) && rest.length === 1) {
+    return characterAssetUrl(a.id, 'still', rest[0]);
+  }
+  return AVATAR_STYLES.includes(style) && rest.length
+    ? avatarUrl(style, rest.join(':'))
+    : avatarUrl('notionists', a.name);
+}
 
 export function avatarUrl(style, seed) {
   return `api/conclave/avatar?style=${encodeURIComponent(style)}&seed=${encodeURIComponent(seed)}`;
@@ -501,7 +512,7 @@ function TeamStep({ onNext }) {
         ${existing.map(
           (a) =>
             html`<li key=${a.id} class="row">
-              <img class="av" src=${avatarUrl('notionists', a.name)} alt="" width="36" height="36" />
+              <img class="av" src=${agentAvatar(a)} alt="" width="36" height="36" />
               <span class="name">${a.name}</span><span class="meta">${a.role}</span>
             </li>`
         )}

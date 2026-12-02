@@ -5,8 +5,10 @@
 import { html, useEffect, useState } from './vendor/htm-preact-standalone-3.1.1.js';
 import { api, errorText } from './api.js';
 import { BASE, link, navigate } from './router.js';
-import { AVATAR_STYLES, avatarUrl } from './wizard.js';
+import { agentAvatar } from './wizard.js';
 import { readMarks, useReadMarks } from './chat.js';
+
+export { agentAvatar } from './wizard.js';
 
 /** When this device last opened a workspace's chat ("opened 12 min ago"), kept per device. */
 export function noteOpened(wsId) {
@@ -24,14 +26,6 @@ function opened(wsId) {
   if (s < 3600) return `${Math.round(s / 60)} min ago`;
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;
   return new Date(t).toLocaleDateString();
-}
-
-/** An agent's avatar: its saved `style:seed`, else a notionists face from its name. */
-export function agentAvatar(a) {
-  const [style, ...rest] = String(a.avatar || '').split(':');
-  return AVATAR_STYLES.includes(style) && rest.length
-    ? avatarUrl(style, rest.join(':'))
-    : avatarUrl('notionists', a.name);
 }
 
 /** Case names allow letters, digits, - and _ only. */

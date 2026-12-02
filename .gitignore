@@ -17,6 +17,7 @@ dist/
 
 # Vendored frontend deps (generated from node_modules by postinstall/build)
 src/web/public/vendor/
+src/web/public/conclave/vendor/character-three.js
 
 # Test coverage
 coverage/

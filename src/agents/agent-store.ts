@@ -220,7 +220,7 @@ export async function getAgent(id: string): Promise<AgentProfile | undefined> {
   return parsed.data;
 }
 
-const saveAgent = (p: AgentProfile) => putDoc('agent', p.id, p, p.createdAt);
+export const saveAgent = (p: AgentProfile) => putDoc('agent', p.id, p, p.createdAt);
 
 export async function listAgents(): Promise<AgentProfile[]> {
   const out: AgentProfile[] = [];

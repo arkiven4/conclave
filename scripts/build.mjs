@@ -36,7 +36,7 @@ function run(label, cmd) {
 // Only specifiers that resolve without an exports map in the way: a subpath of a package
 // that has one (@xterm/*) can throw ERR_PACKAGE_PATH_NOT_EXPORTED while installed.
 // A hand-run of the asset stage alone (past a blocked tsc) skips this check.
-const BUILD_TIME_MODULES = ['exceljs/dist/exceljs.min.js', 'fflate'];
+const BUILD_TIME_MODULES = ['exceljs/dist/exceljs.min.js', 'fflate', 'three'];
 const requireFromBuild = createRequire(import.meta.url);
 const missingModules = BUILD_TIME_MODULES.filter((specifier) => {
   try {
@@ -67,8 +67,10 @@ run('gesture assets', 'node scripts/fetch-gesture-assets.mjs');
 run('gesture bundle', 'node scripts/build-gesture-bundle.mjs');
 run('copy web assets', 'cp -r src/web/public dist/web/');
 run('copy template', 'cp src/templates/case-template.md dist/templates/');
+run('copy third-party notices', 'cp THIRD_PARTY_NOTICES.md dist/');
 
-// 3. Vendor xterm bundles (xterm.js 6.x — @xterm scoped packages)
+// 3. Vendor bundles
+run('character renderer', 'npx esbuild scripts/character-three.js --bundle --minify --format=esm --outfile=dist/web/public/conclave/vendor/character-three.js');
 run('xterm css', 'cp node_modules/@xterm/xterm/css/xterm.css dist/web/public/vendor/');
 run('xterm js', 'npx esbuild node_modules/@xterm/xterm/lib/xterm.js --minify --outfile=dist/web/public/vendor/xterm.min.js');
 run('xterm-addon-fit', 'npx esbuild node_modules/@xterm/addon-fit/lib/addon-fit.js --minify --outfile=dist/web/public/vendor/xterm-addon-fit.min.js');

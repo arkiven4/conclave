@@ -21,6 +21,7 @@ import {
   serialized,
   writeFileAtomic,
 } from './agent-store.js';
+import { CHARACTER_FILE, CharacterSchema } from './character-store.js';
 import { db, getDoc, putDoc, tx } from './conclave-db.js';
 
 const PROFILE_PATH = /^([a-z0-9][a-z0-9-]{0,39})\/profile\.json$/;
@@ -83,7 +84,11 @@ export interface AgentBackup {
   files: Record<string, string>;
 }
 
-export async function exportAgents(): Promise<AgentBackup> {
+export function exportAgents(): Promise<AgentBackup> {
+  return serialized(collectBackup);
+}
+
+async function collectBackup(): Promise<AgentBackup> {
   const root = agentsRoot();
   const files: Record<string, string> = {};
   let bytes = 0;
@@ -145,6 +150,15 @@ export async function restoreAgents(b: AgentBackup): Promise<{ written: string[]
   if (names.length > MAX_FILES) throw new AgentStoreError('Too many files in the bundle', 'invalid');
   const bad = names.find((n) => !validPath(n) || typeof b.files[n] !== 'string');
   if (bad) throw new AgentStoreError(`Invalid file in bundle: ${bad.slice(0, 120)}`, 'invalid');
+  for (const rel of names) {
+    const [id, file, ...rest] = rel.split('/');
+    if (file !== CHARACTER_FILE || rest.length || !AGENT_ID_PATTERN.test(id)) continue;
+    try {
+      CharacterSchema.parse(JSON.parse(b.files[rel]));
+    } catch {
+      throw new AgentStoreError(`Invalid file in bundle: ${rel}`, 'invalid');
+    }
+  }
   return serialized(async () => {
     const root = agentsRoot();
     await fs.mkdir(root, { recursive: true, mode: 0o700 });

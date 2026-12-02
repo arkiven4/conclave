@@ -24,8 +24,8 @@ const files = [
   ...readdirSync(PUBLIC_DIR)
     .filter((f) => f.endsWith('.js'))
     .map((f) => join(PUBLIC_DIR, f)),
-  ...readdirSync(CONCLAVE_DIR)
-    .filter((f) => f.endsWith('.js'))
+  ...readdirSync(CONCLAVE_DIR, { recursive: true })
+    .filter((f) => f.endsWith('.js') && !f.startsWith('vendor/'))
     .map((f) => join(CONCLAVE_DIR, f)),
 ];
 
@@ -35,7 +35,7 @@ for (const file of files) {
     execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
   } catch (err) {
     failed++;
-    const msg = err.stderr ? err.stderr.toString() : String(err);
+    const msg = err.stderr?.length ? err.stderr.toString() : String(err);
     console.error(`✗ syntax error in ${file.replace(ROOT + '/', '')}:\n${msg}`);
   }
 }

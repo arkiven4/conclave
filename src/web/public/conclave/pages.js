@@ -21,6 +21,8 @@ import {
   useRoles,
 } from './wizard.js';
 import { AnimatedAvatar, tileBackground } from './meeting.js';
+import { CharacterEditor } from './character/editor.js';
+import { QUALITY } from './character/player.js';
 
 const enc = encodeURIComponent;
 const data = (r) => (r.ok ? (r.json?.data ?? r.json) : null);
@@ -646,12 +648,35 @@ const officeOf = (a) =>
   a.background ?? OFFICES[[...a.id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 0) % OFFICES.length];
 const styleLabel = (s) => s.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
-/** Appearance tab: avatar style, face, meeting background, with a live meeting-tile preview beside them. */
 function AgentAppearance({ a, onSaved }) {
+  const [type, setType] = useState(() => (a.avatar?.startsWith('character:') ? 'character' : 'dicebear'));
+  const reduced = useReducedMotion();
+  const quality = reduced ? 'avatar' : appearance().characterQuality;
+  return html` <fieldset class="bare pg-avatar-kind">
+      <legend>Avatar type</legend>
+      ${[
+        ['dicebear', 'DiceBear'],
+        ['character', 'Character'],
+      ].map(
+        ([value, label]) =>
+          html` <label class="radio" key=${value}>
+            <input type="radio" name="avatar-type" checked=${type === value} onChange=${() => setType(value)} />
+            ${label}
+          </label>`
+      )}
+    </fieldset>
+    ${type === 'character'
+      ? html`<${CharacterEditor} agent=${a} quality=${quality} onSaved=${onSaved} />`
+      : html`<${DiceBearAppearance} a=${a} onSaved=${onSaved} />`}`;
+}
+
+function DiceBearAppearance({ a, onSaved }) {
   const [pick, setPick] = useState(null);
   const [more, setMore] = useState(0);
   const [msg, setMsg] = useState('');
-  const [style0, seed0] = (a.avatar || `${AVATAR_STYLES[0]}:${a.name}`).split(':');
+  const [style, ...seed] = (a.avatar || '').split(':');
+  const style0 = AVATAR_STYLES.includes(style) ? style : AVATAR_STYLES[0];
+  const seed0 = AVATAR_STYLES.includes(style) && seed.length ? seed.join(':') : a.name;
   const cur = pick ?? { style: style0, seed: seed0, bg: officeOf(a) };
   const set = (p) => setPick({ ...cur, ...p });
   const seeds = [seed0, a.name, a.id, ...Array.from({ length: 3 + more * 6 }, (_, i) => a.name + (i + 1))].filter(
@@ -739,7 +764,9 @@ function AgentAppearance({ a, onSaved }) {
       </div>
       <p class="meta">The photo is dimmed so the name and status stay readable.</p>
       <div class="pg-actions">
-        <button class="btn primary" disabled=${!pick} onClick=${save}>Save</button>
+        <button class="btn primary" disabled=${!pick && !a.avatar?.startsWith('character:')} onClick=${save}>
+          Save
+        </button>
         <button class="btn" disabled=${!pick} onClick=${() => setPick(null)}>Undo changes</button>
         ${msg && html`<span class="meta" role="status">${msg}</span>`}
       </div>
@@ -1813,12 +1840,33 @@ function Safety() {
 /** Per device: text size and the face new agents get. */
 export const APPEARANCE_KEY = 'conclave-appearance';
 export function appearance() {
+  const defaults = {
+    zoom: 1,
+    avatarStyle: AVATAR_STYLES[0],
+    characterQuality: matchMedia('(max-width: 560px)').matches ? 'medium' : 'high',
+  };
   try {
-    return { zoom: 1, avatarStyle: AVATAR_STYLES[0], ...JSON.parse(localStorage.getItem(APPEARANCE_KEY) || '{}') };
+    const value = { ...defaults, ...JSON.parse(localStorage.getItem(APPEARANCE_KEY) || '{}') };
+    if (!Object.hasOwn(QUALITY, value.characterQuality)) value.characterQuality = defaults.characterQuality;
+    return value;
   } catch {
-    return { zoom: 1, avatarStyle: AVATAR_STYLES[0] };
+    return defaults;
   }
 }
+
+function useReducedMotion() {
+  const query = '(prefers-reduced-motion: reduce)';
+  const [reduced, setReduced] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const media = matchMedia(query);
+    const sync = () => setReduced(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+  return reduced;
+}
+
 const applyAppearance = () => {
   document.body.style.zoom = String(appearance().zoom);
 };
@@ -1826,6 +1874,7 @@ applyAppearance();
 
 function Appearance() {
   const [v, setV] = useState(appearance);
+  const reduced = useReducedMotion();
   const set = (next) => {
     setV(next);
     localStorage.setItem(APPEARANCE_KEY, JSON.stringify(next));
@@ -1867,6 +1916,28 @@ function Appearance() {
           >`
       )}
     </fieldset>
+    <fieldset disabled=${reduced}>
+      <legend>Character quality</legend>
+      ${[
+        ['ultra', 'Ultra (60 fps)'],
+        ['high', 'High (30 fps)'],
+        ['medium', 'Medium (15 fps)'],
+        ['low', 'Low (5 fps)'],
+        ['avatar', 'Avatar only'],
+      ].map(
+        ([quality, label]) =>
+          html` <label class="radio" key=${quality}>
+            <input
+              type="radio"
+              name="character-quality"
+              checked=${(reduced ? 'avatar' : v.characterQuality) === quality}
+              onChange=${() => set({ ...v, characterQuality: quality })}
+            />
+            ${label}
+          </label>`
+      )}
+    </fieldset>
+    ${reduced && html`<p class="meta">Reduced motion is on.</p>`}
     <h2>Face style for new agents</h2>
     <div class="pg-faces">
       ${AVATAR_STYLES.map(
