@@ -19,6 +19,7 @@
  * anything itself.
  */
 
+import { sensitiveLaunchRefusal, sensitiveWorkspaceForCase } from './sensitive-data.js';
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
@@ -237,9 +238,12 @@ export async function applyOneShot(
   let applied = 0;
   let refused = 0;
   const prov = { writer: 'review' as const, session: sessionId };
+  const sensitive = await sensitiveWorkspaceForCase(entry.caseName);
   for (const m of (ops.memory ?? []).slice(0, 10)) {
     const target = (['memory', 'user', 'project'] as const).find((t) => t === m.target) ?? 'memory';
-    const allowed = target === 'user' ? agent.permissions.writeUser : agent.permissions.writeMemory;
+    const allowed =
+      (target === 'user' ? agent.permissions.writeUser : agent.permissions.writeMemory) &&
+      (target === 'project' || !sensitive);
     if (!allowed || typeof m.text !== 'string' || (target === 'project' && !entry.caseName)) {
       refused++;
       continue;
@@ -253,7 +257,7 @@ export async function applyOneShot(
     );
   }
   for (const k of (ops.skills ?? []).slice(0, 3)) {
-    if (!agent.permissions.writeSkills || !k.name || !k.description || !k.body) {
+    if (sensitive || !agent.permissions.writeSkills || !k.name || !k.description || !k.body) {
       refused++;
       continue;
     }
@@ -291,6 +295,9 @@ export async function runReview(s: ReviewSession, reason: string): Promise<Revie
   inFlight.add(agent.id);
   try {
     const reviewMode = agent.review.cli ?? s.mode;
+    // A headless review runs on the CLI's own account, whatever endpoint the session used.
+    const where = { dir: s.workingDir, caseName: entry.caseName };
+    if (await sensitiveLaunchRefusal({ cli: reviewMode }, where)) return 'skipped';
     const caps = getCli(reviewMode)?.capabilities.review;
     const modelArgs = agent.review.model && caps?.modelArgs ? fill(caps.modelArgs, { model: agent.review.model }) : [];
     const method = agent.review.method;

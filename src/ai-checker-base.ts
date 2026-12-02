@@ -239,6 +239,9 @@ export abstract class AiCheckerBase<
     return Math.max(0, this.cooldownEndsAt - Date.now());
   }
 
+  /** Asked before the screen is handed to a model: a sentence refuses the check. */
+  launchGuard?: () => Promise<string | undefined>;
+
   /**
    * Run an AI check against the provided terminal buffer.
    * Spawns a fresh Claude CLI in a tmux session, captures output to temp file.
@@ -267,6 +270,11 @@ export abstract class AiCheckerBase<
     this.log(`Starting ${this.checkDescription}`);
 
     try {
+      if (this.launchGuard) {
+        const refused = await this.launchGuard();
+        if (refused) throw new Error(refused);
+        if (this.checkCancelled) return this.createErrorResult('Cancelled', Date.now() - this.checkStartTime);
+      }
       const result = await this.runCheck(terminalBuffer);
 
       if (this.checkCancelled) {

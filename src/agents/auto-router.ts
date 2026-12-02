@@ -27,13 +27,16 @@ export function rotatePool<T>(chain: T[], inPool: (c: T) => boolean, n: number):
   return out;
 }
 
-/** Free mode (free-mode.ts): which chain entries this task may use; undefined = any. */
-export type FreeLimit = (task: Task, agent: AgentProfile) => Promise<((c: CliChoice) => boolean) | undefined>;
+/** Why a chain entry may not run this task (free-mode.ts, sensitive-data.ts); undefined = it may. */
+export type ChoiceLimit = (
+  task: Task,
+  agent: AgentProfile
+) => Promise<((c: CliChoice) => string | undefined) | undefined>;
 
 export function createPickCli(
   readings: () => Map<string, UsageReading>,
   now: () => number = Date.now,
-  freeLimit?: FreeLimit,
+  choiceLimit?: ChoiceLimit,
   /** Pooled free entries to rotate (free-mode.ts `isPooledFree`); undefined = keep the chain order. */
   pool?: () => Promise<((c: CliChoice) => boolean) | undefined>
 ) {
@@ -42,7 +45,7 @@ export function createPickCli(
   return async (task: Task, agent: AgentProfile): Promise<CliChoice | { hold: string; exhausted?: boolean }> => {
     const tried = new Set(task.triedClis ?? []);
     const quota = await readQuota();
-    const free = await freeLimit?.(task, agent);
+    const limit = await choiceLimit?.(task, agent);
     const inPool = await pool?.();
     const turn = turns.get(agent.id) ?? 0;
     const chain = inPool ? rotatePool(chainOf(agent), inPool, turn) : chainOf(agent);
@@ -51,8 +54,9 @@ export function createPickCli(
       const src = sourceOf(c);
       const key = c.model ? `${src}#${c.model}` : src;
       if (tried.has(src) || tried.has(key)) continue;
-      if (free && !free(c)) {
-        why.push(`free mode: ${src} is not a $0 option`);
+      const no = limit?.(c);
+      if (no) {
+        why.push(`${src}: ${no}`);
         continue;
       }
       const blocked =

@@ -89,6 +89,8 @@ import { isOutsideWorktreeRootRefused, loadAttachmentGuardConfig } from '../conf
 import { getCli, enabledClis, listClis } from '../config/cli-registry/registry.js';
 import { isCliEntryInstalled, probeStockCliAvailability } from '../utils/cli-installed-probes.js';
 import { readCustomModelHosts, resolveCustomModelContextLength } from '../custom-model-hosts.js';
+import { isAllowedChoice, noAllowedOptionMessage, sensitiveLaunchRefusal } from '../agents/sensitive-data.js';
+import { chainOf } from '../agents/auto-router.js';
 import { freeChain, freeModeApplies, noFreeOptionMessage } from '../agents/free-mode.js';
 import {
   applyCustomModelInjection,
@@ -348,7 +350,7 @@ import {
   CRON_TICK_INTERVAL,
   GIT_FETCH_TICK_INTERVAL_MS,
 } from '../config/server-timing.js';
-import { updateAgentSession } from '../agents/agent-store.js';
+import { agentForSession, updateAgentSession } from '../agents/agent-store.js';
 import { pruneSnapshots, removeSnapshot } from '../agents/snapshot.js';
 import { onSkillLearned } from '../agents/skill-store.js';
 import { isEstopActive } from '../agents/estop.js';
@@ -1603,13 +1605,18 @@ export class WebServer extends EventEmitter {
           // Free mode (free-mode.ts): a non-lead agent starts on its first $0 entry, or not at all.
           let first = agent.cliChain?.[0];
           let model = agent.preferredModel;
-          if (freeModeApplies(ws, agent.id)) {
-            first = freeChain(agent, ws, await readCustomModelHosts(getDataDir()))[0];
-            if (!first) throw new Error(noFreeOptionMessage(agent.name));
+          const freeOnly: boolean = freeModeApplies(ws, agent.id);
+          const limited = freeOnly || ws.sensitive;
+          if (limited) {
+            const endpoints = await readCustomModelHosts(getDataDir());
+            const free = freeOnly ? freeChain(agent, ws, endpoints) : undefined;
+            if (free && !free.length) throw new Error(noFreeOptionMessage(agent.name));
+            first = (free ?? chainOf(agent)).find((c) => !ws.sensitive || isAllowedChoice(c, ws, endpoints));
+            if (!first) throw new Error(noAllowedOptionMessage(agent.name, ws));
             model = first.model;
           }
           const viaEndpoint = first?.endpoint ? first : undefined;
-          const mode = viaEndpoint?.cli ?? (freeModeApplies(ws, agent.id) ? first!.cli : agent.preferredCli);
+          const mode = viaEndpoint?.cli ?? (limited ? first!.cli : agent.preferredCli);
           const data = await injectJson('/api/quick-start', {
             agentId: agent.id,
             mode,
@@ -1631,6 +1638,15 @@ export class WebServer extends EventEmitter {
           return data.sessionId;
         },
         send: async (id, prompt) => {
+          // A session from before the mark may run on a model that is no longer allowed here.
+          const s = this.sessions.get(id);
+          const refused =
+            s &&
+            (await sensitiveLaunchRefusal(
+              { cli: s.mode, endpoint: s.customModel?.endpointId, model: s.customModel?.modelId },
+              { dir: s.workingDir, owner: s.owner, caseName: (await agentForSession(id))?.caseName }
+            ));
+          if (refused) throw new Error(`${refused} Close this agent's session first.`);
           await injectJson(`/api/sessions/${encodeURIComponent(id)}/input`, { input: `${prompt}\r`, useMux: true });
         },
         alive: (id) => {

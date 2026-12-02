@@ -24,6 +24,7 @@ import { skillIndex } from '../agents/skill-store.js';
 import { workerPrompt, type DelegationDeps } from '../agents/delegation.js';
 import { createPickCli, chainOf } from '../agents/auto-router.js';
 import { freeModeApplies, isFreeChoice, isPooledFree } from '../agents/free-mode.js';
+import { isAllowedChoice } from '../agents/sensitive-data.js';
 import { listWorkspaces } from '../agents/workspace-store.js';
 import { ORG_ROOT } from '../agents/org-store.js';
 import { benchSource, clearBench, createUsageMonitor, type UsageMonitor } from '../agents/usage-monitor.js';
@@ -192,15 +193,20 @@ export function createConclaveRuntime(app: FastifyInstance, ctx: Ctx): { deps: D
     },
     sessionCostUsd: (id) => ctx.sessions.get(id)?.totalCost,
     stopSession,
-    // Free mode: a task in a free-mode workspace's folder runs a non-lead agent on $0 options only.
+    // Free mode and sensitive data limit what a task in that workspace's folder may run on.
     pickCli: createPickCli(
       () => monitor.readings(),
       undefined,
       async (task, agent) => {
         const ws = (await listWorkspaces()).find((w) => w.caseName === task.caseName);
-        if (!freeModeApplies(ws, agent.id)) return undefined;
+        const free = freeModeApplies(ws, agent.id) ? ws : undefined;
+        const marked = ws?.sensitive ? ws : undefined;
+        if (!free && !marked) return undefined;
         const endpoints = await readCustomModelHosts(getDataDir());
-        return (c) => isFreeChoice(c, endpoints, ws.freeSources);
+        return (c) => {
+          if (marked && !isAllowedChoice(c, marked, endpoints)) return 'sensitive data: not allowed here';
+          return free && !isFreeChoice(c, endpoints, free.freeSources) ? 'free mode: not a $0 option' : undefined;
+        };
       },
       async () => {
         const endpoints = await readCustomModelHosts(getDataDir());

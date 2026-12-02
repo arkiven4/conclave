@@ -201,6 +201,9 @@ describe('protocol: both eras', () => {
       'meeting_next',
       'meeting_end',
       'meeting_share',
+      'workspaces_overview',
+      'workspaces_search',
+      'reminder',
     ];
     expect(legacy.tools.map((t) => t.name)).toEqual(names);
     expect(modern.tools.map((t) => t.name)).toEqual(names);

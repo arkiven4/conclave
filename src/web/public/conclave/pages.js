@@ -540,7 +540,31 @@ function AgentProfile({ a, onSaved }) {
       <dt>Tier</dt>
       <dd>${a.tier || '—'}</dd>
     </dl>
-    <${RolePack} a=${a} onSaved=${onSaved} />`;
+    <${RolePack} a=${a} onSaved=${onSaved} />
+    <${AssistantSwitch} a=${a} onSaved=${onSaved} />`;
+}
+
+/** Personal assistant: what the agent may read beyond its own workspace. The user's grant, off by default. */
+function AssistantSwitch({ a, onSaved }) {
+  const [msg, setMsg] = useState('');
+  const set = async (assistant) => {
+    const r = await api(`api/agents/${enc(a.id)}`, { method: 'PATCH', body: { permissions: { assistant } } });
+    setMsg(r.ok ? 'Saved.' : errorText(r, 'Not saved.'));
+    onSaved();
+  };
+  return html`<section class="pg-box">
+    <h2>Personal assistant</h2>
+    <label class="pg-switch">
+      <input type="checkbox" checked=${!!a.permissions?.assistant} onChange=${(e) => set(e.target.checked)} />
+      <span class="grow"
+        >Reads across workspaces and sets reminders<span class="meta block"
+          >Sees chat, direct messages with agents, and tasks of every workspace except those with sensitive data. It
+          cannot write in other workspaces. Reminders arrive in its direct message with you.</span
+        ></span
+      >
+    </label>
+    <p class="meta" role="status">${msg}</p>
+  </section>`;
 }
 
 /** The role pack of an agent: which one, what it covers, and giving it another. Only ever adds. */

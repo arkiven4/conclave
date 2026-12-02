@@ -12,6 +12,9 @@
  * - POST /api/workspaces/:id/files                         multipart `file` (user) -> { name }
  * - GET  /api/workspaces/:id/files/:name                   the stored file (images inline, else download)
  * - POST /api/agents/self/post                             { channel, thread?, text } (agent)
+ * - GET  /api/agents/self/workspaces                       a personal assistant: every workspace it may read
+ * - GET  /api/agents/self/workspaces/search?q=             ... messages across them
+ * - POST /api/agents/self/reminders { text, at }           ... posted in its DM at that time; DELETE /:rid
  * - POST  /api/workspaces/:id/channels/:ch/messages/:mid/reactions  { emoji } toggles the user's reaction
  * - PATCH /api/workspaces/:id/channels/:ch/messages/:mid            { text? (own messages), pinned? }
  * - GET   /api/workspaces/:id/channels/:ch/pins                     pinned messages
@@ -24,15 +27,16 @@
  * A changed message is re-sent on the `chat:message` event; the page replaces it by id.
  */
 
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { AgentStoreError, getAgent } from '../../agents/agent-store.js';
-import { cancelScheduled, schedulePost, scheduledFor, takeDue } from '../../agents/scheduled-posts.js';
+import { MAX_SCHEDULED, cancelScheduled, schedulePost, scheduledFor, takeDue } from '../../agents/scheduled-posts.js';
 import {
   MAX_MESSAGE_CHARS,
   MESSAGE_ID_PATTERN,
   ONE_EMOJI,
   channelLastTs,
+  dmChannel,
   editText,
   findMessage,
   mentionCount,
@@ -49,6 +53,8 @@ import {
   tombstone,
   updateMessage,
 } from '../../agents/chat-store.js';
+import { withoutSensitive } from '../../agents/sensitive-data.js';
+import { TERMINAL, listTasks } from '../../agents/task-store.js';
 import { ORG_ROOT } from '../../agents/org-store.js';
 import {
   CHANNEL_ID_PATTERN,
@@ -119,6 +125,7 @@ const PostSchema = z
 const AgentPostSchema = PostSchema.omit({ files: true, priority: true, requestAck: true, at: true })
   .extend({ channel: channelParam })
   .strict();
+const MAX_REMIND_AHEAD_MS = 365 * 24 * 3600_000;
 const MAX_SCHEDULE_AHEAD_MS = 30 * 24 * 3600_000;
 const ReactSchema = z.object({ emoji: z.string().max(16).regex(ONE_EMOJI, 'Not one emoji') }).strict();
 const PatchSchema = z
@@ -310,20 +317,22 @@ export function registerChatRoutes(
     for (const p of takeDue())
       void getWorkspace(p.ws)
         .then((ws) =>
-          ws
-            ? chat.postHuman(
-                ws,
-                {
-                  channel: p.channel,
-                  thread: p.thread,
-                  text: p.text,
-                  ...(p.files && { files: p.files }),
-                  ...(p.priority && { priority: p.priority }),
-                  ...(p.requestAck && { requestAck: true }),
-                },
-                p.author
-              )
-            : undefined
+          ws && p.author.kind === 'agent'
+            ? chat.postAgent(ws, p.author, { channel: p.channel, text: p.text })
+            : ws
+              ? chat.postHuman(
+                  ws,
+                  {
+                    channel: p.channel,
+                    thread: p.thread,
+                    text: p.text,
+                    ...(p.files && { files: p.files }),
+                    ...(p.priority && { priority: p.priority }),
+                    ...(p.requestAck && { requestAck: true }),
+                  },
+                  p.author
+                )
+              : undefined
         )
         .catch((e) => console.warn('[chat] scheduled post dropped:', (e as Error).message));
   }, 15_000);
@@ -804,6 +813,123 @@ export function registerChatRoutes(
         .header('cache-control', 'private, max-age=3600')
         .header('content-disposition', `${isChatImage(n) ? 'inline' : 'attachment'}; filename="${n}"`);
       return reply.send(data);
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  // Personal assistant (BRAINSTORM X point 5, phase 1). The user grants it per agent; a sensitive workspace is
+  // never among what it reads, unless it works in that one.
+  const assistant = async (req: FastifyRequest) => {
+    const who = await asker(req);
+    if (who.id === ORG_ROOT) throw new AgentStoreError('"self" needs the X-Conclave-Parent-Session header', 'invalid');
+    const agent = await getAgent(who.id);
+    if (!agent?.permissions.assistant)
+      throw new AgentStoreError('The user has not made you a personal assistant (agent profile)', 'forbidden');
+    return { agent, caseName: who.caseName, workspaces: await withoutSensitive(await listWorkspaces(), who.caseName) };
+  };
+  const reminderUser = (agentId: string) => `agent:${agentId}`;
+
+  app.get('/api/agents/self/workspaces', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      const { agent, workspaces } = await assistant(req);
+      const tasks = await listTasks();
+      const items = await Promise.all(
+        workspaces.map(async (ws) => ({
+          id: ws.id,
+          name: ws.name,
+          lastMessage: await channelLastTs(ws.id),
+          openTasks: tasks
+            .filter((t) => t.caseName === ws.caseName && !TERMINAL.has(t.state))
+            .slice(0, 30)
+            .map((t) => ({ id: t.id, title: t.title, to: t.to, state: t.state, reason: t.reason })),
+          closedThisWeek: tasks
+            .filter((t) => t.caseName === ws.caseName && (t.endedAt ?? 0) > Date.now() - 7 * 24 * 3600_000)
+            .slice(0, 30)
+            .map((t) => ({ id: t.id, title: t.title, to: t.to, state: t.state })),
+        }))
+      );
+      const reminders = scheduledFor(reminderUser(agent.id)).map((p) => ({ id: p.id, text: p.text, at: p.at }));
+      return { success: true, data: { workspaces: items, reminders, now: Date.now() } };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.get<{ Querystring: { q?: string } }>('/api/agents/self/workspaces/search', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      const { workspaces } = await assistant(req);
+      const p = parseSearchQuery(
+        z
+          .string()
+          .min(1)
+          .max(200)
+          .parse(req.query.q ?? '')
+      );
+      const hits = await Promise.all(
+        workspaces.map(async (ws) =>
+          (await searchMessages(ws.id, p.words, 20, { from: p.from, in: p.in, after: p.after, before: p.before })).map(
+            (m) => ({
+              workspace: ws.name,
+              channel: m.channel,
+              from: m.author.name,
+              at: m.ts,
+              text: m.text.slice(0, 600),
+            })
+          )
+        )
+      );
+      const data = hits
+        .flat()
+        .sort((a, b) => b.at - a.at)
+        .slice(0, 30);
+      return { success: true, data };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.post('/api/agents/self/reminders', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      const { agent, caseName } = await assistant(req);
+      const ws = await workspaceForCase(caseName);
+      if (!ws?.agents.includes(agent.id))
+        throw new AgentStoreError('A reminder needs a workspace you are a member of', 'invalid');
+      const b = z
+        .object({ text: z.string().trim().min(1).max(500), at: z.number().int() })
+        .strict()
+        .parse(req.body ?? {});
+      const ahead = b.at - Date.now();
+      if (ahead <= 0 || ahead > MAX_REMIND_AHEAD_MS)
+        throw new AgentStoreError('A reminder is set for a time in the next 365 days', 'invalid');
+      const user = reminderUser(agent.id);
+      if (scheduledFor(user).length >= MAX_SCHEDULED)
+        throw new AgentStoreError(`At most ${MAX_SCHEDULED} reminders`, 'refused');
+      const r = schedulePost({
+        user,
+        ws: ws.id,
+        channel: dmChannel(agent.id),
+        text: `Reminder: ${b.text}`,
+        author: { kind: 'agent', id: agent.id, name: agent.name },
+        at: b.at,
+      });
+      reply.code(201);
+      return { success: true, data: { id: r.id, at: r.at } };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.delete<{ Params: { rid: string } }>('/api/agents/self/reminders/:rid', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      const { agent } = await assistant(req);
+      if (!cancelScheduled(reminderUser(agent.id), req.params.rid))
+        throw new AgentStoreError('No such reminder', 'not_found');
+      return { success: true, data: { cancelled: req.params.rid } };
     } catch (err) {
       return agentErrorReply(reply, err);
     }

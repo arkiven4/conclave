@@ -30,6 +30,7 @@ import {
   writeSkillReference,
 } from '../../agents/skill-store.js';
 import { type LearnSource, learnSkill, runCurator } from '../../agents/learning.js';
+import { assertStaysHere } from '../../agents/sensitive-data.js';
 import { getErrorMessage } from '../../types.js';
 import { agentErrorReply, agentGate } from './agent-routes.js';
 import { resolveCaller } from './agent-knowledge-routes.js';
@@ -132,6 +133,7 @@ export function registerAgentSkillRoutes(app: FastifyInstance): void {
       const c = await resolveCaller(req, req.params.id);
       if (c.writer !== 'human' && !c.agent.permissions.writeSkills)
         throw new AgentStoreError('This agent is not allowed to edit skills', 'forbidden');
+      if (c.writer === 'agent') await assertStaysHere(c.caseName, 'a skill');
       const b = z
         .object({ file: z.string().regex(SUPPORT_FILE_PATTERN), content: z.string().min(1).max(20_000) })
         .strict()

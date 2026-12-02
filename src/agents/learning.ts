@@ -31,6 +31,7 @@ import {
   sessionsOfAgent,
   writeFileAtomic,
 } from './agent-store.js';
+import { touchesSensitive } from './sensitive-data.js';
 import { isEstopActive } from './estop.js';
 import { binaryFor, extractJsonObject, fill, runHeadless, takeBudget } from './review.js';
 import { transcriptText } from './session-index.js';
@@ -104,12 +105,19 @@ async function readFolder(root: string): Promise<string> {
   return parts.join('\n\n');
 }
 
+/** A skill learned from a sensitive workspace would leave it, so none is (sensitive-data.ts). */
+async function assertLearnable(dir: string, caseName?: string): Promise<void> {
+  if (await touchesSensitive(dir, caseName))
+    throw new AgentStoreError('That belongs to a workspace with sensitive data', 'forbidden');
+}
+
 /** Resolve a learn source to text. `path` is human-only (the route enforces it). */
 export async function gatherSource(agentId: string, src: LearnSource): Promise<string> {
   if ('text' in src) return src.text.slice(0, SOURCE_MAX_CHARS);
   if ('sessionId' in src) {
     const s = (await sessionsOfAgent(agentId)).find((x) => x.sessionId === src.sessionId);
     if (!s?.workingDir) throw new AgentStoreError('Not a session of this agent', 'not_found');
+    await assertLearnable(s.workingDir, s.caseName);
     const file = join(claudeProjectsDir(), claudeProjectDirName(s.workingDir), `${s.sessionId}.jsonl`);
     const text = transcriptText(await fs.readFile(file, 'utf-8').catch(() => ''));
     if (!text) throw new AgentStoreError('No transcript for that session (claude sessions only)', 'not_found');
@@ -117,6 +125,7 @@ export async function gatherSource(agentId: string, src: LearnSource): Promise<s
   }
   const abs = resolve(src.path);
   if (isSensitivePath(abs)) throw new AgentStoreError('That path is on the sensitive list', 'forbidden');
+  await assertLearnable(abs);
   const kind = await probePathKind(abs, { pastCap: true });
   if (kind === 'unknown') throw new AgentStoreError('That path did not answer (unreachable mount?)', 'refused');
   if (kind === 'absent') throw new AgentStoreError('Path not found', 'not_found');

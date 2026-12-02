@@ -357,6 +357,8 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & Res
   app.patch<{ Params: { id: string } }>('/api/agents/:id', async (req, reply) => {
     if (!agentGate(req, reply)) return;
     try {
+      if (req.headers['x-conclave-parent-session'] && (req.body as { permissions?: unknown } | null)?.permissions)
+        throw new AgentStoreError('Only the user changes what an agent may do', 'forbidden');
       return {
         success: true,
         data: await updateAgent(req.params.id, (req.body ?? {}) as Parameters<typeof updateAgent>[1]),

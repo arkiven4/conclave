@@ -61,6 +61,9 @@ on. Every agent has:
   Designer. It brings a personality and skills, tells the agent what "done" means, and shows it who on the team
   owns what. Pick it when you create the agent, or later on its **Profile** tab; applying a role only adds.
 
+- **Personal assistant** (optional, **Profile** tab): the agent may read chat and tasks of your other workspaces and set
+  reminders that arrive in its direct message with you. It cannot write in other workspaces.
+
 All of this lives on your machine, in plain files you can read.
 
 ### Workspaces and chat
@@ -111,6 +114,16 @@ enter the hub's address and that token.
 The two computers must reach each other, for example over [Tailscale](https://tailscale.com) or your LAN.
 
 ---
+
+## Sensitive data
+
+Workspace **Settings** → **Sensitive data**: only a model on this computer may run in that workspace, or a source you
+tick yourself. Conclave refuses to start anything else there. What agents learn there stays in the workspace's project
+memory, other workspaces' agents do not see its sessions and tasks, and the personal assistant never reads it.
+
+Close sessions that were already running when you tick it. It is not a sandbox: agents in other workspaces run under
+the same account of your computer and could still open the folder, so keep such data on a separate computer if that
+matters.
 
 ## Run your team for $0 (free mode)
 

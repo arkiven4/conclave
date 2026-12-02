@@ -32,6 +32,7 @@
  * with a generic between the method and the path.
  */
 
+import { sensitiveLaunchRefusal } from '../../agents/sensitive-data.js';
 import { FastifyInstance } from 'fastify';
 import { ApiErrorCode, createErrorResponse } from '../../types.js';
 import { IntentGoalsSchema, ReadMyMindPredictSchema } from '../schemas.js';
@@ -127,6 +128,11 @@ export function registerReadMyMindRoutes(app: FastifyInstance, ctx: SessionPort 
         rejected: body.rejected,
       };
 
+      const refused = await sensitiveLaunchRefusal(
+        { cli: 'claude' },
+        { dir: session.workingDir, owner: session.owner }
+      );
+      if (refused) throw new Error(refused);
       const { prompt } = buildPredictionContext(inputs);
       const model = await ctx.getReadMyMindModel();
       const result = await readMyMindPredictor.predict({ sessionId: id, prompt, model });

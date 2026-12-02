@@ -60,14 +60,14 @@ describe('free mode', () => {
     const limited = createPickCli(
       () => new Map(),
       () => 0,
-      async () => (c) => isFreeChoice(c, endpoints, [])
+      async () => (c) => (isFreeChoice(c, endpoints, []) ? undefined : 'free mode: not a $0 option')
     );
     expect(await limited(task, agent)).toMatchObject({
       endpoint: 'openrouter',
       skipped: expect.stringMatching(/free mode/),
     });
     expect(await limited({ triedClis: ['openrouter'] } as unknown as Task, agent)).toMatchObject({
-      hold: expect.stringMatching(/free mode: claude is not a \$0 option/),
+      hold: expect.stringMatching(/claude: free mode: not a \$0 option/),
     });
     // Without the limit the subscription comes first, as before.
     expect(await createPickCli(() => new Map())(task, agent)).toEqual({ cli: 'claude' });

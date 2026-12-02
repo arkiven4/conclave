@@ -32,14 +32,18 @@ function hostOf(url: string): string | undefined {
 /** OpenCode Zen names its free models `…-free`: a pricing fact about that service, not CLI behaviour. */
 const isOpenCodeFreeModel = (c: CliChoice) => c.cli === 'opencode' && /-free$/.test(c.model ?? '');
 
+/** A model server on this machine: the local model install, or a loopback endpoint. */
+export function isLocalEndpoint(id: string, endpoints: FreeEndpoint[]): boolean {
+  if (id === 'local-ollama') return true;
+  return LOCAL_HOSTS.has(hostOf(endpoints.find((e) => e.id === id)?.baseUrl ?? '') ?? '');
+}
+
 export function isFreeChoice(c: CliChoice, endpoints: FreeEndpoint[], declared: readonly string[]): boolean {
   if (declared.includes(c.endpoint ?? c.cli)) return true;
   const model = c.model ?? '';
   if (!c.endpoint) return isOpenCodeFreeModel(c);
-  if (c.endpoint === 'local-ollama') return true;
+  if (isLocalEndpoint(c.endpoint, endpoints)) return true;
   const host = hostOf(endpoints.find((e) => e.id === c.endpoint)?.baseUrl ?? '');
-  if (!host) return false;
-  if (LOCAL_HOSTS.has(host)) return true;
   return host === 'openrouter.ai' && (model.endsWith(':free') || model === 'openrouter/free');
 }
 

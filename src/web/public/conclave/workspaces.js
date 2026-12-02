@@ -661,6 +661,69 @@ export function WorkspacePage({ id }) {
       })()}
     </section>
 
+    <section class="panel" aria-labelledby="ws-sensitive">
+      <h2 id="ws-sensitive">Sensitive data</h2>
+      <label class="check"
+        ><input
+          type="checkbox"
+          checked=${!!ws.sensitive}
+          aria-describedby="ws-sensitive-hint"
+          onChange=${(e) => {
+            const sensitive = e.currentTarget.checked;
+            setWs({ ...ws, sensitive });
+            save({ sensitive }, 'Saved.');
+          }}
+        />
+        This workspace holds sensitive data
+      </label>
+      <p id="ws-sensitive-hint" class="hint">
+        Only a model on this computer may run here, or a source you allow below. Agents keep what they learn here in
+        this workspace's project memory. Sessions already running keep their model: close them after you tick this. It
+        is not a sandbox: agents of other workspaces run under the same account and could still open the folder.
+      </p>
+      ${ws.sensitive &&
+      (() => {
+        const sources = [
+          ...new Set([
+            ...ws.agents.flatMap((aid) => {
+              const a = byId.get(aid);
+              return a
+                ? (a.cliChain?.length ? a.cliChain : [{ cli: a.preferredCli }]).map((c) => c.endpoint || c.cli)
+                : [];
+            }),
+            ...(ws.allowedSources || []),
+          ]),
+        ].filter(Boolean);
+        const allowed = ws.allowedSources || [];
+        return (
+          sources.length > 0 &&
+          html`<fieldset class="bare" aria-describedby="ws-allowed-hint">
+            <legend>Also allowed here</legend>
+            <p id="ws-allowed-hint" class="hint">
+              Tick a source only if its provider may see this data. Models on this computer need no tick.
+            </p>
+            ${sources.map(
+              (src) =>
+                html`<label class="check" key=${src}
+                  ><input
+                    type="checkbox"
+                    checked=${allowed.includes(src)}
+                    onChange=${(e) => {
+                      const next = e.currentTarget.checked
+                        ? [...new Set([...allowed, src])]
+                        : allowed.filter((x) => x !== src);
+                      setWs({ ...ws, allowedSources: next });
+                      save({ allowedSources: next }, 'Saved.');
+                    }}
+                  />
+                  ${src}</label
+                >`
+            )}
+          </fieldset>`
+        );
+      })()}
+    </section>
+
     <section class="panel" aria-labelledby="ws-folders">
       <h2 id="ws-folders">More folders</h2>
       <p class="hint">

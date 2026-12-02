@@ -76,6 +76,13 @@ export const WorkspaceSchema = z
       .array(z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/))
       .max(50)
       .default([]),
+    /** Sensitive data (sensitive-data.ts): only models on this computer, or `allowedSources`, run here. */
+    sensitive: z.boolean().default(false),
+    /** CLI or endpoint ids the human allows to see this workspace's data. */
+    allowedSources: z
+      .array(z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/))
+      .max(50)
+      .default([]),
     org: OrgSchema.default(() => OrgSchema.parse({})),
     createdAt: z.number(),
     updatedAt: z.number(),

@@ -6,6 +6,7 @@
 
 import { prepareMemberLaunch } from '../../agents/member-client.js';
 import { getAgent } from '../../agents/agent-store.js';
+import { sensitiveLaunchRefusal } from '../../agents/sensitive-data.js';
 import { deliverSnapshotIfNeeded, prepareAgentLaunch } from '../../agents/agent-launch.js';
 import { isEstopActive } from '../../agents/estop.js';
 import { snapshotPath } from '../../agents/snapshot.js';
@@ -4356,6 +4357,13 @@ export function registerSessionRoutes(
     if ((qsAgent || memberAgent) && isEstopActive()) {
       return createErrorResponse(ApiErrorCode.CONFLICT, 'Conclave emergency stop is on: no new agent sessions');
     }
+
+    // By case name too: a remote case's folder is not on this host, so the launch check cannot see it.
+    const qsSensitive = await sensitiveLaunchRefusal(
+      { cli: mode, endpoint: customModel?.endpointId, model: customModel?.modelId },
+      { caseName }
+    );
+    if (qsSensitive) return createErrorResponse(ApiErrorCode.FORBIDDEN, qsSensitive);
 
     // Resolved ONCE here: the same value labels a case directory this request creates
     // (agent-case-marker.ts) and draws the tab lineage line on the session below.

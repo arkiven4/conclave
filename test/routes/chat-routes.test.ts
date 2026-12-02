@@ -5,7 +5,8 @@ import fastifyMultipart from '@fastify/multipart';
 import { resolveCasePath } from '../../src/web/routes/case-routes.js';
 import fs from 'node:fs/promises';
 import { dataPath } from '../../src/config/instance.js';
-import { agentsRoot, createAgent, recordAgentSession } from '../../src/agents/agent-store.js';
+import { takeDue } from '../../src/agents/scheduled-posts.js';
+import { agentsRoot, createAgent, recordAgentSession, updateAgent } from '../../src/agents/agent-store.js';
 import { createWorkspace } from '../../src/agents/workspace-store.js';
 import { createChatService } from '../../src/web/chat-service.js';
 import { registerChatRoutes } from '../../src/web/routes/chat-routes.js';
@@ -48,6 +49,58 @@ const agentPost = (sid: string, body: object) =>
     headers: { 'x-conclave-parent-session': sid },
     payload: body,
   });
+
+describe('personal assistant', () => {
+  const get = (sid: string, path: string) =>
+    app.inject({ url: `/api/agents/self/${path}`, headers: { 'x-conclave-parent-session': sid } });
+  const remind = (payload: object) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/agents/self/reminders',
+      headers: { 'x-conclave-parent-session': 'sess-coder-0001' },
+      payload,
+    });
+  const say = (ws: string, text: string) =>
+    app.inject({ method: 'POST', url: `/api/workspaces/${ws}/channels/general/messages`, payload: { text } });
+
+  it('reads other workspaces only when the user granted it, and never a sensitive one', async () => {
+    await createWorkspace({ name: 'Lab', caseName: 'lab' });
+    await createWorkspace({ name: 'Ward', caseName: 'ward', sensitive: true });
+    await say('lab', 'zebra deadline friday');
+    await say('ward', 'zebra patient');
+    expect((await get('sess-coder-0001', 'workspaces')).statusCode).toBe(403);
+    expect((await get('sess-coder-0001', 'workspaces/search?q=zebra')).statusCode).toBe(403);
+    expect((await remind({ text: 'x', at: Date.now() + 60_000 })).statusCode).toBe(403);
+
+    await updateAgent('coder', { permissions: { assistant: true } });
+    const seen = (await get('sess-coder-0001', 'workspaces')).json().data.workspaces as Array<{ id: string }>;
+    expect(seen.map((w) => w.id).sort()).toEqual(['lab', 'shop']);
+    const hits = (await get('sess-coder-0001', 'workspaces/search?q=zebra')).json().data as Array<{
+      workspace: string;
+    }>;
+    expect(hits.map((h) => h.workspace)).toEqual(['Lab']);
+  });
+
+  it('sets a reminder that posts in its own DM, and cancels one', async () => {
+    await updateAgent('coder', { permissions: { assistant: true } });
+    expect((await remind({ text: 'past', at: Date.now() - 1 })).statusCode).toBe(400);
+    const { id } = (await remind({ text: 'call the lab', at: Date.now() + 60_000 })).json().data;
+    expect((await get('sess-coder-0001', 'workspaces')).json().data.reminders).toMatchObject([
+      { id, text: 'Reminder: call the lab' },
+    ]);
+    const due = takeDue(Date.now() + 120_000);
+    expect(due).toMatchObject([{ channel: 'dm-coder', author: { kind: 'agent', id: 'coder' } }]);
+    const again = (await remind({ text: 'other', at: Date.now() + 60_000 })).json().data.id;
+    const del = () =>
+      app.inject({
+        method: 'DELETE',
+        url: `/api/agents/self/reminders/${again}`,
+        headers: { 'x-conclave-parent-session': 'sess-coder-0001' },
+      });
+    expect((await del()).statusCode).toBe(200);
+    expect((await del()).statusCode).toBe(404);
+  });
+});
 
 describe('chat routes', () => {
   it('lists channels and DMs; the user posts and reads', async () => {

@@ -110,9 +110,11 @@ export const AgentProfileSchema = z
         writeUser: z.boolean().default(true),
         writeSkills: z.boolean().default(true),
         autoApproveSkills: z.boolean().default(true),
+        /** Personal assistant: reads the chat and tasks of other workspaces (never sensitive ones), sets reminders. */
+        assistant: z.boolean().default(false),
       })
       .strict()
-      .default({ writeMemory: true, writeUser: true, writeSkills: true, autoApproveSkills: true }),
+      .default({ writeMemory: true, writeUser: true, writeSkills: true, autoApproveSkills: true, assistant: false }),
     guards: z
       .object({ verify: z.boolean().default(true) })
       .strict()

@@ -35,6 +35,7 @@ import {
 import { applyTaskEvent, getTask, listTasks, type Task } from '../../agents/task-store.js';
 import { readQuota, writeQuota, type UsageMonitor } from '../../agents/usage-monitor.js';
 import { agentErrorReply, agentGate } from './agent-routes.js';
+import { withoutSensitive } from '../../agents/sensitive-data.js';
 import { resolveCaller } from './agent-knowledge-routes.js';
 
 const caseName = z
@@ -193,7 +194,8 @@ export function registerAgentOrgRoutes(app: FastifyInstance, deps: DelegationDep
     if (!agentGate(req, reply)) return;
     try {
       const who = await asker(req);
-      return { success: true, data: (await listTasks()).filter((t) => visible(t, who.id)) };
+      const tasks = (await listTasks()).filter((t) => visible(t, who.id));
+      return { success: true, data: who.id === ORG_ROOT ? tasks : await withoutSensitive(tasks, who.caseName) };
     } catch (err) {
       return agentErrorReply(reply, err);
     }
@@ -204,7 +206,9 @@ export function registerAgentOrgRoutes(app: FastifyInstance, deps: DelegationDep
     try {
       const who = await asker(req);
       const t = await getTask(req.params.id);
-      if (!t || !visible(t, who.id)) throw new AgentStoreError(`Task ${req.params.id} not found`, 'not_found');
+      const shown = t && (who.id === ORG_ROOT || (await withoutSensitive([t], who.caseName)).length > 0);
+      if (!t || !shown || !visible(t, who.id))
+        throw new AgentStoreError(`Task ${req.params.id} not found`, 'not_found');
       return { success: true, data: t };
     } catch (err) {
       return agentErrorReply(reply, err);

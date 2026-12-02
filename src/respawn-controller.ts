@@ -43,6 +43,7 @@
  * @module respawn-controller
  */
 
+import { sensitiveLaunchRefusal } from './agents/sensitive-data.js';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { Session } from './session.js';
@@ -776,6 +777,9 @@ export class RespawnController extends EventEmitter {
       checkTimeoutMs: this.config.aiPlanCheckTimeoutMs,
       cooldownMs: this.config.aiPlanCheckCooldownMs,
     });
+    // The checkers hand the screen to `claude -p`.
+    this.aiChecker.launchGuard = this.planChecker.launchGuard = () =>
+      sensitiveLaunchRefusal({ cli: 'claude' }, { dir: session.workingDir, owner: session.owner });
     this.setupAiCheckerListeners();
     this.setupPlanCheckerListeners();
   }

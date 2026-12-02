@@ -26,6 +26,7 @@ import { z } from 'zod';
 import { ApiErrorCode, createErrorResponse } from '../../types.js';
 import { AgentStoreError, type AgentProfile, agentForSession, getAgent } from '../../agents/agent-store.js';
 import { mutateMemory, readMemory, readSoul, writeSoul, type Writer } from '../../agents/memory-store.js';
+import { assertStaysHere, withoutSensitive } from '../../agents/sensitive-data.js';
 import { firstThreatMessage } from '../../agents/text-safety.js';
 import {
   SKILL_NAME_PATTERN,
@@ -128,6 +129,7 @@ export function registerAgentKnowledgeRoutes(app: FastifyInstance): void {
         `write ${b.target} memory`
       );
       const caseName = c.writer === 'agent' ? c.caseName : b.caseName;
+      if (c.writer === 'agent' && b.target !== 'project') await assertStaysHere(c.caseName, `${b.target} memory`);
       if (b.target === 'org' && c.writer === 'agent' && reportsOf(await orgForCase(caseName), c.agent.id).length === 0)
         throw new AgentStoreError('Only managers (agents with direct reports) write org memory', 'forbidden');
       if (b.target === 'project' && !caseName) throw new AgentStoreError('Project memory needs a case', 'invalid');
@@ -233,6 +235,7 @@ export function registerAgentKnowledgeRoutes(app: FastifyInstance): void {
     try {
       const c = await resolveCaller(req, req.params.id);
       requirePermission(c, c.agent.permissions.writeSkills, 'create skills');
+      if (c.writer === 'agent') await assertStaysHere(c.caseName, 'a skill');
       const b = SkillCreateSchema.parse(req.body ?? {});
       if (b.shared && c.writer !== 'human')
         throw new AgentStoreError('Only the user publishes to the shared library', 'forbidden');
@@ -252,6 +255,7 @@ export function registerAgentKnowledgeRoutes(app: FastifyInstance): void {
     try {
       const c = await resolveCaller(req, req.params.id);
       requirePermission(c, c.agent.permissions.writeSkills, 'edit skills');
+      if (c.writer === 'agent') await assertStaysHere(c.caseName, 'a skill');
       const b = SkillPatchSchema.parse(req.body ?? {});
       const skill = await saveSkill(
         c.agent.id,
@@ -289,7 +293,8 @@ export function registerAgentKnowledgeRoutes(app: FastifyInstance): void {
           .max(500)
           .parse(req.query.q ?? '');
         const limit = z.coerce.number().int().min(1).max(25).default(8).parse(req.query.limit);
-        return { success: true, data: await getMemoryProvider().search(c.agent.id, q, limit) };
+        const hits = await getMemoryProvider().search(c.agent.id, q, limit);
+        return { success: true, data: c.writer === 'agent' ? await withoutSensitive(hits, c.caseName) : hits };
       } catch (err) {
         return agentErrorReply(reply, err);
       }

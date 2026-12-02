@@ -1,3 +1,5 @@
+<p align="center"><img src="src/web/public/conclave/logo.png" alt="Conclave logo" width="128"></p>
+
 <h1 align="center">Conclave</h1>
 
 <p align="center"><strong>Your AI coding agents, working as a team.</strong></p>
