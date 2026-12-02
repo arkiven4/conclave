@@ -19,7 +19,15 @@ import { subscribe } from './events.js';
 import { BASE, link, navigate } from './router.js';
 import { agentAvatar } from './workspaces.js';
 import { APPEARANCE_KEY, appearance, meetingDefaults, saveAppearance, useReducedMotion } from './pages.js';
-import { BREATH_MS, SETTLE_MS, enqueueSpeech, stepSpotlight, tileState, urgencyOrder } from './meeting-logic.js';
+import {
+  BREATH_MS,
+  SETTLE_MS,
+  enqueueSpeech,
+  galleryFit,
+  stepSpotlight,
+  tileState,
+  urgencyOrder,
+} from './meeting-logic.js';
 import { ActivityDetails, ActivityTicker, DelegationTree, useMeetingActivity } from './meeting-activity.js';
 import { CharacterTile, confetti, useTileVisibility } from './meeting-motion.js';
 import { SharedScreen, useSharedScreen } from './meeting-screen.js';
@@ -487,6 +495,7 @@ export function MeetingPage({ id, mid, language = 'en' }) {
   const speechMotion = useRef(motion);
   speechMotion.current = motion;
   const tiles = useRef(new Map());
+  const gallery = useRef(null);
   const positions = useRef(new Map());
   const previous = useRef(null);
   const help = useRef(null);
@@ -784,6 +793,25 @@ export function MeetingPage({ id, mid, language = 'en' }) {
   }, [speaker, motion, m?.state]);
 
   const layout = JSON.stringify([order, spotlight, focus, panel, list, !!screen, leavingIds]);
+  // Zoom-style gallery: tiles take the size that fills the room for this many people. Runs before the FLIP effect below.
+  useLayoutEffect(() => {
+    const el = gallery.current;
+    if (!el?.classList.contains('fit')) return;
+    const fit = () => {
+      const tile = el.querySelector('.tile');
+      if (!tile) return;
+      const [rw, rh = rw] = getComputedStyle(tile).aspectRatio.split('/').map(Number);
+      const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+      el.style.setProperty(
+        '--tile-w',
+        `${galleryFit(el.children.length, el.clientWidth, el.clientHeight, gap, rw / rh)}px`
+      );
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [layout]);
   useLayoutEffect(() => {
     const prior = positions.current;
     positions.current = new Map();
@@ -1131,7 +1159,8 @@ export function MeetingPage({ id, mid, language = 'en' }) {
           </ul>`}
         </div>`}
         <ul
-          class=${'gallery' + (screen ? ' small' : focus ? ' call-focus' : '') + ` n${Math.min(order.length, 5)}`}
+          ref=${gallery}
+          class=${'gallery' + (screen ? ' small' : focus ? ' call-focus' : ' fit') + ` n${Math.min(order.length, 5)}`}
           style=${{ '--call-tiles': Math.max(1, order.length - 1) }}
           aria-label="Participants"
         >

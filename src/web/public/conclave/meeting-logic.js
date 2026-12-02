@@ -113,3 +113,14 @@ export function listenerReaction(line, agent) {
   const tone = news(line);
   return { nod: !!named || tone === 'good', brows: tone === 'bad' };
 }
+
+/** Zoom-style gallery: the column count that gives the largest tiles of `ratio` (w/h) in a w×h box. */
+export function galleryFit(n, w, h, gap, ratio) {
+  let best = 0;
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols);
+    const tw = Math.min((w - gap * (cols - 1)) / cols, ((h - gap * (rows - 1)) / rows) * ratio);
+    best = Math.max(best, tw);
+  }
+  return Math.floor(best);
+}

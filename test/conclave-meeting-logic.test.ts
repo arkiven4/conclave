@@ -161,3 +161,12 @@ describe('meeting activity details', () => {
     expect(text).toMatch(/Ann.*Bob.*done.*Ann.*running/);
   });
 });
+
+describe('galleryFit', () => {
+  it('picks the column count that gives the largest tiles', async () => {
+    const { galleryFit } = await import('../src/web/public/conclave/meeting-logic.js');
+    expect(galleryFit(1, 1200, 700, 16, 4 / 3)).toBe(933); // one big tile, height-bound
+    expect(galleryFit(4, 1200, 700, 16, 4 / 3)).toBe(456); // 2 × 2
+    expect(galleryFit(6, 1200, 700, 16, 4 / 3)).toBe(389); // 3 × 2
+  });
+});
