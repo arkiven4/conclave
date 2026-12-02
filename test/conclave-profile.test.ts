@@ -1,6 +1,6 @@
 /** Conclave profiles + setup flag: validation, per-user records, and a broken file is never overwritten. */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { dataPath } from '../src/config/instance.js';
 import {
   getProfile,
@@ -10,6 +10,7 @@ import {
   saveProfile,
   type Profile,
 } from '../src/web/conclave-profile.js';
+import { getDoc, putDoc, resetConclaveDbForTests } from '../src/agents/conclave-db.js';
 
 const P: Profile = {
   displayName: 'Pras',
@@ -19,7 +20,7 @@ const P: Profile = {
 };
 
 beforeEach(async () => {
-  await rm(dataPath('conclave.json'), { force: true });
+  resetConclaveDbForTests();
 });
 
 describe('conclave profile store', () => {
@@ -32,7 +33,7 @@ describe('conclave profile store', () => {
     expect((await getProfile('ana'))?.displayName).toBe('Ana');
     expect(await getProfile('nobody')).toBeUndefined();
     expect(await isSetupDone()).toBe(true);
-    expect((await stat(dataPath('conclave.json'))).mode & 0o077).toBe(0);
+    expect((await stat(dataPath('conclave.db'))).mode & 0o077).toBe(0);
   });
 
   it('serializes concurrent writes', async () => {
@@ -40,10 +41,10 @@ describe('conclave profile store', () => {
     for (const u of ['a1', 'b2', 'c3', 'd4']) expect((await getProfile(u))?.displayName).toBe(u);
   });
 
-  it('refuses to write over a file that does not parse', async () => {
-    await writeFile(dataPath('conclave.json'), '{ not json', { mode: 0o600 });
-    await expect(saveProfile('boss', P)).rejects.toThrow();
-    expect(await readFile(dataPath('conclave.json'), 'utf8')).toBe('{ not json');
+  it('refuses to write over a record that does not parse', async () => {
+    putDoc('profile', 'global', { profiles: 3 });
+    await expect(saveProfile('boss', P)).rejects.toThrow(/not valid/);
+    expect(getDoc('profile', 'global')).toEqual({ profiles: 3 });
     expect(await getProfile('boss')).toBeUndefined();
   });
 

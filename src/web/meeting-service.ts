@@ -30,6 +30,7 @@ import {
   roundOrder,
   saveMeeting,
   type Meeting,
+  type MeetingMode,
   type MeetingTurn,
 } from '../agents/meeting-store.js';
 import { AgentStoreError } from '../agents/agent-store.js';
@@ -242,7 +243,26 @@ export function createMeetingService(deps: MeetingDeps) {
     if (m.moderator !== agentId) throw new AgentStoreError('Only the moderator can do that', 'forbidden');
   }
 
-  return {
+  /** Starts a scheduled draft when its time comes (re-armed in steps: setTimeout caps at ~24.8 days). */
+  function arm(m: Meeting): void {
+    if (m.state !== 'draft' || !m.startAt) return;
+    const key = `sched:${m.id}`;
+    stopTimer(key);
+    const wait = Math.min(Math.max(0, m.startAt - now()), 2 ** 31 - 1);
+    timers.set(
+      key,
+      setTimer(() => {
+        timers.delete(key);
+        void getMeeting(m.id).then(async (cur) => {
+          if (!cur || cur.state !== 'draft' || !cur.startAt) return;
+          if (cur.startAt > now()) arm(cur);
+          else await service.start(cur.id).catch(() => undefined);
+        });
+      }, wait)
+    );
+  }
+
+  const service = {
     async create(ws: Workspace, input: z.input<typeof CreateMeetingSchema>): Promise<Meeting> {
       const parsed = CreateMeetingSchema.parse(input);
       const outside = parsed.participants.find((p) => !ws.agents.includes(p));
@@ -250,7 +270,9 @@ export function createMeetingService(deps: MeetingDeps) {
       if (!channelExists(ws, parsed.channel) || parsed.channel.startsWith('dm-'))
         throw new AgentStoreError(`No channel #${parsed.channel} in this workspace`, 'invalid');
       const m = makeMeeting(ws, parsed, now());
-      return save(m, 'created');
+      await save(m, 'created');
+      arm(m);
+      return m;
     },
 
     start: (id: string) =>
@@ -324,6 +346,24 @@ export function createMeetingService(deps: MeetingDeps) {
         return save(m, 'removed');
       }),
 
+    /** The user picks who speaks next in this round (as the moderator can with meeting_next). */
+    next: (id: string, agentId: string) =>
+      locked(id, async (m) => {
+        if (m.state === 'ended') throw new AgentStoreError('The meeting has ended', 'conflict');
+        if (!m.participants.includes(agentId))
+          throw new AgentStoreError(`${agentId} is not in this meeting`, 'invalid');
+        m.nextPick = agentId;
+        return save(m, 'next');
+      }),
+
+    /** The user changes the mode; it applies from the next round (the open turn keeps its prompt). */
+    mode: (id: string, mode: MeetingMode) =>
+      locked(id, async (m) => {
+        if (m.state === 'ended') throw new AgentStoreError('The meeting has ended', 'conflict');
+        m.mode = mode;
+        return save(m, 'mode');
+      }),
+
     /** The user puts a participant's terminal on the stage, or clears it. */
     share: (id: string, agentId?: string) =>
       locked(id, async (m) => {
@@ -370,6 +410,7 @@ export function createMeetingService(deps: MeetingDeps) {
 
     /** After a restart nothing holds the timers: a meeting that was running comes back paused. */
     async recover(): Promise<void> {
+      for (const m of await listMeetings()) arm(m);
       for (const m of await listMeetings())
         if (m.state === 'running' || m.state === 'closing')
           await locked(m.id, async (cur) => {
@@ -382,6 +423,7 @@ export function createMeetingService(deps: MeetingDeps) {
       for (const id of [...timers.keys()]) stopTimer(id);
     },
   };
+  return service;
 }
 
 export type MeetingService = ReturnType<typeof createMeetingService>;

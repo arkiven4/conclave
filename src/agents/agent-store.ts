@@ -54,6 +54,11 @@ export const AgentProfileSchema = z
     name: z.string().trim().min(1).max(60),
     role: z.string().max(200).default(''),
     avatar: z.string().max(200).optional(),
+    /** Meeting tile photo: one of public/backgrounds/office-NN.webp; unset = picked from the id. */
+    background: z
+      .string()
+      .regex(/^office-\d{2}$/)
+      .optional(),
     preferredCli: z.string().max(20).default('claude'),
     /** Model for the agent's sessions (e.g. `opencode/qwen4-max-free`); unset = the CLI's own default. */
     preferredModel: z

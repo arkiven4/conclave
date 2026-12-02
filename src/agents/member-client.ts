@@ -3,9 +3,10 @@
  * it long-polls the hub for jobs, starts the CLI locally with the snapshot the hub built, and forwards every
  * agent call its sessions make (`/api/agents/self/*`, `/api/tasks*`) to the hub. Connection is member → hub only.
  *
- * - Config `member.json` (0600): hub URL, member token, and the LOCAL allowlist (CLIs, case names). The hub
- *   cannot widen it: a job outside it is refused and reported.
- * - Session map `member-sessions.json` (0600): local session id → hub job, so forwarding survives a restart.
+ * - Config (conclave.db, kind `member-config`): hub URL, member token, and the LOCAL allowlist (CLIs, case
+ *   names). The hub cannot widen it: a job outside it is refused and reported.
+ * - Session map (conclave.db, kind `member-session`): local session id → hub job, so forwarding survives a
+ *   restart.
  * - Hub offline: forwarded calls fail with "hub unreachable"; nothing is queued (a queue would need merging).
  *   Every hub job's snapshot is cached per agent (`member-snapshots/<agent>.md`, 0600, read-only copy), so the
  *   user can still start that agent here (`startOffline`, jobId `offline`): it starts with that memory, and any
@@ -14,7 +15,8 @@
  */
 import { z } from 'zod';
 import { dataPath } from '../config/instance.js';
-import { AGENT_ID_PATTERN, AgentStoreError, readJsonFile, serialized, writeFileAtomic } from './agent-store.js';
+import { AGENT_ID_PATTERN, AgentStoreError, serialized, writeFileAtomic } from './agent-store.js';
+import { db, deleteDoc, getDoc, putDoc } from './conclave-db.js';
 import fs from 'node:fs/promises';
 import type { MemberJob, StartJob } from './hub-members.js';
 import { writeMcpConfig, writeSnapshot } from './snapshot.js';
@@ -38,11 +40,8 @@ export const MemberConfigSchema = z
   .strict();
 export type MemberConfig = z.infer<typeof MemberConfigSchema>;
 
-const configPath = () => dataPath('member.json');
-const sessionsPath = () => dataPath('member-sessions.json');
-
 export async function readMemberConfig(): Promise<MemberConfig | undefined> {
-  const raw = await readJsonFile(configPath());
+  const raw = getDoc('member-config', 'global');
   return raw ? MemberConfigSchema.parse(raw) : undefined;
 }
 
@@ -51,12 +50,12 @@ export function writeMemberConfig(input: unknown): Promise<MemberConfig | undefi
   return serialized(async () => {
     const body = (input ?? {}) as Record<string, unknown>;
     if (body.hubUrl === '' || body.hubUrl === null) {
-      await writeFileAtomic(configPath(), 'null\n');
+      deleteDoc('member-config', 'global');
       return undefined;
     }
     const cur = await readMemberConfig().catch(() => undefined);
     const cfg = MemberConfigSchema.parse({ ...cur, ...body, token: body.token || cur?.token });
-    await writeFileAtomic(configPath(), JSON.stringify(cfg, null, 2) + '\n');
+    putDoc('member-config', 'global', cfg);
     return cfg;
   });
 }
@@ -70,25 +69,19 @@ export interface MemberSessionEntry {
   cli?: string;
   caseName?: string;
 }
-type SessionFile = Record<string, MemberSessionEntry>;
-let sessionCache: SessionFile | null = null;
-
-async function readSessions(): Promise<SessionFile> {
-  sessionCache ??= ((await readJsonFile(sessionsPath())) as SessionFile | undefined) ?? {};
-  return sessionCache;
+async function readSessions(): Promise<Record<string, MemberSessionEntry>> {
+  const rows = db().prepare("SELECT id, doc FROM docs WHERE kind = 'member-session'").all();
+  return Object.fromEntries(rows.map((r) => [r.id as string, JSON.parse(r.doc as string) as MemberSessionEntry]));
 }
 
 export async function memberSessionFor(localSessionId: string): Promise<MemberSessionEntry | undefined> {
-  return (await readSessions())[localSessionId];
+  return getDoc<MemberSessionEntry>('member-session', localSessionId);
 }
 
 function setSession(localId: string, entry: MemberSessionEntry | undefined): Promise<void> {
   return serialized(async () => {
-    const all = { ...(await readSessions()) };
-    if (entry) all[localId] = entry;
-    else delete all[localId];
-    await writeFileAtomic(sessionsPath(), JSON.stringify(all, null, 2) + '\n');
-    sessionCache = all;
+    if (entry) putDoc('member-session', localId, entry);
+    else deleteDoc('member-session', localId);
   });
 }
 

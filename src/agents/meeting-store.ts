@@ -72,6 +72,8 @@ export interface Meeting {
   shared?: string;
   endedReason?: string;
   createdAt: number;
+  /** Scheduled start (epoch ms): the server starts the draft then. */
+  startAt?: number;
   startedAt?: number;
   updatedAt: number;
 }
@@ -99,6 +101,8 @@ export const CreateMeetingSchema = z
     /** false = the coordinator moderates even when the lead takes part. */
     leadModerates: z.boolean().default(true),
     limits: LimitsSchema.partial().default({}),
+    /** Start it later by itself (epoch ms, up to 30 days ahead); absent = the user presses Start. */
+    startAt: z.number().int().positive().optional(),
   })
   .strict();
 
@@ -129,6 +133,7 @@ export function makeMeeting(
     decisions: [],
     notes: {},
     createdAt: now,
+    ...(input.startAt && input.startAt > now ? { startAt: Math.min(input.startAt, now + 30 * 86_400_000) } : {}),
     updatedAt: now,
   };
 }

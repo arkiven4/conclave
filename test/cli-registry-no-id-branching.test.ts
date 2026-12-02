@@ -123,6 +123,12 @@ const ALLOWED_BRANCHES: Record<string, Allowance> = {
       'the same mode-agnostic engine local/docker spawns use — only the BRANCH is per-mode'
   ),
 
+  // --- Pricing facts, not CLI behaviour ---
+  "agents/free-mode.ts::mode === 'opencode'": allow(
+    1,
+    "free mode: OpenCode Zen's `-free` model ids cost nothing; a fact about that service's pricing, not how the CLI runs"
+  ),
+
   // --- Per-CLI prose and launch handling not yet generalised ---
   "web/session-wait-registry.ts::mode === 'deepseek'": allow(
     1,

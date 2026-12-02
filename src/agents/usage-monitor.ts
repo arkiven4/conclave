@@ -16,6 +16,7 @@
 import { z } from 'zod';
 import { serialized } from './agent-store.js';
 import { getDoc, putDoc } from './conclave-db.js';
+import { BACKOFF_MAX_LEVEL, backoffMs } from './limit-rules.js';
 
 export type UsageTier = 'subscription' | 'free' | 'local';
 
@@ -35,7 +36,13 @@ const QuotaSchema = z
   .object({
     minRemainingPct: z.number().min(0).max(100).default(10),
     sources: z.record(z.string(), z.object({ minRemainingPct: z.number().min(0).max(100) }).strict()).default({}),
-    bench: z.record(z.string(), z.object({ until: z.number(), reason: z.string().max(300) }).strict()).default({}),
+    // Key: source, or `source#model` (limit-rules.ts). `level` = consecutive backoff hits.
+    bench: z
+      .record(
+        z.string(),
+        z.object({ until: z.number(), reason: z.string().max(300), level: z.number().int().min(0).optional() }).strict()
+      )
+      .default({}),
   })
   .strict();
 export type QuotaConfig = z.infer<typeof QuotaSchema>;
@@ -44,13 +51,54 @@ export async function readQuota(): Promise<QuotaConfig> {
   return QuotaSchema.parse(getDoc('quota', 'global') ?? {});
 }
 
-/** Benches a source until `until` (its reset, when known). */
-export function benchSource(source: string, until: number, reason: string): Promise<QuotaConfig> {
+/**
+ * Benches a source until `until` (its reset, when known); `until` undefined = exponential backoff from the
+ * source's previous level (limit-rules.ts).
+ */
+export function benchSource(
+  source: string,
+  until: number | undefined,
+  reason: string,
+  now: number = Date.now()
+): Promise<QuotaConfig> {
   return serialized(async () => {
     const q = QuotaSchema.parse(getDoc('quota', 'global') ?? {});
-    q.bench[source] = { until, reason: reason.slice(0, 300) };
+    const prev = q.bench[source];
+    if (until === undefined) {
+      const level = Math.min((prev?.level ?? 0) + 1, BACKOFF_MAX_LEVEL);
+      q.bench[source] = { until: now + backoffMs(level), reason: reason.slice(0, 300), level };
+    } else q.bench[source] = { until, reason: reason.slice(0, 300), level: prev?.level };
     putDoc('quota', 'global', q);
     return q;
+  });
+}
+
+/**
+ * The user's floors: the global minimum and per-source ones (an absent source uses the global). Benches
+ * are kept; `unbench` drops the named ones (the user lets a benched source run again).
+ */
+export function writeQuota(input: {
+  minRemainingPct?: number;
+  sources?: Record<string, { minRemainingPct: number }>;
+  unbench?: string[];
+}): Promise<QuotaConfig> {
+  return serialized(async () => {
+    const q = QuotaSchema.parse(getDoc('quota', 'global') ?? {});
+    if (input.minRemainingPct !== undefined) q.minRemainingPct = input.minRemainingPct;
+    if (input.sources) q.sources = input.sources;
+    for (const k of input.unbench ?? []) delete q.bench[k];
+    putDoc('quota', 'global', q);
+    return q;
+  });
+}
+
+/** A task on these keys succeeded: drop their bench and backoff level (9router's resetAccountState). */
+export function clearBench(keys: string[]): Promise<void> {
+  return serialized(async () => {
+    const q = QuotaSchema.parse(getDoc('quota', 'global') ?? {});
+    if (!keys.some((k) => k in q.bench)) return;
+    for (const k of keys) delete q.bench[k];
+    putDoc('quota', 'global', q);
   });
 }
 
@@ -132,10 +180,6 @@ export function sourceBlocked(
     return `${source} has ${Math.round(r.remainingPct)}% left (floor ${min}%)`;
   return undefined;
 }
-
-/** Text a CLI prints when it hit its plan limit (screen of a worker). Generic on purpose: any CLI. */
-export const LIMIT_HIT_RE =
-  /(usage limit|rate limit(ed)?|quota (exceeded|exhausted)|out of (credits|requests)|limit reached|you've hit your|try again (at|in) )/i;
 
 export interface EndpointInfo {
   id: string;

@@ -44,7 +44,23 @@ describe('token and cost sources', () => {
     const u = (id: string, i: number, o: number) =>
       JSON.stringify({ message: { id, usage: { input_tokens: i, cache_read_input_tokens: 10, output_tokens: o } } });
     await fs.writeFile(join(dir, 'tx-1.jsonl'), [u('a', 1, 2), u('a', 1, 2), u('b', 3, 4), '{"torn'].join('\n'));
-    expect(await transcriptTokens(join(dir, 'tx-1.jsonl'))).toEqual({ inputTokens: 24, outputTokens: 6 });
+    expect(await transcriptTokens(join(dir, 'tx-1.jsonl'))).toEqual({
+      inputTokens: 24,
+      outputTokens: 6,
+      recentTokens: 0,
+    });
+    // Only rows stamped at or after `since` count toward recentTokens.
+    const dated = (id: string, ts: string) =>
+      JSON.stringify({ timestamp: ts, message: { id, usage: { input_tokens: 1, output_tokens: 1 } } });
+    await fs.writeFile(
+      join(dir, 'tx-2.jsonl'),
+      [dated('old', '2026-01-01T00:00:00Z'), dated('new', '2026-06-01T00:00:00Z')].join('\n')
+    );
+    expect(await transcriptTokens(join(dir, 'tx-2.jsonl'), Date.parse('2026-05-01T00:00:00Z'))).toEqual({
+      inputTokens: 2,
+      outputTokens: 2,
+      recentTokens: 2,
+    });
     expect(await transcriptTokens(join(dir, 'missing.jsonl'))).toBeUndefined();
 
     await createAgent({ id: 'tx', name: 'Tx' });

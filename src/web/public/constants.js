@@ -1947,6 +1947,7 @@ const SSE_EVENTS = {
   AGENT_TASK: 'agent:task',
   AGENT_USAGE: 'agent:usage',
   CHAT_MESSAGE: 'chat:message',
+  CHAT_READ: 'chat:read',
   AGENT_MEETING: 'agent:meeting',
 };
 

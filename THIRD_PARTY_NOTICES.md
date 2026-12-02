@@ -112,3 +112,21 @@ The new web UI uses the `htm` 3.1.1 standalone bundle (htm, Apache-2.0, https://
 bundling Preact, MIT, https://github.com/preactjs/preact), vendored unchanged as
 `src/web/public/conclave/vendor/htm-preact-standalone-3.1.1.js` (sha256
 72284e8e9079c87817145df1110f74e8a2aa040b2fc384922e18dfcb46fc1fd7) with htm's license next to it.
+
+## KaTeX
+
+The chat renders LaTeX with KaTeX 0.16.47 (MIT, https://github.com/KaTeX/KaTeX), vendored unchanged as
+`src/web/public/conclave/vendor/katex/` (`katex.min.js` sha256
+a29d2961d3146de5949d78ac7c1a9d93ae54955bad22a6db4fbe836e88e8bf48, `katex.min.css` and the `.woff2` fonts
+only) with its license next to it.
+
+## Mattermost (design reference for the chat UI)
+
+The workspace chat page (`src/web/public/conclave/`) was designed by studying Mattermost's web app: the
+global header, workspace bar, channel sidebar with categories, channel header and right-hand panel. No code,
+icons, images or other assets were copied: the layout and interaction ideas were reimplemented from scratch in
+Conclave's own code and colours. It is credited here because its work shaped the design.
+
+Source: https://github.com/mattermost/mattermost (the web app, `webapp/`, is licensed under the Apache License 2.0).
+"Mattermost" is a trademark of Mattermost, Inc. Conclave is not affiliated with or endorsed by Mattermost, Inc.,
+and does not use its name or logos in the product.

@@ -7,6 +7,7 @@
  * - POST    /api/tasks/:id/retry
  * - POST    /api/agents/usage/refresh       read every quota source now
  * - GET     /api/agents/usage               last readings (usage monitor, P3 §7b)
+ * - GET/PUT /api/agents/quota               floors { minRemainingPct, sources }, benches; PUT { unbench } frees them
  * Human or agent:
  * - GET     /api/tasks                     the user: all; an agent: tasks it sent or received
  * - GET     /api/tasks/:id                 same scope
@@ -32,7 +33,7 @@ import {
   updateWorkspace,
 } from '../../agents/workspace-store.js';
 import { applyTaskEvent, getTask, listTasks, type Task } from '../../agents/task-store.js';
-import type { UsageMonitor } from '../../agents/usage-monitor.js';
+import { readQuota, writeQuota, type UsageMonitor } from '../../agents/usage-monitor.js';
 import { agentErrorReply, agentGate } from './agent-routes.js';
 import { resolveCaller } from './agent-knowledge-routes.js';
 
@@ -89,6 +90,30 @@ export function registerAgentOrgRoutes(app: FastifyInstance, deps: DelegationDep
     try {
       humanOnly(req, 'refreshes usage');
       return { success: true, data: (await monitor?.refresh()) ?? [] };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.get('/api/agents/quota', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    return { success: true, data: await readQuota() };
+  });
+
+  app.put('/api/agents/quota', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      humanOnly(req, 'changes quota floors');
+      const pct = z.number().min(0).max(100);
+      const b = z
+        .object({
+          minRemainingPct: pct.optional(),
+          sources: z.record(z.string().max(120), z.object({ minRemainingPct: pct }).strict()).optional(),
+          unbench: z.array(z.string().max(200)).max(50).optional(),
+        })
+        .strict()
+        .parse(req.body ?? {});
+      return { success: true, data: await writeQuota(b) };
     } catch (err) {
       return agentErrorReply(reply, err);
     }

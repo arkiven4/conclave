@@ -11,6 +11,7 @@ import { AgentStoreError, getAgent, type AgentProfile } from './agent-store.js';
 import { isEstopActive } from './estop.js';
 import { canDelegate, readOrg, ORG_ROOT } from './org-store.js';
 import { orgForCase } from './workspace-store.js';
+import { benchKey, type LimitVerdict } from './limit-rules.js';
 import {
   applyTaskEvent,
   createTask,
@@ -42,14 +43,19 @@ export interface DelegationDeps {
   sessionCostUsd(sessionId: string): number | undefined;
   stopSession(sessionId: string): Promise<void>;
   /** Auto-router (P3 §7): which CLI to run, or why the task must wait. */
-  pickCli(task: Task, agent: AgentProfile): Promise<CliChoice | { hold: string }>;
+  pickCli(task: Task, agent: AgentProfile): Promise<CliChoice | { hold: string; exhausted?: boolean }>;
   notify(task: Task, change: string): void;
-  /** The worker's screen shows a plan limit (P3 §7b): why, and when it resets if the CLI said. */
-  limitHit?(sessionId: string): { reason: string; resetAt?: number } | null;
+  /**
+   * The worker's screen shows a limit (P3 §7b, limit-rules.ts): why, when it resets if the CLI said, and
+   * its scope (one model, the task itself, or the source; backoff when no reset is known).
+   */
+  limitHit?(sessionId: string): (LimitVerdict & { resetAt?: number }) | null;
   /** Why a worker session ended, when its host said (a member's refusal). */
   endReason?(sessionId: string): string | undefined;
-  /** Benches a source (endpoint id, else CLI id) until `until`. */
-  bench?(source: string, until: number, reason: string): Promise<unknown>;
+  /** Benches a key (source, or `source#model`) until `until`; undefined = exponential backoff. */
+  bench?(key: string, until: number | undefined, reason: string): Promise<unknown>;
+  /** A task on these keys succeeded: drop their bench and backoff level. */
+  unbench?(keys: string[]): Promise<unknown>;
   now?: () => number;
 }
 
@@ -131,6 +137,11 @@ export function pump(deps: DelegationDeps): Promise<void> {
         }
         const choice = await deps.pickCli(t, agent);
         if ('hold' in choice) {
+          if (choice.exhausted && t.triedClis?.length) {
+            const reason = `${choice.hold}; last: ${t.reason ?? 'no reason'}`.slice(0, 500);
+            deps.notify(await applyTaskEvent(t.id, { type: 'fail', reason, now: now(deps) }), 'failed');
+            continue;
+          }
           if (t.reason !== choice.hold)
             deps.notify(await applyTaskEvent(t.id, { type: 'hold', reason: choice.hold, now: now(deps) }), 'held');
           continue;
@@ -175,8 +186,22 @@ export async function tick(deps: DelegationDeps): Promise<string[]> {
     if (estop) [reason, kind] = ['estop', 'cancel'];
     else if (t.state === 'running') {
       const sid = t.workerSessionId!;
-      if (!deps.sessionAlive(sid)) reason = deps.endReason?.(sid) ?? 'worker session ended without a result';
-      else if (t.deadlineAt && t0 > t.deadlineAt) reason = 'timeout';
+      if (!deps.sessionAlive(sid)) {
+        reason = deps.endReason?.(sid);
+        if (!reason) {
+          // 9router's empty-response failover: the entry gave nothing back, so the next one tries (not benched).
+          const source = t.endpoint ?? t.cli ?? '';
+          const next = await applyTaskEvent(t.id, {
+            type: 'requeue',
+            reason: `worker on ${source} ended without a result`,
+            benchCli: t.model ? `${source}#${t.model}` : source,
+            now: t0,
+          });
+          deps.notify(next, 'rerouted');
+          changed.push(t.id);
+          continue;
+        }
+      } else if (t.deadlineAt && t0 > t.deadlineAt) reason = 'timeout';
       else if (t.budgetUsd !== undefined && (deps.sessionCostUsd(sid) ?? 0) > t.budgetUsd) reason = 'budget';
     }
     if (!reason && t.state === 'running' && deps.limitHit) {
@@ -184,11 +209,16 @@ export async function tick(deps: DelegationDeps): Promise<string[]> {
       if (hit) {
         // Another CLI of the chain takes the task over; the agent (memory, skills) stays the same.
         const source = t.endpoint ?? t.cli ?? '';
-        await deps.bench?.(source, hit.resetAt ?? t0 + 60 * 60_000, hit.reason).catch(() => {});
+        const key = benchKey(source, t.model, hit.modelScoped);
+        // A request-scoped refusal says nothing about the source: try the next entry, bench nothing.
+        if (!hit.requestScoped) {
+          const until = hit.resetAt ?? (hit.backoff ? undefined : t0 + (hit.cooldownMs ?? 60 * 60_000));
+          await deps.bench?.(key, until, hit.reason).catch(() => {});
+        }
         const next = await applyTaskEvent(t.id, {
           type: 'requeue',
-          reason: `limit on ${source}: ${hit.reason}`,
-          benchCli: source,
+          reason: `${hit.requestScoped ? 'refused' : 'limit'} on ${key}: ${hit.reason}`,
+          benchCli: hit.requestScoped && t.model ? `${source}#${t.model}` : key,
           now: t0,
         });
         await deps.stopSession(t.workerSessionId!).catch(() => {});
@@ -215,6 +245,9 @@ export async function reportResult(workerSessionId: string, raw: unknown, deps: 
   if (!t) throw new AgentStoreError('This session is not working on a task', 'forbidden');
   const next = await applyTaskEvent(t.id, { type: 'result', result, now: now(deps) });
   deps.notify(next, next.state);
+  const source = t.endpoint ?? t.cli;
+  if (source && result.status !== 'failed')
+    await deps.unbench?.(t.model ? [source, `${source}#${t.model}`] : [source]).catch(() => {});
   await deps.stopSession(workerSessionId).catch(() => {});
   await pump(deps);
   return next;

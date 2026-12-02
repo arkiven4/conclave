@@ -10,6 +10,8 @@
  * - POST /api/meetings/:mid/instruct                  { text, to? } (user; `to` = private note for that agent)
  * - POST /api/meetings/:mid/invite | remove           { agentId } (user)
  * - POST /api/meetings/:mid/share                     { agentId? } (user; none clears the stage)
+ * - POST /api/meetings/:mid/next                      { agentId } (user; who speaks next this round)
+ * - POST /api/meetings/:mid/mode                      { mode } (user; from the next round)
  * - POST /api/agents/self/meeting/say                 { text?, pass?, summary? } (agent)
  * - POST /api/agents/self/meeting/next                { agentId } (moderator)
  * - POST /api/agents/self/meeting/end                 { summary, decisions? } (moderator)
@@ -19,7 +21,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { AGENT_ID_PATTERN, AgentStoreError } from '../../agents/agent-store.js';
-import { getMeeting, listMeetings } from '../../agents/meeting-store.js';
+import { MEETING_MODES, getMeeting, listMeetings } from '../../agents/meeting-store.js';
 import { ORG_ROOT } from '../../agents/org-store.js';
 import { getWorkspace } from '../../agents/workspace-store.js';
 import type { MeetingService } from '../meeting-service.js';
@@ -117,6 +119,16 @@ export function registerMeetingRoutes(app: FastifyInstance, meetings: MeetingSer
           return meetings.remove(id, WhoSchema.parse(body).agentId);
         case 'share':
           return meetings.share(id, ShareSchema.parse(body).agentId);
+        case 'next':
+          return meetings.next(id, WhoSchema.parse(body).agentId);
+        case 'mode':
+          return meetings.mode(
+            id,
+            z
+              .object({ mode: z.enum(MEETING_MODES) })
+              .strict()
+              .parse(body).mode
+          );
         default:
           throw new AgentStoreError(`Unknown meeting action "${req.params.action}"`, 'not_found');
       }

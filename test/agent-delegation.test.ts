@@ -157,11 +157,12 @@ describe('delegation', () => {
     expect(changed).toHaveLength(4);
     all = await listTasks();
     expect(all.filter((t) => t.reason === 'timeout')).toHaveLength(3);
-    expect(all.filter((t) => t.reason?.startsWith('worker session ended'))).toHaveLength(1);
-    expect(all.filter((t) => t.state === 'running')).toHaveLength(2);
+    // A lost worker is rerouted to the next chain entry (empty-output failover), not failed.
+    expect(all.filter((t) => t.triedClis?.length === 1 && t.state === 'running')).toHaveLength(1);
+    expect(all.filter((t) => t.state === 'running')).toHaveLength(3);
     await setEstop(true);
     await tick(f.deps);
-    expect((await listTasks()).filter((t) => t.reason === 'estop')).toHaveLength(2);
+    expect((await listTasks()).filter((t) => t.reason === 'estop')).toHaveLength(3);
     await expect(delegate({ from: 'human', to: 'coder', title: 'n', brief: 'n' }, f.deps)).rejects.toThrow(/Emergency/);
   });
 

@@ -26,27 +26,35 @@ const MAX_TRANSCRIPT_BYTES = 50 * 1024 * 1024;
  * writes. Undefined when there is no transcript (other CLIs, or one too large to read).
  */
 export async function transcriptTokens(
-  file: string
-): Promise<{ inputTokens: number; outputTokens: number } | undefined> {
+  file: string,
+  since = Infinity
+): Promise<{ inputTokens: number; outputTokens: number; recentTokens: number } | undefined> {
   try {
     if ((await fs.stat(file)).size > MAX_TRANSCRIPT_BYTES) return undefined;
     const seen = new Set<string>();
     let inputTokens = 0;
     let outputTokens = 0;
+    let recentTokens = 0; // input + output of rows stamped at or after `since`
     for (const line of (await fs.readFile(file, 'utf-8')).split('\n')) {
       if (!line.includes('"usage"')) continue;
       try {
-        const m = (JSON.parse(line) as { message?: { id?: string; usage?: Record<string, number> } }).message;
+        const row = JSON.parse(line) as {
+          timestamp?: string;
+          message?: { id?: string; usage?: Record<string, number> };
+        };
+        const m = row.message;
         const u = m?.usage;
         if (!u || (m.id && seen.has(m.id))) continue;
         if (m.id) seen.add(m.id);
-        inputTokens += (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+        const i = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+        inputTokens += i;
         outputTokens += u.output_tokens || 0;
+        if (row.timestamp && Date.parse(row.timestamp) >= since) recentTokens += i + (u.output_tokens || 0);
       } catch {
         /* a torn last line */
       }
     }
-    return { inputTokens, outputTokens };
+    return { inputTokens, outputTokens, recentTokens };
   } catch {
     return undefined;
   }
@@ -55,6 +63,9 @@ export async function transcriptTokens(
 export async function agentInsights(agentId: string, live: (sessionId: string) => LiveCounters | undefined) {
   const sessions = await sessionsOfAgent(agentId);
   const totals = { inputTokens: 0, outputTokens: 0, totalCost: 0 };
+  // Last 7 days, from claude transcripts only (other CLIs keep no dated usage).
+  const weekStart = Date.now() - 7 * 86_400_000;
+  let weekTokens = 0;
   let liveCount = 0;
   let goals = 0;
   for (const s of sessions) {
@@ -63,12 +74,15 @@ export async function agentInsights(agentId: string, live: (sessionId: string) =
     let u = c ?? s.usage;
     if (s.goal) goals++;
     // The interactive CLI no longer prints tokens to the terminal, so Conclave's counters stay 0 there.
-    if (s.workingDir && !(u?.inputTokens || u?.outputTokens)) {
-      const t = await transcriptTokens(
-        join(claudeProjectsDir(), claudeProjectDirName(s.workingDir), `${s.sessionId}.jsonl`)
-      );
-      if (t) u = { totalCost: u?.totalCost ?? 0, ...t };
-    }
+    const t = s.workingDir
+      ? await transcriptTokens(
+          join(claudeProjectsDir(), claudeProjectDirName(s.workingDir), `${s.sessionId}.jsonl`),
+          weekStart
+        )
+      : undefined;
+    if (t) weekTokens += t.recentTokens;
+    if (t && !(u?.inputTokens || u?.outputTokens))
+      u = { totalCost: u?.totalCost ?? 0, inputTokens: t.inputTokens, outputTokens: t.outputTokens };
     if (!u) continue;
     totals.inputTokens += u.inputTokens || 0;
     totals.outputTokens += u.outputTokens || 0;
@@ -84,6 +98,7 @@ export async function agentInsights(agentId: string, live: (sessionId: string) =
   return {
     sessions: { total: sessions.length, live: liveCount, goals, lastStartedAt: sessions[0]?.startedAt ?? null },
     ...totals,
+    weekTokens,
     totalCost: Math.round(totals.totalCost * 10000) / 10000,
     reviews: { total: review.total ?? 0, lastAt: review.lastReviewAt ?? null },
     skills: {

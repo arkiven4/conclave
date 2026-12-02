@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { dataPath } from '../src/config/instance.js';
 import { agentsRoot, agentForSession, getAgent } from '../src/agents/agent-store.js';
-import { closeConclaveDb, getDoc, resetConclaveDbForTests } from '../src/agents/conclave-db.js';
+import { closeConclaveDb, db, getDoc, resetConclaveDbForTests } from '../src/agents/conclave-db.js';
 import { readChannel, searchMessages } from '../src/agents/chat-store.js';
 import { getTask } from '../src/agents/task-store.js';
 import { getWorkspace } from '../src/agents/workspace-store.js';
@@ -19,7 +19,17 @@ const write = async (p: string, text: string) => {
 beforeEach(async () => {
   resetConclaveDbForTests();
   await fs.rm(agentsRoot(), { recursive: true, force: true });
-  for (const f of ['workspaces.json', 'hub-members.json', 'chat', 'meetings'])
+  for (const f of [
+    'workspaces.json',
+    'hub-members.json',
+    'chat',
+    'meetings',
+    'device-tokens.json',
+    'conclave.json',
+    'member.json',
+    'member-sessions.json',
+    'support',
+  ])
     await fs.rm(dataPath(f), { recursive: true, force: true });
   for (const n of await fs.readdir(dataPath()))
     if (n.startsWith('imported-')) await fs.rm(dataPath(n), { recursive: true, force: true });
@@ -92,5 +102,24 @@ describe('legacy import', () => {
     expect(existsSync(join(agentsRoot(), '_org.json'))).toBe(true);
     expect(await fs.readFile(dataPath('workspaces.json'), 'utf-8')).toBe('{broken');
     resetConclaveDbForTests();
+  });
+
+  it('v2 imports tokens, profiles, member config and sessions, tickets; also into a v1 database', async () => {
+    db().exec('PRAGMA user_version = 1'); // a database made before v2 existed
+    closeConclaveDb();
+    await write(dataPath('device-tokens.json'), JSON.stringify({ version: 1, tokens: [{ id: 'd1', createdAt: 1 }] }));
+    await write(dataPath('conclave.json'), JSON.stringify({ profiles: {} }));
+    await write(dataPath('member.json'), JSON.stringify({ hubUrl: 'http://h', token: 'amm_x' }));
+    await write(dataPath('member-sessions.json'), JSON.stringify({ s9: { jobId: 'j' } }));
+    await write(dataPath('support', 'tickets.json'), JSON.stringify([{ id: 'sp-abcdef', createdAt: 1 }]));
+    await write(dataPath('support', 'restart.log'), 'kept');
+    expect(getDoc('device-token', 'd1')).toMatchObject({ id: 'd1' });
+    expect(getDoc('profile', 'global')).toEqual({ profiles: {} });
+    expect(getDoc('member-config', 'global')).toMatchObject({ hubUrl: 'http://h' });
+    expect(getDoc('member-session', 's9')).toEqual({ jobId: 'j' });
+    expect(getDoc('ticket', 'sp-abcdef')).toMatchObject({ createdAt: 1 });
+    expect(Number(db().prepare('PRAGMA user_version').get()?.user_version)).toBe(2);
+    expect(existsSync(dataPath('member.json'))).toBe(false);
+    expect(existsSync(dataPath('support', 'restart.log'))).toBe(true);
   });
 });

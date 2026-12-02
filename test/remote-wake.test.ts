@@ -960,7 +960,12 @@ describe('wake wiring guard', () => {
     // the registry for its LIFETIME only (`drop()` on session cleanup, `stop()` on
     // shutdown) — the test below pins that it never calls a waking method, which is the
     // property this import list is an approximation of.
-    const allowed = new Set([join('web', 'routes', 'session-routes.ts'), join('web', 'server.ts')]);
+    // `hub-routes.ts` wakes a member computer only from its human-only "Wake" button route.
+    const allowed = new Set([
+      join('web', 'routes', 'session-routes.ts'),
+      join('web', 'routes', 'hub-routes.ts'),
+      join('web', 'server.ts'),
+    ]);
     const importers = walkTs(SRC)
       .filter((full) => /from\s+['"][^'"]*remote-wake(\.js)?['"]/.test(readFileSync(full, 'utf-8')))
       .map((full) => relative(SRC, full));

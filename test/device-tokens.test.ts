@@ -6,8 +6,7 @@
  * Port: ephemeral (`new WebServer(0, …)`).
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
-import { writeFileSync, statSync, mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import { WebServer } from '../src/web/server.js';
 import { TmuxManager } from '../src/tmux-manager.js';
 import { dataPath } from '../src/config/instance.js';
@@ -16,20 +15,18 @@ import {
   configureDeviceTokenAuth,
   listDeviceTokens,
   mintDeviceToken,
-  resetDeviceTokenCacheForTests,
   revokeDeviceToken,
   revokeUserDeviceTokens,
   verifyDeviceToken,
 } from '../src/device-tokens.js';
+import { closeConclaveDb, resetConclaveDbForTests } from '../src/agents/conclave-db.js';
 
 vi.spyOn(TmuxManager, 'isTmuxAvailable').mockReturnValue(true);
 
-const storeFile = () => dataPath('device-tokens.json');
+const storeFile = () => dataPath('conclave.db');
 
 function clearStore(): void {
-  mkdirSync(dirname(storeFile()), { recursive: true });
-  writeFileSync(storeFile(), JSON.stringify({ version: 1, tokens: [] }));
-  resetDeviceTokenCacheForTests();
+  resetConclaveDbForTests();
 }
 
 describe('device token store', () => {
@@ -38,7 +35,7 @@ describe('device token store', () => {
     configureDeviceTokenAuth('Basic cred-A');
   });
 
-  it('mints a token that verifies, stores only its hash, file is 0600', () => {
+  it('mints a token that verifies, stores only its hash, database is 0600', () => {
     const { token, info } = mintDeviceToken({ label: 'tablet', now: 1000 });
     expect(token).toMatch(/^cmdt_[0-9a-f]{64}$/);
     expect(info.expiresAt).toBe(1000 + DEVICE_TOKEN_TTL_MS);
@@ -62,7 +59,7 @@ describe('device token store', () => {
 
   it('survives a restart (re-read from disk)', () => {
     const { token } = mintDeviceToken({ label: 't' });
-    resetDeviceTokenCacheForTests();
+    closeConclaveDb();
     expect(verifyDeviceToken(token)).toBeDefined();
   });
 
@@ -87,11 +84,13 @@ describe('device token store', () => {
     expect(verifyDeviceToken(b.token)).toBeDefined();
   });
 
-  it('a corrupt file fails closed and is never overwritten', () => {
+  it('a corrupt database fails closed and is never overwritten', () => {
+    resetConclaveDbForTests();
     writeFileSync(storeFile(), '{not json');
-    resetDeviceTokenCacheForTests();
     expect(() => mintDeviceToken({ label: 't' })).toThrow(/refusing/);
     expect(verifyDeviceToken('cmdt_' + 'a'.repeat(64))).toBeUndefined();
+    expect(readFileSync(storeFile(), 'utf8')).toBe('{not json');
+    resetConclaveDbForTests();
   });
 });
 

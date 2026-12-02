@@ -330,6 +330,9 @@ node dist/index.js web --stop           # stop the background server
 node dist/index.js web --port 3100      # another port
 ```
 
+**Drive sessions from an agent or a script:** `node dist/index.js agent ls|spawn|send|wait|read|rm` talks to a
+running Conclave. `spawn --json` in a folder prints `{ sessionId, workingDir, created: true }`, plus `ready` when a readiness wait ran, `readinessError` when that call failed, and `startupError` when the start failed.
+
 **Start automatically when the computer boots** (Linux: a systemd user service; macOS: a LaunchAgent):
 
 ```bash
@@ -463,7 +466,9 @@ vector memory. Design notes live in [`docs/conclave/`](docs/conclave/).
 Conclave is built on **[Codeman](https://github.com/Ark0N/Codeman)** by Ark0N, which provides the session
 manager, terminal and multi-agent engine underneath. The agents' memory and skills follow ideas from
 **[Hermes Agent](https://github.com/NousResearch/hermes-agent)** by Nous Research, and the meeting room was
-inspired by **[agent-standup](https://github.com/Atoll92/agent-standup)**. Their licenses and the other
+inspired by **[agent-standup](https://github.com/Atoll92/agent-standup)**. The chat page's design learned from
+**[Mattermost](https://github.com/mattermost/mattermost)** (our own code, no copied assets). Their licenses
+and the other
 third-party notices are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 Conclave is free software under the **[GNU AGPL-3.0](LICENSE)**: you can use, change and share it; if you run a

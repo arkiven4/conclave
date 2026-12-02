@@ -28,6 +28,7 @@ import { dataPath } from '../config/instance.js';
 import { gitNonInteractiveEnv } from '../git-clone.js';
 import { gitSpawnAllowed } from '../utils/git-availability.js';
 import { AgentStoreError, readJsonFile, writeFileAtomic } from './agent-store.js';
+import { listDocs, putDoc } from './conclave-db.js';
 
 const run = promisify(execFile);
 
@@ -85,7 +86,6 @@ const TICKET_ID = /^sp-[a-z0-9]{6,14}$/;
 const LOG_TAIL = 6000;
 const CHECK_TIMEOUT_MS = 15 * 60_000;
 
-const ticketsPath = () => dataPath('support', 'tickets.json');
 export const worktreeDir = (id: string) => dataPath('support', 'wt', id);
 
 /** Folder of this checkout, found from the running file (dist/index.js or src/agents/support.ts). */
@@ -159,10 +159,11 @@ export function createSupportService(deps: SupportDeps) {
   let applying = false;
   let chain: Promise<unknown> = Promise.resolve();
 
+  /** Every ticket, oldest first. */
   async function readAll(): Promise<Ticket[]> {
-    const raw = await readJsonFile(ticketsPath());
-    return Array.isArray(raw) ? (raw as Ticket[]) : [];
+    return listDocs<Ticket>('ticket').reverse();
   }
+  const save = (t: Ticket) => putDoc('ticket', t.id, t, t.createdAt);
   /** One read-modify-write at a time. */
   function update(id: string, patch: Partial<Ticket>): Promise<Ticket> {
     const next = chain.then(async () => {
@@ -170,7 +171,7 @@ export function createSupportService(deps: SupportDeps) {
       const t = all.find((x) => x.id === id);
       if (!t) throw new AgentStoreError('No such support request', 'not_found');
       Object.assign(t, patch, { updatedAt: now() });
-      await writeFileAtomic(ticketsPath(), JSON.stringify(all, null, 2) + '\n');
+      save(t);
       return t;
     });
     chain = next.catch(() => {});
@@ -273,11 +274,7 @@ export function createSupportService(deps: SupportDeps) {
       await git(deps.repo, ['worktree', 'add', '-q', '-b', t.branch, dir, base]);
       // Checks need the dependencies; node_modules is ignored by git, so a link is invisible to commits.
       await fs.symlink(join(deps.repo, 'node_modules'), join(dir, 'node_modules'), 'dir').catch(() => {});
-      await chain.then(async () => {
-        const all = await readAll();
-        all.push(t);
-        await writeFileAtomic(ticketsPath(), JSON.stringify(all, null, 2) + '\n');
-      });
+      await chain.then(async () => save(t));
       try {
         t.sessionId = await deps.startSession(
           dir,

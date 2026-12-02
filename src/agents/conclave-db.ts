@@ -1,7 +1,8 @@
 /**
  * @fileoverview Conclave's team data in one SQLite file, `dataPath('conclave.db')`, through Node's built-in
  * `node:sqlite` (no dependency). Holds workspaces, chat, tasks, meetings, agent profiles, the session→agent
- * map, the org chart, quota config, hub members and the learned feed. Agent memory, SOUL and skills stay
+ * map, the org chart, quota config, hub members, the learned feed, device tokens, user profiles, a member's
+ * hub config and session map, and support tickets. Agent memory, SOUL and skills stay
  * markdown files (like CLAUDE.md / AGENTS.md / SKILL.md); the session search index stays in `agents.db`.
  *
  * - WAL + busy timeout, so a concurrent reader never sees a torn write and writers wait instead of failing.
@@ -81,7 +82,24 @@ export function tx<T>(fn: (d: Db) => T): T {
 // ---------- documents ----------
 
 /** Kinds of record kept as one JSON document each. */
-export type DocKind = 'workspace' | 'meeting' | 'task' | 'agent' | 'session' | 'org' | 'quota' | 'member';
+export type DocKind =
+  | 'workspace'
+  | 'meeting'
+  | 'task'
+  | 'agent'
+  | 'session'
+  | 'org'
+  | 'quota'
+  | 'member'
+  | 'device-token'
+  | 'profile'
+  | 'member-config'
+  | 'member-session'
+  | 'ticket'
+  | 'read-marks'
+  | 'user-prefs'
+  | 'announcement'
+  | 'scheduled-post';
 
 export function getDoc<T>(kind: DocKind, id: string): T | undefined {
   const row = db().prepare('SELECT doc FROM docs WHERE kind = ? AND id = ?').get(kind, id);
@@ -103,6 +121,15 @@ export function putDoc(kind: DocKind, id: string, doc: unknown, sort = 0): void 
       'INSERT INTO docs (kind, id, doc, sort) VALUES (?, ?, ?, ?) ON CONFLICT(kind, id) DO UPDATE SET doc = excluded.doc, sort = excluded.sort'
     )
     .run(kind, id, JSON.stringify(doc), sort);
+}
+
+/** Replaces every document of a kind in one transaction. */
+export function replaceDocs(kind: DocKind, items: Array<{ id: string; doc: unknown; sort?: number }>): void {
+  tx((d) => {
+    d.prepare('DELETE FROM docs WHERE kind = ?').run(kind);
+    const ins = d.prepare('INSERT INTO docs (kind, id, doc, sort) VALUES (?, ?, ?, ?)');
+    for (const i of items) ins.run(kind, i.id, JSON.stringify(i.doc), i.sort ?? 0);
+  });
 }
 
 export function deleteDoc(kind: DocKind, id: string): boolean {
@@ -132,22 +159,31 @@ const SCHEMA_V1 = `
   CREATE TABLE IF NOT EXISTS learned (seq INTEGER PRIMARY KEY, doc TEXT NOT NULL);
 `;
 
+/** Numbered upgrades; each returns the legacy files it imported. Never edit a released step: add one. */
+const STEPS: Array<(d: Db) => string[]> = [
+  (d) => {
+    d.exec(SCHEMA_V1);
+    return importLegacyFiles(d);
+  },
+  (d) => importLegacyFilesV2(d),
+];
+
 function migrate(d: Db): void {
   const version = Number(d.prepare('PRAGMA user_version').get()?.user_version ?? 0);
-  if (version >= 1) return;
-  d.exec('BEGIN IMMEDIATE');
-  let moved: string[] = [];
-  try {
-    d.exec(SCHEMA_V1);
-    moved = importLegacyFiles(d);
-    d.exec('PRAGMA user_version = 1');
-    d.exec('COMMIT');
-  } catch (err) {
-    d.exec('ROLLBACK');
-    throw err;
+  for (let v = version; v < STEPS.length; v++) {
+    d.exec('BEGIN IMMEDIATE');
+    let moved: string[];
+    try {
+      moved = STEPS[v](d);
+      d.exec(`PRAGMA user_version = ${v + 1}`);
+      d.exec('COMMIT');
+    } catch (err) {
+      d.exec('ROLLBACK');
+      throw err;
+    }
+    // Only after the commit: a failed import leaves every file where it was.
+    stashImported(moved);
   }
-  // Only after the commit: a failed import leaves every file where it was.
-  stashImported(moved);
 }
 
 // ---------- one-time import of the pre-database files ----------
@@ -257,6 +293,44 @@ function importLegacyFiles(d: Db): string[] {
       }
       moved.push(f);
     }
+  }
+  return moved;
+}
+
+/** v2: device tokens, profiles, member config and session map, support tickets. */
+function importLegacyFilesV2(d: Db): string[] {
+  const moved: string[] = [];
+  const put = d.prepare('INSERT OR REPLACE INTO docs (kind, id, doc, sort) VALUES (?, ?, ?, ?)');
+  const doc = (kind: DocKind, id: string, value: unknown, sort = 0) => put.run(kind, id, JSON.stringify(value), sort);
+
+  const tokens = dataPath('device-tokens.json');
+  if (existsSync(tokens)) {
+    for (const t of (readJson(tokens) as { tokens?: Array<{ id: string; createdAt?: number }> }).tokens ?? [])
+      doc('device-token', t.id, t, t.createdAt ?? 0);
+    moved.push(tokens);
+  }
+  const profile = dataPath('conclave.json');
+  if (existsSync(profile)) {
+    doc('profile', 'global', readJson(profile));
+    moved.push(profile);
+  }
+  const member = dataPath('member.json');
+  if (existsSync(member)) {
+    const cfg = readJson(member);
+    if (cfg) doc('member-config', 'global', cfg);
+    moved.push(member);
+  }
+  const memberSessions = dataPath('member-sessions.json');
+  if (existsSync(memberSessions)) {
+    for (const [sid, e] of Object.entries(readJson(memberSessions) as Record<string, unknown>))
+      doc('member-session', sid, e);
+    moved.push(memberSessions);
+  }
+  const tickets = dataPath('support', 'tickets.json');
+  if (existsSync(tickets)) {
+    for (const t of readJson(tickets) as Array<{ id: string; createdAt?: number }>)
+      doc('ticket', t.id, t, t.createdAt ?? 0);
+    moved.push(tickets);
   }
   return moved;
 }

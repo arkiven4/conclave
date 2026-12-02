@@ -135,3 +135,102 @@ describe('auto-router', () => {
     expect(t).toMatchObject({ state: 'running', cli: 'copilot', triedClis: ['claude'] });
   });
 });
+
+describe('limit rules (9router-style)', () => {
+  it('classifies model, request and source limits', async () => {
+    const { classifyLimit, backoffMs, benchKey } = await import('../src/agents/limit-rules.js');
+    expect(classifyLimit('Error: No endpoints found for qwen/qwen3-coder:free')).toMatchObject({ modelScoped: true });
+    expect(classifyLimit('x is temporarily rate-limited upstream')).toMatchObject({ modelScoped: true, backoff: true });
+    expect(classifyLimit('maximum context length is 32768 tokens')).toMatchObject({ requestScoped: true });
+    expect(classifyLimit('429 Too Many Requests')).toMatchObject({ backoff: true, reason: 'Too Many Requests' });
+    expect(classifyLimit('all tests pass')).toBeNull();
+    expect([1, 2, 3, 9].map(backoffMs)).toEqual([300_000, 600_000, 1_200_000, 3_600_000]);
+    expect(benchKey('or', 'm:free', true)).toBe('or#m:free');
+    expect(benchKey('or', 'm:free', false)).toBe('or');
+  });
+
+  it('backs off per key and a success clears it', async () => {
+    const { clearBench, readQuota } = await import('../src/agents/usage-monitor.js');
+    await benchSource('or', undefined, 'rate limit', 0);
+    await benchSource('or', undefined, 'rate limit', 0);
+    expect((await readQuota()).bench.or).toMatchObject({ until: 600_000, level: 2 });
+    await clearBench(['or']);
+    await benchSource('or', undefined, 'rate limit', 0);
+    expect((await readQuota()).bench.or).toMatchObject({ until: 300_000, level: 1 });
+  });
+
+  it('rotates pooled entries in their own slots', async () => {
+    const { rotatePool } = await import('../src/agents/auto-router.js');
+    const pooled = (x: string) => x.startsWith('f');
+    expect(rotatePool(['sub', 'f1', 'f2', 'local', 'f3'], pooled, 1)).toEqual(['sub', 'f2', 'f3', 'local', 'f1']);
+    expect(rotatePool(['sub', 'f1'], pooled, 1)).toEqual(['sub', 'f1']);
+  });
+
+  it('a model bench skips one model only, and free models take turns', async () => {
+    await createAgent({
+      id: 'coder',
+      name: 'Coder',
+      cliChain: [
+        { cli: 'opencode', endpoint: 'or', model: 'a:free' },
+        { cli: 'opencode', endpoint: 'or', model: 'b:free' },
+      ],
+    });
+    const agent = (await getAgent('coder'))!;
+    const task = { triedClis: [] } as unknown as Task;
+    const rr = createPickCli(
+      () => new Map(),
+      () => 1000,
+      undefined,
+      async () => (c) => !!c.model?.endsWith(':free')
+    );
+    expect((await rr(task, agent)) as { model: string }).toMatchObject({ model: 'a:free' });
+    expect((await rr(task, agent)) as { model: string }).toMatchObject({ model: 'b:free' });
+    expect((await rr(task, agent)) as { model: string }).toMatchObject({ model: 'a:free' });
+    await benchSource('or#b:free', 5000, 'no endpoints found');
+    const plain = createPickCli(
+      () => new Map(),
+      () => 1000
+    );
+    expect(await plain({ triedClis: ['or#a:free'] } as unknown as Task, agent)).toMatchObject({
+      hold: expect.stringMatching(/or#b:free benched/),
+    });
+    expect(await plain({ triedClis: ['or#a:free', 'or#b:free'] } as unknown as Task, agent)).toMatchObject({
+      exhausted: true,
+    });
+  });
+
+  it('an empty exit moves to the next entry, a request refusal benches nothing, a spent chain fails', async () => {
+    await createAgent({ id: 'coder', name: 'Coder', cliChain: [{ cli: 'claude' }, { cli: 'copilot' }] });
+    const alive = new Set<string>();
+    const started: string[] = [];
+    const benched: string[] = [];
+    let refuse = false;
+    const deps: DelegationDeps = {
+      startWorker: async (_t, _a, c) => {
+        started.push(c.cli);
+        const id = `s-${started.length}`;
+        alive.add(id);
+        return { sessionId: id };
+      },
+      sessionAlive: (id) => alive.has(id),
+      sessionCostUsd: () => 0,
+      stopSession: async (id) => void alive.delete(id),
+      pickCli: createPickCli(() => new Map()),
+      notify: () => {},
+      limitHit: () => (refuse ? { reason: 'context length', requestScoped: true } : null),
+      bench: async (k) => void benched.push(k),
+    };
+    await delegate({ from: 'human', to: 'coder', title: 't', brief: 'b' }, deps);
+    alive.delete('s-1');
+    await tick(deps);
+    expect(started).toEqual(['claude', 'copilot']);
+    expect((await listTasks())[0]).toMatchObject({ state: 'running', triedClis: ['claude'] });
+    refuse = true;
+    await tick(deps);
+    expect(benched).toEqual([]);
+    expect((await listTasks())[0]).toMatchObject({
+      state: 'failed',
+      reason: expect.stringMatching(/every CLI in the chain was tried; last: refused on copilot/),
+    });
+  });
+});

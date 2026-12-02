@@ -36,7 +36,14 @@ const agentId = z.string().regex(AGENT_ID_PATTERN);
 /** Channel ids: lowercase slug; `dm-` is reserved for direct messages (implied by the agents). */
 export const CHANNEL_ID_PATTERN = /^(?!dm-)[a-z0-9][a-z0-9-]{0,39}$/;
 export const ChannelSchema = z
-  .object({ id: z.string().regex(CHANNEL_ID_PATTERN), topic: z.string().max(200).default('') })
+  .object({
+    id: z.string().regex(CHANNEL_ID_PATTERN),
+    topic: z.string().max(200).default(''),
+    /** Display name (rename): the id stays, so links, mentions and history keep working. */
+    name: z.string().trim().min(1).max(60).optional(),
+    /** Archived: read-only, out of the sidebar, listed in Browse channels. */
+    archived: z.boolean().optional(),
+  })
   .strict();
 export const DEFAULT_CHANNELS = [
   { id: 'general', topic: 'Anything about this workspace' },

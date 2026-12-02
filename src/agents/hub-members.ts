@@ -24,6 +24,8 @@ export interface MemberRecord {
   name: string;
   hash: string;
   createdAt: number;
+  /** MAC address(es) for Wake-on-LAN from the hub, comma separated; the user sets it. */
+  wakeMac?: string;
 }
 
 export interface MemberPresence {
@@ -127,7 +129,10 @@ export function memberOnline(id: string, now = Date.now()): boolean {
 // ── jobs ──
 const queues = new Map<string, MemberJob[]>();
 const waiters = new Map<string, Array<(jobs: MemberJob[]) => void>>();
-const jobStates = new Map<string, { member: string; state: JobState; reason?: string; job: MemberJob }>();
+const jobStates = new Map<
+  string,
+  { member: string; state: JobState; reason?: string; job: MemberJob; at: number; updatedAt: number }
+>();
 
 export const placeholderSessionId = (memberId: string, jobId: string) => `m-${memberId}-${jobId}`;
 export const isMemberSessionId = (id: string) => /^m-mb-[a-z0-9]{8}-/.test(id);
@@ -142,7 +147,7 @@ export function enqueueJob(
   const id = `j-${randomUUID().replace(/-/g, '').slice(0, 12)}`;
   const full: MemberJob =
     job.kind === 'start' ? { ...job, id, sessionId: placeholderSessionId(memberId, id) } : { ...job, id };
-  jobStates.set(id, { member: memberId, state: 'queued', job: full });
+  jobStates.set(id, { member: memberId, state: 'queued', job: full, at: Date.now(), updatedAt: Date.now() });
   const ws = waiters.get(memberId);
   if (ws?.length) {
     waiters.delete(memberId);
@@ -178,7 +183,7 @@ export function adoptJob(
     snapshot: '',
     firstPrompt: '',
   };
-  jobStates.set(id, { member: memberId, state: 'started', job });
+  jobStates.set(id, { member: memberId, state: 'started', job, at: Date.now(), updatedAt: Date.now() });
   return job;
 }
 
@@ -226,6 +231,36 @@ export function reportJob(
   if (!j || j.member !== memberId) throw new AgentStoreError(`Job ${jobId} not found`, 'not_found');
   j.state = state;
   j.reason = reason?.slice(0, 500);
+  j.updatedAt = Date.now();
+}
+
+/** A member's jobs since this hub started (in memory only), newest first: its log on the Computers page. */
+export function jobsOfMember(memberId: string, limit = 50) {
+  return [...jobStates.entries()]
+    .filter(([, j]) => j.member === memberId)
+    .map(([id, j]) => ({
+      id,
+      kind: j.job.kind,
+      state: j.state,
+      reason: j.reason,
+      at: j.at,
+      updatedAt: j.updatedAt,
+      ...(j.job.kind === 'start'
+        ? { agentName: j.job.agentName, cli: j.job.cli, caseName: j.job.caseName, sessionName: j.job.sessionName }
+        : { sessionId: j.job.sessionId }),
+    }))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, limit);
+}
+
+/** Sets or clears the member's Wake-on-LAN MAC list (already validated by the caller). */
+export function setMemberWakeMac(id: string, wakeMac: string | undefined): MemberRecord {
+  const m = getMember(id);
+  if (!m) throw new AgentStoreError(`Member ${id} not found`, 'not_found');
+  const next: MemberRecord = { ...m, wakeMac: wakeMac || undefined };
+  if (!next.wakeMac) delete next.wakeMac;
+  putDoc('member', m.id, next, m.createdAt);
+  return next;
 }
 
 /** State of the start job behind a placeholder session id. */

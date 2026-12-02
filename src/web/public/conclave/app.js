@@ -10,11 +10,23 @@ import { html, render, useEffect, useState } from './vendor/htm-preact-standalon
 import { api, basic, errorText } from './api.js';
 import { avatarUrl, ProfileStep, Wizard } from './wizard.js';
 import { BASE, currentPath, link, navigate, onNavigate } from './router.js';
-import { Home, WorkspacePage } from './workspaces.js';
-import { ChatPage } from './chat.js';
+import { Home } from './workspaces.js';
+import { ChatPage, GlobalHeader, TeamBar } from './chat.js';
 import { MeetingPage } from './meeting.js';
 import { SupportPage } from './support.js';
 import { connectEvents } from './events.js';
+import { startNotifications } from './notify.js';
+import {
+  ActivityPage,
+  AgentsPage,
+  ComputersPage,
+  LearningPage,
+  SessionsPage,
+  SettingsPage,
+  SkillsPage,
+  TaskBoardPage,
+  UsagePage,
+} from './pages.js';
 
 export { currentPath, navigate };
 
@@ -29,7 +41,7 @@ function useEvents(enabled) {
 // ---------------------------------------------------------------- screens
 
 function Brand() {
-  return html`<p class="brand">Con<span>clave</span></p>`;
+  return html`<p class="brand"><img src="conclave/logo.png" alt="" width="32" height="32" />Con<span>clave</span></p>`;
 }
 
 function SetupAdmin({ onDone }) {
@@ -152,31 +164,6 @@ function Login({ onDone }) {
   </div>`;
 }
 
-function TopBar({ me, profile, live, onLogout }) {
-  const label = { live: 'Connected', offline: 'Reconnecting', connecting: 'Connecting' }[live];
-  return html`<header class="top">
-    <a href=${BASE + 'home'} onClick=${link('/home')} style="text-decoration:none;color:inherit"><${Brand} /></a>
-    <span class="spacer"></span>
-    <span class="who" role="status"
-      ><span class=${'dot ' + (live === 'live' ? 'on' : live === 'offline' ? 'off' : '')}></span> ${label}</span
-    >
-    <span class="who me">
-      ${profile &&
-      html`<img
-        class="av"
-        src=${avatarUrl(profile.avatar.style, profile.avatar.seed)}
-        alt=""
-        width="32"
-        height="32"
-      />`}
-      ${profile?.displayName || me.username}${me.role === 'admin' ? ' · admin' : ''}
-    </span>
-    ${me.role === 'admin' && html`<a class="btn" href=${BASE + 'support'} onClick=${link('/support')}>Support</a>`}
-    <a class="btn" href=${BASE + 'classic/'}>Classic view</a>
-    <button class="btn" onClick=${onLogout}>Sign out</button>
-  </header>`;
-}
-
 // ---------------------------------------------------------------- app + gate
 
 /** Where the gate sends a visitor. Pure, so tests can pin it. */
@@ -212,6 +199,8 @@ function App() {
   }, []);
 
   const live = useEvents(!!boot?.me);
+  const meId = boot?.me?.username;
+  useEffect(() => (meId ? startNotifications(meId) : undefined), [meId]);
   if (!boot) return html`<p class="boot">Loading Conclave…</p>`;
 
   const path = currentPath();
@@ -242,17 +231,29 @@ function App() {
     navigate('/login', true);
   }
 
+  const profile = boot.profile;
+  const shell = {
+    profile,
+    avatarUrl: profile ? avatarUrl(profile.avatar.style, profile.avatar.seed) : '',
+    live,
+    onLogout: logout,
+  };
   let page;
   if (path.startsWith('/w/')) {
     // /w/<id> chat (#general), /w/<id>/c/<channel> a channel or DM, /w/<id>/settings the overview,
     // /w/<id>/m/<meeting> a meeting room.
     const [wid, kind, ch] = path.slice(3).split('/').map(decodeURIComponent);
-    page =
-      kind === 'settings'
-        ? html`<${WorkspacePage} id=${wid} />`
-        : kind === 'm' && ch
-          ? html`<${MeetingPage} id=${wid} mid=${ch} />`
-          : html`<${ChatPage} id=${wid} channel=${kind === 'c' && ch ? ch : 'general'} me=${boot.me} />`;
+    page = kind === 'm' && ch ? html`<${MeetingPage} id=${wid} mid=${ch} />` : null;
+    // The chat brings its own global header and workspace bar, so it skips the top bar.
+    if (!page)
+      return html`<${ChatPage}
+        key=${wid}
+        id=${wid}
+        channel=${kind === 'c' && ch ? ch : 'general'}
+        view=${kind === 'settings' ? 'settings' : undefined}
+        me=${boot.me}
+        shell=${shell}
+      />`;
   } else if (path === '/setup')
     page = html`<${Wizard}
       me=${boot.me}
@@ -275,8 +276,29 @@ function App() {
       />
     </main>`;
   else if (path === '/support') page = html`<${SupportPage} />`;
+  else if (path === '/activity') page = html`<${ActivityPage} />`;
+  else if (path === '/tasks') page = html`<${TaskBoardPage} />`;
+  else if (path === '/agents') page = html`<${AgentsPage} />`;
+  else if (path.startsWith('/agents/') && path.endsWith('/look'))
+    page = html`<${AgentsPage} id=${decodeURIComponent(path.slice(8, -5))} tab="Appearance" />`;
+  else if (path.startsWith('/agents/')) page = html`<${AgentsPage} id=${decodeURIComponent(path.slice(8))} />`;
+  else if (path === '/skills') page = html`<${SkillsPage} />`;
+  else if (path === '/learning') page = html`<${LearningPage} />`;
+  else if (path === '/usage') page = html`<${UsagePage} />`;
+  else if (path === '/sessions') page = html`<${SessionsPage} />`;
+  else if (path === '/computers') page = html`<${ComputersPage} />`;
+  else if (path === '/settings') page = html`<${SettingsPage} me=${boot.me} />`;
   else page = html`<${Home} />`;
-  return html`<${TopBar} me=${boot.me} profile=${boot.profile} live=${live} onLogout=${logout} />${page}`;
+  // Every other signed-in page sits in the same frame as the chat: global header, workspace bar (not while
+  // setting up), and a white page that scrolls on its own.
+  const wid = path.startsWith('/w/') ? decodeURIComponent(path.slice(3).split('/')[0]) : null;
+  return html`<div class="ws-shell">
+    <${GlobalHeader} me=${boot.me} shell=${shell} />
+    <div class="ws-body">
+      ${!path.startsWith('/setup') && html`<${TeamBar} id=${wid} path=${path} />`}
+      <div class="ws-page">${page}</div>
+    </div>
+  </div>`;
 }
 
 if (document.getElementById('app')) render(html`<${App} />`, document.getElementById('app'));

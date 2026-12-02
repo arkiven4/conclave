@@ -54,6 +54,7 @@ import { isExternalCliTranscriptMode } from './response-viewer-transcript.js';
 import { stopHostSensors } from '../host-sensors.js';
 import type { WebhookUrgency } from '../types/push.js';
 import { webviewFetch } from './webview-egress.js';
+import { randomAgentName } from '../agents/name-generator.js';
 import { readRemoteHosts, rehydrateRemoteHostFields } from '../remote-hosts.js';
 import type { RemoteWakeRegistry } from '../remote-wake.js';
 import { normalizeBasePath, stripBasePath, joinBasePath } from '../config/base-path.js';
@@ -1199,7 +1200,25 @@ export class WebServer extends EventEmitter {
     });
     // Conclave UI pages: one static shell, the client router picks the screen. Public on purpose
     // (CONCLAVE_PUBLIC_ROUTES): the shell holds no data, every screen reads the authenticated API.
-    for (const path of ['/login', '/setup', '/setup/admin', '/setup/profile', '/home', '/w/*']) {
+    for (const path of [
+      '/login',
+      '/setup',
+      '/setup/admin',
+      '/setup/profile',
+      '/home',
+      '/support',
+      '/w/*',
+      '/activity',
+      '/tasks',
+      '/agents',
+      '/agents/*',
+      '/skills',
+      '/learning',
+      '/usage',
+      '/sessions',
+      '/computers',
+      '/settings',
+    ]) {
       this.app.get(path, async (_req, reply) => this.sendConclaveShell(reply));
     }
     await this.app.register(fastifyStatic, {
@@ -1244,6 +1263,10 @@ export class WebServer extends EventEmitter {
         .type('image/svg+xml')
         .send(renderAvatar(parsed.data.style, parsed.data.seed));
     });
+    this.app.get('/api/conclave/random-name', async () => ({
+      success: true,
+      data: await randomAgentName((url, init) => webviewFetch(new URL(url), init)),
+    }));
     this.app.post('/api/conclave/setup-done', async (req, reply) => {
       if (isMultiUserMode() && !requireAdmin(req, reply)) return;
       await markSetupDone(getAuthUser(req).username);
@@ -1270,14 +1293,6 @@ export class WebServer extends EventEmitter {
       if (token) this.authSessions?.delete(token);
       reply.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
       return { success: true };
-    });
-    // Conclave's own UI, kept behind the login while the new UI catches up (BRAINSTORM G).
-    this.app.get('/classic', async (_req, reply) => reply.redirect('classic/'));
-    this.app.get('/classic/', async (_req, reply) => {
-      return reply
-        .header('Cache-Control', 'no-cache')
-        .type('text/html; charset=utf-8')
-        .send(await this.renderIndexHtml());
     });
     this.app.get('/index.html', async (_req, reply) => {
       return reply
@@ -1633,7 +1648,7 @@ export class WebServer extends EventEmitter {
         void chat.taskChanged(task, change).catch((e) => console.warn('[chat] task thread:', e));
       };
       registerAgentOrgRoutes(this.app, rt.deps, rt.monitor);
-      registerChatRoutes(this.app, chat);
+      registerChatRoutes(this.app, chat, (e) => this.broadcast(SseEvent.ChatRead, e));
       void refreshCliMcpAllow(enabledCliIds())
         .then(
           (fixed) =>

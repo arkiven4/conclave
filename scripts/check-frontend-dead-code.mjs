@@ -44,6 +44,7 @@ const postcss = require('postcss');
  */
 const ALLOW = new Map([
   // ['exampleMethod', 'called from the browser console when debugging X'],
+  ['Archived', 'a key of SKILL_FILTERS (conclave/pages.js), read through Object.keys for the filter chips'],
 ]);
 
 /** Class prefixes that belong to vendored code, which the scan does not read. */

@@ -4,7 +4,7 @@
  * A client signs in ONCE with the password (`POST /api/auth/device-tokens`) and gets an
  * opaque bearer token (`Authorization: Bearer cmdt_…`). Unlike the in-memory cookie
  * sessions, tokens survive a server restart: the server keeps only their SHA-256 in
- * `dataPath('device-tokens.json')` (0600, temp file + rename).
+ * conclave.db (kind `device-token`, 0600).
  *
  * - Expiry is FIXED at mint time (`DEVICE_TOKEN_TTL_MS`), never sliding, and a token can
  *   never mint another (the route refuses), so a stolen token dies on schedule.
@@ -12,13 +12,11 @@
  *   (`configureDeviceTokenAuth`): changing `CONCLAVE_PASSWORD` invalidates every token.
  * - Multi-user mode binds it to a username; `revokeUserSessions()` revokes those too, and
  *   the auth hook re-reads the user live (disabled/deleted users fail).
- * - A file that does not parse fails CLOSED: no token verifies and no write replaces it.
+ * - A database that cannot be read fails CLOSED: no token verifies.
  */
 
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { dataPath } from './config/instance.js';
+import { listDocs, replaceDocs } from './agents/conclave-db.js';
 import { DEVICE_TOKEN_TTL_MS, MAX_DEVICE_TOKENS } from './config/auth-config.js';
 
 export interface DeviceTokenRecord {
@@ -47,10 +45,8 @@ export class DeviceTokenError extends Error {
 
 const TOKEN_PREFIX = 'cmdt_';
 
-let cache: DeviceTokenRecord[] | null = null;
 let singleUserTag: string | undefined;
 
-const storePath = () => dataPath('device-tokens.json');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 /**
@@ -74,33 +70,20 @@ function isRecord(v: unknown): v is DeviceTokenRecord {
   );
 }
 
-/** The stored records, or null when the file exists but cannot be read or parsed. */
+/** The stored records, or null when the database cannot be read (fails closed). */
 function load(): DeviceTokenRecord[] | null {
-  if (cache) return cache;
-  let text: string;
   try {
-    text = readFileSync(storePath(), 'utf8');
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return (cache = []);
-    return null;
-  }
-  try {
-    const parsed = JSON.parse(text) as { tokens?: unknown };
-    if (!Array.isArray(parsed.tokens)) return null;
-    return (cache = parsed.tokens.filter(isRecord));
+    return listDocs<unknown>('device-token').filter(isRecord);
   } catch {
     return null;
   }
 }
 
 function save(records: DeviceTokenRecord[]): void {
-  const file = storePath();
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify({ version: 1, tokens: records }, null, 2) + '\n', { mode: 0o600 });
-  chmodSync(tmp, 0o600); // mode is ignored when tmp already existed
-  renameSync(tmp, file);
-  cache = records;
+  replaceDocs(
+    'device-token',
+    records.map((r) => ({ id: r.id, doc: r, sort: r.createdAt }))
+  );
 }
 
 function toInfo(r: DeviceTokenRecord): DeviceTokenInfo {
@@ -114,7 +97,7 @@ export function mintDeviceToken(opts: { label: string; username?: string; now?: 
   info: DeviceTokenInfo;
 } {
   const records = load();
-  if (!records) throw new DeviceTokenError('unreadable', 'device-tokens.json cannot be read; refusing to replace it');
+  if (!records) throw new DeviceTokenError('unreadable', 'device tokens cannot be read; refusing to replace them');
   const now = opts.now ?? Date.now();
   const live = records.filter((r) => r.expiresAt > now);
   if (live.length >= MAX_DEVICE_TOKENS) {
@@ -174,9 +157,4 @@ export function revokeUserDeviceTokens(username: string): number {
   const next = records.filter((r) => r.username !== username);
   if (next.length !== records.length) save(next);
   return records.length - next.length;
-}
-
-/** Test hook: forget the in-memory copy so the next call re-reads the file. */
-export function resetDeviceTokenCacheForTests(): void {
-  cache = null;
 }

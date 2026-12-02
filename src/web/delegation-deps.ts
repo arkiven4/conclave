@@ -23,10 +23,11 @@ import { buildSnapshot } from '../agents/snapshot.js';
 import { skillIndex } from '../agents/skill-store.js';
 import { workerPrompt, type DelegationDeps } from '../agents/delegation.js';
 import { createPickCli, chainOf } from '../agents/auto-router.js';
-import { freeModeApplies, isFreeChoice } from '../agents/free-mode.js';
+import { freeModeApplies, isFreeChoice, isPooledFree } from '../agents/free-mode.js';
 import { listWorkspaces } from '../agents/workspace-store.js';
 import { ORG_ROOT } from '../agents/org-store.js';
-import { benchSource, createUsageMonitor, LIMIT_HIT_RE, type UsageMonitor } from '../agents/usage-monitor.js';
+import { benchSource, clearBench, createUsageMonitor, type UsageMonitor } from '../agents/usage-monitor.js';
+import { classifyLimit } from '../agents/limit-rules.js';
 import { getDataDir } from '../config/instance.js';
 import { readCustomModelHosts } from '../custom-model-hosts.js';
 import { detectUsageLimitPause } from '../usage-limit-patterns.js';
@@ -200,6 +201,10 @@ export function createConclaveRuntime(app: FastifyInstance, ctx: Ctx): { deps: D
         if (!freeModeApplies(ws, agent.id)) return undefined;
         const endpoints = await readCustomModelHosts(getDataDir());
         return (c) => isFreeChoice(c, endpoints, ws.freeSources);
+      },
+      async () => {
+        const endpoints = await readCustomModelHosts(getDataDir());
+        return (c) => isPooledFree(c, endpoints);
       }
     ),
     notify: (task, change) => ctx.broadcast(SseEvent.AgentTask, { task, change }),
@@ -210,13 +215,13 @@ export function createConclaveRuntime(app: FastifyInstance, ctx: Ctx): { deps: D
       if (claude)
         return { reason: claude.matched.slice(0, 200), resetAt: Math.max(claude.resetAt, Date.now() + 60_000) };
       // shortcut: the last screen lines only, so a worker discussing rate limits is not rerouted; a per-CLI pattern is better.
-      const m = LIMIT_HIT_RE.exec(text.trimEnd().split('\n').slice(-6).join('\n'));
-      return m ? { reason: m[0] } : null;
+      return classifyLimit(text.trimEnd().split('\n').slice(-6).join('\n'));
     },
     bench: async (source, until, reason) => {
       await benchSource(source, until, reason);
       void monitor.refresh().catch(() => {});
     },
+    unbench: (keys) => clearBench(keys),
   };
   return { deps, monitor };
 }

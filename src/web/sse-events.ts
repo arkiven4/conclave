@@ -508,6 +508,8 @@ export const AgentTask = 'agent:task' as const;
 export const AgentUsage = 'agent:usage' as const;
 /** Conclave: a chat message was posted (`{ workspace, message }`). */
 export const ChatMessage = 'chat:message' as const;
+/** Conclave: a user's read mark moved (`{ user, workspace, channel, ts }`); their other devices follow. */
+export const ChatRead = 'chat:read' as const;
 /** Conclave: a meeting changed (`{ meeting, change }`; created, turn, said, note, paused, closing, ended, ...). */
 export const Conclaveing = 'agent:meeting' as const;
 
@@ -742,5 +744,6 @@ export const SseEvent = {
   AgentTask,
   AgentUsage,
   ChatMessage,
+  ChatRead,
   Conclaveing,
 } as const;

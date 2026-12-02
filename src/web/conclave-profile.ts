@@ -1,15 +1,13 @@
 /**
  * @fileoverview Conclave per-user profiles and the setup-wizard "done" flag (BRAINSTORM P).
  *
- * One file, `conclave.json` in the data dir (0600, written tmp+rename, one write at a time). A file
- * that does not parse is never read as empty on a write path: the write is refused, so a torn or
- * hand-broken file cannot erase every profile. The "about me" text is not stored here: the admin's
+ * One record in conclave.db (kind `profile`), one write at a time. A record that does not parse is
+ * never read as empty on a write path: the write is refused, so it cannot erase every profile. The "about me" text is not stored here: the admin's
  * goes to the shared USER.md memory (the routes do that), so agents read it.
  */
 
-import { chmod, readFile, rename, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
-import { dataPath } from '../config/instance.js';
+import { getDoc, putDoc } from '../agents/conclave-db.js';
 import { AVATAR_STYLES } from '../agents/avatar.js';
 
 export const AvatarChoiceSchema = z
@@ -50,21 +48,12 @@ type ConclaveFile = z.infer<typeof FileSchema>;
 
 export class ConclaveFileError extends Error {}
 
-function filePath(): string {
-  return dataPath('conclave.json');
-}
-
-/** Missing file = empty. Anything else that does not parse throws. */
+/** Missing record = empty. Anything else that does not parse throws. */
 async function readStrict(): Promise<ConclaveFile> {
-  let raw: string;
-  try {
-    raw = await readFile(filePath(), 'utf8');
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { profiles: {} };
-    throw err;
-  }
-  const parsed = FileSchema.safeParse(JSON.parse(raw));
-  if (!parsed.success) throw new ConclaveFileError('conclave.json is not valid; fix or remove it');
+  const raw = getDoc('profile', 'global');
+  if (raw === undefined) return { profiles: {} };
+  const parsed = FileSchema.safeParse(raw);
+  if (!parsed.success) throw new ConclaveFileError('The stored profiles are not valid');
   return parsed.data;
 }
 
@@ -82,10 +71,7 @@ function mutate<T>(fn: (f: ConclaveFile) => T): Promise<T> {
   const run = queue.then(async () => {
     const f = await readStrict();
     const result = fn(f);
-    const tmp = `${filePath()}.${process.pid}.tmp`;
-    await writeFile(tmp, JSON.stringify(f, null, 2) + '\n', { mode: 0o600 });
-    await chmod(tmp, 0o600);
-    await rename(tmp, filePath());
+    putDoc('profile', 'global', f);
     return result;
   });
   queue = run.catch(() => {});

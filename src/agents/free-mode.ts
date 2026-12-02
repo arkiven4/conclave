@@ -29,14 +29,28 @@ function hostOf(url: string): string | undefined {
   }
 }
 
+/** OpenCode Zen names its free models `…-free`: a pricing fact about that service, not CLI behaviour. */
+const isOpenCodeFreeModel = (c: CliChoice) => c.cli === 'opencode' && /-free$/.test(c.model ?? '');
+
 export function isFreeChoice(c: CliChoice, endpoints: FreeEndpoint[], declared: readonly string[]): boolean {
   if (declared.includes(c.endpoint ?? c.cli)) return true;
   const model = c.model ?? '';
-  if (!c.endpoint) return /-free$/.test(model) && c.cli === 'opencode';
+  if (!c.endpoint) return isOpenCodeFreeModel(c);
   if (c.endpoint === 'local-ollama') return true;
   const host = hostOf(endpoints.find((e) => e.id === c.endpoint)?.baseUrl ?? '');
   if (!host) return false;
   if (LOCAL_HOSTS.has(host)) return true;
+  return host === 'openrouter.ai' && (model.endsWith(':free') || model === 'openrouter/free');
+}
+
+/**
+ * Pooled free cloud models (OpenRouter `:free`, OpenCode `-free`): rate-limited per model by their host,
+ * so the auto-router rotates them (auto-router.ts `rotatePool`). Local and declared sources are not pooled.
+ */
+export function isPooledFree(c: CliChoice, endpoints: FreeEndpoint[]): boolean {
+  const model = c.model ?? '';
+  if (!c.endpoint) return isOpenCodeFreeModel(c);
+  const host = hostOf(endpoints.find((e) => e.id === c.endpoint)?.baseUrl ?? '');
   return host === 'openrouter.ai' && (model.endsWith(':free') || model === 'openrouter/free');
 }
 

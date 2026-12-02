@@ -6,6 +6,9 @@ import {
   createMember,
   enqueueJob,
   jobForSession,
+  jobsOfMember,
+  getMember,
+  setMemberWakeMac,
   listMembers,
   memberSessionAlive,
   notePresence,
@@ -42,7 +45,6 @@ const startJob = (over: Partial<StartJob> = {}) => ({
 beforeEach(async () => {
   resetHubForTests();
   resetConclaveDbForTests();
-  for (const f of ['member.json', 'member-sessions.json']) await fs.rm(dataPath(f), { force: true });
 });
 
 describe('hub members', () => {
@@ -71,6 +73,21 @@ describe('hub members', () => {
     expect(jobForSession((first as StartJob).sessionId)?.reason).toBe('nope');
     const other = createMember('c');
     expect(() => reportJob(other.member.id, first.id, 'started')).toThrow(/not found/);
+  });
+
+  it("lists one member's jobs newest first and keeps its wake address", () => {
+    const { member } = createMember('d');
+    const other = createMember('e');
+    const job = enqueueJob(member.id, startJob());
+    enqueueJob(other.member.id, startJob());
+    reportJob(member.id, job.id, 'ended', 'done');
+    expect(jobsOfMember(member.id)).toEqual([
+      expect.objectContaining({ id: job.id, kind: 'start', state: 'ended', reason: 'done' }),
+    ]);
+    setMemberWakeMac(member.id, 'aa:bb:cc:dd:ee:ff');
+    expect(getMember(member.id)?.wakeMac).toBe('aa:bb:cc:dd:ee:ff');
+    setMemberWakeMac(member.id, undefined);
+    expect(getMember(member.id)?.wakeMac).toBeUndefined();
   });
 });
 
@@ -291,7 +308,9 @@ describe('offline session rejoins the hub', () => {
     expect(e.hubSessionId).toBe(`m-${a.member.id}-${e.jobId}`);
     const r = await client.forward(mine, 'GET', '/api/agents/self/ping', undefined);
     expect(r).toMatchObject({ status: 200, json: { data: { as: e.hubSessionId } } });
-    expect(await memberSessionFor(theirs)).toMatchObject({ jobId: 'offline', cli: undefined }); // 403: not asked again
+    const refused = await memberSessionFor(theirs);
+    expect(refused?.jobId).toBe('offline');
+    expect(refused?.cli).toBeUndefined(); // 403: not asked again
     await app.close();
   });
 });

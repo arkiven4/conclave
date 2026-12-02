@@ -152,7 +152,14 @@ export function createChatService(deps: ChatDeps) {
     /** The user's message. Stored and broadcast before delivery starts; delivery runs in the background. */
     async postHuman(
       ws: Workspace,
-      input: { channel: string; thread?: string; text: string; files?: ChatMessage['files'] },
+      input: {
+        channel: string;
+        thread?: string;
+        text: string;
+        files?: ChatMessage['files'];
+        priority?: ChatMessage['priority'];
+        requestAck?: boolean;
+      },
       author: ChatAuthor
     ): Promise<ChatMessage> {
       const draft = await appendMessage(ws, { ...input, author });
@@ -219,6 +226,9 @@ export function createChatService(deps: ChatDeps) {
       const reply = await appendMessage(ws, { channel: 'tasks', thread: root.id, author, text, taskId: task.id });
       deps.broadcast(ws, reply);
     },
+
+    /** A stored message changed (reaction, pin, edit): the page replaces it by id. */
+    changed: (ws: Workspace, msg: ChatMessage) => deps.broadcast(ws, msg),
 
     /** For tests and the agent panel: the chat session of an agent in a workspace. */
     sessionOf: (wsId: string, agentId: string) => sessions.get(`${wsId}:${agentId}`)?.id,

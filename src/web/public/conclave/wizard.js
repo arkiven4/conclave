@@ -3,7 +3,7 @@
  * computers → first agents → your profile → done. Every step can be skipped. Other users get only
  * the profile step (`ProfileStep` alone). All server text is rendered as text, never HTML.
  */
-import { html, useEffect, useState } from './vendor/htm-preact-standalone-3.1.1.js';
+import { html, useEffect, useRef, useState } from './vendor/htm-preact-standalone-3.1.1.js';
 import { api, errorText } from './api.js';
 
 export const AVATAR_STYLES = ['notionists', 'lorelei', 'open-peeps', 'pixel-art', 'thumbs', 'voxel-bot'];
@@ -21,12 +21,66 @@ export function avatarUrl(style, seed) {
   return `api/conclave/avatar?style=${encodeURIComponent(style)}&seed=${encodeURIComponent(seed)}`;
 }
 
+/** Positions on the team step: [value, label, the role text saved on the agent]. The lead leads the org. */
+export const POSITIONS = [
+  ['lead', 'Lead', 'Workspace lead: plans, splits work, checks results'],
+  ['developer', 'Developer', 'Developer: writes and fixes code'],
+  ['analyst', 'Analyst', 'Analyst: reads logs and data, explains findings'],
+  ['reviewer', 'Reviewer', 'Reviewer: reads changes and finds bugs'],
+  ['tester', 'Tester', 'Tester: writes and runs tests'],
+  ['researcher', 'Researcher', 'Researcher: looks things up and compares options'],
+  ['writer', 'Writer', 'Writer: docs, READMEs and release notes'],
+  ['presenter', 'Presenter', 'Presenter: turns results into slides, demos and summaries for people'],
+];
+const roleText = (position) => (POSITIONS.find((p) => p[0] === position) ?? POSITIONS[1])[2];
+
+/** What an agent runs on: a paid plan's CLI, a free cloud model, or a model on this network. */
+export const TIERS = [
+  ['subscription', 'Subscription'],
+  ['free', 'Free'],
+  ['local', 'Local'],
+];
+
 /** Agent templates offered on the team step (BRAINSTORM H: manager, coder, analyst). */
 export const TEAM_TEMPLATES = [
-  { key: 'lead', name: 'Mira', role: 'Workspace lead: plans, splits work, checks results', cli: 'claude' },
-  { key: 'coder', name: 'Coder', role: 'Developer: writes and fixes code', cli: 'opencode' },
-  { key: 'analyst', name: 'Analyst', role: 'Analyst: reads logs and data, explains findings', cli: 'antigravity' },
+  { key: 'lead', name: 'Mira', position: 'lead', tier: 'subscription' },
+  { key: 'coder', name: 'Coder', position: 'developer', tier: 'subscription' },
+  { key: 'analyst', name: 'Analyst', position: 'analyst', tier: 'subscription' },
 ];
+
+const LOCAL_HOST = /^(localhost|127\.|\[?::1\]?$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.|.*\.local$)/;
+
+/**
+ * Pure: the options of each tier. Subscription = installed coding agents; Free = OpenRouter free models
+ * (free-mode.ts rule); Local = models of an endpoint on this machine or network. Endpoint models run
+ * through OpenCode, so Free and Local need it installed. Option value = a stable key, `choice` = the
+ * agent's chain entry.
+ */
+export function tierOptions(clis, endpoints) {
+  const out = { subscription: [], free: [], local: [] };
+  for (const c of clis) out.subscription.push({ value: `cli:${c.id}`, label: c.label, choice: { cli: c.id } });
+  if (!clis.some((c) => c.id === 'opencode')) return out;
+  for (const ep of endpoints) {
+    let host = '';
+    try {
+      host = new URL(ep.baseUrl).hostname;
+    } catch {
+      continue;
+    }
+    const free = host === 'openrouter.ai';
+    const tier = free ? 'free' : ep.id === 'local-ollama' || LOCAL_HOST.test(host) ? 'local' : null;
+    if (!tier) continue;
+    for (const model of ep.models ?? []) {
+      if (free && !(model.endsWith(':free') || model === 'openrouter/free')) continue;
+      out[tier].push({
+        value: `ep:${ep.id}:${model}`,
+        label: `${model} · ${ep.label}`,
+        choice: { cli: 'opencode', endpoint: ep.id, model },
+      });
+    }
+  }
+  return out;
+}
 
 /** Org for the team step: the lead reports to the human, everyone else to the lead. */
 export function teamOrg(org, ids) {
@@ -132,7 +186,7 @@ function RoleStep({ role, setRole, member, onJoined }) {
 
 // ---------------------------------------------------------------- step 1: coding agents
 
-function AgentsStep() {
+export function AgentsStep() {
   const [clis, setClis] = useState(null);
   const [err, setErr] = useState('');
   useEffect(() => {
@@ -211,7 +265,7 @@ async function addEndpoint(host) {
   return { ok: `${r.ok ? 'Saved' : 'Already saved'}. ${n} model${n === 1 ? '' : 's'} found.` };
 }
 
-function ModelsStep() {
+export function ModelsStep() {
   const [list, setList] = useState([]);
   const load = () =>
     api('api/model-endpoints').then((r) => r.ok && setList(Array.isArray(r.json) ? r.json : (r.json?.data ?? [])));
@@ -237,7 +291,7 @@ function ModelsStep() {
             await addEndpoint({
               id: 'openrouter',
               label: 'OpenRouter (free models)',
-              baseUrl: 'https://openrouter.ai/api/v1',
+              baseUrl: 'https://openrouter.ai/api',
               apiKey: v.apiKey.trim(),
               authStyle: 'bearer',
               freeModelsOnly: true,
@@ -247,16 +301,23 @@ function ModelsStep() {
       <${EndpointForm}
         title="Local model server"
         intro="llama.cpp, llama-swap, Ollama or any OpenAI-compatible server on your network."
-        fields=${[{ key: 'baseUrl', label: 'Address', value: 'http://127.0.0.1:8080/v1' }]}
+        fields=${[{ key: 'baseUrl', label: 'Address', value: 'http://127.0.0.1:8080' }]}
         onSave=${async (v) =>
-          saved(await addEndpoint({ id: 'local-llama', label: 'Local model', baseUrl: v.baseUrl.trim() }))}
+          saved(
+            await addEndpoint({
+              id: 'local-llama',
+              label: 'Local model',
+              // The server appends /v1 itself (custom-model-hosts.ts: baseUrl is the root).
+              baseUrl: v.baseUrl.trim().replace(/\/+$/, '').replace(/\/v1$/, ''),
+            })
+          )}
       />
     </div>`;
 }
 
 // ---------------------------------------------------------------- step 3: computers
 
-function ComputersStep() {
+export function ComputersStep() {
   const [members, setMembers] = useState([]);
   const [name, setName] = useState('');
   const [token, setToken] = useState(null);
@@ -315,106 +376,202 @@ function ComputersStep() {
 
 // ---------------------------------------------------------------- step 4: first agents
 
-function TeamStep() {
+const TIER_HINT = {
+  subscription: 'Your paid plans. Conclave moves to the next one as quota runs out.',
+  free: 'Free cloud models (OpenRouter). Rate-limited; Conclave rotates them.',
+  local: 'Models on this computer or your network. No quota, only speed.',
+};
+const MAX_AGENTS = 8;
+let rowSeq = 0;
+const newRow = (t) => ({ ...t, key: t.key ?? `r${++rowSeq}` });
+
+/**
+ * Team step. The wizard's Next creates the team (`onNext`), so there is one way forward; Skip moves on
+ * without agents. Exactly one agent is the lead. A tier becomes the agent's whole chain of that tier;
+ * the auto-router picks inside it by quota left.
+ */
+function TeamStep({ onNext }) {
   const [clis, setClis] = useState([]);
+  const [endpoints, setEndpoints] = useState([]);
   const [existing, setExisting] = useState(null);
-  const [rows, setRows] = useState(TEAM_TEMPLATES.map((t) => ({ ...t, on: true })));
-  const [msg, setMsg] = useState({});
-  const [busy, setBusy] = useState(false);
+  const [rows, setRows] = useState(() => TEAM_TEMPLATES.map(newRow));
+  const [naming, setNaming] = useState('');
+  const [err, setErr] = useState('');
 
   useEffect(() => {
-    api('api/clis').then((r) => {
-      if (!r.ok) return;
-      const installed = r.json.data.filter((c) => c.kind === 'agent' && c.installed);
-      setClis(installed);
-      const ids = installed.map((c) => c.id);
-      setRows((rs) => rs.map((row) => (ids.includes(row.cli) ? row : { ...row, cli: ids[0] || row.cli })));
-    });
+    api('api/clis').then((r) => r.ok && setClis(r.json.data.filter((c) => c.kind === 'agent' && c.installed)));
+    api('api/model-endpoints').then((r) => r.ok && setEndpoints(r.json.data));
     api('api/agents').then((r) => setExisting(r.ok ? r.json.data : []));
   }, []);
 
-  const set = (i, patch) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const options = tierOptions(clis, endpoints);
+  const set = (key, patch) =>
+    setRows((rs) =>
+      rs.map((r) =>
+        r.key === key
+          ? { ...r, ...patch }
+          : // One lead: picking Lead for a row makes the old lead a developer.
+            patch.position === 'lead' && r.position === 'lead'
+            ? { ...r, position: 'developer' }
+            : r
+      )
+    );
 
-  async function create(e) {
-    e.preventDefault();
-    setBusy(true);
-    setMsg({});
+  async function newName(key) {
+    setNaming(key);
+    const r = await api('api/conclave/random-name');
+    setNaming('');
+    if (r.ok) set(key, { name: r.json.data.name });
+  }
+
+  async function create() {
+    setErr('');
+    if (!rows.length) return true;
+    const missing = rows.find((r) => !r.name.trim() || !options[r.tier].length);
+    if (missing)
+      return (
+        setErr(
+          !missing.name.trim()
+            ? 'Every agent needs a name.'
+            : `${missing.name}: nothing is set up for the ${missing.tier} tier. Pick another tier.`
+        ),
+        false
+      );
+    // The lead goes first: teamOrg makes the first id the one the others report to.
+    const ordered = [...rows].sort((a, b) => (b.position === 'lead') - (a.position === 'lead'));
     const ids = [];
-    for (const row of rows.filter((r) => r.on)) {
+    for (const row of ordered) {
+      const chain = options[row.tier].map((o) => o.choice);
       const r = await api('api/agents', {
         method: 'POST',
-        body: { name: row.name.trim(), role: row.role, preferredCli: row.cli, avatar: `notionists:${row.name.trim()}` },
+        body: {
+          name: row.name.trim(),
+          role: roleText(row.position),
+          preferredCli: chain[0].cli,
+          preferredModel: chain[0].model,
+          cliChain: chain,
+          tier: row.tier === 'local' ? 'local' : 'premium',
+          avatar: `notionists:${row.name.trim()}`,
+        },
       });
-      if (!r.ok) {
-        setBusy(false);
-        return setMsg({ err: `${row.name}: ${errorText(r, 'could not be created.')}` });
-      }
+      if (!r.ok) return (setErr(`${row.name}: ${errorText(r, 'could not be created.')}`), false);
       ids.push(r.json.data.id);
     }
     const org = await api('api/org');
     const put = await api('api/org', { method: 'PUT', body: teamOrg(org.ok ? org.json.data : {}, ids) });
-    setBusy(false);
-    if (!put.ok) return setMsg({ err: errorText(put, 'Agents created, but the org chart was not saved.') });
-    setMsg({
-      ok: `${ids.length} agent${ids.length === 1 ? '' : 's'} created. ${rows[0].on ? rows[0].name + ' leads; the others report to it.' : ''}`,
-    });
-    api('api/agents').then((r) => setExisting(r.ok ? r.json.data : []));
+    if (!put.ok) return (setErr(errorText(put, 'Agents created, but the org chart was not saved.')), false);
+    return true;
   }
 
-  if (existing && existing.length > 0) {
-    return html`<p class="lead">You already have agents. Change them later on the Agents page.</p>
+  const hasAgents = existing && existing.length > 0;
+  // Every render: `create` closes over the current rows. The wizard keeps the function in a ref.
+  useEffect(() => {
+    onNext?.(hasAgents || existing === null ? null : { label: rows.length ? 'Create team' : 'Next', run: create });
+  });
+  useEffect(() => () => onNext?.(null), []);
+
+  if (hasAgents) {
+    return html`<p class="lead">You already have a team. Change it later on the Agents page.</p>
       <ul class="list">
         ${existing.map(
           (a) =>
             html`<li key=${a.id} class="row">
               <img class="av" src=${avatarUrl('notionists', a.name)} alt="" width="36" height="36" />
-              <span class="name">${a.name}</span><span class="meta">${a.role} · ${a.preferredCli}</span>
+              <span class="name">${a.name}</span><span class="meta">${a.role}</span>
             </li>`
         )}
-      </ul>
-      <${Msg} err=${msg.err} ok=${msg.ok} />`;
+      </ul>`;
   }
-  return html`<form onSubmit=${create} class="stack">
+  return html`<div class="stack">
     <p class="lead">
-      Start with a small team. The first one leads: it plans and hands work to the others. Rename or drop any of them.
+      Start with a small team. The lead plans and hands work to the others. Conclave picks the model for each task
+      inside the agent's tier, by quota left.
     </p>
     ${clis.length === 0 &&
-    html`<p class="error" role="alert">
-      No coding agent is installed yet. Go back one step, or skip and add agents later.
-    </p>`}
-    ${rows.map(
-      (row, i) =>
-        html`<fieldset class="panel agent-row" key=${row.key}>
-          <legend class="sr-only">${row.name}</legend>
-          <label class="check"
-            ><input type="checkbox" checked=${row.on} onChange=${(e) => set(i, { on: e.currentTarget.checked })} />
-            Create</label
-          >
-          <img class="av" src=${avatarUrl('notionists', row.name || row.key)} alt="" width="48" height="48" />
-          <div class="field grow">
-            <label for=${'tm-n-' + i}>Name</label>
-            <input
-              id=${'tm-n-' + i}
-              value=${row.name}
-              onInput=${(e) => set(i, { name: e.currentTarget.value })}
-              maxlength="60"
-              required=${row.on}
-            />
-            <span class="hint">${row.role}</span>
-          </div>
-          <div class="field">
-            <label for=${'tm-c-' + i}>Coding agent</label>
-            <select id=${'tm-c-' + i} value=${row.cli} onChange=${(e) => set(i, { cli: e.currentTarget.value })}>
-              ${clis.map((c) => html`<option value=${c.id}>${c.label}</option>`)}
-            </select>
-          </div>
-        </fieldset>`
-    )}
-    <${Msg} err=${msg.err} ok=${msg.ok} />
-    <button class="btn" disabled=${busy || clis.length === 0 || !rows.some((r) => r.on)}>
-      ${busy ? 'Creating…' : 'Create these agents'}
-    </button>
-  </form>`;
+    html`<p class="error" role="alert">No coding agent is installed yet. Go back one step, or skip this one.</p>`}
+    <ul class="team" aria-label="Agents">
+      ${rows.map(
+        (row) =>
+          html`<li class="team-row" key=${row.key}>
+            <img class="av" src=${avatarUrl('notionists', row.name || row.key)} alt="" width="44" height="44" />
+            <div class="field">
+              <label for=${'tm-n-' + row.key}>Name</label>
+              <div class="name-row">
+                <input
+                  id=${'tm-n-' + row.key}
+                  value=${row.name}
+                  onInput=${(e) => set(row.key, { name: e.currentTarget.value })}
+                  maxlength="60"
+                  autocomplete="off"
+                />
+                <button
+                  type="button"
+                  class="icon-btn"
+                  onClick=${() => newName(row.key)}
+                  disabled=${naming === row.key}
+                  aria-label=${'Suggest another name for ' + (row.name || 'this agent')}
+                  title="Suggest a name"
+                >
+                  ${naming === row.key ? '…' : '↻'}
+                </button>
+              </div>
+            </div>
+            <div class="field">
+              <label for=${'tm-p-' + row.key}>Position</label>
+              <select
+                id=${'tm-p-' + row.key}
+                value=${row.position}
+                onChange=${(e) => set(row.key, { position: e.currentTarget.value })}
+              >
+                ${POSITIONS.map(([v, label]) => html`<option value=${v}>${label}</option>`)}
+              </select>
+            </div>
+            <div class="field">
+              <label for=${'tm-t-' + row.key}>Tier</label>
+              <select
+                id=${'tm-t-' + row.key}
+                value=${row.tier}
+                onChange=${(e) => set(row.key, { tier: e.currentTarget.value })}
+              >
+                ${TIERS.map(
+                  ([v, label]) =>
+                    html`<option value=${v} disabled=${options[v].length === 0}>
+                      ${label}${options[v].length === 0 ? ' (not set up)' : ''}
+                    </option>`
+                )}
+              </select>
+            </div>
+            <button
+              type="button"
+              class="icon-btn remove"
+              onClick=${() => setRows((rs) => rs.filter((r) => r.key !== row.key))}
+              aria-label=${'Remove ' + (row.name || 'this agent')}
+              title="Remove"
+            >
+              ×
+            </button>
+            <p class="team-note">${roleText(row.position)} · <span>${TIER_HINT[row.tier]}</span></p>
+          </li>`
+      )}
+    </ul>
+    ${rows.length < MAX_AGENTS &&
+    html`<button
+      type="button"
+      class="add-row"
+      onClick=${() =>
+        setRows((rs) => [
+          ...rs,
+          newRow({
+            name: '',
+            position: rs.some((r) => r.position === 'lead') ? 'developer' : 'lead',
+            tier: 'subscription',
+          }),
+        ])}
+    >
+      + Add agent
+    </button>`}
+    <${Msg} err=${err} />
+  </div>`;
 }
 
 // ---------------------------------------------------------------- step 5: profile (every user)
@@ -590,6 +747,23 @@ export function Wizard({ me, onDone }) {
   const steps = STEPS[role];
   const [i, setI] = useState(Number.isInteger(stored) && stored >= 0 && stored < steps.length ? stored : 0);
   const [err, setErr] = useState('');
+  // A step may take over Next (the team step creates its agents there): { label, run } → run() true = go on.
+  const nextRun = useRef(null);
+  const [nextLabel, setNextLabel] = useState(null);
+  const [moving, setMoving] = useState(false);
+  const onNext = (spec) => {
+    nextRun.current = spec?.run ?? null;
+    setNextLabel(spec?.label ?? null);
+  };
+  async function next() {
+    if (nextRun.current) {
+      setMoving(true);
+      const ok = await nextRun.current();
+      setMoving(false);
+      if (!ok) return;
+    }
+    go(i + 1);
+  }
   const loadMember = () =>
     api('api/member').then((r) => {
       if (!r.ok) return;
@@ -622,7 +796,7 @@ export function Wizard({ me, onDone }) {
     agents: html`<${AgentsStep} />`,
     models: html`<${ModelsStep} />`,
     computers: html`<${ComputersStep} />`,
-    team: html`<${TeamStep} />`,
+    team: html`<${TeamStep} onNext=${onNext} />`,
     profile: html`<${ProfileStep} me=${me} onSaved=${finish} saveLabel="Save and finish setup" />`,
   }[key];
 
@@ -637,14 +811,13 @@ export function Wizard({ me, onDone }) {
               aria-current=${n === i ? 'step' : undefined}
             >
               <button type="button" disabled=${blocked && n > i} onClick=${() => go(n)}>
-                <span class="num">${n + 1}</span>${t}
+                <span class="num">${n < i ? '✓' : n + 1}</span><span class="label">${t}</span>
               </button>
             </li>`
         )}
       </ol>
     </nav>
-    <section aria-labelledby="wz-h" class="stack">
-      <p class="eyebrow">Step ${i + 1} of ${steps.length}</p>
+    <section aria-labelledby="wz-h" class="stack wz-body">
       <h1 id="wz-h">${title}</h1>
       ${body}
       <${Msg} err=${err} />
@@ -652,7 +825,12 @@ export function Wizard({ me, onDone }) {
         ${i > 0 && html`<button type="button" class="btn" onClick=${() => go(i - 1)}>Back</button>`}
         <span class="spacer"></span>
         ${i < steps.length - 1 &&
-        html`<button type="button" class="btn primary" disabled=${blocked} onClick=${() => go(i + 1)}>Next</button>`}
+        nextLabel &&
+        html`<button type="button" class="btn ghost" onClick=${() => go(i + 1)}>Skip</button>`}
+        ${i < steps.length - 1 &&
+        html`<button type="button" class="btn primary" disabled=${blocked || moving} onClick=${next}>
+          ${moving ? 'Working…' : nextLabel || 'Next'}
+        </button>`}
       </div>
     </section>
   </main>`;
