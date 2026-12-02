@@ -362,8 +362,6 @@ import { enabledCliIds } from '../config/cli-registry/index.js';
 import { registerMeetingRoutes } from './routes/meeting-routes.js';
 import { registerSupportRoutes } from './routes/support-routes.js';
 import { createSupportService, findRepoRoot, spawnRestartHelper } from '../agents/support.js';
-import { listWorkspaces } from '../agents/workspace-store.js';
-import { getAgent } from '../agents/agent-store.js';
 import { deliverSnapshotIfNeeded } from '../agents/agent-launch.js';
 import { appendMessage } from '../agents/chat-store.js';
 import { modelPayload } from './routes/agent-routes.js';
@@ -1677,9 +1675,9 @@ export class WebServer extends EventEmitter {
           ? createSupportService({
               repo,
               startSession: async (dir, prompt, name) => {
-                // Runs on the lead's coding agent (human decision): the first workspace that has a lead.
-                const lead = (await listWorkspaces()).find((w) => w.lead)?.lead;
-                const mode = (lead && (await getAgent(lead))?.preferredCli) || 'claude';
+                // Always a real Claude Code session in tmux (human decision 2026-12-02): the Support page
+                // shows its terminal and the user types into it directly.
+                const mode = 'claude';
                 const created = await injectJson('/api/sessions', { workingDir: dir, mode, name: name.slice(0, 128) });
                 const id = (created.session as { id?: string } | undefined)?.id;
                 if (!id) throw new Error('session create returned no id');

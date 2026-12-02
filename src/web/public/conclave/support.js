@@ -1,15 +1,16 @@
 /**
- * @fileoverview Support page (BRAINSTORM W): tell the Support agent what to fix or add; it changes
- * Conclave's own code in a separate copy, Conclave runs the checks, and nothing goes live until you
- * click Apply. Polls `api/support` every 3 s while open (no SSE event).
+ * @fileoverview Support page (BRAINSTORM W): tell Support what to fix or add; it is a real Claude Code
+ * session in tmux, working in a separate copy of Conclave's code. While a request is open the page IS
+ * that session's terminal, so the user talks to Claude directly; the bar above it runs the checks and
+ * applies, undoes or discards the change. Polls `api/support` every 3 s while open (no SSE event).
  */
 import { html, useEffect, useState } from './vendor/htm-preact-standalone-3.1.1.js';
 import { api, errorText } from './api.js';
 
 const STATE = {
-  working: 'Support is working on it',
+  working: 'Working',
   checking: 'Running the checks…',
-  ready: 'Checks passed: ready to apply',
+  ready: 'Checks passed',
   failed: 'Checks failed',
   applying: 'Applying…',
   restarting: 'Conclave is restarting…',
@@ -18,90 +19,106 @@ const STATE = {
   'rolled-back': 'Did not start, so it was undone',
   discarded: 'Discarded',
 };
+const TONE = { working: 'run', checking: 'run', ready: 'ok', failed: 'bad', 'rolled-back': 'bad', applied: 'ok' };
 const OPEN = ['working', 'ready', 'failed'];
 
-function Ticket({ t, onChanged, setErr }) {
-  const [msg, setMsg] = useState('');
-  const [diff, setDiff] = useState(null);
+/** Check / Apply / Undo / Discard for one request, plus its change and check log. */
+function useTicketActions(t, onChanged, setErr) {
   const [busy, setBusy] = useState(false);
-  const [term, setTerm] = useState(false);
-  const act = async (path, body) => {
+  const act = async (path) => {
     setBusy(true);
     setErr('');
-    const r = await api(`api/support/${t.id}/${path}`, { method: 'POST', body: body ?? {} });
+    const r = await api(`api/support/${t.id}/${path}`, { method: 'POST', body: {} });
     setBusy(false);
     if (!r.ok) return setErr(errorText(r, 'Request failed'));
-    if (path === 'message') setMsg('');
     onChanged();
   };
+  return { busy, act };
+}
+
+function Details({ t }) {
+  const [diff, setDiff] = useState(null);
   const showDiff = async () => {
     if (diff !== null) return setDiff(null);
     const r = await api(`api/support/${t.id}/diff`);
     setDiff(r.ok ? r.json.data.diff || '(no change yet)' : errorText(r, 'Could not load the change'));
   };
-  const live =
-    t.goesLive === 'reload'
-      ? 'Applies with a page reload, no restart.'
-      : 'Applying restarts Conclave; running agents keep going.';
-  return html`<section class="panel">
-    <p style="white-space:pre-wrap;margin:0 0 8px">${t.request}</p>
-    <p class=${t.state === 'failed' || t.state === 'rolled-back' ? 'error' : 'lead'} style="margin:0 0 8px">
-      ${STATE[t.state] ?? t.state}${t.state === 'ready' ? ` · ${live}` : ''}
-    </p>
-    ${t.files?.length ? html`<p class="lead" style="margin:0 0 8px">Files: ${t.files.join(', ')}</p>` : null}
+  if (!t.commit && !t.log && !t.files?.length) return null;
+  return html`<div class="sp-details">
+    ${t.files?.length ? html`<p class="meta">Files: <span class="mono">${t.files.join(', ')}</span></p>` : null}
+    ${t.commit &&
+    html`<button class="btn small" onClick=${showDiff}>${diff === null ? 'Show change' : 'Hide change'}</button>`}
     ${t.log &&
     html`<details>
-      <summary>Log</summary>
+      <summary>Check log</summary>
       <pre class="support-pre">${t.log}</pre>
     </details>`}
     ${diff !== null && html`<pre class="support-pre">${diff}</pre>`}
-    ${term &&
-    t.sessionId &&
-    html`<div class="term-wrap">
-      <iframe
-        class="term-frame"
-        title="Support's terminal"
-        src=${`session/${encodeURIComponent(t.sessionId)}`}
-      ></iframe>
-    </div>`}
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+  </div>`;
+}
+
+/** An open request: its bar, then the live Claude terminal you type into. */
+function Live({ t, onChanged, setErr }) {
+  const { busy, act } = useTicketActions(t, onChanged, setErr);
+  const live =
+    t.goesLive === 'reload' ? 'Applies with a page reload.' : 'Applying restarts Conclave; agents keep going.';
+  return html`<section class="sp-live" aria-label="Open support request">
+    <div class="sp-bar">
+      <div class="sp-bar-text">
+        <strong class="sp-req">${t.request.split('\n')[0]}</strong>
+        <span class="meta"
+          ><span class=${'sp-state ' + (TONE[t.state] ?? '')}>${STATE[t.state] ?? t.state}</span>${t.state === 'ready'
+            ? ` · ${live}`
+            : ' · Claude Code works in a copy of Conclave; nothing is live until you apply.'}</span
+        >
+      </div>
+      <div class="sp-actions">
+        <button class="btn" disabled=${busy || t.state === 'checking'} onClick=${() => act('check')}>Run checks</button>
+        ${t.state === 'ready' &&
+        html`<button class="btn primary" disabled=${busy} onClick=${() => act('apply')}>Apply</button>`}
+        <button class="btn" disabled=${busy} onClick=${() => confirm('Throw this request away?') && act('discard')}>
+          Discard
+        </button>
+      </div>
+    </div>
+    <${Details} t=${t} />
+    ${t.sessionId
+      ? html`<div class="pg-term-box sp-term">
+          <iframe
+            class="term-frame"
+            title="Support: Claude Code terminal"
+            src=${`session/${encodeURIComponent(t.sessionId)}`}
+            key=${t.sessionId}
+          ></iframe>
+          <div class="pg-term-foot">Type here to talk to Claude. When it is done, press Run checks, then Apply.</div>
+        </div>`
+      : html`<p class="pg-none">Starting Claude Code…</p>`}
+  </section>`;
+}
+
+/** A finished request: one row in the history. */
+function Past({ t, onChanged, setErr }) {
+  const { busy, act } = useTicketActions(t, onChanged, setErr);
+  return html`<li class="sp-past">
+    <div class="sp-past-row">
+      <span class="sp-req">${t.request.split('\n')[0]}</span>
+      <span class=${'sp-state ' + (TONE[t.state] ?? '')}>${STATE[t.state] ?? t.state}</span>
+      <span class="meta">${new Date(t.updatedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
       ${OPEN.includes(t.state) &&
-      t.sessionId &&
-      html`<button class="btn" onClick=${() => setTerm(!term)}>${term ? 'Hide Support' : 'Watch Support'}</button>`}
-      ${t.commit &&
-      html`<button class="btn" onClick=${showDiff}>${diff === null ? 'Show change' : 'Hide change'}</button>`}
-      ${OPEN.includes(t.state) &&
-      html`<button class="btn" disabled=${busy} onClick=${() => act('check')}>Run checks</button>`}
-      ${t.state === 'ready' &&
-      html`<button class="btn primary" disabled=${busy} onClick=${() => act('apply')}>Apply</button>`}
-      ${t.state === 'applied' &&
-      html`<button class="btn" disabled=${busy} onClick=${() => confirm('Undo this change?') && act('undo')}>
-        Undo
-      </button>`}
-      ${OPEN.includes(t.state) &&
-      html`<button class="btn" disabled=${busy} onClick=${() => confirm('Throw this request away?') && act('discard')}>
+      html`<button
+        class="btn small"
+        disabled=${busy}
+        onClick=${() => confirm('Throw this request away?') && act('discard')}
+      >
         Discard
       </button>`}
+      ${t.state === 'applied' &&
+      html`<button class="btn small" disabled=${busy} onClick=${() => confirm('Undo this change?') && act('undo')}>
+        Undo
+      </button>`}
     </div>
-    ${OPEN.includes(t.state) &&
-    html`<form
-      class="field"
-      style="flex-direction:row;gap:8px;margin-top:8px"
-      onSubmit=${(e) => {
-        e.preventDefault();
-        if (msg.trim()) act('message', { text: msg });
-      }}
-    >
-      <input
-        style="flex:1"
-        value=${msg}
-        onInput=${(e) => setMsg(e.target.value)}
-        placeholder="Tell Support more…"
-        aria-label="Message to Support"
-      />
-      <button class="btn" disabled=${busy || !msg.trim()}>Send</button>
-    </form>`}
-  </section>`;
+    <${Details} t=${t} />
+  </li>`;
 }
 
 export function SupportPage() {
@@ -129,27 +146,43 @@ export function SupportPage() {
     setText('');
     load();
   };
-  return html`<main class="page">
-    <h1>Support</h1>
-    <p class="lead">
-      Tell Support about a bug or a feature you want. It changes Conclave's code in a separate copy; nothing goes live
-      until you click Apply, and you can Undo it afterwards.
-    </p>
+  const tickets = data?.tickets ?? [];
+  const open = tickets.find((t) => OPEN.includes(t.state) || ['checking', 'applying', 'restarting'].includes(t.state));
+  const past = tickets.filter((t) => t !== open);
+  return html`<main class="page wide sp-page">
+    <div class="pg-head">
+      <div class="pg-head-text">
+        <h1>Support</h1>
+        <p class="lead">
+          A Claude Code session that changes Conclave itself, in a separate copy. Nothing goes live until you click
+          Apply, and Undo takes it back.
+        </p>
+      </div>
+    </div>
     ${err && html`<p class="error" role="alert">${err}</p>`}
     ${data && !data.available && html`<p class="error">${data.reason}</p>`}
-    ${data?.available &&
-    html`<form class="panel field" onSubmit=${send}>
-      <label for="support-text">What do you need?</label>
-      <textarea
-        id="support-text"
-        rows="4"
-        value=${text}
-        onInput=${(e) => setText(e.target.value)}
-        placeholder="e.g. The End button in a meeting does nothing on my tablet"
-      ></textarea>
-      <button class="btn primary" disabled=${busy || !text.trim()} style="margin-top:8px">Send to Support</button>
-    </form>`}
     ${data === null && !err && html`<p class="lead">Loading…</p>`}
-    ${data?.tickets.map((t) => html`<${Ticket} key=${t.id} t=${t} onChanged=${load} setErr=${setErr} />`)}
+    ${data?.available &&
+    (open
+      ? html`<${Live} t=${open} onChanged=${load} setErr=${setErr} />`
+      : html`<form class="pg-box sp-new" onSubmit=${send}>
+          <label for="support-text"><strong>What do you need?</strong></label>
+          <textarea
+            id="support-text"
+            rows="3"
+            value=${text}
+            onInput=${(e) => setText(e.target.value)}
+            placeholder="e.g. The End button in a meeting does nothing on my tablet"
+          ></textarea>
+          <div class="sp-actions">
+            <span class="meta">Opens a Claude Code terminal here; keep talking to it there.</span>
+            <button class="btn primary" disabled=${busy || !text.trim()}>Start Support</button>
+          </div>
+        </form>`)}
+    ${past.length > 0 &&
+    html`<h2 class="sp-h2">Earlier requests</h2>
+      <ul class="sp-list">
+        ${past.map((t) => html`<${Past} key=${t.id} t=${t} onChanged=${load} setErr=${setErr} />`)}
+      </ul>`}
   </main>`;
 }

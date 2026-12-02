@@ -6298,3 +6298,120 @@ span.dot {
     display: none;
   }
 }
+
+/* Support: the open request's bar, then its live Claude Code terminal; earlier requests below. */
+.sp-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sp-live {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.sp-bar-text {
+  flex: 1;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sp-req {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sp-new .sp-actions {
+  justify-content: space-between;
+}
+.sp-new {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sp-state {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sp-state.run {
+  background: var(--working);
+  color: #fff;
+}
+.sp-state.ok {
+  background: var(--ok);
+  color: #fff;
+}
+.sp-state.bad {
+  background: var(--error);
+  color: #fff;
+}
+.sp-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.sp-details .meta {
+  margin: 0;
+}
+.sp-details details,
+.sp-details pre {
+  flex-basis: 100%;
+}
+.sp-term {
+  height: max(420px, calc(100dvh - 300px));
+  flex: none;
+}
+.sp-h2 {
+  margin: 8px 0 0;
+  font-size: 16px;
+}
+.sp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.sp-past {
+  padding: 10px 14px;
+}
+.sp-past + .sp-past {
+  border-top: 1px solid var(--border);
+}
+.sp-past-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.sp-past-row .sp-req {
+  flex: 1;
+  min-width: 200px;
+}
+.sp-past .sp-details {
+  margin-top: 6px;
+}
