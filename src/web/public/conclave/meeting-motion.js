@@ -39,6 +39,7 @@ export function CharacterTile({
   speaker,
   tiles,
   motion,
+  mouthLevel,
   glance,
   layout,
 }) {
@@ -89,7 +90,15 @@ export function CharacterTile({
     const load = async () => {
       if (signal.aborted) return;
       try {
-        const next = await create(canvas.current, { ...bundle, assets, quality, signal, paused: true, onError: still });
+        const next = await create(canvas.current, {
+          ...bundle,
+          assets,
+          quality,
+          signal,
+          paused: true,
+          onError: still,
+          mouthLevel: () => mouthLevel(id),
+        });
         if (signal.aborted) return next.destroy();
         player.current = next;
         next.pause(!lastVisible.current);

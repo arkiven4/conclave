@@ -10,11 +10,12 @@ import { api, errorText } from './api.js';
 import { subscribe } from './events.js';
 import { BASE, link, navigate } from './router.js';
 import { agentAvatar } from './workspaces.js';
-import { APPEARANCE_KEY, appearance, meetingDefaults, useReducedMotion } from './pages.js';
+import { APPEARANCE_KEY, appearance, meetingDefaults, saveAppearance, useReducedMotion } from './pages.js';
 import { BREATH_MS, SETTLE_MS, enqueueSpeech, stepSpotlight, tileState, urgencyOrder } from './meeting-logic.js';
 import { ActivityDetails, ActivityTicker, DelegationTree, useMeetingActivity } from './meeting-activity.js';
 import { CharacterTile, confetti, useTileVisibility } from './meeting-motion.js';
 import { SharedScreen, useSharedScreen } from './meeting-screen.js';
+import { createMeetingAudio } from './meeting-audio.js';
 
 const enc = encodeURIComponent;
 export const MODES = [
@@ -42,6 +43,7 @@ const REACTIONS = [
 
 const SHORTCUTS = [
   ['Space', 'Pause or resume'],
+  ['M', 'Mute or unmute sound'],
   ['T', 'Toggle transcript'],
   ['L', 'Toggle agents list'],
   ['G', 'Switch gallery and focus'],
@@ -237,6 +239,7 @@ function Tile({
   tiles,
   quality,
   motion,
+  audio,
   speech,
   speaker,
   leaving,
@@ -310,6 +313,7 @@ function Tile({
           speaker=${speaker}
           tiles=${tiles}
           motion=${motion}
+          mouthLevel=${audio.level}
           glance=${glance}
           layout=${layout}
         />`
@@ -401,7 +405,7 @@ function Elapsed({ since, visible }) {
   return html`<span class="meta" aria-label="Elapsed time">${h ? `${h}:` : ''}${mm}:${ss}</span>`;
 }
 
-export function MeetingPage({ id, mid }) {
+export function MeetingPage({ id, mid, language = 'en' }) {
   const [m, setM] = useState(null);
   const [ws, setWs] = useState(null);
   const [agents, setAgents] = useState(new Map());
@@ -428,9 +432,15 @@ export function MeetingPage({ id, mid }) {
   const [pageVisible, setPageVisible] = useState(() => !document.hidden);
   const feed = useMeetingActivity(mid, m?.workspace === id && m.state !== 'ended');
   const { view: screen, pinned: screenPinned, setPin: setScreenPin } = useSharedScreen(m, feed, live, pageVisible);
-  const [quality, setQuality] = useState(() => appearance().characterQuality);
+  const [device, setDevice] = useState(appearance);
+  const [audio] = useState(createMeetingAudio);
+  const sound = device.meetingSound;
+  const soundAvailable = !!(navigator.locks && globalThis.AudioContext);
+  const soundActive = !!m && m.state !== 'ended';
   const reduced = useReducedMotion();
   const motion = !reduced && pageVisible;
+  const speechMotion = useRef(motion);
+  speechMotion.current = motion;
   const tiles = useRef(new Map());
   const positions = useRef(new Map());
   const previous = useRef(null);
@@ -504,18 +514,40 @@ export function MeetingPage({ id, mid }) {
     if (el) el.scrollTop = el.scrollHeight;
   }, [m?.turns.length]);
 
-  useEffect(() => {
-    const visibility = () => setPageVisible(!document.hidden);
+  useLayoutEffect(() => {
+    const visibility = () => {
+      audio.visibility();
+      setPageVisible(!document.hidden);
+    };
     const storage = (event) => {
-      if (event.key === APPEARANCE_KEY || event.key === null) setQuality(appearance().characterQuality);
+      if (event.key === APPEARANCE_KEY || event.key === null) setDevice(appearance());
     };
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('storage', storage);
     return () => {
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('storage', storage);
+      audio.destroy();
     };
   }, []);
+  useLayoutEffect(() => audio.configure(sound), [sound]);
+  useLayoutEffect(() => {
+    if (!soundActive || !soundAvailable || sound.muted) return;
+    document.addEventListener('click', audio.gesture);
+    document.addEventListener('keydown', audio.gesture);
+    return () => {
+      document.removeEventListener('click', audio.gesture);
+      document.removeEventListener('keydown', audio.gesture);
+    };
+  }, [soundActive, soundAvailable, sound.muted]);
+  const toggleSound = (event) => {
+    if (!soundActive || !soundAvailable) return;
+    const next = { ...sound, muted: !sound.muted };
+    audio.configure(next);
+    audio.gesture(event);
+    setDevice({ ...device, meetingSound: next });
+    saveAppearance({ meetingSound: { muted: next.muted } });
+  };
   useEffect(() => {
     if (!pin) return;
     const timer = setTimeout(() => setPin(null), 25000);
@@ -547,11 +579,14 @@ export function MeetingPage({ id, mid }) {
       setToast({ text: gone.map((a) => agents.get(a)?.name ?? a).join(', ') + ' left the meeting.' });
     }
     if (old.state !== 'ended' && m.state === 'ended') {
+      audio.finish();
       setExit('pending');
       setToast({ text: 'The meeting has ended.' });
       if (m.decisions.length && motion) setCelebration(true);
     }
     const fresh = m.turns.slice(old.turns.length);
+    if (m.state !== 'ended' && fresh.some((turn) => m.participants.includes(turn.by) && !turn.skipped))
+      audio.ring('finished');
     if (fresh.length) setQueued((q) => enqueueSpeech(q, fresh, m.participants));
   }, [m]);
   useEffect(() => {
@@ -585,7 +620,7 @@ export function MeetingPage({ id, mid }) {
   }, [exit, line, motion]);
 
   const inRoom = m?.participants.includes(line?.by);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!line || !pageVisible) {
       setSpeech(null);
       return;
@@ -596,20 +631,54 @@ export function MeetingPage({ id, mid }) {
       return;
     }
     let timer;
+    let disposed = false;
+    let browser = false;
+    let read = false;
+    const advance = () => {
+      if (disposed) return;
+      clearTimeout(timer);
+      audio.stopVoice();
+      setSpeech(null);
+      if (line.settle && speechMotion.current) timer = setTimeout(next, SETTLE_MS);
+      else next();
+    };
     const show = () => {
       setSpeech({ ...line, phase: 'line' });
+      browser = audio.say(line, language, () => {
+        browser = false;
+        if (read) advance();
+      });
       timer = setTimeout(() => {
-        setSpeech(null);
-        if (line.settle && motion) timer = setTimeout(next, SETTLE_MS);
-        else next();
+        read = true;
+        if (!browser) advance();
+        else {
+          // Keep the bubble up for a slow voice, with a deadline for engines that never finish.
+          timer = setTimeout(() => audio.stopVoice(), Math.max(1000, 16_000 - line.ms));
+        }
       }, line.ms);
     };
-    if (line.breath && motion) {
+    if (line.breath && speechMotion.current) {
       setSpeech({ ...line, phase: 'breath' });
       timer = setTimeout(show, BREATH_MS);
     } else show();
-    return () => clearTimeout(timer);
-  }, [line, inRoom, pageVisible, motion]);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      audio.stopVoice();
+    };
+  }, [line, inRoom, pageVisible, language]);
+
+  const thoughts = useRef({ seen: new Map(), count: 0 });
+  useEffect(() => {
+    if (!soundActive) return;
+    const { seen } = thoughts.current;
+    for (const by of m.participants) {
+      const thought = feed.agents[by]?.thought;
+      if (!thought || thought === seen.get(by)) continue;
+      seen.set(by, thought);
+      if (++thoughts.current.count % 5 === 0 && !line) audio.mumble(by);
+    }
+  }, [soundActive, who, feed.agents, line]);
 
   const speaker =
     (inRoom && speech?.by) || (m && (m.state === 'running' || m.state === 'closing') && m.waiting[0]) || '';
@@ -750,6 +819,13 @@ export function MeetingPage({ id, mid }) {
     ])
   );
   const urgent = m ? urgencyOrder(m.participants, states) : [];
+  const alerting = urgent.filter((a) => states[a].mood === 'needs' || states[a].mood === 'stuck');
+  const priorAlerts = useRef(null);
+  useLayoutEffect(() => {
+    if (!soundActive) return;
+    if (priorAlerts.current && alerting.some((a) => !priorAlerts.current.has(a))) audio.ring('needs');
+    priorAlerts.current = new Set(alerting);
+  }, [soundActive, JSON.stringify(alerting)]);
 
   const onKey = (e) => {
     const target = e.target;
@@ -772,7 +848,8 @@ export function MeetingPage({ id, mid }) {
     if (key === ' ') {
       if (target.closest?.('button, summary, [role="button"]') || !['running', 'paused'].includes(m.state)) return;
       void act(m.state === 'running' ? 'pause' : 'resume');
-    } else if (key === 't') toggleTranscript();
+    } else if (key === 'm' && soundActive && soundAvailable) toggleSound(e);
+    else if (key === 't') toggleTranscript();
     else if (key === 'l') setList(!list);
     else if (key === 'g') setFocus(!focus);
     else if (key === '?') help.current?.showModal();
@@ -945,8 +1022,9 @@ export function MeetingPage({ id, mid }) {
                 pageVisible=${pageVisible}
                 waitingOn=${waitingOn(a)}
                 delegatedTo=${delegatedTo(a)}
-                quality=${reduced ? 'avatar' : quality}
+                quality=${reduced ? 'avatar' : device.characterQuality}
                 motion=${motion}
+                audio=${audio}
                 speech=${inRoom ? speech : null}
                 speaker=${speaker}
                 leaving=${exit === 'leaving' || leavingIds.includes(a)}
@@ -1113,6 +1191,16 @@ export function MeetingPage({ id, mid }) {
         )}
       </div>`}
       <div role="group" class="call-view" aria-label="Room view">
+        ${!ended &&
+        html`<button
+          class="btn small"
+          aria-pressed=${!sound.muted}
+          title=${soundAvailable ? 'Meeting sound (M)' : 'Meeting sound needs a secure browser connection'}
+          disabled=${!soundAvailable}
+          onClick=${toggleSound}
+        >
+          Sound
+        </button>`}
         <button class="btn small" aria-pressed=${list} onClick=${() => setList(!list)}>Agents</button>
         <button class="btn small" aria-pressed=${focus} onClick=${() => setFocus(!focus)}>Focus</button>
         <button

@@ -77,6 +77,12 @@ function draw(a, now, dt) {
       if (Math.random() < 0.1) a.brow.s += rnd(2, 5);
     }
   } else a.mo = a.eyeOv === 'y' || a.base === 'done' ? 3 : a.base === 'stuck' || a.base === 'needs' ? 1 : 0;
+  const level = a.mouthLevel?.();
+  if (level != null) {
+    const speed = level > a.voiceOpen ? 26 : 12;
+    a.voiceOpen += (level - a.voiceOpen) * Math.min(1, dt * speed);
+    a.mo = Math.round(a.voiceOpen * 3);
+  } else a.voiceOpen = 0;
   if (a.nod) {
     const q = (now - a.nod) / 1000;
     a.py.t = q < 0.7 ? Math.sin((q / 0.7) * 6.283) * 5 : 0;
@@ -316,7 +322,7 @@ const loadImage = async (url) => {
   return img;
 };
 
-export async function create(canvas, { assets, layout, recipe, quality, signal, paused = false, onError }) {
+export async function create(canvas, { assets, layout, recipe, quality, signal, paused = false, onError, mouthLevel }) {
   const g = canvas.getContext('2d');
   if (!g) throw new Error('Character preview needs Canvas 2D.');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -372,6 +378,8 @@ export async function create(canvas, { assets, layout, recipe, quality, signal, 
     blink: now / 1000 + rnd(1, 4),
     gz: 'c',
     mo: 0,
+    mouthLevel,
+    voiceOpen: 0,
     moT: 0,
     eyeT: 0,
     nextLook: now / 1000 + rnd(1, 4),

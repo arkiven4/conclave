@@ -23,6 +23,7 @@ import {
 import { AnimatedAvatar, tileBackground } from './meeting.js';
 import { CharacterEditor } from './character/editor.js';
 import { QUALITY } from './character/player.js';
+import { meetingSound } from './meeting-audio.js';
 
 const enc = encodeURIComponent;
 const data = (r) => (r.ok ? (r.json?.data ?? r.json) : null);
@@ -1844,14 +1845,27 @@ export function appearance() {
     zoom: 1,
     avatarStyle: AVATAR_STYLES[0],
     characterQuality: matchMedia('(max-width: 560px)').matches ? 'medium' : 'high',
+    meetingSound: meetingSound(),
   };
   try {
     const value = { ...defaults, ...JSON.parse(localStorage.getItem(APPEARANCE_KEY) || '{}') };
     if (!Object.hasOwn(QUALITY, value.characterQuality)) value.characterQuality = defaults.characterQuality;
+    value.meetingSound = meetingSound(value.meetingSound);
     return value;
   } catch {
     return defaults;
   }
+}
+
+export function saveAppearance(changes) {
+  const current = appearance();
+  const next = { ...current, ...changes, meetingSound: { ...current.meetingSound, ...changes.meetingSound } };
+  try {
+    localStorage.setItem(APPEARANCE_KEY, JSON.stringify(next));
+  } catch {
+    // The control still works for this visit when storage is blocked.
+  }
+  return next;
 }
 
 export function useReducedMotion() {
@@ -1867,19 +1881,23 @@ export function useReducedMotion() {
   return reduced;
 }
 
-const applyAppearance = () => {
-  document.body.style.zoom = String(appearance().zoom);
+const applyAppearance = (value = appearance()) => {
+  document.body.style.zoom = String(value.zoom);
 };
 applyAppearance();
 
 function Appearance() {
   const [v, setV] = useState(appearance);
   const reduced = useReducedMotion();
-  const set = (next) => {
+  const set = (changes) => {
+    const next = saveAppearance(changes);
     setV(next);
-    localStorage.setItem(APPEARANCE_KEY, JSON.stringify(next));
-    applyAppearance();
+    applyAppearance(next);
   };
+  const sound = v.meetingSound;
+  const setMuted = (e) => set({ meetingSound: { muted: !e.currentTarget.checked } });
+  const setVoice = (e) => set({ meetingSound: { voice: e.currentTarget.value } });
+  const setVolume = (e) => set({ meetingSound: { volume: e.currentTarget.valueAsNumber } });
   return html`<p class="meta">Kept on this device.</p>
     <fieldset>
       <legend>Text size</legend>
@@ -1890,12 +1908,7 @@ function Appearance() {
       ].map(
         ([z, l]) =>
           html`<label class="radio" key=${z}
-            ><input
-              type="radio"
-              name="zoom"
-              checked=${v.zoom === z}
-              onChange=${() => set({ ...v, zoom: z })}
-            />${l}</label
+            ><input type="radio" name="zoom" checked=${v.zoom === z} onChange=${() => set({ zoom: z })} />${l}</label
           >`
       )}
     </fieldset>
@@ -1931,13 +1944,38 @@ function Appearance() {
               type="radio"
               name="character-quality"
               checked=${(reduced ? 'avatar' : v.characterQuality) === quality}
-              onChange=${() => set({ ...v, characterQuality: quality })}
+              onChange=${() => set({ characterQuality: quality })}
             />
             ${label}
           </label>`
       )}
     </fieldset>
     ${reduced && html`<p class="meta">Reduced motion is on.</p>`}
+    <fieldset>
+      <legend>Meeting sound</legend>
+      <label class="check">
+        <input type="checkbox" checked=${!sound.muted} onChange=${setMuted} /> Play meeting sound
+      </label>
+      <div class="pick-row">
+        <label for="appearance-voice">Voice</label>
+        <select id="appearance-voice" value=${sound.voice} onChange=${setVoice}>
+          <option value="babble">Babble</option>
+          <option value="browser">Browser (local)</option>
+        </select>
+      </div>
+      <div class="pick-row">
+        <label for="appearance-volume">Volume</label>
+        <input
+          id="appearance-volume"
+          type="range"
+          min="0"
+          max="1"
+          step="0.05"
+          value=${sound.volume}
+          onInput=${setVolume}
+        />
+      </div>
+    </fieldset>
     <h2>Face style for new agents</h2>
     <div class="pg-faces">
       ${AVATAR_STYLES.map(
@@ -1946,7 +1984,7 @@ function Appearance() {
             key=${st}
             class=${'pg-face' + (st === v.avatarStyle ? ' on' : '')}
             aria-pressed=${st === v.avatarStyle}
-            onClick=${() => set({ ...v, avatarStyle: st })}
+            onClick=${() => set({ avatarStyle: st })}
           >
             <img src=${avatarUrl(st, 'Conclave')} alt=${st} width="56" height="56" />
           </button>`
