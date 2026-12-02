@@ -27,6 +27,9 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 
+/** The port Conclave listens on and its clients look for, unless CONCLAVE_PORT or --port says otherwise. */
+export const DEFAULT_WEB_PORT = 3155;
+
 /**
  * Instance name. Empty string (the default) = production layout (`~/.conclave`,
  * `-L conclave`), so this is safe on master and existing installs are untouched.

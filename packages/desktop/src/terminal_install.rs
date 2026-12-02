@@ -453,7 +453,7 @@ INSTALLER
         ] {
             assert!(SshTarget::parse(bad).is_err(), "accepted {bad:?}");
         }
-        assert_eq!(SshTarget::parse("kay@box").unwrap().suggested_url(), "http://box:3000");
+        assert_eq!(SshTarget::parse("kay@box").unwrap().suggested_url(), "http://box:3155");
     }
 
     #[test]

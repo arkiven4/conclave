@@ -72,9 +72,9 @@ const isDatabaseFile = (rel: string) => PROFILE_PATH.test(rel) || rel === SESSIO
 export const BACKUP_VERSION = 1;
 const MAX_FILES = 5000;
 const MAX_BYTES = 50 * 1024 * 1024;
-/** Relative path of a stored text file: no `..`, no absolute path, at most 7 levels. */
+/** Relative path of a stored text file (a skill's scripts only under `scripts/`): no `..`, no absolute path, at most 7 levels. */
 export const BACKUP_PATH_PATTERN =
-  /^(?:[A-Za-z0-9_.][A-Za-z0-9._-]*\/){0,6}[A-Za-z0-9_][A-Za-z0-9._-]*\.(?:md|json|jsonl|yaml)$/;
+  /^(?:[A-Za-z0-9_.][A-Za-z0-9._-]*\/){0,6}(?:[A-Za-z0-9_][A-Za-z0-9._-]*\.(?:md|json|jsonl|yaml)|scripts\/[A-Za-z0-9_][A-Za-z0-9._-]*\.(?:py|sh))$/;
 const SKIP_TOP = new Set(['_snapshots']);
 
 export interface AgentBackup {

@@ -41,7 +41,7 @@ const plan = (over: Record<string, unknown> = {}) => ({
 });
 
 const NOT_INSTALLED = {
-  url: 'http://127.0.0.1:3000/',
+  url: 'http://127.0.0.1:3155/',
   state: 'notInstalled',
   installed: false,
   installComplete: false,
@@ -389,7 +389,7 @@ describe('following the install', () => {
     expect(t.$('wiz-message').textContent).toBe('Conclave is already being installed.');
   });
 
-  it('a finished run opens Conclave at its own port, not at whatever answers on 3000', () => {
+  it('a finished run opens Conclave at its own port, not at whatever answers on 3155', () => {
     const t = toRun();
     t.native({ type: 'installFinished', ok: true, cancelled: false, error: null, log: [] });
     expect(t.$('wiz-title').textContent).toBe('Starting Conclave');
@@ -397,7 +397,7 @@ describe('following the install', () => {
     expect(t.sentOf('localStatus').at(-1)?.quick).toBe(true);
 
     const running = { ...NOT_INSTALLED, state: 'running', version: '1.48.0', installed: true };
-    t.native({ type: 'localStatus', status: { ...running, url: 'http://127.0.0.1:3000/' } });
+    t.native({ type: 'localStatus', status: { ...running, url: 'http://127.0.0.1:3155/' } });
     expect(t.sentOf('connect')).toHaveLength(0);
     t.native({ type: 'localStatus', status: { ...running, url: 'http://127.0.0.1:3001/' } });
     expect(t.sentOf('connect')).toEqual([expect.objectContaining({ url: 'http://127.0.0.1:3001/' })]);
@@ -763,7 +763,7 @@ describe('Conclave servers found on this Mac', () => {
     installed: true,
     installComplete: true,
     outcome: { kind: 'ok', version: '1.49.0' },
-    found: [{ ...found('http://127.0.0.1:3000/'), isDefault: true }],
+    found: [{ ...found('http://127.0.0.1:3155/'), isDefault: true }],
   };
 
   function at(status: Record<string, unknown>, first?: Record<string, unknown>) {
@@ -863,7 +863,7 @@ describe('Conclave servers found on this Mac', () => {
       'It is set up with HTTPS (conclave web --https), whose self-signed certificate this app refuses. Run it without --https to open it here.';
     expect(rows.slice(0, 2).map((r) => r.note)).toEqual([https, https]);
     expect(rows[2].note).toBe('It does not answer at this address.');
-    const stopped = at({ ...NOT_INSTALLED, state: 'stopped', installed: true, url: 'https://127.0.0.1:3000/' });
+    const stopped = at({ ...NOT_INSTALLED, state: 'stopped', installed: true, url: 'https://127.0.0.1:3155/' });
     expect(stopped.$('local-detail').textContent).toBe(https);
     // The first one it can open is still the main action.
     expect(rows[3].button?.className).toBe('primary');
@@ -902,7 +902,7 @@ describe('Conclave servers found on this Mac', () => {
       ],
     });
     expect(t.$('local-title').textContent).toBe('Conclave is running on this Mac.');
-    expect(t.$('local-detail').textContent).toBe('http://127.0.0.1:3000/  ·  version 1.49.0');
+    expect(t.$('local-detail').textContent).toBe('http://127.0.0.1:3155/  ·  version 1.49.0');
     expect(t.visible('local-open')).toBe(true);
     expect(t.visible('local-also')).toBe(true);
     expect(t.$('local-also-head').textContent).toBe('Also running on this Mac');
@@ -928,7 +928,7 @@ describe('Conclave servers found on this Mac', () => {
 
     const taken = { ...RUNNING, state: 'other', version: null, outcome: { kind: 'notConclave', status: 404 } };
     const t = at({ ...taken, found: [other] });
-    expect(t.$('local-title').textContent).toBe('Something else answers at http://127.0.0.1:3000/');
+    expect(t.$('local-title').textContent).toBe('Something else answers at http://127.0.0.1:3155/');
     expect(t.$('local-detail').textContent).toContain('or connect to the Conclave listed below.');
     expect(t.rows('local-also-list').map((r) => r.button?.textContent)).toEqual(['Connect']);
     // With nothing to connect to, the old pointer stays.

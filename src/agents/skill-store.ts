@@ -8,7 +8,8 @@
  * Decision (BRAINSTORM P2): auto-approve on create when `permissions.autoApproveSkills`, EXCEPT a
  * skill that fails the injection scan, which stays a draft with the reason.
  * Every write keeps the previous text in `.versions/<n>.md` (history + revert). A PINNED skill is changed
- * by a human only (the reference agent curator invariant). Support files live under `references/` (markdown only).
+ * by a human only (the reference agent curator invariant). Support files live under `references/` (markdown) and
+ * `scripts/` (.py, .sh): a script an agent writes turns its skill into a draft until the user approves it.
  * Every non-human save is appended to the "What agents learned" feed (conclave.db `learned`) and
  * announced through `onSkillLearned` (the server turns it into an SSE event + push).
  */
@@ -115,6 +116,10 @@ async function readSkillAt(agentId: string | null, name: string): Promise<Skill 
   return { ...meta, body, shared: agentId === null };
 }
 
+export function getOwnSkill(agentId: string, name: string): Promise<Skill | undefined> {
+  return readSkillAt(agentId, name);
+}
+
 /** Own skill first, then the shared library. */
 export async function getSkill(agentId: string, name: string): Promise<Skill | undefined> {
   return (await readSkillAt(agentId, name)) ?? (await readSkillAt(null, name));
@@ -187,8 +192,8 @@ export function saveSkill(agentId: string | null, w: SkillWrite, mode: 'create' 
       ? 'draft'
       : w.writer === 'human'
         ? (current?.status ?? 'active')
-        : w.autoApprove
-          ? 'active'
+        : w.autoApprove && !(current?.status === 'draft' && (await hasScripts(agentId, w.name)))
+          ? 'active' // a skill held for its script waits for the user, even under auto-approve
           : 'draft';
     const meta: SkillMeta = {
       name: w.name,
@@ -240,6 +245,10 @@ export async function skillIndex(agentId: string): Promise<string[]> {
   return (await listSkills(agentId, { includeShared: true }))
     .filter((s) => s.status === 'active')
     .map((s) => `${s.name}${s.shared ? ' (shared)' : ''}: ${s.description}`);
+}
+
+async function hasScripts(agentId: string | null, name: string): Promise<boolean> {
+  return Object.keys(await readReferences(agentId, name)).some((f) => f.startsWith('scripts/'));
 }
 
 // ---------- history / revert / share ----------
@@ -323,12 +332,16 @@ export async function shareSkill(agentId: string, name: string): Promise<Skill> 
   return shared;
 }
 
-// ---------- support files (references/) ----------
+// ---------- support files (references/, scripts/) ----------
 
 export const REFERENCE_NAME_PATTERN = /^references\/[a-z0-9][a-z0-9._-]{0,63}\.md$/;
+/** Every support file: a reference, or a script (text the agent reads and runs itself; the server never runs it). */
+export const SUPPORT_FILE_PATTERN =
+  /^(?:references\/[a-z0-9][a-z0-9._-]{0,63}\.md|scripts\/[a-z0-9][a-z0-9._-]{0,63}\.(?:py|sh))$/;
+const SUPPORT_DIRS = ['references', 'scripts'];
 const MAX_REFERENCES = 20;
 
-/** Write `references/<x>.md` of a skill: redacted, scanned (a hit refuses), markdown only. */
+/** Write a support file of a skill: redacted, scanned (a hit refuses). An agent's script makes the skill a draft. */
 export async function writeSkillReference(
   agentId: string | null,
   name: string,
@@ -336,7 +349,7 @@ export async function writeSkillReference(
   text: string,
   writer: Writer
 ): Promise<void> {
-  if (!REFERENCE_NAME_PATTERN.test(rel) || rel.includes('..'))
+  if (!SUPPORT_FILE_PATTERN.test(rel) || rel.includes('..'))
     throw new AgentStoreError(`Invalid support file "${rel}"`, 'invalid');
   const current = await readSkillAt(agentId, name);
   if (!current) throw new AgentStoreError(`Skill "${name}" not found`, 'not_found');
@@ -349,15 +362,20 @@ export async function writeSkillReference(
   const existing = Object.keys(await readReferences(agentId, name));
   if (!existing.includes(rel) && existing.length >= MAX_REFERENCES)
     throw new AgentStoreError(`At most ${MAX_REFERENCES} support files`, 'refused');
+  // Held BEFORE the script lands, so no session can load it unapproved.
+  if (rel.startsWith('scripts/') && writer !== 'human' && current.status === 'active')
+    await setSkillState(agentId, name, { status: 'draft' }, writer);
   await writeFileAtomic(join(skillsDir(agentId), name, rel), `${clean}\n`);
 }
 
 export async function readReferences(agentId: string | null, name: string): Promise<Record<string, string>> {
-  const dir = join(skillsDir(agentId), name, 'references');
   const out: Record<string, string> = {};
-  for (const f of (await fs.readdir(dir).catch(() => [] as string[])).sort()) {
-    const rel = `references/${f}`;
-    if (REFERENCE_NAME_PATTERN.test(rel)) out[rel] = await fs.readFile(join(dir, f), 'utf-8');
+  for (const sub of SUPPORT_DIRS) {
+    const dir = join(skillsDir(agentId), name, sub);
+    for (const f of (await fs.readdir(dir).catch(() => [] as string[])).sort()) {
+      const rel = `${sub}/${f}`;
+      if (SUPPORT_FILE_PATTERN.test(rel)) out[rel] = await fs.readFile(join(dir, f), 'utf-8');
+    }
   }
   return out;
 }
@@ -384,7 +402,7 @@ export async function importSkill(
   if (!meta.name) throw new AgentStoreError('SKILL.md needs a valid name', 'invalid');
   const refs = Object.entries(files).filter(([k]) => k !== 'SKILL.md');
   for (const [k] of refs)
-    if (!REFERENCE_NAME_PATTERN.test(k)) throw new AgentStoreError(`Invalid support file "${k}"`, 'invalid');
+    if (!SUPPORT_FILE_PATTERN.test(k)) throw new AgentStoreError(`Invalid support file "${k}"`, 'invalid');
   const skill = await saveSkill(
     agentId,
     {

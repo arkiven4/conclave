@@ -10,7 +10,16 @@ import { BASE, link, navigate } from './router.js';
 import { subscribe } from './events.js';
 import { NOTIFY0, refreshNotifyPrefs } from './notify.js';
 import { agentAvatar } from './workspaces.js';
-import { AVATAR_STYLES, AgentsStep, ComputersStep, ModelsStep, ProfileStep, avatarUrl } from './wizard.js';
+import {
+  AVATAR_STYLES,
+  AgentsStep,
+  ComputersStep,
+  ModelsStep,
+  ProfileStep,
+  RoleOptions,
+  avatarUrl,
+  useRoles,
+} from './wizard.js';
 import { AnimatedAvatar, tileBackground } from './meeting.js';
 
 const enc = encodeURIComponent;
@@ -391,7 +400,8 @@ function Backup() {
 /** A new agent: name, role, coding agent. The rest (memory, skills, look) is set on its own page. */
 function NewAgent({ onDone }) {
   const [clis] = useApi('api/clis');
-  const [f, setF] = useState({ name: '', role: '', preferredCli: 'claude' });
+  const cat = useRoles();
+  const [f, setF] = useState({ name: '', role: '', roleId: '', preferredCli: 'claude' });
   const [msg, setMsg] = useState('');
   const list = (Array.isArray(clis) ? clis : []).filter((c) => c.kind === 'agent' && c.installed);
   const create = async (e) => {
@@ -400,6 +410,7 @@ function NewAgent({ onDone }) {
     const body = {
       name,
       role: f.role.trim(),
+      ...(f.roleId && { roleId: f.roleId }),
       preferredCli: f.preferredCli,
       avatar: `${appearance().avatarStyle}:${name}`,
     };
@@ -421,11 +432,19 @@ function NewAgent({ onDone }) {
       />
     </div>
     <div class="field">
-      <label for="na-r">Role</label
+      <label for="na-p">Role</label>
+      <select id="na-p" value=${f.roleId} onChange=${(e) => setF({ ...f, roleId: e.target.value })}>
+        <option value="">My own (no starter skills)</option>
+        <${RoleOptions} cat=${cat} />
+      </select>
+      ${f.roleId && html`<p class="hint">${cat.roles.find((r) => r.id === f.roleId)?.does}</p>`}
+    </div>
+    <div class="field">
+      <label for="na-r">${f.roleId ? 'Role text (optional)' : 'Role text'}</label
       ><input
         id="na-r"
         maxlength="200"
-        placeholder="Developer: writes and tests code"
+        placeholder=${f.roleId ? 'Empty: the text of the role above' : 'Developer: writes and tests code'}
         value=${f.role}
         onInput=${(e) => setF({ ...f, role: e.target.value })}
       />
@@ -510,17 +529,68 @@ export function AgentsPage({ id, tab }) {
 
 const AGENT_TABS = ['Profile', 'Appearance', 'Personality', 'Memory', 'Skills', 'Sessions', 'Goals', 'Usage'];
 
-function AgentProfile({ a }) {
+function AgentProfile({ a, onSaved }) {
   return html`<dl class="facts">
-    <dt>Role</dt>
-    <dd>${a.role || '—'}</dd>
-    <dt>Coding agent</dt>
-    <dd>${a.preferredCli}${a.preferredModel ? ` · ${a.preferredModel}` : ''}</dd>
-    <dt>Computer</dt>
-    <dd>${!a.host || a.host === 'local' ? 'This computer' : a.host}</dd>
-    <dt>Tier</dt>
-    <dd>${a.tier || '—'}</dd>
-  </dl>`;
+      <dt>Role</dt>
+      <dd>${a.role || '—'}</dd>
+      <dt>Coding agent</dt>
+      <dd>${a.preferredCli}${a.preferredModel ? ` · ${a.preferredModel}` : ''}</dd>
+      <dt>Computer</dt>
+      <dd>${!a.host || a.host === 'local' ? 'This computer' : a.host}</dd>
+      <dt>Tier</dt>
+      <dd>${a.tier || '—'}</dd>
+    </dl>
+    <${RolePack} a=${a} onSaved=${onSaved} />`;
+}
+
+/** The role pack of an agent: which one, what it covers, and giving it another. Only ever adds. */
+function RolePack({ a, onSaved }) {
+  const cat = useRoles();
+  const [pick, setPick] = useState(null);
+  const [msg, setMsg] = useState('');
+  const cur = pick ?? a.roleId ?? '';
+  const role = cat.roles.find((r) => r.id === cur);
+  const apply = async () => {
+    const r = await api(`api/agents/${enc(a.id)}/role`, { method: 'POST', body: { roleId: cur } });
+    if (!r.ok) return setMsg(errorText(r, 'Not applied.'));
+    const { skills, soul, kept } = r.json.data;
+    setMsg(
+      `Added ${skills.length} skills${soul ? ' and a personality' : ''}.` +
+        (kept.length ? ` Kept ${kept.length} skills already here.` : '') +
+        (soul ? '' : ' Kept the personality.') +
+        ' New sessions use it.'
+    );
+    setPick(null);
+    onSaved();
+  };
+  return html`<section class="pg-box">
+    <h2>Starter role</h2>
+    <p class="meta">A role brings a personality and skills. Applying one adds what is missing and replaces nothing.</p>
+    <div class="field">
+      <label for="ag-role">Role</label>
+      <select id="ag-role" value=${cur} onChange=${(e) => setPick(e.target.value)}>
+        <option value="">None</option>
+        <${RoleOptions} cat=${cat} />
+      </select>
+    </div>
+    ${role &&
+    html`<dl class="facts">
+      <dt>Does</dt>
+      <dd>${role.does}</dd>
+      <dt>Needs</dt>
+      <dd>${role.needs}</dd>
+      <dt>Produces</dt>
+      <dd>${role.produces}</dd>
+      <dt>Done means</dt>
+      <dd>${role.done}</dd>
+      <dt>Skills</dt>
+      <dd>${role.skills.join(', ')}</dd>
+    </dl>`}
+    <div class="pg-actions">
+      <button class="btn primary small" disabled=${!cur} onClick=${apply}>Apply role</button>
+      <span class="meta" role="status">${msg}</span>
+    </div>
+  </section>`;
 }
 
 /** The agent's coding agents in order, each with what its plan has left. */
@@ -909,7 +979,11 @@ function SkillView({ s, onClose }) {
     <div class="pg-actions">
       <strong class="grow">${s.name}</strong><button class="btn small" onClick=${onClose}>Close</button>
     </div>
-    ${loading(v)}${failed(v)} ${v && !v.error && html`<pre class="pg-pre">${v.body}</pre>`}
+    ${loading(v)}${failed(v)}
+    ${v &&
+    !v.error &&
+    html`<pre class="pg-pre">${v.body}</pre>
+      ${(v.files ?? []).map((f) => html`<${SkillFile} key=${f} s=${s} file=${f} />`)}`}
   </div>`;
 }
 
@@ -917,6 +991,15 @@ function SkillList({ a }) {
   const [list, reload] = useApi(`api/agents/${enc(a.id)}/skills`, [a.id]);
   if (!list || list.error) return loading(list) || failed(list);
   return html`<${SkillTable} skills=${list.map((s) => ({ ...s, agent: a }))} reload=${reload} />`;
+}
+
+/** One support file of a skill, so a script can be read before it is approved. */
+function SkillFile({ s, file }) {
+  const [v] = useApi(`api/agents/${enc(s.agent.id)}/skills/${enc(s.name)}/file?file=${enc(file)}`, [s.name, file]);
+  return html`<details>
+    <summary class="mono">${file}</summary>
+    ${loading(v)}${failed(v)} ${v && !v.error && html`<pre class="pg-pre">${v.content}</pre>`}
+  </details>`;
 }
 
 /** A skill that waits for the user's OK: what it says, why the scan held it, and the three answers. */
@@ -960,9 +1043,10 @@ function WaitingCard({ s, reload }) {
       : v &&
         !v.error &&
         html`<details>
-          <summary>Read it</summary>
-          <pre class="pg-pre">${v.body}</pre>
-        </details>`}
+            <summary>Read it</summary>
+            <pre class="pg-pre">${v.body}</pre>
+          </details>
+          ${(v.files ?? []).map((f) => html`<${SkillFile} key=${f} s=${s} file=${f} />`)}`}
     ${!edit &&
     html`<div class="pg-actions">
       <button class="btn small primary" onClick=${() => state({ status: 'active' })}>Approve</button>

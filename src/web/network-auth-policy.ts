@@ -29,6 +29,19 @@ export function isUnauthenticatedTunnelAcknowledged(allowFlag = false): boolean 
   return allowFlag || isExplicitlyEnabled(process.env.CONCLAVE_ALLOW_UNAUTHENTICATED_TUNNEL);
 }
 
+/**
+ * Every network interface while accounts guard it, this machine only when they are off. A
+ * CONCLAVE_PASSWORD does not widen it: `service install` bakes the host but not the password.
+ */
+export function defaultWebHost(multiuser: boolean | undefined): string {
+  return accountsOn(multiuser) ? '0.0.0.0' : '127.0.0.1';
+}
+
+/** Accounts are on unless a flag or CONCLAVE_MULTIUSER turns them off; the flag wins. */
+export function accountsOn(multiuser: boolean | undefined): boolean {
+  return multiuser ?? ['1', 'true'].includes(process.env.CONCLAVE_MULTIUSER ?? '1');
+}
+
 export function isLoopbackBindHost(host: string): boolean {
   const normalized = host
     .trim()

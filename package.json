@@ -181,6 +181,7 @@
     "scripts/postinstall.js",
     "scripts/fix-node-pty.mjs",
     "skills",
+    "roles",
     "LICENSE",
     "README.md"
   ],

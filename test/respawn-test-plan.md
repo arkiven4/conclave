@@ -199,7 +199,7 @@ Integration tests that spawn web servers use unique ports to avoid conflicts.
 
 1. **Unit Tests**: No port needed (MockSession, no real server)
 2. **Integration Tests**: Pick next available port (3127+)
-3. **Parallel Safety**: `fileParallelism: false` ensures sequential execution
+3. **Parallel Safety**: files run in parallel, so tests share no port or file
 
 ---
 
@@ -221,7 +221,7 @@ Integration tests that spawn web servers use unique ports to avoid conflicts.
 
 ### Cross-File Isolation
 
-1. **Sequential Execution**: `fileParallelism: false` in vitest.config.ts
+1. **Parallel Execution**: files run in parallel workers, each with its own temp HOME (test/setup.ts)
 2. **Screen Session Limits**: Max 10 concurrent (enforced by setup.ts)
 3. **Orphan Cleanup**: `afterAll` cleans up any leaked screens
 

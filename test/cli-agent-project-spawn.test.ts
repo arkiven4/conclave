@@ -343,7 +343,11 @@ describe('the directory-spawn --json shape is documented the same way everywhere
   // The wiki wraps lines, so whitespace is normalized before comparing.
   const clause =
     '`{ sessionId, workingDir, created: true }`, plus `ready` when a readiness wait ran, `readinessError` when that call failed, and `startupError` when the start failed';
-  for (const file of ['README.md', 'docs/api-reference.md', 'docs/wiki/Driving-Conclave-From-An-Agent.md']) {
+  for (const file of [
+    'docs/conclave/GUIDE.md',
+    'docs/api-reference.md',
+    'docs/wiki/Driving-Conclave-From-An-Agent.md',
+  ]) {
     it(file, () => {
       expect(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\s+/g, ' ')).toContain(clause);
     });

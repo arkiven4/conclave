@@ -22,7 +22,7 @@ QUICK_SERVICE="conclave-tunnel"
 NAMED_SERVICE="conclave-tunnel-named"
 TUNNEL_NAME="${CLOUDFLARED_TUNNEL_NAME:-conclave}"
 TUNNEL_HOSTNAME="${CONCLAVE_TUNNEL_HOSTNAME:-conclave.example.com}"
-CONCLAVE_PORT="3000"
+CONCLAVE_PORT="3155"
 LOG_FILE="$HOME/.conclave/tunnel.log"
 
 # ── helpers ──────────────────────────────────────────────────────────────────

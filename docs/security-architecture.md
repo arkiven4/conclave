@@ -10,11 +10,11 @@ instance can run arbitrary commands as your user.** The defaults below are chose
 so that a fresh install is safe on the machine it runs on, while remote access is
 an explicit, guided opt‑in.
 
-> TL;DR — Conclave binds **loopback only (`127.0.0.1`) by default**, so out of the
-> box it is reachable only from the same machine and needs no password. To reach
-> it from elsewhere, either put it behind an **authenticated tunnel**
-> (`tailscale serve` / `cloudflared`) **or** bind a wider host **and set
-> `CONCLAVE_PASSWORD`**. If you bind a non‑loopback host with no password, Conclave
+> TL;DR — with accounts on (the default), Conclave binds **every interface
+> (`0.0.0.0:3155`)** and every request needs a login; before the first account exists, a
+> setup code printed on the server's own console guards it. With accounts off
+> (`--no-multiuser`) it binds **loopback only**. Plain HTTP on
+> an untrusted network exposes the login: use Tailscale or `--https`, or `--host 127.0.0.1`. If you bind a non‑loopback host with no password, Conclave
 > still starts but prints a **loud warning** telling you how to secure it.
 
 ---
@@ -44,7 +44,7 @@ below exists to control *who* that is.
 
 | Actor | Reaches the UI when… | Is granted |
 |-------|----------------------|------------|
-| Same‑machine user | Always (default loopback bind) | Full session control — the intended local‑use case. |
+| Same‑machine user | Always | Full session control — the intended local‑use case. |
 | Authenticated remote client | Tunnel/LAN reachability **and** a valid password or session cookie | Full session control. |
 | Unauthenticated remote client | Only if you bind a non‑loopback host with no password | Full session control — the exact case every default and warning works to prevent. |
 | Clients behind a loopback‑connecting tunnel | A reverse tunnel terminates on `127.0.0.1` | Inherit `req.ip = 127.0.0.1`, so they hit the localhost‑only exemptions (§3) unless a password is set. |
@@ -61,8 +61,8 @@ deliberately open, or the breadth of filesystem a session's `workingDir` is poin
 
 | Setting | Default | Source |
 |---------|---------|--------|
-| Bind host | `127.0.0.1` (loopback) | `--host` / `CONCLAVE_HOST` → `WebServer` ctor |
-| Port | `3000` | `--port` / `CONCLAVE_PORT` |
+| Bind host | `0.0.0.0`; `127.0.0.1` with accounts off | `--host` / `CONCLAVE_HOST` → `WebServer` ctor |
+| Port | `3155` | `--port` / `CONCLAVE_PORT` |
 | TLS | off (`--https` to enable) | `--https` |
 
 ### Bind host classification
@@ -88,16 +88,17 @@ At `WebServer.start()`:
 
 | Bind host | `CONCLAVE_PASSWORD` | Behavior |
 |-----------|--------------------|----------|
-| loopback (default) | unset | **Start.** Safe — reachable only from this machine. |
+| loopback | unset | **Start.** Safe — reachable only from this machine. |
 | loopback | set | **Start.** Auth required even locally. |
 | non‑loopback | set | **Start.** Auth protects the open bind. |
-| non‑loopback | unset | **Start + LOUD warning** listing how to secure it. |
-| non‑loopback | unset, `--allow-unauthenticated-network` | **Start + terse acknowledged note.** |
+| non‑loopback | unset, accounts on (default) | **Start.** Every request needs a login. |
+| non‑loopback | unset, accounts off | **Start + LOUD warning** listing how to secure it. |
+| non‑loopback | unset, accounts off, `--allow-unauthenticated-network` | **Start + terse acknowledged note.** |
 
 > History: an earlier iteration (unreleased COD‑29) *refused to start* on a
 > non‑loopback bind without a password. That surprised setups that "just worked"
-> before, so **0.9.0 changed it to start‑and‑warn**. Loopback is still the safe
-> default; the warning (with three concrete fixes) replaces the hard failure.
+> before, so **0.9.0 changed it to start‑and‑warn**. Loopback is still the
+> default when there is no login; the warning (with three concrete fixes) replaces the hard failure.
 
 The warning points at three ways to secure the instance:
 
@@ -122,8 +123,8 @@ Auth is **optional** and controlled by env vars captured at startup:
 - `CONCLAVE_USERNAME` (default `admin` when only a password is set)
 - `CONCLAVE_PASSWORD`
 
-When `CONCLAVE_PASSWORD` is unset, no auth is enforced — which is why the default
-loopback bind matters. The auth pipeline (`src/web/middleware/auth.ts`,
+When `CONCLAVE_PASSWORD` is unset and accounts are off, no auth is enforced — which is why
+the bind then defaults to loopback. The auth pipeline (`src/web/middleware/auth.ts`,
 `onRequest` hook) runs in this order:
 
 1. **Localhost‑only exemptions** (always first): `POST /api/hook-event` and the QR
@@ -196,7 +197,7 @@ memory) is not refused by the slots its own password filled.
 **ignored**. A remote client cannot forge `req.ip` to `127.0.0.1`.
 
 **However**, a reverse tunnel that connects to the server over loopback (e.g.
-`cloudflared --url http://localhost:3000`) makes **every tunneled request arrive
+`cloudflared --url http://localhost:3155`) makes **every tunneled request arrive
 with `req.ip = 127.0.0.1`**. The localhost‑only exemptions then treat those
 requests as local:
 
@@ -298,8 +299,8 @@ The guided flow installs Tailscale if needed, walks through login and the
 tailnet HTTPS-certificates toggle, and configures the equivalent of:
 
 ```bash
-conclave web                    # binds 127.0.0.1:3000 (plain HTTP is fine here)
-tailscale serve --bg 3000      # HTTPS at https://<node>.<tailnet>.ts.net
+conclave web --host 127.0.0.1   # binds 127.0.0.1:3155 (plain HTTP is fine here)
+tailscale serve --bg 3155      # HTTPS at https://<node>.<tailnet>.ts.net
 ```
 
 Only devices on your tailnet can reach it; Tailscale handles identity and
@@ -320,7 +321,7 @@ and defaults to no, because the tailnet name is also the machine's SSH identity.
 ```bash
 export CONCLAVE_PASSWORD=<password>
 conclave web --https
-cloudflared tunnel --url https://localhost:3000
+cloudflared tunnel --url https://localhost:3155
 ```
 
 Always set `CONCLAVE_PASSWORD` here — the tunnel connects over loopback, so the
@@ -533,7 +534,7 @@ instance on the **same** socket discovers and attaches PTYs to the first
 instance's live sessions. To run instances side by side, give each a distinct
 `CONCLAVE_INSTANCE` (scopes both dir + socket), or set `CONCLAVE_TMUX_SOCKET` +
 `CONCLAVE_DATA_DIR` individually. `CONCLAVE_INSTANCE` defaults to empty = the
-production layout (`~/.conclave`, `-L conclave`, port 3000).
+production layout (`~/.conclave`, `-L conclave`, port 3155).
 
 ---
 
@@ -639,7 +640,7 @@ Opt-in by a click, macOS only, admin-only in multi-user mode on every verb. The 
 | Env / flag | Effect |
 |------------|--------|
 | `CONCLAVE_PASSWORD` (+ `CONCLAVE_USERNAME`) | Enable HTTP Basic auth |
-| `--host` / `CONCLAVE_HOST` | Bind host (default `127.0.0.1`) |
+| `--host` / `CONCLAVE_HOST` | Bind host (default `0.0.0.0`; `127.0.0.1` with accounts off) |
 | `CONCLAVE_ALLOWED_HOSTS` | Extra `Host`/`Origin` allowlist entries for reverse proxies (comma‑separated; exact host, or leading‑dot `.suffix` for subdomains) — see §3 |
 | `--base-url` / `CONCLAVE_BASE_URL` | Sub‑path prefix Conclave is mounted under behind a reverse proxy, e.g. `/conclave` (default `/`); the proxy must forward the prefix unchanged. Independent of `CONCLAVE_ALLOWED_HOSTS` |
 | `--allow-unauthenticated-network` / `CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK` | Acknowledge an unauthenticated non‑loopback bind (downgrades the warning). Does not cover the tunnel |

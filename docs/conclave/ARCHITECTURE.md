@@ -32,7 +32,7 @@
 | MCP | `src/mcp-server.ts` | 7 tools; client of the HTTP API; remote host only via a remote-configured case |
 | Orchestrator | `src/orchestrator*.ts` | phased plan → team agents/task-queue |
 | Storage | `~/.conclave/` via `dataPath()` (`src/config/instance.ts`) | new paths MUST use `dataPath()` |
-| Bind | `127.0.0.1` default | LAN bind needs `CONCLAVE_PASSWORD`; or `tailscale serve` |
+| Bind | `0.0.0.0:3155` default | Accounts guard it; `127.0.0.1` with `--no-multiuser` |
 
 ### Terminal WebSocket protocol (what the Android client implements)
 

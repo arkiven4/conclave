@@ -130,3 +130,9 @@ Conclave's own code and colours. It is credited here because its work shaped the
 Source: https://github.com/mattermost/mattermost (the web app, `webapp/`, is licensed under the Apache License 2.0).
 "Mattermost" is a trademark of Mattermost, Inc. Conclave is not affiliated with or endorsed by Mattermost, Inc.,
 and does not use its name or logos in the product.
+
+## Role packs (`roles/`)
+
+Some skills follow the ideas and step order of these MIT-licensed projects, rewritten in our own words:
+Hermes Agent (notice above), Orchestra Research AI-Research-SKILLs (https://github.com/Orchestra-Research/AI-Research-SKILLs)
+and Claude-Code-Game-Studios. No text, code or assets were copied from the last two. The skills that do so say it in their last line.

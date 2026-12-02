@@ -53,6 +53,11 @@ export const AgentProfileSchema = z
     id: z.string().regex(AGENT_ID_PATTERN),
     name: z.string().trim().min(1).max(60),
     role: z.string().max(200).default(''),
+    /** Role pack (roles.ts) this agent was given; unset = a free-text role only. */
+    roleId: z
+      .string()
+      .regex(/^[a-z0-9-]{1,40}$/)
+      .optional(),
     avatar: z.string().max(200).optional(),
     /** Meeting tile photo: one of public/backgrounds/office-NN.webp; unset = picked from the id. */
     background: z

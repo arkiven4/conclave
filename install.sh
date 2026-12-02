@@ -16,7 +16,7 @@
 #   --service | --run | --no-start  What to do at the end (question 3)
 #   --yes, -y                       Take every default; still waits on a Tailscale login URL
 #   --password <p>                  Dashboard password (visible in `ps`; prefer CONCLAVE_PASSWORD)
-#   --port <n>                      Port Conclave listens on (default 3000)
+#   --port <n>                      Port Conclave listens on (default 3155)
 #   --no-admin                      Never use sudo or Homebrew: download Node.js and tmux into
 #                                   the home folder instead (chosen by itself when this account
 #                                   has no administrator rights)
@@ -41,7 +41,7 @@
 #   CONCLAVE_HOST              - Preset the network binding and skip the prompt
 #                               (0.0.0.0 for LAN access, 127.0.0.1 for local-only)
 #   CONCLAVE_PASSWORD          - Preset the dashboard password
-#   CONCLAVE_PORT              - Port Conclave listens on (default 3000); written
+#   CONCLAVE_PORT              - Port Conclave listens on (default 3155); written
 #                               into the service and used as the serve target
 #   CONCLAVE_TAILSCALE=1       - Preset the Tailscale choice: bind loopback and
 #                               front it with `tailscale serve` HTTPS (never
@@ -331,7 +331,7 @@ print_security_notice() {
         echo -e "  ${DIM}Details: docs/security-architecture.md${NC}"
     elif [[ "$BIND_HOST" == "0.0.0.0" ]]; then
         echo -e "  ${YELLOW}${BOLD}Security:${NC}"
-        echo -e "    The dashboard is reachable from your network at port ${CONCLAVE_PORT:-3000} and is"
+        echo -e "    The dashboard is reachable from your network at port ${CONCLAVE_PORT:-3155} and is"
         echo -e "    password-protected (user ${BOLD}admin${NC}). Keep that password strong:"
         echo -e "    whoever logs in can run commands through your agents."
         echo -e "    For access from OUTSIDE your network, prefer Tailscale or a tunnel."
@@ -2418,7 +2418,7 @@ read_existing_binding() {
         EXISTING_HOST="127.0.0.1"
     fi
     # The service's port is the port, unless the caller overrode it: every
-    # serve target and URL below reads ${CONCLAVE_PORT:-3000}.
+    # serve target and URL below reads ${CONCLAVE_PORT:-3155}.
     if [[ -z "${CONCLAVE_PORT:-}" && -n "$existing_port" ]]; then
         export CONCLAVE_PORT="$existing_port"
     fi
@@ -2855,7 +2855,7 @@ detect_tailscale_serve_url() {
     command -v node &>/dev/null || return 0
     [[ "$(ts_backend_state)" == "Running" ]] || return 0
     local mapping
-    mapping=$(ts_serve_find_port_mapping "${CONCLAVE_PORT:-3000}")
+    mapping=$(ts_serve_find_port_mapping "${CONCLAVE_PORT:-3155}")
     [[ -n "$mapping" ]] || return 0
     echo "${mapping##*|}"
 }
@@ -2864,7 +2864,7 @@ detect_tailscale_serve_url() {
 # https+insecure://localhost:<port> when a hand-run install answers HTTPS on
 # it (conclave web --https), which is the maintainer's own prod shape.
 ts_serve_target() {
-    local port="${CONCLAVE_PORT:-3000}"
+    local port="${CONCLAVE_PORT:-3155}"
     if command -v curl &>/dev/null; then
         if ! curl -sm 3 -o /dev/null "http://127.0.0.1:$port/api/status" 2>/dev/null &&
             curl -skm 3 -o /dev/null "https://127.0.0.1:$port/api/status" 2>/dev/null; then
@@ -3213,7 +3213,7 @@ tailscale_rename_node() {
 # `tailscale serve reset`: the other mappings on this node are not ours.
 tailscale_remove_our_mapping() {
     local mapping hostport path port
-    mapping=$(ts_serve_find_port_mapping "${CONCLAVE_PORT:-3000}")
+    mapping=$(ts_serve_find_port_mapping "${CONCLAVE_PORT:-3155}")
     [[ -n "$mapping" ]] || return 0
     hostport="${mapping%%|*}"
     path="${mapping#*|}"
@@ -3230,7 +3230,7 @@ tailscale_remove_our_mapping() {
 # and the service run unattended and the service unit already carries a
 # sub-path when one is needed. Sets TS_SERVE_MODE and BIND_BASE_URL.
 tailscale_choose_mapping() {
-    local port="${CONCLAVE_PORT:-3000}" dns existing_url existing_root
+    local port="${CONCLAVE_PORT:-3155}" dns existing_url existing_root
     dns=$(ts_dns_name)
     if [[ -z "$dns" ]]; then
         warn "Could not determine this machine's tailnet DNS name."
@@ -3447,7 +3447,7 @@ maybe_offer_tailscale_repair() {
 
 # Is Conclave answering on its port right now (HTTP or HTTPS)?
 conclave_answers_locally() {
-    local port="${CONCLAVE_PORT:-3000}"
+    local port="${CONCLAVE_PORT:-3155}"
     command -v curl &>/dev/null || return 1
     curl -sm 5 -o /dev/null "http://127.0.0.1:$port/api/status" 2>/dev/null ||
         curl -skm 5 -o /dev/null "https://127.0.0.1:$port/api/status" 2>/dev/null
@@ -3481,7 +3481,7 @@ setup_tailscale_subcommand() {
     if conclave_answers_locally; then
         verify_tailscale_access || true
     else
-        info "Conclave does not appear to be running on port ${CONCLAVE_PORT:-3000} right now."
+        info "Conclave does not appear to be running on port ${CONCLAVE_PORT:-3155} right now."
         info "Once it is, open: $TAILSCALE_SERVE_URL"
     fi
 
@@ -3675,7 +3675,7 @@ setup_launchd_service() {
         bind_plist+=$'\n'"    <key>CONCLAVE_BASE_URL</key>
     <string>$(xml_escape "$BIND_BASE_URL")</string>"
     fi
-    if [[ -n "${CONCLAVE_PORT:-}" && "${CONCLAVE_PORT}" != "3000" ]]; then
+    if [[ -n "${CONCLAVE_PORT:-}" && "${CONCLAVE_PORT}" != "3155" ]]; then
         bind_plist+=$'\n'"    <key>CONCLAVE_PORT</key>
     <string>$(xml_escape "$CONCLAVE_PORT")</string>"
     fi
@@ -3764,7 +3764,7 @@ setup_systemd_service() {
     if [[ -n "$BIND_BASE_URL" ]]; then
         bind_env="${bind_env:+$bind_env$'\n'}Environment=CONCLAVE_BASE_URL=$BIND_BASE_URL"
     fi
-    if [[ -n "${CONCLAVE_PORT:-}" && "${CONCLAVE_PORT}" != "3000" ]]; then
+    if [[ -n "${CONCLAVE_PORT:-}" && "${CONCLAVE_PORT}" != "3155" ]]; then
         bind_env="${bind_env:+$bind_env$'\n'}Environment=CONCLAVE_PORT=$CONCLAVE_PORT"
     fi
 
@@ -3848,7 +3848,7 @@ setup_tunnel_service() {
 #
 # CONCLAVE_NO_AUTOSTART=1 is load-bearing: scripts/postinstall.js otherwise
 # builds dist/ itself and starts a DETACHED `node dist/index.js web` on
-# 127.0.0.1:3000 (the npm-global-install convenience). Under this installer
+# 127.0.0.1:3155 (the npm-global-install convenience). Under this installer
 # that orphan outlived the step, the build ran a second time, and the service
 # written a minute later crash-looped on EADDRINUSE while the done screen
 # reported "running" off the orphan (measured in a fresh Ubuntu 24 sandbox,
@@ -4336,7 +4336,7 @@ start_command_hint() {
         [[ "$BIND_ACK" == "1" ]] && env="$env CONCLAVE_ALLOW_UNAUTHENTICATED_NETWORK=1"
     fi
     [[ -n "$BIND_BASE_URL" ]] && env="${env:+$env }CONCLAVE_BASE_URL=$BIND_BASE_URL"
-    if [[ -n "${CONCLAVE_PORT:-}" && "$CONCLAVE_PORT" != "3000" ]]; then
+    if [[ -n "${CONCLAVE_PORT:-}" && "$CONCLAVE_PORT" != "3155" ]]; then
         env="${env:+$env }CONCLAVE_PORT=$CONCLAVE_PORT"
     fi
     printf '%s' "${env:+$env }conclave web"
@@ -4381,7 +4381,7 @@ print_qr() {
 # by this run), $2 whether the service setup succeeded.
 print_done_screen() {
     local launch="${1:-}" service_ok="${2:-}"
-    local port="${CONCLAVE_PORT:-3000}" base="$BIND_BASE_URL" version="" running="0"
+    local port="${CONCLAVE_PORT:-3155}" base="$BIND_BASE_URL" version="" running="0"
     local unit="$HOME/.config/systemd/user/conclave-web.service"
     local agent_plist="$HOME/Library/LaunchAgents/com.conclave.web.plist"
     local daemon_plist="/Library/LaunchDaemons/com.conclave.web.plist"
@@ -4834,7 +4834,7 @@ Flags
   --service | --run | --no-start  What to do at the end (question 3)
   --yes, -y                       Take every default; still waits on a Tailscale login URL
   --password <p>                  Dashboard password (visible in ps; prefer CONCLAVE_PASSWORD)
-  --port <n>                      Port Conclave listens on (default 3000)
+  --port <n>                      Port Conclave listens on (default 3155)
   --no-admin                      Never use sudo or Homebrew: Node.js and tmux go into the
                                   home folder (chosen by itself without administrator rights)
   --ai-cli <id>|none              Which AI CLI to install when none is found, without the menu

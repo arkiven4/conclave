@@ -440,7 +440,10 @@ const AGENT_TOOL_DEFINITIONS: ToolDefinition[] = [
       type: 'object',
       properties: {
         name: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,63}$' },
-        file: { type: 'string', pattern: '^references/[a-z0-9][a-z0-9._-]{0,63}\\.md$' },
+        file: {
+          type: 'string',
+          pattern: '^(references/[a-z0-9][a-z0-9._-]{0,63}\\.md|scripts/[a-z0-9][a-z0-9._-]{0,63}\\.(py|sh))$',
+        },
       },
       required: ['name'],
       additionalProperties: false,
@@ -486,12 +489,15 @@ const AGENT_TOOL_DEFINITIONS: ToolDefinition[] = [
     title: 'Write a skill support file',
     description:
       'Add or replace a support file of one of your skills: references/<topic>.md for topical depth (recipes, ' +
-      'decision tables, quirks). Add a one-line pointer to it in the skill body so future sessions find it.',
+      'decision tables, quirks), or scripts/<name>.py|.sh. A script puts the skill on hold until the user approves it. Add a one-line pointer to it in the skill body so future sessions find it.',
     inputSchema: {
       type: 'object',
       properties: {
         name: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,63}$' },
-        file: { type: 'string', pattern: '^references/[a-z0-9][a-z0-9._-]{0,63}\\.md$' },
+        file: {
+          type: 'string',
+          pattern: '^(references/[a-z0-9][a-z0-9._-]{0,63}\\.md|scripts/[a-z0-9][a-z0-9._-]{0,63}\\.(py|sh))$',
+        },
         content: { type: 'string', minLength: 1, maxLength: 20000 },
       },
       required: ['name', 'file', 'content'],
@@ -820,7 +826,7 @@ export function createToolRunner(deps: ToolRunnerDeps) {
         config.urlError
           ? `Conclave URL refused: ${config.urlError}.`
           : 'This MCP server does not know where Conclave runs. Set CONCLAVE_API_URL in its environment (for example ' +
-              'https://127.0.0.1:3000, the address you open Conclave at) or pass --url, plus CONCLAVE_PASSWORD when the ' +
+              'http://127.0.0.1:3155, the address you open Conclave at) or pass --url, plus CONCLAVE_PASSWORD when the ' +
               'server has one, then restart the MCP server.'
       );
     }

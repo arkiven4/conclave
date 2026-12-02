@@ -166,7 +166,7 @@ private fun LoginScreen(api: Api, onDone: () -> Unit) {
             Text("Conclave", style = MaterialTheme.typography.headlineMedium)
             Text("Sign in once. The device stays signed in for 30 days.", style = MaterialTheme.typography.bodyMedium)
             OutlinedTextField(url, { url = it }, label = { Text("Server URL") }, singleLine = true,
-                placeholder = { Text("http://100.x.y.z:3000") },
+                placeholder = { Text("http://100.x.y.z:3155") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(user, { user = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(pass, { pass = it }, label = { Text("Password") }, singleLine = true,

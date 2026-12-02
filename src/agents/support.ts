@@ -212,8 +212,10 @@ export function createSupportService(deps: SupportDeps) {
   /** Commit the worktree as one commit on top of `base`; returns the changed files (empty = nothing). */
   async function squash(t: Ticket): Promise<{ commit: string; files: string[] } | null> {
     const dir = worktreeDir(t.id);
-    // The node_modules link is a symlink, which a `node_modules/` ignore pattern does not match.
-    await git(dir, ['add', '-A', '--', '.', ':!node_modules']);
+    // Never name node_modules in the `add`: git refuses a pathspec that names an ignored path. Its link is a
+    // symlink, which a `node_modules/` ignore pattern does not match, so drop it from the index instead.
+    await git(dir, ['add', '-A']);
+    await git(dir, ['rm', '--cached', '-r', '-q', '--ignore-unmatch', '--', 'node_modules']);
     // The agent was told not to commit; if it did anyway, fold that in too.
     await git(dir, ['reset', '--soft', t.base]);
     const files = (await git(dir, ['diff', '--cached', '--name-only', t.base])).split('\n').filter(Boolean);

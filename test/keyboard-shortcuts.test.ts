@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 const appSource = readFileSync('src/web/public/app.js', 'utf8');
 const terminalUiSource = readFileSync('src/web/public/terminal-ui.js', 'utf8');
 const helpHtml = readFileSync('src/web/public/index.html', 'utf8');
-const readme = readFileSync('README.md', 'utf8');
+const guide = readFileSync('docs/conclave/GUIDE.md', 'utf8');
 
 describe('keyboard shortcuts', () => {
   it('uses physical Option+number keys so macOS special characters do not break tab switching', () => {
@@ -28,18 +28,18 @@ describe('keyboard shortcuts', () => {
     expect(terminalUiSource).toContain('/^(Digit[1-9]|BracketLeft|BracketRight|KeyK)$/.test(ev.code');
   });
 
-  it('documents the Alt/Option shortcuts in help and README', () => {
+  it('documents the Alt/Option shortcuts in help and the guide', () => {
     expect(helpHtml).toContain('<kbd>Alt/Option</kbd>+<kbd>[</kbd>');
     expect(helpHtml).toContain('<kbd>Alt/Option</kbd>+<kbd>]</kbd>');
     expect(helpHtml).toContain('<kbd>Alt/Option</kbd>+<kbd>1-9</kbd>');
-    expect(readme).toContain('`Alt/Option+[` / `Alt/Option+]`');
-    expect(readme).toContain('`Alt/Option+1`-`Alt/Option+9`');
+    expect(guide).toContain('`Alt/Option+[` / `Alt/Option+]`');
+    expect(guide).toContain('`Alt/Option+1`-`Alt/Option+9`');
   });
 
-  it('documents the Command-K open-session palette in help and README', () => {
+  it('documents the Command-K open-session palette in help and the guide', () => {
     expect(appSource).toContain('this.openCommandPalette()');
     expect(helpHtml).toContain('<kbd>Ctrl/Cmd/Option</kbd>+<kbd>K</kbd>');
-    expect(readme).toMatch(/\| `Ctrl\/Cmd\/Option\+K`\s+\| Find open session or start a new one\s+\|/);
+    expect(guide).toMatch(/\| `Ctrl\/Cmd\/Option\+K`\s+\| Find open session or start a new one\s+\|/);
   });
 
   it('gates the palette chord in the xterm custom key handler (no 0x0b kill-line into the PTY)', () => {
@@ -79,10 +79,10 @@ describe('keyboard shortcuts', () => {
     expect(appSource).toContain("id: 'copy-selection'");
   });
 
-  it('documents the terminal copy shortcut in help and README', () => {
+  it('documents the terminal copy shortcut in help and the guide', () => {
     expect(helpHtml).toContain('<kbd>Ctrl</kbd>+<kbd>C</kbd>');
     expect(helpHtml).toContain('<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>');
-    expect(readme).toContain('`Ctrl/Cmd+C`');
-    expect(readme).toContain('`Ctrl+Shift+C`');
+    expect(guide).toContain('`Ctrl/Cmd+C`');
+    expect(guide).toContain('`Ctrl+Shift+C`');
   });
 });

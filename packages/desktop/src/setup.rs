@@ -35,13 +35,13 @@ pub const INSTALL_BRANCH: Option<&str> = option_env!("CONCLAVE_DESKTOP_INSTALL_B
 pub const INSTALL_ONE_LINER: &str = "curl -fsSL https://raw.githubusercontent.com/arkiven4/conclave/main/install.sh | bash";
 
 /// Conclave's default port, and the first one a fresh install tries.
-pub const DEFAULT_PORT: u16 = 3000;
+pub const DEFAULT_PORT: u16 = 3155;
 
 /// The username Conclave logs in with when only a password is set
 /// (`CONCLAVE_USERNAME` unset).
 pub const DEFAULT_USERNAME: &str = "admin";
 
-/// How many ports above 3000 a fresh install tries when 3000 is taken.
+/// How many ports above the default a fresh install tries when it is taken.
 const PORT_SEARCH: u16 = 100;
 
 /// The job label both `install.sh` and `conclave service install` use for the
@@ -725,7 +725,7 @@ pub fn inspect(depth: Depth) -> LocalStatus {
 
     let app = home.join(".conclave/app");
     let install_complete = app.join(".install-complete").is_file();
-    // Something else on Conclave's port (a dev server on 3000, say) says
+    // Something else on Conclave's port (a dev server on 3155, say) says
     // nothing about whether Conclave is installed, so look either way.
     let on_disk = install_complete
         || app.join("dist/index.js").is_file()
@@ -866,8 +866,8 @@ fn port_free(port: u16) -> bool {
     }
 }
 
-/// The port a fresh install listens on: 3000 when it is free, else the first
-/// free one above it. 3000 is also where most web dev servers run.
+/// The port a fresh install listens on: the default when it is free, else the first
+/// free one above it.
 pub fn pick_install_port() -> u16 {
     pick_port(port_free)
 }
@@ -1008,7 +1008,7 @@ mod tests {
     fn service_defaults_and_bad_values() {
         let s = parse_service(&json!({}));
         assert_eq!((s.port, s.base_path.as_str(), s.https), (DEFAULT_PORT, "", false));
-        assert_eq!(local_url(None).as_str(), "http://127.0.0.1:3000/");
+        assert_eq!(local_url(None).as_str(), "http://127.0.0.1:3155/");
         let bad = parse_service(&json!({
             "EnvironmentVariables": { "CONCLAVE_PORT": "0", "CONCLAVE_BASE_URL": "/a b", "CONCLAVE_PASSWORD": "" }
         }));
@@ -1094,16 +1094,16 @@ mod tests {
             "http://localhost:3001/",
             "http://127.0.0.2:3001/",
             "http://[::1]:3001/",
-            "http://127.0.0.1:3000/",
+            "http://127.0.0.1:3155/",
             "http://192.168.1.5:3001/",
             "https://box.ts.net/",
         ] {
             assert_eq!(login_for(&u(other), Some(&svc), &file), None, "{other}");
         }
-        assert_eq!(login_for(&u("http://127.0.0.1:3000/"), None, &none), None);
+        assert_eq!(login_for(&u("http://127.0.0.1:3155/"), None, &none), None);
         // No service: Conclave's default port.
         assert_eq!(
-            login_for(&u("http://127.0.0.1:3000/"), None, &file),
+            login_for(&u("http://127.0.0.1:3155/"), None, &file),
             Some(("kay".into(), "fromfile".into()))
         );
     }
@@ -1119,14 +1119,14 @@ mod tests {
         assert!(served_by(&job, &u("http://localhost:3001/conclave/")));
         assert!(served_by(&job, &u("http://LOCALHOST:3001/")));
         // Another port, scheme or machine is not this job's server.
-        assert!(!served_by(&job, &u("http://127.0.0.1:3000/conclave/")));
+        assert!(!served_by(&job, &u("http://127.0.0.1:3155/conclave/")));
         assert!(!served_by(&job, &u("https://127.0.0.1:3001/conclave/")));
         assert!(!served_by(&job, &u("http://192.168.1.5:3001/conclave/")));
         assert!(!served_by(&job, &u("http://localhost.example.com:3001/")));
 
         let https = parse_service(&json!({ "ProgramArguments": ["node", "i.js", "web", "--https"] }));
-        assert!(served_by(&https, &u("https://localhost:3000/")));
-        assert!(!served_by(&https, &u("http://localhost:3000/")));
+        assert!(served_by(&https, &u("https://localhost:3155/")));
+        assert!(!served_by(&https, &u("http://localhost:3155/")));
     }
 
     #[test]
@@ -1212,7 +1212,7 @@ mod tests {
         assert_eq!(running_install(&procs[..8]), Some(None));
         assert_eq!(running_install(&procs[..7]), None);
 
-        let lsof = "p101\nf21\nn127.0.0.1:3000\nf22\nn172.17.0.1:3999\np202\nf9\nn*:4000\np303\nn[::1]:5000\nnbogus\n";
+        let lsof = "p101\nf21\nn127.0.0.1:3155\nf22\nn172.17.0.1:3999\np202\nf9\nn*:4000\np303\nn[::1]:5000\nnbogus\n";
         let found = parse_lsof(lsof);
         assert_eq!(found.len(), 4);
         assert_eq!(
@@ -1220,7 +1220,7 @@ mod tests {
             Listener {
                 pid: 101,
                 host: "127.0.0.1".into(),
-                port: 3000
+                port: 3155
             }
         );
         assert_eq!(
@@ -1239,15 +1239,15 @@ mod tests {
                 port: 5000
             }
         );
-        assert!(serves_loopback_port(&found, 3000));
+        assert!(serves_loopback_port(&found, 3155));
         assert!(serves_loopback_port(&found, 4000));
         assert!(!serves_loopback_port(&found, 3999));
         assert!(!serves_loopback_port(&found, 5000));
         // The same four sockets as the addresses the app can try, by port.
         assert_eq!(
-            addresses(&procs, &found, "http://127.0.0.1:3000/"),
+            addresses(&procs, &found, "http://127.0.0.1:3155/"),
             [
-                "http://127.0.0.1:3000/",
+                "http://127.0.0.1:3155/",
                 "http://172.17.0.1:3999/",
                 "http://127.0.0.1:4000/",
                 "http://[::1]:5000/"
@@ -1282,7 +1282,7 @@ mod tests {
 
     #[test]
     fn a_found_server_becomes_an_address_the_app_can_try() {
-        let default = "http://127.0.0.1:3000/";
+        let default = "http://127.0.0.1:3155/";
         let one = |flags: &str, listeners: &[Listener]| addresses(&[server(1, flags)], listeners, default);
 
         // Every interface and IPv4 loopback are reached at 127.0.0.1.
@@ -1307,8 +1307,8 @@ mod tests {
         );
         // A bind to one address stays that address.
         assert_eq!(
-            one(" --host 192.168.1.5", &[listener(1, "192.168.1.5", 3000)]),
-            ["http://192.168.1.5:3000/"]
+            one(" --host 192.168.1.5", &[listener(1, "192.168.1.5", 3155)]),
+            ["http://192.168.1.5:3155/"]
         );
 
         // --https and --base-url come from the command line, in both spellings.
@@ -1436,7 +1436,7 @@ mod tests {
 
     #[test]
     fn a_found_server_row_says_what_answered() {
-        let default = u("http://127.0.0.1:3000/");
+        let default = u("http://127.0.0.1:3155/");
         let at = u("http://127.0.0.1:4000/");
         let row = |answer: ProbeOutcome| found_server(&at, &answer, &default);
         assert_eq!(
@@ -1496,7 +1496,7 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_value(found_server(&default, &ProbeOutcome::NeedsLogin, &default)).unwrap(),
-            json!({ "url": "http://127.0.0.1:3000/", "version": null, "state": "needsLogin", "isDefault": true })
+            json!({ "url": "http://127.0.0.1:3155/", "version": null, "state": "needsLogin", "isDefault": true })
         );
         assert_eq!(
             serde_json::to_value([FoundState::Certificate, FoundState::Unreachable]).unwrap(),
@@ -1506,7 +1506,7 @@ mod tests {
 
     #[test]
     fn the_tab_is_about_the_default_address_unless_nothing_answers_there() {
-        let default = u("http://127.0.0.1:3000/");
+        let default = u("http://127.0.0.1:3155/");
         let ok = ProbeOutcome::Ok {
             version: "1.49.0".into(),
         };
@@ -1616,8 +1616,8 @@ mod tests {
 
     #[test]
     fn install_port_skips_taken_ones() {
-        assert_eq!(pick_port(|_| true), 3000);
-        assert_eq!(pick_port(|p| p >= 3002), 3002);
-        assert_eq!(pick_port(|_| false), 3000);
+        assert_eq!(pick_port(|_| true), 3155);
+        assert_eq!(pick_port(|p| p >= 3157), 3157);
+        assert_eq!(pick_port(|_| false), 3155);
     }
 }

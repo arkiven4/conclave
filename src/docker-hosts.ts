@@ -31,7 +31,7 @@ import { homedir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { dataPath } from './config/instance.js';
+import { dataPath, DEFAULT_WEB_PORT } from './config/instance.js';
 import type {
   DockerCase,
   DockerEngine,
@@ -231,20 +231,20 @@ export function hostGatewayAlias(engine: DockerEngine): string {
 /**
  * Rewrite the server's own `CONCLAVE_API_URL` to a container-reachable one by
  * swapping ONLY the hostname for the engine's host-gateway alias, preserving
- * scheme AND port (prod is HTTPS on 3000, so hardcoding http://…:3000 breaks
- * every hook). Falls back to `https://<alias>:3000` when the input is absent or
+ * scheme AND port (hardcoding http://…:<port> breaks
+ * every hook). Falls back to `https://<alias>:<default port>` when the input is absent or
  * unparseable.
  */
 export function containerApiUrl(processApiUrl: string | undefined, engine: DockerEngine): string {
   const alias = hostGatewayAlias(engine);
-  if (!processApiUrl) return `https://${alias}:3000`;
+  if (!processApiUrl) return `https://${alias}:${DEFAULT_WEB_PORT}`;
   try {
     const url = new URL(processApiUrl);
     url.hostname = alias;
     // origin drops any trailing path/slash and keeps scheme + (non-default) port
     return url.origin;
   } catch {
-    return `https://${alias}:3000`;
+    return `https://${alias}:${DEFAULT_WEB_PORT}`;
   }
 }
 

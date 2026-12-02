@@ -47,7 +47,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { hostname as osHostname } from 'node:os';
 import { promisify } from 'node:util';
-import { CONCLAVE_INSTANCE, dataPath, resolveTmuxSocketName } from '../config/instance.js';
+import { CONCLAVE_INSTANCE, DEFAULT_WEB_PORT, dataPath, resolveTmuxSocketName } from '../config/instance.js';
 import {
   basicAuthHeader,
   parseEnvFile,
@@ -263,7 +263,7 @@ export interface TuiTmuxSession {
 // Discovery + credentials (pure halves, exported for tests)
 // ─────────────────────────────────────────────────────────────────────────────
 
-const DEFAULT_PORT = 3000;
+const DEFAULT_PORT = DEFAULT_WEB_PORT;
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_PROBE_TIMEOUT_MS = 1_500;
 /** Ceiling on a single response body. A tail request asks for far less. */

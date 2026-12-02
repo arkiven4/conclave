@@ -3,8 +3,7 @@
  *
  * A fixed port is a red suite on any machine where something else holds it, and a
  * collision between two runs on one host (two worktrees, or CI plus a local run): the
- * suite runs files serially (`fileParallelism: false`), so the port pairs #440 found
- * never met inside one run, only across runs. Binding port 0 takes whatever the OS
+ * gate runs files in parallel, so a fixed port can also collide inside one run (#440). Binding port 0 takes whatever the OS
  * hands out, so there is nothing left to collide on.
  *
  * Two rules, both over every file under test/:

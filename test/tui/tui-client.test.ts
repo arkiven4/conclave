@@ -242,8 +242,8 @@ describe('tuiServerCandidates', () => {
     expect(tuiServerCandidates({ port: 5000 })).toEqual(['https://127.0.0.1:5000', 'http://127.0.0.1:5000']);
   });
 
-  it('falls back to port 3000 for junk', () => {
-    expect(tuiServerCandidates({ port: 'not-a-port' })).toEqual(['https://127.0.0.1:3000', 'http://127.0.0.1:3000']);
+  it('falls back to port 3155 for junk', () => {
+    expect(tuiServerCandidates({ port: 'not-a-port' })).toEqual(['https://127.0.0.1:3155', 'http://127.0.0.1:3155']);
   });
 });
 

@@ -6,6 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
+  defaultWebHost,
   parseAuthorityHostname,
   buildHostPolicy,
   isAllowedRequestHost,
@@ -14,6 +15,22 @@ import {
 } from '../src/web/network-auth-policy.js';
 
 const loopback: HostPolicy = { bindHost: '127.0.0.1', allowedHosts: [], tunnelHost: null };
+
+describe('defaultWebHost', () => {
+  it.each([
+    [undefined, undefined, '0.0.0.0'],
+    [undefined, '0', '127.0.0.1'],
+    [true, '0', '0.0.0.0'],
+    [false, undefined, '127.0.0.1'],
+  ])('flag %s, CONCLAVE_MULTIUSER %s binds %s', (flag, env, host) => {
+    const old = process.env.CONCLAVE_MULTIUSER;
+    if (env === undefined) delete process.env.CONCLAVE_MULTIUSER;
+    else process.env.CONCLAVE_MULTIUSER = env;
+    expect(defaultWebHost(flag)).toBe(host);
+    if (old === undefined) delete process.env.CONCLAVE_MULTIUSER;
+    else process.env.CONCLAVE_MULTIUSER = old;
+  });
+});
 
 describe('parseAuthorityHostname', () => {
   it('strips ports', () => {

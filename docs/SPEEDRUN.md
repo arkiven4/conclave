@@ -62,8 +62,8 @@ minimum ceremony. This does **not** relax correctness or the safety rules in
   burst) instead of serial file-by-file reading when scope is uncertain.
 - **`tsc --noEmit --watch`** in the background — instant type feedback, no repeat
   cold starts.
-- **Target one test file** — `fileParallelism: false` means the suite is serial;
-  running one file is dramatically faster than the sweep.
+- **Target one test file** — the gate runs files in parallel (about 3 minutes on 16 threads);
+  one file is still much faster than the sweep.
 - **`curl localhost:3000/api/...`** beats spinning up a browser for backend
   checks. Reserve Playwright for actual UI rendering.
 - **Trust the harness** — if it says a file you just edited is current, don't

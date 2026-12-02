@@ -21,31 +21,53 @@ export function avatarUrl(style, seed) {
   return `api/conclave/avatar?style=${encodeURIComponent(style)}&seed=${encodeURIComponent(seed)}`;
 }
 
-/** Positions on the team step: [value, label, the role text saved on the agent]. The lead leads the org. */
-export const POSITIONS = [
-  ['lead', 'Lead', 'Workspace lead: plans, splits work, checks results'],
-  ['developer', 'Developer', 'Developer: writes and fixes code'],
-  ['analyst', 'Analyst', 'Analyst: reads logs and data, explains findings'],
-  ['reviewer', 'Reviewer', 'Reviewer: reads changes and finds bugs'],
-  ['tester', 'Tester', 'Tester: writes and runs tests'],
-  ['researcher', 'Researcher', 'Researcher: looks things up and compares options'],
-  ['writer', 'Writer', 'Writer: docs, READMEs and release notes'],
-  ['presenter', 'Presenter', 'Presenter: turns results into slides, demos and summaries for people'],
+/** Starter teams on the team step: role ids of the shipped packs (`roles/`). The lead leads the org. */
+export const TEAM_PRESETS = [
+  ['software', 'Software', ['lead', 'backend', 'frontend', 'reviewer']],
+  ['research', 'Research', ['lead', 'research-methodologist', 'training-engineer', 'statistician', 'paper-writer']],
+  ['game', 'Game', ['lead', 'game-director', 'gameplay-programmer', 'technical-artist', 'playtester']],
+  ['general', 'General', ['lead', 'scout', 'report-writer', 'reviewer']],
 ];
-const roleText = (position) => (POSITIONS.find((p) => p[0] === position) ?? POSITIONS[1])[2];
+const PRESET_NAMES = ['Mira', 'Arun', 'Lena', 'Theo', 'Nia'];
+export const presetRows = (key) =>
+  (TEAM_PRESETS.find((p) => p[0] === key) ?? TEAM_PRESETS[0])[2].map((position, i) => ({
+    key: `${key}-${position}`,
+    name: PRESET_NAMES[i],
+    position,
+    tier: 'subscription',
+  }));
+
+/** The role catalogue from the server: `{ groups, roles }`, empty until it answers. */
+export function useRoles() {
+  const [cat, setCat] = useState({ groups: [], roles: [] });
+  useEffect(() => {
+    api('api/roles').then((r) => r.ok && setCat(r.json.data));
+  }, []);
+  return cat;
+}
+
+/** `<option>`s of every role, grouped as in the catalogue. */
+export function RoleOptions({ cat }) {
+  const sections = cat.groups.flatMap((g) => {
+    const inGroup = cat.roles.filter((r) => r.group === g);
+    return [...new Set(inGroup.map((r) => r.subgroup))].map((sub) => [
+      sub ? `${g}: ${sub}` : g,
+      inGroup.filter((r) => r.subgroup === sub),
+    ]);
+  });
+  return sections.map(
+    ([label, roles]) =>
+      html`<optgroup key=${label} label=${label}>
+        ${roles.map((r) => html`<option key=${r.id} value=${r.id}>${r.label}</option>`)}
+      </optgroup>`
+  );
+}
 
 /** What an agent runs on: a paid plan's CLI, a free cloud model, or a model on this network. */
 export const TIERS = [
   ['subscription', 'Subscription'],
   ['free', 'Free'],
   ['local', 'Local'],
-];
-
-/** Agent templates offered on the team step (BRAINSTORM H: manager, coder, analyst). */
-export const TEAM_TEMPLATES = [
-  { key: 'lead', name: 'Mira', position: 'lead', tier: 'subscription' },
-  { key: 'coder', name: 'Coder', position: 'developer', tier: 'subscription' },
-  { key: 'analyst', name: 'Analyst', position: 'analyst', tier: 'subscription' },
 ];
 
 const LOCAL_HOST = /^(localhost|127\.|\[?::1\]?$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.|.*\.local$)/;
@@ -164,7 +186,7 @@ function RoleStep({ role, setRole, member, onJoined }) {
           id="jh-url"
           value=${join.hubUrl}
           onInput=${(e) => setJoin({ ...join, hubUrl: e.currentTarget.value })}
-          placeholder="http://hub-pc:3000"
+          placeholder="http://hub-pc:3155"
           required
         />
       </div>
@@ -394,7 +416,10 @@ function TeamStep({ onNext }) {
   const [clis, setClis] = useState([]);
   const [endpoints, setEndpoints] = useState([]);
   const [existing, setExisting] = useState(null);
-  const [rows, setRows] = useState(() => TEAM_TEMPLATES.map(newRow));
+  const [rows, setRows] = useState(() => presetRows('software').map(newRow));
+  const [preset, setPreset] = useState('software');
+  const cat = useRoles();
+  const roleOf = (id) => cat.roles.find((x) => x.id === id);
   const [naming, setNaming] = useState('');
   const [err, setErr] = useState('');
 
@@ -410,9 +435,9 @@ function TeamStep({ onNext }) {
       rs.map((r) =>
         r.key === key
           ? { ...r, ...patch }
-          : // One lead: picking Lead for a row makes the old lead a developer.
+          : // One lead: picking Lead for a row makes the old lead a reviewer.
             patch.position === 'lead' && r.position === 'lead'
-            ? { ...r, position: 'developer' }
+            ? { ...r, position: 'reviewer' }
             : r
       )
     );
@@ -446,7 +471,7 @@ function TeamStep({ onNext }) {
         method: 'POST',
         body: {
           name: row.name.trim(),
-          role: roleText(row.position),
+          ...(roleOf(row.position) ? { roleId: row.position } : { role: row.position }),
           preferredCli: chain[0].cli,
           preferredModel: chain[0].model,
           cliChain: chain,
@@ -489,6 +514,20 @@ function TeamStep({ onNext }) {
     </p>
     ${clis.length === 0 &&
     html`<p class="error" role="alert">No coding agent is installed yet. Go back one step, or skip this one.</p>`}
+    <div class="field">
+      <label for="tm-preset">Kind of project</label>
+      <select
+        id="tm-preset"
+        value=${preset}
+        onChange=${(e) => {
+          setPreset(e.currentTarget.value);
+          setRows(presetRows(e.currentTarget.value).map(newRow));
+        }}
+      >
+        ${TEAM_PRESETS.map(([v, label]) => html`<option key=${v} value=${v}>${label}</option>`)}
+      </select>
+      <p class="hint">Each role brings its own personality and skills. You can change all of it later.</p>
+    </div>
     <ul class="team" aria-label="Agents">
       ${rows.map(
         (row) =>
@@ -517,13 +556,14 @@ function TeamStep({ onNext }) {
               </div>
             </div>
             <div class="field">
-              <label for=${'tm-p-' + row.key}>Position</label>
+              <label for=${'tm-p-' + row.key}>Role</label>
               <select
                 id=${'tm-p-' + row.key}
                 value=${row.position}
                 onChange=${(e) => set(row.key, { position: e.currentTarget.value })}
               >
-                ${POSITIONS.map(([v, label]) => html`<option value=${v}>${label}</option>`)}
+                ${!roleOf(row.position) && html`<option value=${row.position}>${row.position}</option>`}
+                <${RoleOptions} cat=${cat} />
               </select>
             </div>
             <div class="field">
@@ -550,7 +590,7 @@ function TeamStep({ onNext }) {
             >
               ×
             </button>
-            <p class="team-note">${roleText(row.position)} · <span>${TIER_HINT[row.tier]}</span></p>
+            <p class="team-note">${roleOf(row.position)?.does ?? ''} <span>${TIER_HINT[row.tier]}</span></p>
           </li>`
       )}
     </ul>
@@ -563,7 +603,7 @@ function TeamStep({ onNext }) {
           ...rs,
           newRow({
             name: '',
-            position: rs.some((r) => r.position === 'lead') ? 'developer' : 'lead',
+            position: rs.some((r) => r.position === 'lead') ? 'reviewer' : 'lead',
             tier: 'subscription',
           }),
         ])}

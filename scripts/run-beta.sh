@@ -4,11 +4,11 @@
 #
 # Conclave's data dir (~/.conclave) and tmux socket (-L conclave) are process-wide
 # and shared by every instance on the machine. The code now DEFAULTS to that
-# production layout on port 3000 (safe for master / existing installs), so a beta
+# production layout on port 3155 (safe for master / existing installs), so a beta
 # build no longer isolates itself automatically — this wrapper opts it in:
 #
 #   CONCLAVE_INSTANCE=beta  → data dir ~/.conclave-beta + tmux socket conclave-beta
-#   CONCLAVE_PORT=5000      → listen on 5000 instead of 3000
+#   CONCLAVE_PORT=5000      → listen on 5000 instead of 3155
 #
 # Result: the beta runs side-by-side with prod and can never discover/attach to
 # prod's live tmux sessions or clobber prod's state.json. Override either var to

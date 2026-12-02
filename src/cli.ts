@@ -14,7 +14,7 @@ import https from 'node:https';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { homedir } from 'node:os';
-import { dataPath } from './config/instance.js';
+import { dataPath, DEFAULT_WEB_PORT } from './config/instance.js';
 import { readConclaveCredentials } from './conclave-credentials.js';
 import { runNotify } from './cli-notify.js';
 import { casePath } from './config/cases-dir.js';
@@ -40,7 +40,12 @@ import { getErrorMessage } from './types.js';
 import { DOCUMENT_ATTACHMENT_EXTENSIONS, isSupportedAttachmentExtension } from './attachment-registry.js';
 import { daemonStatus, startDaemon, stopDaemon, type WebLaunchOptions } from './daemon-control.js';
 import { installService, serviceStatus, uninstallService } from './service-installer.js';
-import { isLoopbackBindHost, isUnauthenticatedNetworkAcknowledged } from './web/network-auth-policy.js';
+import {
+  accountsOn,
+  defaultWebHost,
+  isLoopbackBindHost,
+  isUnauthenticatedNetworkAcknowledged,
+} from './web/network-auth-policy.js';
 import { confirm, heading, isInteractive, kv, palette, rule, tint, withSpinner, type Tone } from './cli-style.js';
 import type { ToolResult } from './utils/dependency-checker.js';
 import type { ReportStyle } from './utils/dependency-report.js';
@@ -113,7 +118,7 @@ program
   .command('attach <path>')
   .description('Show an attachment card for a local file')
   .option('-s, --session <id>', 'Conclave session ID (defaults to CONCLAVE_SESSION_ID)')
-  .option('--url <url>', 'Conclave API URL (defaults to CONCLAVE_API_URL or https://127.0.0.1:3000)')
+  .option('--url <url>', 'Conclave API URL (defaults to CONCLAVE_API_URL or local port ' + DEFAULT_WEB_PORT + ')')
   .action(async (filePath, options) => {
     const extension = String(filePath).split('.').pop()?.toLowerCase() || '';
     if (!isAbsolute(filePath) || !isSupportedAttachmentExtension(extension)) {
@@ -126,7 +131,7 @@ program
     }
 
     const sessionId = options.session || process.env.CONCLAVE_SESSION_ID;
-    const apiUrl = options.url || process.env.CONCLAVE_API_URL || 'https://127.0.0.1:3000';
+    const apiUrl = options.url || process.env.CONCLAVE_API_URL || `https://127.0.0.1:${DEFAULT_WEB_PORT}`;
     if (sessionId && (await postAttachment(apiUrl, sessionId, filePath))) {
       console.log(palette.ok('✓ Attachment card requested'));
       return;
@@ -819,7 +824,7 @@ program
     // reported THAT process's (always-stopped) Ralph loop under a bare "Status:",
     // reading as "the server is down" while the web service ran fine. Probe the
     // real server first; the Ralph loop has its own `conclave ralph status`.
-    const port = process.env.CONCLAVE_PORT || '3000';
+    const port = process.env.CONCLAVE_PORT || String(DEFAULT_WEB_PORT);
     const candidates = options.url
       ? [options.url]
       : process.env.CONCLAVE_API_URL
@@ -970,8 +975,16 @@ program
 /** Shared option set for the commands that can launch a web server. */
 function addWebLaunchOptions(cmd: Command): Command {
   return cmd
-    .option('-H, --host <host>', 'Host to bind to', process.env.CONCLAVE_HOST || '127.0.0.1')
-    .option('-p, --port <port>', 'Port to listen on (env: CONCLAVE_PORT)', process.env.CONCLAVE_PORT || '3000')
+    .option(
+      '-H, --host <host>',
+      'Host to bind to (env: CONCLAVE_HOST; default 0.0.0.0, or 127.0.0.1 with accounts off)',
+      process.env.CONCLAVE_HOST || undefined
+    )
+    .option(
+      '-p, --port <port>',
+      'Port to listen on (env: CONCLAVE_PORT)',
+      process.env.CONCLAVE_PORT || String(DEFAULT_WEB_PORT)
+    )
     .option('--https', 'Enable HTTPS with self-signed certificate (only needed for remote access, not localhost)')
     .option(
       '--base-url <path>',
@@ -996,7 +1009,7 @@ function addWebLaunchOptions(cmd: Command): Command {
 
 /** Normalize commander's strings into the shape daemon-control/service-installer take. */
 function toWebLaunchOptions(options: {
-  host: string;
+  host?: string;
   port: string;
   https?: boolean;
   baseUrl?: string;
@@ -1018,7 +1031,7 @@ function toWebLaunchOptions(options: {
     process.exit(1);
   }
   return {
-    host: options.host,
+    host: options.host || defaultWebHost(options.multiuser),
     port,
     https: !!options.https,
     basePath,
@@ -1034,7 +1047,7 @@ function toWebLaunchOptions(options: {
  * detached or supervised. Repeat it where the operator is actually looking.
  */
 function warnIfUnauthenticatedNetwork(launch: WebLaunchOptions): void {
-  if (isLoopbackBindHost(launch.host)) return;
+  if (isLoopbackBindHost(launch.host) || accountsOn(launch.multiuser)) return;
   if (isUnauthenticatedNetworkAcknowledged(launch.allowUnauthenticatedNetwork)) return;
   console.log(
     palette.warn(

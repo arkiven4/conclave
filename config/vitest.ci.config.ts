@@ -13,7 +13,7 @@ const root = resolve(import.meta.dirname, '..');
  * they have their own runners (`test:browser`, `test:mobile`, `test:perf`).
  * See config/test-suites.ts for the list and the reason behind each entry.
  *
- * Keep the rest in sync with config/vitest.config.ts.
+ * Keep the rest in sync with config/vitest.config.ts, which stays serial.
  */
 export default defineConfig({
   test: {
@@ -23,7 +23,8 @@ export default defineConfig({
     include: ['test/**/*.test.ts'],
     exclude: [...configDefaults.exclude, ...NON_CI_TEST_GLOBS],
     setupFiles: ['./test/setup.ts'],
-    fileParallelism: false,
+    // Files run in parallel on half the cores; every file has its own temp HOME and port 0.
+    maxWorkers: '50%',
     testTimeout: 30000,
     teardownTimeout: 60000,
   },

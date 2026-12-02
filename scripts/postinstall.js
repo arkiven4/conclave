@@ -433,7 +433,7 @@ if (hasWarnings) {
 // Auto-start Conclave web server
 // ----------------------------------------------------------------------------
 
-const port = parseInt(process.env.PORT || '3000', 10);
+const port = parseInt(process.env.PORT || '3155', 10);
 const projectRoot = join(import.meta.dirname, '..');
 
 if (process.env.CI || process.env.CONCLAVE_NO_AUTOSTART) {
@@ -523,10 +523,8 @@ if (process.env.CI || process.env.CONCLAVE_NO_AUTOSTART) {
 // ----------------------------------------------------------------------------
 
 console.log(colors.bold('Security:'));
-console.log(colors.dim('  Conclave binds ') + colors.cyan('127.0.0.1') + colors.dim(' (this machine only) — no password needed by default.'));
-console.log(colors.dim('  To reach it from another device, do ONE of:'));
-console.log(colors.dim('    • ') + colors.cyan('tailscale serve') + colors.dim(' / ') + colors.cyan('cloudflared tunnel') + colors.dim('   (recommended), or'));
-console.log(colors.dim('    • ') + colors.cyan('conclave web --host 0.0.0.0') + colors.dim('  AND set ') + colors.cyan('CONCLAVE_PASSWORD'));
-console.log(colors.dim('  A non-loopback bind without a password still starts, but warns loudly.'));
+console.log(colors.dim('  Conclave binds ') + colors.cyan('0.0.0.0:3155') + colors.dim(' (every network) and asks for a login. The first start prints a setup code.'));
+console.log(colors.dim('  This machine only: ') + colors.cyan('conclave web --host 127.0.0.1'));
+console.log(colors.dim('  With accounts off (--no-multiuser) it binds 127.0.0.1.'));
 console.log(colors.dim('  Details: docs/security-architecture.md'));
 console.log('');

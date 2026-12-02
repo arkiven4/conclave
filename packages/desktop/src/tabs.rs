@@ -51,7 +51,7 @@ pub fn next_color<'a>(used: impl IntoIterator<Item = &'a str>) -> String {
 /// What a tab is called until the user names it: `This Mac` for a server on
 /// loopback, else the first label of its host name (`studio` for
 /// `studio.example.ts.net`), or the whole address for an IP literal. A port
-/// other than Conclave's 3000 (or the scheme's own) is added, so two servers on
+/// other than Conclave's 3155 (or the scheme's own) is added, so two servers on
 /// one machine do not look alike.
 pub fn default_name(url: &Url) -> String {
     let base = match url.host() {
@@ -67,7 +67,7 @@ pub fn default_name(url: &Url) -> String {
         None => url.as_str().to_string(),
     };
     match url.port() {
-        Some(port) if port != 3000 => format!("{base}:{port}"),
+        Some(port) if port != crate::setup::DEFAULT_PORT => format!("{base}:{port}"),
         _ => base,
     }
 }
@@ -99,7 +99,7 @@ pub fn renamed(typed: &str, shown: &str, default: Option<&str>) -> Option<Option
 
 /// The identifier of the WebKit data store (cookies and local storage) that a
 /// server's pages use. Each server gets one of its own, so two servers on one
-/// host (a Conclave on port 3000 and a beta on 5000) never share a login cookie,
+/// host (a Conclave on port 3155 and a beta on 5000) never share a login cookie,
 /// which carries the same name on both and is not told apart by port. Derived
 /// from the server's address, so the same server finds its store, and with it
 /// Conclave's per-device settings, at every launch. Two 64-bit FNV-1a hashes
@@ -421,17 +421,17 @@ mod tests {
 
     #[test]
     fn default_names() {
-        assert_eq!(default_name(&u("http://127.0.0.1:3000/")), "This Mac");
-        assert_eq!(default_name(&u("http://localhost:3000/")), "This Mac");
+        assert_eq!(default_name(&u("http://127.0.0.1:3155/")), "This Mac");
+        assert_eq!(default_name(&u("http://localhost:3155/")), "This Mac");
         assert_eq!(default_name(&u("http://127.0.0.1:5000/")), "This Mac:5000");
         assert_eq!(default_name(&u("https://studio.example.ts.net/")), "studio");
-        assert_eq!(default_name(&u("http://build-01.lan:3000/")), "build-01");
-        assert_eq!(default_name(&u("http://192.168.1.40:3000/")), "192.168.1.40");
+        assert_eq!(default_name(&u("http://build-01.lan:3155/")), "build-01");
+        assert_eq!(default_name(&u("http://192.168.1.40:3155/")), "192.168.1.40");
         assert_eq!(
             default_name(&u("http://192.168.1.40:8080/conclave/")),
             "192.168.1.40:8080"
         );
-        assert_eq!(default_name(&u("http://[fd00::1]:3000/")), "[fd00::1]");
+        assert_eq!(default_name(&u("http://[fd00::1]:3155/")), "[fd00::1]");
     }
 
     #[test]
@@ -466,10 +466,10 @@ mod tests {
 
     #[test]
     fn store_ids_are_stable_and_distinct() {
-        let a = store_id("http://127.0.0.1:3000/");
-        assert_eq!(a, store_id("http://127.0.0.1:3000/"));
+        let a = store_id("http://127.0.0.1:3155/");
+        assert_eq!(a, store_id("http://127.0.0.1:3155/"));
         assert_ne!(a, store_id("http://127.0.0.1:5000/"));
-        assert_ne!(a, store_id("http://127.0.0.1:3000/x/"));
+        assert_ne!(a, store_id("http://127.0.0.1:3155/x/"));
         // Version 8, RFC 4122 variant.
         assert_eq!(a[6] >> 4, 8);
         assert_eq!(a[8] >> 6, 0b10);
@@ -539,7 +539,7 @@ mod tests {
 
     #[test]
     fn strip_state_marks_the_active_tab_and_counts() {
-        let a = u("http://127.0.0.1:3000/");
+        let a = u("http://127.0.0.1:3155/");
         let b = u("https://studio.example.ts.net/");
         let busy = seen(vec![
             row("1", SessionState::Working),
@@ -590,7 +590,7 @@ mod tests {
 
     #[test]
     fn overview_puts_urgent_servers_and_sessions_first() {
-        let a = u("http://127.0.0.1:3000/");
+        let a = u("http://127.0.0.1:3155/");
         let b = u("https://studio.example.ts.net/");
         let calm = seen(vec![row("w", SessionState::Working), row("i", SessionState::Idle)]);
         let urgent = seen(vec![
@@ -643,8 +643,8 @@ mod tests {
         assert_eq!(window_title(Some(" Conclave "), "atlas"), "Conclave");
         assert_eq!(window_title(Some(""), "atlas"), "atlas");
         assert_eq!(window_title(None, "atlas"), "atlas");
-        assert!(same_host(&u("http://127.0.0.1:3000/"), &u("http://127.0.0.1:5000/")));
-        assert!(same_host(&u("http://Studio.lan:3000/"), &u("https://studio.lan/")));
-        assert!(!same_host(&u("http://127.0.0.1:3000/"), &u("http://localhost:3000/")));
+        assert!(same_host(&u("http://127.0.0.1:3155/"), &u("http://127.0.0.1:5000/")));
+        assert!(same_host(&u("http://Studio.lan:3155/"), &u("https://studio.lan/")));
+        assert!(!same_host(&u("http://127.0.0.1:3155/"), &u("http://localhost:3155/")));
     }
 }

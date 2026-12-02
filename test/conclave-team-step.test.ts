@@ -1,9 +1,19 @@
 import { describe, it, expect } from 'vitest';
+import { roleCatalog } from '../src/agents/roles.js';
 import { FALLBACK_NAMES, nameFromAnswer, randomAgentName } from '../src/agents/name-generator.js';
 // @ts-expect-error plain browser module
-import { tierOptions } from '../src/web/public/conclave/wizard.js';
+import { TEAM_PRESETS, presetRows, tierOptions } from '../src/web/public/conclave/wizard.js';
 
 describe('setup wizard team step', () => {
+  it('offers starter teams of shipped roles, one lead first', () => {
+    for (const [key] of TEAM_PRESETS as Array<[string]>) {
+      const rows = presetRows(key) as Array<{ position: string; name: string }>;
+      expect(rows.map((r) => r.position).filter((p) => !roleCatalog().has(p))).toEqual([]);
+      expect(rows[0].position).toBe('lead');
+      expect(rows.every((r) => r.name)).toBe(true);
+    }
+  });
+
   it('sorts options into subscription, free and local tiers', () => {
     const clis = [
       { id: 'claude', label: 'Claude Code' },

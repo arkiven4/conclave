@@ -139,9 +139,9 @@ describe('hostGatewayAlias / containerApiUrl', () => {
     expect(containerApiUrl('https://127.0.0.1:3000', 'podman')).toBe('https://host.containers.internal:3000');
   });
 
-  it('falls back to https://<alias>:3000 for absent or unparseable input', () => {
-    expect(containerApiUrl(undefined, 'docker')).toBe('https://host.docker.internal:3000');
-    expect(containerApiUrl('not a url', 'podman')).toBe('https://host.containers.internal:3000');
+  it('falls back to https://<alias>:3155 for absent or unparseable input', () => {
+    expect(containerApiUrl(undefined, 'docker')).toBe('https://host.docker.internal:3155');
+    expect(containerApiUrl('not a url', 'podman')).toBe('https://host.containers.internal:3155');
   });
 });
 

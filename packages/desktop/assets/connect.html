@@ -317,7 +317,7 @@
   <form id="form" role="tabpanel" aria-labelledby="tab-remote" autocomplete="off" novalidate hidden>
     <label class="field" for="url">Server address</label>
     <input id="url" type="text" spellcheck="false" autocapitalize="off"
-           placeholder="http://127.0.0.1:3000  or  https://your-box.ts.net" list="recent-list">
+           placeholder="http://127.0.0.1:3155  or  https://your-box.ts.net" list="recent-list">
     <datalist id="recent-list"></datalist>
     <div id="recent" role="group" aria-label="Recent servers"></div>
 
@@ -951,7 +951,7 @@
     // was quit and opened again): show it from its first line.
     if (s && (s.installInApp || s.agentInstallInApp) && !state.gui) {
       state.gui = newWizard('installing', s.installInApp ? 'install' : 'agent');
-      state.gui.port = s.installPort || 3000;
+      state.gui.port = s.installPort || 3155;
       post({ cmd: s.installInApp ? 'installAttach' : 'agentAttach' });
       renderWizard();
       return;
@@ -959,7 +959,7 @@
     // An install from this app is still running (this page was shown again
     // while it ran): wait for it, unless the user stopped waiting.
     if (!state.wait && s && s.installRunning && !s.installInApp && !state.stoppedWaiting && !answers(s)) {
-      state.wait = newWait(s.installPort || 3000);
+      state.wait = newWait(s.installPort || 3155);
       renderLocal();
       scheduleWait();
     }
@@ -1055,7 +1055,7 @@
   // that has Conclave, on the same screens, with no question about Conclave.
   function newWizard(step, mode) {
     return {
-      step: step, mode: mode || 'install', plan: null, agent: '', reach: 'local', port: 3000, message: '', phase: '',
+      step: step, mode: mode || 'install', plan: null, agent: '', reach: 'local', port: 3155, message: '', phase: '',
       phaseSince: 0, seen: {}, log: [], ok: false, noAgent: false
     };
   }
@@ -1568,7 +1568,7 @@
     var w = state.wait;
     var now = Date.now();
     if (s.installPort) w.port = s.installPort;
-    // Until the installer writes its LaunchAgent, the app looks at port 3000,
+    // Until the installer writes its LaunchAgent, the app looks at port 3155,
     // where something else may answer when the install took another port.
     var ours = portOf(s.url) === w.port;
     if (ours && answers(s)) {
@@ -1705,7 +1705,7 @@
         case 'installStarted':
           state.opening = false;
           setStatus('', '');
-          state.wait = newWait(Number(msg.port) || 3000);
+          state.wait = newWait(Number(msg.port) || 3155);
           selectTab('local');
           renderLocal();
           scheduleWait();
@@ -1724,7 +1724,7 @@
           }
           break;
         case 'installRunning':
-          if (state.gui) state.gui.port = Number(msg.port) || 3000;
+          if (state.gui) state.gui.port = Number(msg.port) || 3155;
           break;
         case 'installStartFailed':
           if (state.gui) {

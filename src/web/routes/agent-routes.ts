@@ -2,7 +2,7 @@
  * @fileoverview Conclave persistent agent routes (docs/conclave/BRAINSTORM.md, P2).
  *
  * - GET    /api/agents                  list profiles
- * - POST   /api/agents                  create (id derived from name when absent)
+ * - POST   /api/agents                  create (id derived from name when absent); roleId applies that role pack
  * - GET    /api/agents/:id              profile + its sessions (live ones flagged)
  * - PATCH  /api/agents/:id              update (nested objects merge)
  * - DELETE /api/agents/:id              move to _trash (never rm)
@@ -19,6 +19,8 @@
  * - GET    /api/agents/backup            whole agents store as a JSON bundle (human only)
  * - POST   /api/agents/backup            restore a bundle: adds missing files, never overwrites (human only)
  * - POST   /api/agents/:id/seed { path | caseName }  memory from CLAUDE.md/AGENTS.md/auto-memory (human)
+ * - GET    /api/roles                   the role catalogue (no SOUL text)
+ * - POST   /api/agents/:id/role { roleId }  give an agent a role: adds what is missing (human only)
  * - GET    /api/agents/estop             emergency stop state
  * - POST   /api/agents/estop { on, reason? }  on: pause every agent session's respawn loop, end review
  *                                       forks, refuse new agent sessions; off: resume what it paused. Human only.
@@ -53,6 +55,7 @@ import { isEstopActive, readEstop, setEstop } from '../../agents/estop.js';
 import { cancelHeadlessRuns } from '../../agents/review.js';
 import { agentGraph, agentInsights } from '../../agents/insights.js';
 import { exportAgents, restoreAgents } from '../../agents/agent-backup.js';
+import { applyRole, ROLE_GROUPS, requireRole, roleCatalog } from '../../agents/roles.js';
 import { seedAgent } from '../../agents/agent-seed.js';
 import { getCasesDir } from '../../config/cases-dir.js';
 import { join } from 'node:path';
@@ -196,7 +199,32 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & Res
   app.post('/api/agents', async (req, reply) => {
     if (!agentGate(req, reply)) return;
     try {
-      return { success: true, data: await createAgent(AgentCreateSchema.parse(req.body ?? {})) };
+      const body = AgentCreateSchema.parse(req.body ?? {});
+      if (!body.roleId) return { success: true, data: await createAgent(body) };
+      requireRole(body.roleId); // refuse before anything is created
+      const created = await createAgent({ ...body, roleId: undefined });
+      return { success: true, data: (await applyRole(created.id, body.roleId)).agent };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.get('/api/roles', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    const roles = [...roleCatalog().values()].map(({ soul: _s, ...card }) => card);
+    return { success: true, data: { groups: ROLE_GROUPS, roles } };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/agents/:id/role', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      if (req.headers['x-conclave-parent-session'])
+        throw new AgentStoreError('Only the user gives an agent a role', 'forbidden');
+      const { roleId } = z
+        .object({ roleId: z.string().max(40) })
+        .strict()
+        .parse(req.body ?? {});
+      return { success: true, data: await applyRole(req.params.id, roleId) };
     } catch (err) {
       return agentErrorReply(reply, err);
     }

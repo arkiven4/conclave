@@ -223,7 +223,7 @@ import {
   AUTH_COOKIE_NAME,
 } from './middleware/auth.js';
 import { isMultiUserMode } from '../config/multiuser.js';
-import { bootstrapInitialAdmin, findUser, hasUsers, resolveClaudeModeForUsername } from '../user-store.js';
+import { bootstrapInitialAdmin, findUser, resolveClaudeModeForUsername } from '../user-store.js';
 import { claimAdmin, needsAdmin, prepareFirstRun } from './conclave-setup.js';
 import {
   AvatarChoiceSchema,
@@ -3995,9 +3995,9 @@ export class WebServer extends EventEmitter {
     // "just worked" before. Instead we start and warn loudly, pointing at the ways
     // to secure it. --allow-unauthenticated-network just acknowledges the risk (a
     // terser note). See docs/security-architecture.md.
-    // Multi-user mode with >= 1 enabled user satisfies the auth requirement even
-    // without CONCLAVE_PASSWORD (every person has their own credential).
-    const authActive = !!process.env.CONCLAVE_PASSWORD || (isMultiUserMode() && (await hasUsers()));
+    // Multi-user mode satisfies the auth requirement without CONCLAVE_PASSWORD: every person
+    // has their own credential, and before the first user the console's setup code guards it.
+    const authActive = !!process.env.CONCLAVE_PASSWORD || isMultiUserMode();
     if (!isLoopbackBindHost(this.host) && !authActive) {
       // Painted like the CLI's copy of the same warning. chalk degrades to plain
       // text off a TTY, so journald and web.log stay free of escape codes.

@@ -18,7 +18,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { AgentStoreError } from '../../agents/agent-store.js';
 import {
-  REFERENCE_NAME_PATTERN,
+  SUPPORT_FILE_PATTERN,
   exportSkill,
   importSkill,
   readLearned,
@@ -113,7 +113,7 @@ export function registerAgentSkillRoutes(app: FastifyInstance): void {
       const c = await resolveCaller(req, req.params.id);
       const file = z
         .string()
-        .regex(REFERENCE_NAME_PATTERN)
+        .regex(SUPPORT_FILE_PATTERN)
         .parse(req.query.file ?? '');
       const s = await getSkill(c.agent.id, req.params.name);
       if (!s || (c.writer === 'agent' && s.status !== 'active'))
@@ -133,7 +133,7 @@ export function registerAgentSkillRoutes(app: FastifyInstance): void {
       if (c.writer !== 'human' && !c.agent.permissions.writeSkills)
         throw new AgentStoreError('This agent is not allowed to edit skills', 'forbidden');
       const b = z
-        .object({ file: z.string().regex(REFERENCE_NAME_PATTERN), content: z.string().min(1).max(20_000) })
+        .object({ file: z.string().regex(SUPPORT_FILE_PATTERN), content: z.string().min(1).max(20_000) })
         .strict()
         .parse(req.body ?? {});
       await writeSkillReference(c.agent.id, req.params.name, b.file, b.content, c.writer);

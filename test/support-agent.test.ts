@@ -71,6 +71,21 @@ describe('support agent', () => {
     expect(git(repo, 'log', '--format=%s').split('\n')).toHaveLength(3);
   });
 
+  it.each(['node_modules', 'node_modules/'])(
+    'checks with "%s" in .gitignore and never commits the link',
+    async (line) => {
+      await fs.writeFile(join(repo, '.gitignore'), line + '\n');
+      git(repo, 'add', '-A');
+      git(repo, 'commit', '-q', '-m', 'ignore');
+      const s = make();
+      const t = await s.create('make a two');
+      await fs.writeFile(join(worktreeDir(t.id), 'src/a.ts'), 'export const a = 2;\n');
+      await s.check(t.id);
+      await until(async () => (await s.get(t.id)).state !== 'checking');
+      expect(await s.get(t.id)).toMatchObject({ state: 'ready', files: ['src/a.ts'] });
+    }
+  );
+
   it('refuses Apply while checks fail', async () => {
     checksOk = false;
     const s = make();
