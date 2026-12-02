@@ -267,8 +267,12 @@ describe('character player', () => {
       expect(scheduled.size).toBe(0);
 
       motion.matches = false;
-      players.push(await create(canvas, { ...options, quality: 'high' }));
-      players.push(await create(canvas, { ...options, quality: 'low' }));
+      const high = await create(canvas, { ...options, quality: 'high', paused: true });
+      const low = await create(canvas, { ...options, quality: 'low', paused: true });
+      players.push(high, low);
+      expect(scheduled.size).toBe(0);
+      high.pause(false);
+      low.pause(false);
       expect(loaded.slice(2)).toEqual(['sheet.webp', 'room.webp', 'sheet.webp', 'room.webp']);
       ctx.drawImage.mockClear();
       for (let i = 0; i < 60; i++) {
@@ -284,6 +288,10 @@ describe('character player', () => {
       doc.hidden = false;
       doc.dispatchEvent(new Event('visibilitychange'));
       expect(scheduled.size).toBe(1);
+      high.pause(true);
+      expect(scheduled.size).toBe(1);
+      low.pause(true);
+      expect(scheduled.size).toBe(0);
     } finally {
       players.forEach((player) => player.destroy());
       vi.unstubAllGlobals();

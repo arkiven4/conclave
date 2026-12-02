@@ -1682,7 +1682,7 @@ export class WebServer extends EventEmitter {
         },
       });
       void meetings.recover().catch((e) => console.warn('[meetings] recover:', e));
-      registerMeetingRoutes(this.app, meetings);
+      registerMeetingRoutes(this.app, meetings, (e) => this.broadcast(SseEvent.MeetingReaction, e));
       // Support agent (BRAINSTORM W): changes Conclave's own source in a worktree; live only on Apply.
       {
         const repo = findRepoRoot();

@@ -28,12 +28,6 @@ function draw(a, now, dt) {
     s = now / 1000,
     w = ((s + a.ph) / a.bp) * 6.283,
     br = Math.sin(w);
-  if (a.talkAt && now >= a.talkAt) {
-    a.talkAt = 0;
-    a.talk = true;
-    if (a.base !== 'needs' && a.base !== 'working') a.want[1] = 'talk';
-  }
-  if (a.speakUntil && now >= a.speakUntil) hush(a);
   if (a.typeAt && now >= a.typeAt) {
     a.typeAt = 0;
     a.want = ['type', 'type'];
@@ -56,17 +50,7 @@ function draw(a, now, dt) {
           ? Math.random() < 0.8
             ? 'd'
             : 'c'
-          : a.target
-            ? null
-            : Math.random() < 0.5
-              ? 'c'
-              : Math.random() < 0.5
-                ? 'l'
-                : 'r';
-    if (!a.target && a.base === 'listening' && a.gz !== 'c' && Math.random() < 0.4) {
-      a.yaw.t = (a.gz === 'l' ? -1 : 1) * rnd(0.1, 0.26);
-      a.lookUntil = now + 1500;
-    }
+          : 'c';
   }
   let ev = a.gz || 'c';
   if (a.target) {
@@ -78,11 +62,11 @@ function draw(a, now, dt) {
   else if (s > a.blink) {
     const q = s - a.blink;
     ev = q < 0.045 || q > 0.11 ? 'h' : 'x';
-    if (q > 0.16) a.blink = s + (Math.random() < 0.15 ? 0.12 : rnd(2, 5.2));
+    if (q > 0.16) a.blink = s + (Math.random() < 0.15 ? 0.12 : rnd(4, 6));
   }
   if (a.talk) {
     if (s > a.moT) {
-      a.moT = s + rnd(0.075, 0.13);
+      a.moT = s + rnd(0.16, 0.28);
       const q = Math.random();
       a.mo = q < 0.14 ? 0 : q < 0.45 ? 1 : q < 0.8 ? 2 : 3;
       if (Math.random() < 0.22) {
@@ -92,7 +76,7 @@ function draw(a, now, dt) {
       }
       if (Math.random() < 0.1) a.brow.s += rnd(2, 5);
     }
-  } else a.mo = a.base === 'done' ? 3 : a.base === 'stuck' || a.base === 'needs' ? 1 : 0;
+  } else a.mo = a.eyeOv === 'y' || a.base === 'done' ? 3 : a.base === 'stuck' || a.base === 'needs' ? 1 : 0;
   if (a.nod) {
     const q = (now - a.nod) / 1000;
     a.py.t = q < 0.7 ? Math.sin((q / 0.7) * 6.283) * 5 : 0;
@@ -145,7 +129,9 @@ function draw(a, now, dt) {
     sx = 1 - a.sq.v * 0.03;
   const head = (roll) => {
     g.translate(
-      PIV[0] + (a.pit.v > 0.2 ? 0 : (a.yaw.v / 0.065 - Math.round(a.yaw.v / 0.065)) * 1.6),
+      PIV[0] +
+        (a.base === 'stuck' ? Math.sin(s * 22) * 2 : 0) +
+        (a.pit.v > 0.2 ? 0 : (a.yaw.v / 0.065 - Math.round(a.yaw.v / 0.065)) * 1.6),
       PIV[1] + by * 1.6 - a.py.v * -1
     );
     g.rotate(roll + br * 0.008);
@@ -168,7 +154,7 @@ function draw(a, now, dt) {
     if (hd.e[ev]) inset(g, P, hd.e[ev]);
     if (a.mo) inset(g, P, hd.m[a.mo]);
     g.save();
-    g.translate(0, -a.brow.v * 4);
+    g.translate(0, (a.base === 'working' ? 1 : 0) - a.brow.v * 4);
     dr(g, P, hd.b);
     g.restore();
   };
@@ -266,7 +252,12 @@ function tick(time) {
   last = time;
   for (const a of players) {
     if (now + 1 < a.next) continue;
-    draw(a, now, Math.min(0.4, (now - a.last) / 1000));
+    try {
+      draw(a, now, Math.min(0.4, (now - a.last) / 1000));
+    } catch {
+      a.fail();
+      continue;
+    }
     a.last = now;
     if (a.next < now - a.gap) a.next = now;
     a.next += a.gap;
@@ -309,9 +300,8 @@ function setState(a, state) {
 }
 
 function hush(a) {
-  if (!a.talk && !a.talkAt) return;
+  if (!a.talk) return;
   a.talk = false;
-  a.talkAt = a.speakUntil = 0;
   if (a.want[1] === 'talk') a.want[1] = '';
   a.sq.s -= 0.4;
   a.eyeOv = 'y';
@@ -326,7 +316,7 @@ const loadImage = async (url) => {
   return img;
 };
 
-export async function create(canvas, { assets, layout, recipe, quality, signal }) {
+export async function create(canvas, { assets, layout, recipe, quality, signal, paused = false, onError }) {
   const g = canvas.getContext('2d');
   if (!g) throw new Error('Character preview needs Canvas 2D.');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -338,10 +328,22 @@ export async function create(canvas, { assets, layout, recipe, quality, signal }
   if (!animate) {
     await still();
     const noop = () => {};
-    return { setState: noop, speak: noop, hush: noop, lookAt: noop, nod: noop, brows: noop, destroy: noop };
+    return {
+      setState: noop,
+      inhale: noop,
+      speak: noop,
+      hush: noop,
+      lookAt: noop,
+      glance: noop,
+      nod: noop,
+      brows: noop,
+      pause: noop,
+      destroy: noop,
+    };
   }
 
-  const [img, room] = await Promise.all([loadImage(assets.sheet), loadImage(assets.room)]);
+  const img = await loadImage(assets.sheet);
+  const room = await loadImage(assets.room);
   const a = {
     g,
     P: { ...layout, img, room },
@@ -384,11 +386,19 @@ export async function create(canvas, { assets, layout, recipe, quality, signal }
       last = null;
     }
   };
+  const destroy = () => {
+    stop();
+    motion.removeEventListener('change', onMotion);
+  };
+  a.fail = () => {
+    destroy();
+    onError?.();
+  };
   const onMotion = () => {
     if (motion.matches) {
       stop();
       drawStill(g, layout, img, room);
-    } else if (!signal?.aborted) {
+    } else if (!paused && !signal?.aborted) {
       if (!players.size) document.addEventListener('visibilitychange', visibility);
       a.last = a.next = now;
       players.add(a);
@@ -402,17 +412,29 @@ export async function create(canvas, { assets, layout, recipe, quality, signal }
   }
   return {
     setState: (state) => setState(a, state),
-    speak: (text) => {
+    inhale: () => {
       a.brow.s += 5;
       a.sq.s += 0.7;
       a.py.s += 9;
-      a.talkAt = now + 330;
-      a.speakUntil = now + 700 + text.length * 55;
+    },
+    speak: () => {
+      a.talk = true;
+      a.nod = now || 1;
+      a.eyeT = 0;
+      if (a.base !== 'needs' && a.base !== 'working') a.want[1] = 'talk';
     },
     hush: () => hush(a),
     lookAt: (x = 0, y = 0) => {
       a.target = x || y ? [x, y] : null;
+      a.lookUntil = 0;
       a.yaw.t = Math.max(-1, Math.min(1, x)) * 0.34;
+    },
+    glance: () => {
+      if (a.target) return;
+      a.yaw.t = (Math.random() < 0.5 ? -1 : 1) * 0.26;
+      a.lookUntil = now + 1500;
+      a.eyeOv = a.yaw.t < 0 ? 'l' : 'r';
+      a.eyeT = a.lookUntil;
     },
     nod: () => {
       a.nod = now || 1;
@@ -420,9 +442,11 @@ export async function create(canvas, { assets, layout, recipe, quality, signal }
     brows: () => {
       a.brow.s += 8;
     },
-    destroy: () => {
-      stop();
-      motion.removeEventListener('change', onMotion);
+    pause: (value) => {
+      paused = value;
+      if (paused) stop();
+      else onMotion();
     },
+    destroy,
   };
 }

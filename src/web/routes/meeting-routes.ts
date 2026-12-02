@@ -11,7 +11,8 @@
  * - POST /api/meetings/:mid/invite | remove           { agentId } (user)
  * - POST /api/meetings/:mid/share                     { agentId? } (user; none clears the stage)
  * - POST /api/meetings/:mid/next                      { agentId } (user; who speaks next this round)
- * - POST /api/meetings/:mid/mode                      { mode } (user; from the next round)
+ * - POST /api/meetings/:mid/react                     { emoji } (user; transient)
+ * - POST /api/meetings/:mid/mode                       { mode } (user; from the next round)
  * - POST /api/agents/self/meeting/say                 { text?, pass?, summary? } (agent)
  * - POST /api/agents/self/meeting/next                { agentId } (moderator)
  * - POST /api/agents/self/meeting/end                 { summary, decisions? } (moderator)
@@ -21,13 +22,17 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { AGENT_ID_PATTERN, AgentStoreError } from '../../agents/agent-store.js';
-import { MEETING_MODES, getMeeting, listMeetings } from '../../agents/meeting-store.js';
+import { MEETING_ID_PATTERN, MEETING_MODES, getMeeting, listMeetings } from '../../agents/meeting-store.js';
 import { ORG_ROOT } from '../../agents/org-store.js';
 import { getWorkspace } from '../../agents/workspace-store.js';
+import { ApiErrorCode, createErrorResponse } from '../../types/api.js';
+import { StaleExpirationMap } from '../../utils/stale-expiration-map.js';
 import type { MeetingService } from '../meeting-service.js';
 import { agentErrorReply, agentGate } from './agent-routes.js';
 import { asker, humanOnly } from './agent-org-routes.js';
 
+const ReactionSchema = z.object({ emoji: z.enum(['👍', '👏', '❤️', '😂', '🎉', '👀']) }).strict();
+const ReactionParams = z.object({ mid: z.string().regex(MEETING_ID_PATTERN) });
 const agentIdSchema = z.string().regex(AGENT_ID_PATTERN);
 const InstructSchema = z.object({ text: z.string().trim().min(1).max(4000), to: agentIdSchema.optional() }).strict();
 const WhoSchema = z.object({ agentId: agentIdSchema }).strict();
@@ -43,7 +48,11 @@ const EndSchema = z
   .object({ summary: z.string().trim().min(1).max(8000), decisions: z.array(z.string().max(1000)).max(30).optional() })
   .strict();
 
-export function registerMeetingRoutes(app: FastifyInstance, meetings: MeetingService): void {
+export function registerMeetingRoutes(
+  app: FastifyInstance,
+  meetings: MeetingService,
+  broadcastReaction: (reaction: { mid: string; emoji: string }) => void
+): void {
   type W = { Params: { id: string } };
   type M = { Params: { mid: string; action?: string } };
 
@@ -93,6 +102,32 @@ export function registerMeetingRoutes(app: FastifyInstance, meetings: MeetingSer
       return m;
     })
   );
+
+  const reactions = new StaleExpirationMap<string, true>({ ttlMs: 1000, refreshOnGet: false });
+  app.addHook('onClose', async () => reactions.dispose());
+
+  app.post<M>('/api/meetings/:mid/react', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      humanOnly(req, 'reacts in meetings');
+      const { mid } = ReactionParams.parse(req.params);
+      const { emoji } = ReactionSchema.parse(req.body);
+      const m = await getMeeting(mid);
+      if (!m) throw new AgentStoreError('Meeting not found', 'not_found');
+      if (m.state === 'ended') throw new AgentStoreError('Meeting has ended', 'conflict');
+      if (reactions.has(req.ip)) {
+        return reply
+          .code(429)
+          .header('Retry-After', '1')
+          .send(createErrorResponse(ApiErrorCode.RATE_LIMITED, 'Wait a second before reacting again.'));
+      }
+      reactions.set(req.ip, true);
+      broadcastReaction({ mid, emoji });
+      return { success: true, data: { emoji } };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
 
   app.post<M>(
     '/api/meetings/:mid/:action',

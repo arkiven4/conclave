@@ -5,12 +5,14 @@
  * or privately to one agent) and the controls. Live via SSE `agent:meeting`. Also the new-meeting
  * dialog opened from a channel. Everything an agent wrote renders as text.
  */
-import { html, useEffect, useRef, useState } from './vendor/htm-preact-standalone-3.1.1.js';
+import { html, useEffect, useLayoutEffect, useRef, useState } from './vendor/htm-preact-standalone-3.1.1.js';
 import { api, errorText } from './api.js';
 import { subscribe } from './events.js';
 import { BASE, link, navigate } from './router.js';
 import { agentAvatar } from './workspaces.js';
-import { meetingDefaults } from './pages.js';
+import { APPEARANCE_KEY, appearance, meetingDefaults, useReducedMotion } from './pages.js';
+import { BREATH_MS, SETTLE_MS, enqueueSpeech, stepSpotlight, tileState, urgencyOrder } from './meeting-logic.js';
+import { CharacterTile, confetti, useTileVisibility } from './meeting-motion.js';
 
 const enc = encodeURIComponent;
 export const MODES = [
@@ -26,6 +28,24 @@ export const MODES = [
 // Office photos shipped in public/backgrounds (CREDITS.md there); an agent gets one by its id.
 const BACKGROUNDS = Array.from({ length: 10 }, (_, i) => `backgrounds/office-${String(i + 1).padStart(2, '0')}.webp`);
 const newer = (next) => (cur) => (cur && cur.id === next.id && cur.updatedAt > next.updatedAt ? cur : next);
+
+const REACTIONS = [
+  ['👍', 'Thumbs up'],
+  ['👏', 'Applause'],
+  ['❤️', 'Love'],
+  ['😂', 'Laugh'],
+  ['🎉', 'Celebrate'],
+  ['👀', 'Watching'],
+];
+
+const SHORTCUTS = [
+  ['Space', 'Pause or resume'],
+  ['T', 'Toggle transcript'],
+  ['L', 'Toggle agents list'],
+  ['G', 'Switch gallery and focus'],
+  ['J / K', 'Spotlight next or previous agent'],
+  ['?', 'Show shortcuts'],
+];
 
 const STATE_LABEL = {
   draft: 'Not started',
@@ -156,6 +176,7 @@ const ICON = {
   end: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
   term: 'M4 17l6-6-6-6M12 19h8',
   note: 'M2 6h20v12H2zM22 6l-10 7L2 6',
+  pin: 'M16 4l4 4-4 3v5l-3 3-4-4-5 5m5-5-4-4 3-3h5z',
   people:
     'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
 };
@@ -193,61 +214,119 @@ export function tileBackground(url) {
   return `linear-gradient(180deg, rgba(21,57,63,.25) 0%, rgba(21,57,63,.55) 55%, rgba(21,57,63,.92) 100%), url(${url})`;
 }
 
-function Tile({ a, agents, m, live, approval, onStage, onNote }) {
+function Tile({
+  a,
+  agents,
+  m,
+  live,
+  state,
+  onStage,
+  onNote,
+  onPin,
+  pinned,
+  spotlight,
+  tiles,
+  quality,
+  motion,
+  speech,
+  speaker,
+  leaving,
+  glance,
+  layout,
+}) {
   const ag = agents.get(a) ?? { id: a, name: a };
-  const speaking = m.waiting.includes(a) && (m.state === 'running' || m.state === 'closing');
-  const last = [...m.turns].reverse().find((t) => t.by === a && t.round === m.round);
+  const { mood, label, pose, thought } = state;
   const ended = m.state === 'ended';
-  const status = approval
-    ? 'Needs approval'
-    : !live
-      ? 'Offline'
-      : speaking
-        ? 'Speaking'
-        : last?.skipped
-          ? `Skipped (${last.skipped})`
-          : last?.pass
-            ? 'Passed'
-            : live.working
-              ? 'Working'
-              : live.sessionId
-                ? 'Idle'
-                : 'Not started';
-  const mood = ended
-    ? 'rest'
-    : approval
-      ? 'needs'
-      : !live
-        ? 'offline'
-        : speaking
-          ? 'speaking'
-          : live.working
-            ? 'working'
-            : live.sessionId
-              ? 'idle'
-              : 'rest';
+  const tile = useRef(null);
+  const visible = useTileVisibility(tile);
+  useLayoutEffect(() => {
+    const element = tile.current;
+    tiles.current.set(a, element);
+    return () => tiles.current.delete(a);
+  }, [a]);
+  const talking = speech?.by === a && speech.phase === 'line';
+  const isCharacter = /^character:[a-f0-9]{64}$/.test(ag.avatar ?? '');
+  const [shownThought, setShownThought] = useState(false);
+  useEffect(() => {
+    if (!thought || !visible || leaving) return;
+    setShownThought(true);
+    const timer = setTimeout(() => setShownThought(false), 2600);
+    return () => clearTimeout(timer);
+  }, [mood, visible, leaving]);
   const bg = ag.background
     ? `backgrounds/${ag.background}.webp`
     : BACKGROUNDS[[...ag.id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 0) % BACKGROUNDS.length];
   const onStageNow = m.shared === a;
   return html`<li
-    class=${'tile mood-' + mood + (speaking ? ' speaking' : '') + (onStageNow ? ' shared' : '')}
+    ref=${tile}
+    class=${'tile mood-' +
+    mood +
+    (spotlight ? ' spotlight' : '') +
+    (talking ? ' speaking' : '') +
+    (onStageNow ? ' shared' : '') +
+    (leaving ? ' leaving' : '') +
+    (!visible ? ' call-offscreen' : '')}
     style=${{ backgroundImage: tileBackground(BASE + bg) }}
+    onClick=${(e) => {
+      if (!leaving && !e.target.closest('button')) onPin(a);
+    }}
+    inert=${leaving || undefined}
   >
     <span class="tile-host"
       >${[ag.preferredCli, !ag.host || ag.host === 'local' ? 'this computer' : ag.host]
         .filter(Boolean)
         .join(' · ')}</span
     >
-    <${AnimatedAvatar} src=${agentAvatar(ag)} mood=${mood} size=${96} />
-    <span class="tile-doing">${last?.text ? last.text.slice(0, 90) : ag.role || ''}</span>
+    ${isCharacter
+      ? html`<${CharacterTile}
+          key=${ag.avatar}
+          agent=${ag}
+          visible=${visible}
+          leaving=${leaving}
+          quality=${quality}
+          pose=${pose}
+          speech=${speech}
+          speaker=${speaker}
+          tiles=${tiles}
+          motion=${motion}
+          glance=${glance}
+          layout=${layout}
+        />`
+      : html`<${AnimatedAvatar}
+          src=${agentAvatar(ag)}
+          mood=${talking ? 'speaking' : mood === 'speaking' ? 'idle' : mood}
+        />`}
+    ${leaving
+      ? html`<span class="call-bubble">Goodbye</span><span class="call-particles" aria-hidden="true"></span>`
+      : talking
+        ? html`<span class="call-bubble" aria-hidden="true">${speech.text}</span>`
+        : ag.role && html`<span class="tile-doing">${ag.role}</span>`}
+    ${thought &&
+    (shownThought || mood === 'waiting') &&
+    visible &&
+    !leaving &&
+    html`<span
+      class=${mood === 'waiting' && !shownThought ? 'call-thought call-wait' : 'call-thought'}
+      key=${mood}
+      aria-hidden="true"
+      >${thought}</span
+    >`}
     <span class="tile-bar">
       <span class="name">${ag.name}</span>
       ${m.moderator === a && html`<span class="badge">moderator</span>`}
       <span class="spacer"></span>
-      ${!ended && html`<span class=${'tile-state st-' + status.split(' ')[0].toLowerCase()}>${status}</span>`}
+      <span class=${'tile-state st-' + mood}>${leaving ? 'Leaving' : label}</span>
     </span>
     <span class="tile-btns">
+      <button
+        class="tbtn"
+        aria-label=${'Spotlight ' + ag.name}
+        title="Spotlight for 25 seconds"
+        aria-pressed=${pinned}
+        onClick=${() => onPin(a)}
+      >
+        <${Icon} d=${ICON.pin} size=${16} />
+      </button>
       <button
         class="tbtn"
         disabled=${!live?.sessionId}
@@ -296,14 +375,40 @@ export function MeetingPage({ id, mid }) {
   const [invite, setInvite] = useState('');
   const [tab, setTab] = useState('Chat');
   const [panel, setPanel] = useState(() => window.innerWidth > 900);
+  const [focus, setFocus] = useState(false);
+  const [list, setList] = useState(() => window.innerWidth > 760);
+  const [pin, setPin] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [reaction, setReaction] = useState(null);
+  const [glance, setGlance] = useState(null);
+  const [exit, setExit] = useState('');
+  const [celebration, setCelebration] = useState(false);
+  const [departures, setDepartures] = useState([]);
+  const [queued, setQueued] = useState([]);
+  const [speech, setSpeech] = useState(null);
+  const [pageVisible, setPageVisible] = useState(() => !document.hidden);
+  const [quality, setQuality] = useState(() => appearance().characterQuality);
+  const reduced = useReducedMotion();
+  const motion = !reduced && pageVisible;
+  const tiles = useRef(new Map());
+  const positions = useRef(new Map());
+  const previous = useRef(null);
+  const help = useRef(null);
+  const flight = useRef(null);
+  const confettiCanvas = useRef(null);
+  const subtitle = useRef(null);
+  const pinControl = useRef(null);
+  const header = useRef(null);
   const [asking, setAsking] = useState(new Set()); // session ids with an approval waiting
   useEffect(() => {
     const load = () =>
-      api('api/approvals').then(
-        (r) =>
-          r.ok &&
-          setAsking(new Set((r.json.data.approvals ?? []).filter((x) => x.kind !== 'idle').map((x) => x.sessionId)))
-      );
+      api('api/approvals')
+        .then(
+          (r) =>
+            r.ok &&
+            setAsking(new Set((r.json.data.approvals ?? []).filter((x) => x.kind !== 'idle').map((x) => x.sessionId)))
+        )
+        .catch(() => {});
     load();
     const t = setInterval(load, 5000);
     return () => clearInterval(t);
@@ -314,16 +419,21 @@ export function MeetingPage({ id, mid }) {
   const [shareWho, setShareWho] = useState('');
 
   useEffect(() => {
-    Promise.all([api(`api/meetings/${enc(mid)}`), api(`api/workspaces/${enc(id)}`), api('api/agents')]).then(
-      ([r, w, a]) => {
+    Promise.all([api(`api/meetings/${enc(mid)}`), api(`api/workspaces/${enc(id)}`), api('api/agents')])
+      .then(([r, w, a]) => {
         if (!r.ok) return setErr(errorText(r, 'Meeting not found.'));
         setM(newer(r.json.data));
         if (w.ok) setWs(w.json.data);
         const list = a.ok ? (Array.isArray(a.json) ? a.json : (a.json.data ?? [])) : [];
         setAgents(new Map(list.map((x) => [x.id, x])));
-      }
-    );
-    return subscribe('agent:meeting', ({ meeting }) => meeting.id === mid && setM(newer(meeting)));
+      })
+      .catch(() => setErr('Could not reach the meeting.'));
+    const offMeeting = subscribe('agent:meeting', ({ meeting }) => meeting.id === mid && setM(newer(meeting)));
+    const offReaction = subscribe('agent:meetingReaction', (event) => event.mid === mid && setReaction(event));
+    return () => {
+      offMeeting();
+      offReaction();
+    };
   }, [mid]);
 
   const who = m?.participants.join(',');
@@ -335,7 +445,9 @@ export function MeetingPage({ id, mid }) {
         m.participants.map((a) =>
           api(`api/workspaces/${enc(id)}/agents/${enc(a)}/session`).then((r) => [a, r.ok ? r.json.data : null])
         )
-      ).then((pairs) => !stop && setLive(Object.fromEntries(pairs)));
+      )
+        .then((pairs) => !stop && setLive(Object.fromEntries(pairs)))
+        .catch(() => {});
     load();
     const t = setInterval(load, 4000);
     return () => {
@@ -349,19 +461,283 @@ export function MeetingPage({ id, mid }) {
     if (el) el.scrollTop = el.scrollHeight;
   }, [m?.turns.length]);
 
+  useEffect(() => {
+    const visibility = () => setPageVisible(!document.hidden);
+    const storage = (event) => {
+      if (event.key === APPEARANCE_KEY || event.key === null) setQuality(appearance().characterQuality);
+    };
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('storage', storage);
+    return () => {
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('storage', storage);
+    };
+  }, []);
+  useEffect(() => {
+    if (!pin) return;
+    const timer = setTimeout(() => setPin(null), 25000);
+    return () => clearTimeout(timer);
+  }, [pin]);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  useEffect(() => {
+    if (!reaction) return;
+    const timer = setTimeout(() => setReaction(null), 2600);
+    return () => clearTimeout(timer);
+  }, [reaction]);
+  useEffect(() => {
+    if (!departures.length) return;
+    const timer = setTimeout(() => setDepartures([]), motion ? 2700 : 0);
+    return () => clearTimeout(timer);
+  }, [departures, motion]);
+  useLayoutEffect(() => {
+    if (!m) return;
+    const old = previous.current;
+    previous.current = m;
+    if (!old) return;
+    const gone = old.participants.filter((a) => !m.participants.includes(a));
+    if (gone.length) {
+      if (motion) setDepartures((cur) => [...new Set([...cur, ...gone])]);
+      setToast({ text: gone.map((a) => agents.get(a)?.name ?? a).join(', ') + ' left the meeting.' });
+    }
+    if (old.state !== 'ended' && m.state === 'ended') {
+      setExit('pending');
+      setToast({ text: 'The meeting has ended.' });
+      if (m.decisions.length && motion) setCelebration(true);
+    }
+    const fresh = m.turns.slice(old.turns.length);
+    if (fresh.length) setQueued((q) => enqueueSpeech(q, fresh, m.participants));
+  }, [m]);
+  useEffect(() => {
+    if (!celebration) return;
+    if (!motion) {
+      setCelebration(false);
+      return;
+    }
+    const stop = confetti(confettiCanvas.current);
+    const timer = setTimeout(() => setCelebration(false), 1800);
+    return () => {
+      clearTimeout(timer);
+      stop?.();
+    };
+  }, [celebration, motion]);
+
+  const line = queued[0];
+  useEffect(() => {
+    if (!exit || exit === 'closed' || line) return;
+    if (!motion) {
+      setExit('closed');
+      return;
+    }
+    const timer = setTimeout(
+      () => {
+        setExit(exit === 'pending' ? 'leaving' : 'closed');
+      },
+      exit === 'pending' ? 2600 : 2700
+    );
+    return () => clearTimeout(timer);
+  }, [exit, line, motion]);
+
+  const inRoom = m?.participants.includes(line?.by);
+  useEffect(() => {
+    if (!line || !pageVisible) {
+      setSpeech(null);
+      return;
+    }
+    const next = () => setQueued((q) => q.slice(1));
+    if (!inRoom) {
+      next();
+      return;
+    }
+    let timer;
+    const show = () => {
+      setSpeech({ ...line, phase: 'line' });
+      timer = setTimeout(() => {
+        setSpeech(null);
+        if (line.settle && motion) timer = setTimeout(next, SETTLE_MS);
+        else next();
+      }, line.ms);
+    };
+    if (line.breath && motion) {
+      setSpeech({ ...line, phase: 'breath' });
+      timer = setTimeout(show, BREATH_MS);
+    } else show();
+    return () => clearTimeout(timer);
+  }, [line, inRoom, pageVisible, motion]);
+
+  const speaker =
+    (inRoom && speech?.by) || (m && (m.state === 'running' || m.state === 'closing') && m.waiting[0]) || '';
+  const pinned = m?.participants.includes(pin?.id) ? pin.id : '';
+  const spotlight = pinned || speaker || (focus && m?.participants[0]) || '';
+  const leavingIds =
+    motion && m
+      ? [...new Set([...departures, ...(previous.current?.participants ?? [])])].filter(
+          (a) => !m.participants.includes(a)
+        )
+      : [];
+  const order = m && exit !== 'closed' ? [...m.participants, ...leavingIds] : [];
+  if (spotlight) {
+    const i = order.indexOf(spotlight);
+    if (i > 0) order.unshift(...order.splice(i, 1));
+  }
+  useEffect(() => {
+    if (!motion || speaker || !m || m.state === 'ended') return;
+    const timer = setInterval(() => {
+      const idle = [...tiles.current].filter(
+        ([, el]) => el.matches('.mood-idle:not(.call-offscreen)') && el.querySelector('canvas:not([hidden])')
+      );
+      if (idle.length) setGlance({ id: idle[Math.floor(Math.random() * idle.length)][0] });
+    }, 9000);
+    return () => clearInterval(timer);
+  }, [speaker, motion, m?.state]);
+
+  const layout = JSON.stringify([order, spotlight, focus, panel, list, !!m?.shared, leavingIds]);
+  useLayoutEffect(() => {
+    const prior = positions.current;
+    positions.current = new Map();
+    const animations = [];
+    for (const [a, el] of tiles.current) {
+      const rect = el.getBoundingClientRect();
+      positions.current.set(a, rect);
+      if (!motion || !el.animate || el.classList.contains('leaving')) continue;
+      const old = prior.get(a);
+      if (!old) {
+        animations.push(
+          el.animate(
+            [
+              { opacity: 0, scale: '.92' },
+              { opacity: 1, scale: '1' },
+            ],
+            350
+          )
+        );
+        continue;
+      }
+      const dx = old.left - rect.left;
+      const dy = old.top - rect.top;
+      const sx = rect.width ? old.width / rect.width : 1;
+      const sy = rect.height ? old.height / rect.height : 1;
+      if (dx || dy || sx !== 1 || sy !== 1) {
+        animations.push(
+          el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` }, { transform: 'none' }], {
+            duration: 340,
+            easing: 'ease-out',
+          })
+        );
+      }
+    }
+    return () => animations.forEach((animation) => animation.cancel());
+  }, [layout, motion]);
+  useLayoutEffect(() => {
+    pinControl.current?.focus({ preventScroll: true });
+    pinControl.current = null;
+  }, [pin]);
+
+  const lastTurn = m?.turns.at(-1);
+  const humanFlight = lastTurn?.by === 'human' ? m.turns.length : 0;
+  const agentFlight = speech?.breath && speech.phase === 'line' ? speech : null;
+  const lastHumanFlight = useRef(undefined);
+  const didMountFlight = useRef(false);
+  const flightFrom = agentFlight?.by;
+  const flightTo = m?.waiting.find((a) => a !== flightFrom) ?? m?.queue.find((a) => a !== flightFrom);
+  useLayoutEffect(() => {
+    const human = didMountFlight.current && humanFlight && humanFlight !== lastHumanFlight.current;
+    lastHumanFlight.current = humanFlight;
+    didMountFlight.current ||= !!m;
+    if ((!human && !flightFrom) || !motion || !flight.current?.animate) return;
+    const from = (human ? header.current : tiles.current.get(flightFrom))?.getBoundingClientRect();
+    const to = (tiles.current.get(flightTo) ?? subtitle.current)?.getBoundingClientRect();
+    if (!from || !to) return;
+    const animation = flight.current.animate(
+      [
+        { opacity: 1, transform: `translate(${from.left + from.width / 2}px, ${from.top + from.height / 2}px)` },
+        { opacity: 0, transform: `translate(${to.left + to.width / 2}px, ${to.top + to.height / 2}px)` },
+      ],
+      { duration: 900, easing: 'ease-in-out' }
+    );
+    return () => animation.cancel();
+  }, [agentFlight, humanFlight, motion]);
+
+  const act = async (action, body) => {
+    setErr('');
+    try {
+      const r = await api(`api/meetings/${enc(mid)}/${action}`, { method: 'POST', body: body ?? {} });
+      if (!r.ok)
+        setErr(
+          action === 'react' ? r.json?.error || 'Could not send the reaction.' : errorText(r, 'That did not work.')
+        );
+      else if (action !== 'react') setM(newer(r.json.data));
+      return r;
+    } catch {
+      setErr('Could not reach the meeting.');
+      return { ok: false };
+    }
+  };
+  const select = (a) => {
+    if (document.activeElement?.closest('.tile, .meet-agents')) pinControl.current = document.activeElement;
+    setPin({ id: a });
+  };
+  const toggleTranscript = () => {
+    if (panel && tab === 'Transcript') setPanel(false);
+    else {
+      setTab('Transcript');
+      setPanel(true);
+    }
+  };
+  const states = Object.fromEntries(
+    (m ? [...m.participants, ...leavingIds] : []).map((a) => [
+      a,
+      tileState(m, a, live[a], asking.has(live[a]?.sessionId), inRoom ? speech?.by : null),
+    ])
+  );
+  const urgent = m ? urgencyOrder(m.participants, states) : [];
+
+  const onKey = (e) => {
+    const target = e.target;
+    if (
+      e.defaultPrevented ||
+      e.isComposing ||
+      e.repeat ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      (e.shiftKey && e.key !== '?') ||
+      help.current?.open ||
+      target.isContentEditable ||
+      target.closest?.('input, textarea, select, [role="textbox"]')
+    )
+      return;
+    const key = e.key.toLowerCase();
+    if (exit === 'closed' && (key === 'j' || key === 'k')) return;
+    if (key === ' ') {
+      if (target.closest?.('button, summary, [role="button"]') || !['running', 'paused'].includes(m.state)) return;
+      void act(m.state === 'running' ? 'pause' : 'resume');
+    } else if (key === 't') toggleTranscript();
+    else if (key === 'l') setList(!list);
+    else if (key === 'g') setFocus(!focus);
+    else if (key === '?') help.current?.showModal();
+    else if ((key === 'j' || key === 'k') && urgent.length) {
+      select(stepSpotlight(urgent, spotlight, key === 'j' ? 1 : -1));
+    } else return;
+    e.preventDefault();
+  };
+  const keyHandler = useRef(null);
+  keyHandler.current = m ? onKey : null;
+  useEffect(() => {
+    const key = (e) => keyHandler.current?.(e);
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, []);
+
   if (!m)
     return html`<main class="page">
       ${err ? html`<p class="error" role="alert">${err}</p>` : html`<p class="lead">Loading…</p>`}
     </main>`;
 
   const name = (a) => (a === 'human' ? 'You' : (agents.get(a)?.name ?? a));
-  const act = async (action, body) => {
-    setErr('');
-    const r = await api(`api/meetings/${enc(mid)}/${action}`, { method: 'POST', body: body ?? {} });
-    if (!r.ok) setErr(errorText(r, 'That did not work.'));
-    else setM(newer(r.json.data));
-    return r;
-  };
   const stage = m.shared && live[m.shared]?.sessionId;
   const modeLabel = MODES.find(([v]) => v === m.mode)?.[1] ?? m.mode;
   const others = (ws?.agents ?? []).filter((a) => !m.participants.includes(a));
@@ -381,8 +757,8 @@ export function MeetingPage({ id, mid }) {
   };
   const sideTabs = ['Chat', 'Transcript', `Decisions${m.decisions.length ? ` (${m.decisions.length})` : ''}`];
 
-  return html`<div class=${'meeting' + (panel ? ' with-panel' : '')}>
-    <header class="meet-head">
+  return html`<div class=${'meeting' + (panel ? ' with-panel' : '') + (!pageVisible ? ' call-hidden' : '')}>
+    <header class="meet-head" ref=${header}>
       <span class=${'meet-dot mstate-' + m.state} aria-hidden="true"></span>
       <div class="meet-title">
         <h1 id="mt-title">${m.topic}</h1>
@@ -419,7 +795,29 @@ export function MeetingPage({ id, mid }) {
     ${ended && m.endedReason && html`<p class="meta meet-note">Ended: ${m.endedReason}.</p>`}
 
     <div class="meet-body">
+      ${list &&
+      html`<aside class="meet-agents" aria-labelledby="call-agents-title">
+        <h2 id="call-agents-title">Agents</h2>
+        <ol>
+          ${urgent.map(
+            (a) =>
+              html`<li key=${a}>
+                <button
+                  class="btn small"
+                  onClick=${() => select(a)}
+                  aria-pressed=${pinned === a}
+                  disabled=${exit === 'closed'}
+                >
+                  <strong>${name(a)}</strong><span class="meta">${states[a].label}</span>
+                </button>
+              </li>`
+          )}
+        </ol>
+      </aside>`}
       <section class="meet-main" aria-labelledby="mt-title">
+        <div class="call-subtitle" ref=${subtitle} aria-live=${panel && tab === 'Chat' ? 'off' : 'polite'}>
+          ${inRoom && speech?.phase === 'line' && html`<strong>${name(speech.by)}</strong> ${speech.text}`}
+        </div>
         ${stage &&
         html`<div class="stage">
           <div class="stage-head">
@@ -452,11 +850,21 @@ export function MeetingPage({ id, mid }) {
             <span class="meta">This is ${name(m.shared)}'s real session, not a copy.</span>
           </div>
         </div>`}
+        ${exit === 'closed' &&
+        html`<div class="pg-box">
+          <h2>The meeting has ended.</h2>
+          ${m.summary && html`<p>${m.summary}</p>`}
+          ${m.decisions.length > 0 &&
+          html`<ul>
+            ${m.decisions.map((d, i) => html`<li key=${i}>${d}</li>`)}
+          </ul>`}
+        </div>`}
         <ul
-          class=${'gallery' + (stage ? ' small' : '') + ` n${Math.min(m.participants.length, 5)}`}
+          class=${'gallery' + (stage ? ' small' : focus ? ' call-focus' : '') + ` n${Math.min(order.length, 5)}`}
+          style=${{ '--call-tiles': Math.max(1, order.length - 1) }}
           aria-label="Participants"
         >
-          ${m.participants.map(
+          ${order.map(
             (a) =>
               html`<${Tile}
                 key=${a}
@@ -464,7 +872,18 @@ export function MeetingPage({ id, mid }) {
                 m=${m}
                 agents=${agents}
                 live=${live[a]}
-                approval=${!!live[a]?.sessionId && asking.has(live[a].sessionId)}
+                state=${states[a]}
+                tiles=${tiles}
+                pinned=${pinned === a}
+                spotlight=${spotlight === a}
+                onPin=${select}
+                quality=${reduced ? 'avatar' : quality}
+                motion=${motion}
+                speech=${inRoom ? speech : null}
+                speaker=${speaker}
+                leaving=${exit === 'leaving' || leavingIds.includes(a)}
+                glance=${glance}
+                layout=${layout}
                 onStage=${(x) => act('share', x ? { agentId: x } : {})}
                 onNote=${(x) => {
                   setTo(x);
@@ -595,6 +1014,62 @@ export function MeetingPage({ id, mid }) {
       </aside>`}
     </div>
 
+    <div class="call-tools">
+      ${!ended &&
+      html`<div role="group" class="call-reactions" aria-label="Reactions">
+        ${REACTIONS.map(
+          ([emoji, label]) =>
+            html`<button
+              class="btn small"
+              key=${emoji}
+              aria-label=${label}
+              title=${label}
+              onClick=${() => act('react', { emoji })}
+            >
+              ${emoji}
+            </button>`
+        )}
+      </div>`}
+      <div role="group" class="call-view" aria-label="Room view">
+        <button class="btn small" aria-pressed=${list} onClick=${() => setList(!list)}>Agents</button>
+        <button class="btn small" aria-pressed=${focus} onClick=${() => setFocus(!focus)}>Focus</button>
+        <button class="btn small" aria-pressed=${panel && tab === 'Transcript'} onClick=${toggleTranscript}>
+          Transcript
+        </button>
+        <button
+          class="btn small"
+          aria-label="Keyboard shortcuts"
+          title="Keyboard shortcuts"
+          onClick=${() => help.current?.showModal()}
+        >
+          ?
+        </button>
+      </div>
+    </div>
+    <div class="call-notices" role="status">
+      ${toast && html`<span>${toast.text}</span>`}
+      ${reaction &&
+      html`<span key=${reaction} class="call-reaction">
+        <span class="sr-only">${REACTIONS.find(([e]) => e === reaction.emoji)?.[1]}</span>
+        <span aria-hidden="true">${reaction.emoji}</span></span
+      >`}
+    </div>
+    <span class="call-flight" ref=${flight} aria-hidden="true"><${Icon} d=${ICON.note} size=${18} /></span>
+    ${celebration &&
+    html`<canvas ref=${confettiCanvas} class="call-confetti" width="420" height="260" aria-hidden="true"></canvas>`}
+    <dialog ref=${help} class="dialog" aria-labelledby="call-help-title">
+      <form method="dialog">
+        <h2 id="call-help-title">Meeting shortcuts</h2>
+        <dl class="call-shortcuts">
+          ${SHORTCUTS.map(
+            ([key, action]) =>
+              html`<dt key=${key}><kbd>${key}</kbd></dt>
+                <dd>${action}</dd>`
+          )}
+        </dl>
+        <button class="btn">Close</button>
+      </form>
+    </dialog>
     <footer class="meet-bar" aria-label="Meeting controls">
       <div class="meet-bar-mid">
         ${m.state === 'draft' &&

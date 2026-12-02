@@ -1854,7 +1854,7 @@ export function appearance() {
   }
 }
 
-function useReducedMotion() {
+export function useReducedMotion() {
   const query = '(prefers-reduced-motion: reduce)';
   const [reduced, setReduced] = useState(() => matchMedia(query).matches);
   useEffect(() => {

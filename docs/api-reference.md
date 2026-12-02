@@ -180,6 +180,14 @@ See [Cron Jobs](wiki/Cron-Jobs.md) for the UI, scheduling, and prompt-file rules
 See the [complete cron guide](cron-guide.md) for the `cron:runCreated` and
 `cron:runUpdated` SSE events.
 
+## Meeting reactions
+
+`POST /api/meetings/:mid/react` accepts `{ emoji }`. Choose from 👍, 👏, ❤️, 😂, 🎉, or 👀.
+The route is for human users and requires admin access in multi-user mode. It returns
+`{ success: true, data: { emoji } }` and emits `agent:meetingReaction` with `{ mid, emoji }`.
+Reactions are transient. A second reaction from the same IP within one second returns
+`429 RATE_LIMITED`. A reaction to an ended meeting returns `409 CONFLICT`.
+
 ## Agent characters
 
 These endpoints use the same access rules as agent profiles. In multi-user mode
