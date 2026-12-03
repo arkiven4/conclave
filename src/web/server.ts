@@ -216,6 +216,7 @@ import { SseEvent } from './sse-events.js';
 import { getAuthUser, MAX_ROUTE_PARAM_LENGTH, requireAdmin } from './route-helpers.js';
 import { mutateSettingsFile } from './settings-writer.js';
 import { migrateAgentSkillDefault } from './agent-skill-default-migration.js';
+import { sealStoredHostKeys } from '../custom-model-hosts-writer.js';
 import { getLatestPlanUsage, setLatestCodexPlanUsage, setLatestCopilotPlanUsage } from './plan-usage-latest.js';
 import { telemetrySignature } from '../usage-telemetry.js';
 import { readCodexPlanUsage, resolveCodexBinaryPath } from '../utils/codex-cli-resolver.js';
@@ -4032,6 +4033,12 @@ export class WebServer extends EventEmitter {
     // settings (2 s cache) and before listen, so no session create can see the old value.
     if (!this.testMode && (await migrateAgentSkillDefault()) === 'switched-on') {
       this._settingsCache = null;
+    }
+    // Model endpoint API keys written before they were encrypted are sealed once (src/secret-box.ts).
+    if (!this.testMode) {
+      await sealStoredHostKeys()
+        .then((n) => n && console.log(`[custom-model] encrypted ${n} stored API key(s)`))
+        .catch((err) => console.warn(`[custom-model] could not encrypt stored API keys: ${getErrorMessage(err)}`));
     }
 
     // Restore mux sessions BEFORE accepting connections

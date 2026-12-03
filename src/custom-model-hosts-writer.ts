@@ -29,7 +29,8 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { getDataDir } from './config/instance.js';
-import { customModelHostsPath, type CustomModelHost } from './custom-model-hosts.js';
+import { customModelHostsPath, openHostKeys, sealHostKeys, type CustomModelHost } from './custom-model-hosts.js';
+import { isSealed } from './secret-box.js';
 import { ApiErrorCode, createErrorResponse, getErrorMessage, type ApiResponse } from './types.js';
 
 /** A write refused because the existing `custom-model-hosts.json` must not be overwritten. The message is user-facing. */
@@ -64,7 +65,7 @@ async function readHostsForWrite(path: string): Promise<CustomModelHost[]> {
       `${path} is not a valid JSON list, so this change was not saved (saving would have replaced every other model endpoint in it, with its API key). Fix or delete the file, or restore it from a config backup, then try again.`
     );
   }
-  return parsed as CustomModelHost[];
+  return openHostKeys(dirname(path), parsed as CustomModelHost[], true);
 }
 
 async function writeHostsFile(path: string, hosts: CustomModelHost[]): Promise<void> {
@@ -73,7 +74,7 @@ async function writeHostsFile(path: string, hosts: CustomModelHost[]): Promise<v
   await fs.mkdir(dirname(target), { recursive: true });
   const tmp = `${target}.${process.pid}.${randomUUID()}.tmp`;
   try {
-    await fs.writeFile(tmp, JSON.stringify(hosts, null, 2), { mode: 0o600 });
+    await fs.writeFile(tmp, JSON.stringify(sealHostKeys(dirname(path), hosts), null, 2), { mode: 0o600 });
     await fs.rename(tmp, target);
   } catch (err) {
     await fs.rm(tmp, { force: true }).catch(() => {});
@@ -115,6 +116,22 @@ export function mutateCustomModelHosts<T>(
   });
   mutationChain = run.catch(() => {});
   return run;
+}
+
+/** Seals API keys still stored as plain text (files written before keys were encrypted). Writes nothing otherwise. */
+export async function sealStoredHostKeys(configDir?: string): Promise<number> {
+  const raw = await fs.readFile(customModelHostsPath(configDir ?? getDataDir()), 'utf-8').catch(() => '');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return 0;
+  }
+  const plain = Array.isArray(parsed)
+    ? parsed.filter((h) => typeof h?.apiKey === 'string' && h.apiKey && !isSealed(h.apiKey)).length
+    : 0;
+  if (plain) await mutateCustomModelHosts((hosts) => ({ hosts, result: null }), configDir);
+  return plain;
 }
 
 /** A refused write answers 409 CONFLICT with the fix; any other failure stays OPERATION_FAILED. Like `settingsWriteErrorResponse()`. */

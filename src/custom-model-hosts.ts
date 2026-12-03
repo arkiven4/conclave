@@ -11,6 +11,7 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
+import { openSecret, sealSecret } from './secret-box.js';
 import { findFreeProviderForHost, isOpenRouterFreeModelId } from './agents/free-providers.js';
 
 const CUSTOM_MODEL_HOSTS_FILE = 'custom-model-hosts.json';
@@ -149,7 +150,7 @@ export async function readCustomModelHosts(configDir: string): Promise<CustomMod
   try {
     const raw = await fs.readFile(customModelHostsPath(configDir), 'utf-8');
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as CustomModelHost[]) : [];
+    return Array.isArray(parsed) ? openHostKeys(configDir, parsed as CustomModelHost[]) : [];
   } catch {
     return [];
   }
@@ -159,6 +160,24 @@ export async function writeCustomModelHosts(configDir: string, hosts: CustomMode
   if (!existsSync(configDir)) mkdirSync(configDir, { recursive: true });
   const target = customModelHostsPath(configDir);
   const tmp = `${target}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(hosts, null, 2), { mode: 0o600 });
+  await fs.writeFile(tmp, JSON.stringify(sealHostKeys(configDir, hosts), null, 2), { mode: 0o600 });
   await fs.rename(tmp, target);
+}
+
+/**
+ * API keys are stored sealed (src/secret-box.ts) and opened on read. A key that does not open reads as
+ * absent, or, with `keepSealed` (the writer's read), stays sealed so a write never loses it.
+ */
+export function openHostKeys(configDir: string, hosts: CustomModelHost[], keepSealed = false): CustomModelHost[] {
+  return hosts.map((h) => {
+    if (typeof h?.apiKey !== 'string') return h;
+    const apiKey = openSecret(configDir, h.apiKey) ?? (keepSealed ? h.apiKey : undefined);
+    return { ...h, apiKey };
+  });
+}
+
+export function sealHostKeys(configDir: string, hosts: CustomModelHost[]): CustomModelHost[] {
+  return hosts.map((h) =>
+    typeof h?.apiKey === 'string' && h.apiKey ? { ...h, apiKey: sealSecret(configDir, h.apiKey) } : h
+  );
 }

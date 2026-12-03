@@ -118,6 +118,7 @@ const SENSITIVE_PATTERNS: RegExp[] = [
   /\/\.conclave[^/]*\/discord\.json$/,
   /\/\.conclave[^/]*\/webhook\.json$/,
   /\/\.conclave[^/]*\/custom-model-hosts\.json$/,
+  /\/\.conclave[^/]*\/secret\.key$/,
   /\/\.conclave[^/]*\/custom-model-configs\//,
   // The local model runtime (src/local-model/) is started with a private HOME inside the data
   // dir and makes a key pair for itself there (`home/.ollama/id_ed25519`). A runtime the user
