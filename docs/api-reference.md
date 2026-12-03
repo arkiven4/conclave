@@ -208,6 +208,41 @@ includes redacted task titles.
 Only that room's leased streams receive the event. Remote and Docker sessions use their existing
 state with no transcript activity.
 
+## Meeting cameras
+
+`GET /ws/meetings/:mid/cameras` upgrades a meeting-scoped WebSocket. Sign in with the
+Conclave session cookie or send `Authorization: Bearer <device token>`. The server
+checks Host and Origin, requires a human administrator in multi-user mode, and
+looks up the meeting and its workspace. Handshake failures use the ApiResponse
+error envelope. A full server returns `429 RATE_LIMITED` with `Retry-After: 1`.
+
+- Send `{"type":"visible","agentIds":["mira"],"fps":12}` with the complete visible set.
+  Send an empty array to release the tiles. FPS defaults to 12 and accepts integers
+  from 1 to 12. The route also accepts `agents` in place of `agentIds`. Agents without
+  a character camera use their existing avatars.
+- For ended meetings, send
+  `{"type":"replay","positionMs":1200,"playing":true,"speed":1,"revision":3}`.
+  Position is measured from the start of the web replay timeline. Speed accepts the
+  web controls' integer values from 1 to 8. Start revisions at 1 and increment for
+  each replay control. Seek before requesting former participants from the
+  transcript who still belong to the workspace.
+- Each binary message is a one-byte UTF-8 agent ID length, the ID bytes, a four-byte
+  big-endian revision (zero for live video), then a JPEG. Frames are 360×270 at
+  quality 0.3 and a maximum of 32 KiB per JPEG. The server drops frames for slow
+  clients. Meeting actions and state remain on HTTP and SSE.
+- Limits are four sockets, six visible IDs per socket, twelve active canvases
+  across meetings, 8 KiB per control message, and ten control messages per second
+  per socket. Error messages are `{"type":"error","errorCode":"…","message":"…"}`
+  with an optional `agentId`. Policy violations close with 1008, oversized input
+  with 1009, and renderer loss with 1011. Oversized messages can be rejected by
+  the WebSocket transport before a JSON error is sent. The server uses ping/pong
+  to clean up dropped connections.
+- `GET /api/meetings/:mid/camera-render` serves the internal render document as
+  uncached HTML under the same sign-in, human, admin and workspace checks.
+  The server needs Playwright and its Chromium browser installed to stream frames.
+  Chromium starts on the first authorized connection and closes after 60 seconds
+  without viewers. A failed launch can be retried after 60 seconds.
+
 ## Agent characters
 
 These endpoints use the same access rules as agent profiles. In multi-user mode

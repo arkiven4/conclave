@@ -105,11 +105,42 @@ function sendAuthRateLimit(reply: FastifyReply, failures: StaleExpirationMap<str
   reply.code(429).send('Too Many Requests — try again later');
 }
 
+function isMeetingCameraRoute(req: FastifyRequest): boolean {
+  return (
+    req.routeOptions.url === '/ws/meetings/:mid/cameras' || req.routeOptions.url === '/api/meetings/:mid/camera-render'
+  );
+}
+
+function authRequired(reply: FastifyReply) {
+  reply
+    .code(401)
+    .send(isMeetingCameraRoute(reply.request) ? createErrorResponse(ApiErrorCode.UNAUTHORIZED) : 'Unauthorized');
+}
+
+export function meetingCameraAuthorization(req: FastifyRequest, reply: FastifyReply, state: AuthState) {
+  const bearer = req.authViaDeviceToken ? bearerToken(req) : null;
+  const cookieHeader = String(reply.getHeader('set-cookie') ?? '');
+  const session =
+    /(?:^|,\s*)conclave_session=([a-f0-9]{64})(?:;|$)/.exec(cookieHeader)?.[1] ?? req.cookies[AUTH_COOKIE_NAME];
+  const username = req.authUser?.username;
+  return async () => {
+    if (state.authSessions) {
+      if (bearer !== null) {
+        const token = verifyDeviceToken(bearer);
+        if (!token || token.username !== username) return false;
+      } else if (!session || !state.authSessions.has(session)) return false;
+    }
+    if (!isMultiUserMode()) return true;
+    const user = username && (await findUser(username).catch(() => undefined));
+    return !!user && user.role === 'admin' && !user.disabled && !user.mustChangePassword;
+  };
+}
+
 /** 401 with a Basic challenge, so a browser shows its login dialog. */
 function challengeBasicAuth(reply: FastifyReply): void {
   // The Conclave login form sends its own Basic header; a challenge would pop the browser's dialog over it.
   if (reply.request.headers['x-conclave-login'] !== '1') reply.header('WWW-Authenticate', 'Basic realm="Conclave"');
-  reply.code(401).send('Unauthorized');
+  authRequired(reply);
 }
 
 /** Parse a `Basic base64(user:pass)` header into its parts, or null if malformed. */
@@ -775,7 +806,7 @@ function registerMultiUserAuthHook(
           return;
         }
       }
-      reply.code(401).send('Unauthorized');
+      authRequired(reply);
       return;
     }
 
@@ -803,7 +834,7 @@ function registerMultiUserAuthHook(
       if (!live || live.disabled) {
         authSessions.delete(sessionToken!);
         reply.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
-        reply.code(401).send('Unauthorized');
+        authRequired(reply);
         return;
       }
       // Trust the LIVE role/mustChangePassword, not the (possibly stale) cookie snapshot
@@ -935,7 +966,13 @@ export function registerHostGuard(app: FastifyInstance, getPolicy: () => HostPol
   app.addHook('onRequest', (req, reply, done) => {
     const policy = getPolicy();
     if (!isAllowedRequestHost(req.headers.host, policy)) {
-      reply.code(403).send('Forbidden: host not allowed');
+      reply
+        .code(403)
+        .send(
+          isMeetingCameraRoute(req)
+            ? createErrorResponse(ApiErrorCode.FORBIDDEN, 'Host not allowed')
+            : 'Forbidden: host not allowed'
+        );
       return;
     }
     // The Host allowlist above is NEVER bypassed. The Origin (CSRF) check is,

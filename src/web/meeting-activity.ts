@@ -14,6 +14,12 @@ export interface ActivityViewer {
   username: string | null;
 }
 
+interface LocalActivityViewer {
+  connected(): boolean;
+  authorize(): Promise<boolean>;
+  send(payload: { mid: string; agents: Record<string, unknown>; tasks: unknown }): void;
+}
+
 interface ActivitySession {
   id: string;
   identity: string;
@@ -44,7 +50,7 @@ interface Feed {
   buffer: ActivityBuffer;
 }
 interface Room {
-  leases: Map<string, ActivityViewer & { expires: number }>;
+  leases: Map<string, ActivityViewer & { expires: number; local?: LocalActivityViewer }>;
   feeds: Map<string, Feed>;
   changes: Map<string, string>;
   lastTasks: string;
@@ -61,7 +67,7 @@ export function createMeetingActivity(deps: Deps) {
   };
   const sweep = (mid: string, room: Room) => {
     for (const [id, lease] of room.leases) {
-      if (lease.expires <= now() || !deps.connected(lease)) room.leases.delete(id);
+      if (lease.expires <= now() || !(lease.local?.connected() ?? deps.connected(lease))) room.leases.delete(id);
     }
     if (!room.leases.size && rooms.get(mid) === room) stop(mid, room);
     return room.leases.size > 0 && rooms.get(mid) === room;
@@ -104,7 +110,7 @@ export function createMeetingActivity(deps: Deps) {
     if (!sweep(mid, room)) return;
     await Promise.all(
       [...room.leases.values()].map(async (viewer) => {
-        if (await deps.authorize(viewer)) return;
+        if (await (viewer.local?.authorize() ?? deps.authorize(viewer))) return;
         if (room.leases.get(viewer.clientId) === viewer) room.leases.delete(viewer.clientId);
       })
     );
@@ -147,7 +153,11 @@ export function createMeetingActivity(deps: Deps) {
     if (!sweep(mid, room)) return;
     if (Object.keys(changed).length || serialized !== room.lastTasks) {
       room.lastTasks = serialized;
-      for (const viewer of room.leases.values()) deps.send(viewer, { mid, agents: changed, tasks });
+      for (const viewer of room.leases.values()) {
+        const payload = { mid, agents: changed, tasks };
+        if (viewer.local) viewer.local.send(payload);
+        else deps.send(viewer, payload);
+      }
     }
   }
 
@@ -162,7 +172,7 @@ export function createMeetingActivity(deps: Deps) {
   };
 
   return {
-    lease(meeting: Meeting, viewer: ActivityViewer, open: boolean) {
+    lease(meeting: Meeting, viewer: ActivityViewer, open: boolean, local?: LocalActivityViewer) {
       const mid = meeting.id;
       let room = rooms.get(mid);
       if (room && !sweep(mid, room)) room = undefined;
@@ -174,7 +184,7 @@ export function createMeetingActivity(deps: Deps) {
         }
         return null;
       }
-      if (meeting.state === 'ended' || !deps.connected(viewer)) return null;
+      if (meeting.state === 'ended' || !(local?.connected() ?? deps.connected(viewer))) return null;
       for (const [otherMid, otherRoom] of rooms) {
         if (otherMid === mid || otherRoom.leases.get(viewer.clientId)?.username !== viewer.username) continue;
         otherRoom.leases.delete(viewer.clientId);
@@ -187,10 +197,10 @@ export function createMeetingActivity(deps: Deps) {
         rooms.set(mid, room);
         schedule(mid, room, 0);
       }
-      room.leases.set(viewer.clientId, { ...viewer, expires: now() + ACTIVITY_LEASE_MS });
+      room.leases.set(viewer.clientId, { ...viewer, local, expires: now() + ACTIVITY_LEASE_MS });
       return {
         mid,
-        agents: Object.fromEntries([...room.changes].map(([id, value]) => [id, JSON.parse(value) as unknown])),
+        agents: Object.fromEntries<unknown>([...room.changes].map(([id, value]) => [id, JSON.parse(value) as unknown])),
         tasks: JSON.parse(room.lastTasks) as unknown,
       };
     },

@@ -223,6 +223,7 @@ import {
   isLostWebviewRootFrame,
   sendLostWebviewFramePage,
   AUTH_COOKIE_NAME,
+  meetingCameraAuthorization,
 } from './middleware/auth.js';
 import { isMultiUserMode } from '../config/multiuser.js';
 import { bootstrapInitialAdmin, findUser, resolveClaudeModeForUsername } from '../user-store.js';
@@ -368,6 +369,11 @@ import { createMeetingService } from './meeting-service.js';
 import { refreshCliMcpAllow } from '../agents/cli-mcp.js';
 import { enabledCliIds } from '../config/cli-registry/index.js';
 import { registerMeetingRoutes } from './routes/meeting-routes.js';
+import { limitCameraControlPayload, registerMeetingCameraRoutes } from './routes/meeting-camera-routes.js';
+import { createMeetingCameras } from './meeting-cameras.js';
+import { launchMeetingCameras } from './meeting-camera-renderer.js';
+import { getCharacter } from '../agents/character-store.js';
+import { getAgent } from '../agents/agent-store.js';
 import { registerSupportRoutes } from './routes/support-routes.js';
 import { createSupportService, findRepoRoot, spawnRestartHelper } from '../agents/support.js';
 import { deliverSnapshotIfNeeded } from '../agents/agent-launch.js';
@@ -1178,7 +1184,7 @@ export class WebServer extends EventEmitter {
     installEmptyApiPostParser(this.app);
 
     // WebSocket support (terminal I/O — low-latency bidirectional channel)
-    await this.app.register(fastifyWebsocket);
+    await this.app.register(fastifyWebsocket, { options: { verifyClient: limitCameraControlPayload(this.app) } });
 
     // Multipart parsing (used by paste-image). Replaces a hand-rolled
     // boundary scanner that had several edge-case bugs: literal boundary
@@ -1677,7 +1683,10 @@ export class WebServer extends EventEmitter {
         .catch((e) => console.warn('[agents] allow-list refresh:', e instanceof Error ? e.message : e));
       const meetings = createMeetingService({
         deliver: (ws, agentId, prompt) => chat.deliver(ws, agentId, prompt),
-        broadcast: (meeting, change) => this.broadcast(SseEvent.Conclaveing, { meeting, change }),
+        broadcast: (meeting, change) => {
+          cameras.meetingChanged(meeting);
+          this.broadcast(SseEvent.Conclaveing, { meeting, change });
+        },
         post: async (ws, channel, text) => {
           const message = await appendMessage(ws, {
             channel,
@@ -1747,6 +1756,37 @@ export class WebServer extends EventEmitter {
               }),
           };
         },
+      });
+      const cameras = createMeetingCameras({
+        launch: launchMeetingCameras(join(__dirname, 'public')),
+        meeting: getMeeting,
+        workspace: getWorkspace,
+        session: chat.sessionState,
+        approval: () =>
+          new Set(
+            approvalInbox
+              .listPending()
+              .filter((a) => a.kind !== 'idle')
+              .map((a) => a.sessionId)
+          ),
+        character: async (id, previous) => {
+          const agent = await getAgent(id);
+          if (!agent || !/^character:[a-f0-9]{64}$/.test(agent.avatar ?? '')) return null;
+          if (previous?.avatar === agent.avatar && previous) return { ...previous, name: agent.name };
+          const bundle = await getCharacter(id);
+          return bundle && agent.avatar === `character:${bundle.assets.still}`
+            ? { id, avatar: agent.avatar, name: agent.name, bundle }
+            : null;
+        },
+        activity,
+      });
+      registerMeetingCameraRoutes(this.app, {
+        cameras,
+        meeting: getMeeting,
+        workspace: getWorkspace,
+        hostPolicy: () => this.getHostPolicy(),
+        authorize: (req, reply) => meetingCameraAuthorization(req, reply, authState),
+        basePath: this.basePath,
       });
       registerMeetingRoutes(this.app, meetings, (e) => this.broadcast(SseEvent.MeetingReaction, e), activity);
       // Support agent (BRAINSTORM W): changes Conclave's own source in a worktree; live only on Apply.
