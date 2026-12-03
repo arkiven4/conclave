@@ -270,6 +270,14 @@ function landedInGroup(layout: TabLayout | undefined, sessionId: string): boolea
  * path is never touched. Any other entry's lookup passes through untouched. Boot recovery
  * passes `probeOptions` of `{}`: it walks every saved session, so it keeps the bulk cap.
  */
+/** Whether the session runs on a free cloud tier. Reads the endpoint store only for a custom-model session. */
+async function isFreeCloudSession(session: { launchChoice?: { cli: string; endpoint?: string; model?: string } }) {
+  const choice = session.launchChoice;
+  if (!choice) return false;
+  const endpoints = choice.endpoint ? await readCustomModelHosts(CONCLAVE_CONFIG_DIR).catch(() => []) : [];
+  return isFreeCloudChoice(choice, endpoints);
+}
+
 export async function guardSessionConfigDirHome(
   entry: Pick<CliEntry, 'capabilities'>,
   baseLookup: (envVar: string) => string | undefined,
@@ -2331,8 +2339,7 @@ export function registerSessionRoutes(
       );
     }
     if (inputStr.length >= 4 && !inputStr.startsWith('\x1b')) {
-      const endpoints = await readCustomModelHosts(CONCLAVE_CONFIG_DIR).catch(() => []);
-      if (isFreeCloudChoice(session.launchChoice, endpoints)) {
+      if (await isFreeCloudSession(session)) {
         inputStr = sanitizeTextForFreeTier(inputStr);
       }
     }
@@ -6303,10 +6310,7 @@ export function registerSessionRoutes(
       return createErrorResponse(ApiErrorCode.INVALID_INPUT, `Unexpected field "${part.fieldname}", expected "image"`);
     }
 
-    const freeCloudSession = isFreeCloudChoice(
-      session.launchChoice,
-      await readCustomModelHosts(CONCLAVE_CONFIG_DIR).catch(() => [])
-    );
+    const freeCloudSession = await isFreeCloudSession(session);
     if (freeCloudSession && part.filename && isSensitiveFreeTierFile(part.filename)) {
       await finished(part.file.resume()).catch(() => {});
       reply.code(403);

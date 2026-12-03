@@ -195,6 +195,8 @@ describe('protocol: both eras', () => {
       'task_status',
       'task_result',
       'cancel_task',
+      'accept_task',
+      'reject_task',
       'report_result',
       'post_message',
       'meeting_say',
