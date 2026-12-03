@@ -154,23 +154,22 @@ internal fun WorkspaceSearch(api: Api, nav: Nav, ws: Workspace, user: String, ch
             ShellIcon("Close", CLOSE_ICON, onClick = close)
         }
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(input, { if (it.text.length <= 200) input = it }, Modifier.weight(1f).focusRequester(focus),
+            WebField(input, { if (it.text.length <= 200) input = it }, Modifier.weight(1f).focusRequester(focus),
                 placeholder = { Text("Search ${ws.name}…") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { search(input.text) }),
-                shape = Web.control)
-            TextButton({ search(input.text) }, enabled = input.text.isNotBlank()) { Text("Search") }
+                keyboardActions = KeyboardActions(onSearch = { search(input.text) }))
+            QuietButton({ search(input.text) }, enabled = input.text.isNotBlank()) { Text("Search") }
         }
         if (input.text.isBlank()) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
                 listOf("from:" to "from: a person or agent", "in:" to "in: a channel or DM",
                     "on:" to "on: a day, YYYY-MM-DD", "before:" to "before: a day", "after:" to "after: a day").forEach { (prefix, label) ->
-                    TextButton({ input = TextFieldValue(prefix, TextRange(prefix.length)) }) { Text(label) }
+                    QuietButton({ input = TextFieldValue(prefix, TextRange(prefix.length)) }) { Text(label) }
                 }
             }
             if (history.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
                 history.forEach { recent ->
-                    TextButton({ input = TextFieldValue(recent, TextRange(recent.length)); search(recent) }) { Text(recent) }
+                    QuietButton({ input = TextFieldValue(recent, TextRange(recent.length)); search(recent) }) { Text(recent) }
                 }
             }
         } else if (token != null) {
@@ -181,7 +180,7 @@ internal fun WorkspaceSearch(api: Api, nav: Nav, ws: Workspace, user: String, ch
                 .filter { it.first.startsWith(prefix, true) || it.second.startsWith(prefix, true) }.take(8)
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
                 suggestions.forEach { (id, label) ->
-                    TextButton({
+                    QuietButton({
                         val next = input.text.dropLast(token.groupValues[2].length) + id + " "
                         if (next.length <= 200) input = TextFieldValue(next, TextRange(next.length))
                     }) { Text(label) }
@@ -196,9 +195,9 @@ internal fun WorkspaceSearch(api: Api, nav: Nav, ws: Workspace, user: String, ch
             }
             if (files) {
                 Box(Modifier.padding(horizontal = 12.dp)) {
-                    TextButton({ menu = true }) { Text("Type · " + fileTypes[type].first) }
-                    DropdownMenu(menu, { menu = false }) {
-                        fileTypes.forEachIndexed { i, entry -> DropdownMenuItem({ Text(entry.first) }, { type = i; menu = false }) }
+                    QuietButton({ menu = true }) { Text("Type · " + fileTypes[type].first) }
+                    WebMenu(menu, { menu = false }) {
+                        fileTypes.forEachIndexed { i, entry -> WebMenuItem({ Text(entry.first) }, { type = i; menu = false }) }
                     }
                 }
                 val visible = rows.orEmpty().flatMap { m -> m.files.filter { file ->
@@ -209,10 +208,10 @@ internal fun WorkspaceSearch(api: Api, nav: Nav, ws: Workspace, user: String, ch
                     items(visible) { (m, file) ->
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                TextButton({ openFile(rows.orEmpty(), m, file) }) { Text(marked("📎 " + file.name, highlight)) }
+                                QuietButton({ openFile(rows.orEmpty(), m, file) }) { Text(marked("📎 " + file.name, highlight)) }
                                 Text(place(channels, m.channel) + " · " + m.authorName + " · " + stamp(m.ts), color = Web.muted)
                             }
-                            TextButton({ jump(m) }) { Text("Go to message") }
+                            QuietButton({ jump(m) }) { Text("Go to message") }
                         }
                         HorizontalDivider(color = Web.border)
                     }
@@ -237,7 +236,7 @@ internal fun JumpTo(channels: List<Channel>, lastTs: Map<String, Long>, unread: 
     AlertDialog(onDismissRequest = close, title = { Text("Jump to") }, text = {
         Column {
             LaunchedEffect(Unit) { focus.requestFocus() }
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus).onPreviewKeyEvent {
+            WebField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus).onPreviewKeyEvent {
                 if (it.type != KeyEventType.KeyDown || visible.isEmpty()) false
                 else when (it.key) {
                     Key.DirectionDown -> { index = (index + 1) % visible.size; true }
@@ -250,7 +249,7 @@ internal fun JumpTo(channels: List<Channel>, lastTs: Map<String, Long>, unread: 
             LazyColumn(Modifier.heightIn(max = 360.dp)) {
                 if (visible.isEmpty()) item { ListHint("Nothing called “$query”.") }
                 items(visible) { ch ->
-                    TextButton({ pick(ch.id) }, Modifier.fillMaxWidth().background(if (visible.indexOf(ch) == index) Web.surface2 else Web.surface)) {
+                    QuietButton({ pick(ch.id) }, Modifier.fillMaxWidth().background(if (visible.indexOf(ch) == index) Web.surface2 else Web.surface)) {
                         Text(if (ch.agentId == null) "#" else "@", Modifier.padding(end = 8.dp))
                         Text(ch.label.removePrefix("#"), Modifier.weight(1f),
                             fontWeight = if (ch.id in unread) FontWeight.Bold else FontWeight.Normal)
@@ -259,7 +258,7 @@ internal fun JumpTo(channels: List<Channel>, lastTs: Map<String, Long>, unread: 
             }
             Text("↑ ↓ to move · Enter to open · Esc to close", color = Web.muted, style = MaterialTheme.typography.bodySmall)
         }
-    }, confirmButton = { TextButton(close) { Text("Close") } })
+    }, confirmButton = { QuietButton(close) { Text("Close") } })
 }
 
 @Composable
@@ -308,7 +307,7 @@ internal fun WorkspaceListPane(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(!unreadOnly, { unreadOnly = false }, { Text("All your threads") })
                     FilterChip(unreadOnly, { unreadOnly = true }, { Text("Unreads" + if (unread.isEmpty()) "" else " (${unread.size})") })
-                    TextButton({ mark(unread) }, enabled = unread.isNotEmpty()) { Text("Mark all as read") }
+                    QuietButton({ mark(unread) }, enabled = unread.isNotEmpty()) { Text("Mark all as read") }
                 }
                 LazyColumn(Modifier.fillMaxSize()) {
                     if (visible.isEmpty()) item {
@@ -350,7 +349,7 @@ internal fun WorkspaceListPane(
                         Text(place(channels, channel) + (if (thread == null) "" else " · in a thread") + " · " + stamp(post.optLong("at")),
                             Modifier.clickable { jump(channel, null, thread) }, color = Web.accent)
                         Text(post.optString("text").take(240))
-                        TextButton({
+                        QuietButton({
                             cancelling = id
                             scope.launch {
                                 if (apiAttempt(nav, { error = it }) { api.delete("api/me/scheduled/" + enc(id)) } != null) {
@@ -377,14 +376,14 @@ internal fun FileLinks(rows: List<Message>?, empty: String, channels: List<Chann
         if (visible.isEmpty()) item { ListHint(if (rows == null) "Loading…" else empty) }
         items(visible) { m ->
             Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-                m.files.forEach { file -> TextButton({ openFile(rows.orEmpty(), m, file) }) { Text("📎 " + file.name) } }
+                m.files.forEach { file -> QuietButton({ openFile(rows.orEmpty(), m, file) }) { Text("📎 " + file.name) } }
                 chatUrls.findAll(m.text).map { it.value.trimEnd('.', ',', ')') }.distinct().forEach { url ->
-                    TextButton({ openLink(url) }) { Text("🔗 " + url) }
+                    QuietButton({ openLink(url) }) { Text("🔗 " + url) }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(place(channels, m.channel) + " · " + m.authorName + " · " + stamp(m.ts),
                         Modifier.weight(1f), color = Web.muted)
-                    TextButton({ jump(m) }) { Text("Go to message") }
+                    QuietButton({ jump(m) }) { Text("Go to message") }
                 }
             }
             HorizontalDivider(color = Web.border)

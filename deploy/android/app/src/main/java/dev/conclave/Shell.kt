@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,14 +31,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +47,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
@@ -72,10 +70,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -362,7 +360,7 @@ internal fun Shell(
             }
             actionError?.let { message ->
                 AlertDialog(onDismissRequest = { actionError = null }, text = { Text(message) },
-                    confirmButton = { TextButton({ actionError = null }) { Text("Close") } })
+                    confirmButton = { QuietButton({ actionError = null }) { Text("Close") } })
             }
             Row(Modifier.weight(1f)) {
                 if (ready && desktop) WorkspaceRail(
@@ -400,42 +398,46 @@ private fun GlobalHeader(
 ) {
     var menu by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
+    val fixedSearch = search != null && !showMenu
+    val searchWidth = (LocalConfiguration.current.screenWidthDp.dp - 400.dp).coerceIn(200.dp, 560.dp)
     Row(
         Modifier.fillMaxWidth().height(Web.headerHeight).background(Web.chrome).padding(start = if (showMenu) 8.dp else 16.dp, end = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (fixedSearch) 12.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showMenu) Box {
             ShellIcon("Menu", MENU_ICON, Web.sideText) { menu = true }
-            DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem({ Text("Home") }, { menu = false; onHome() })
+            WebMenu(menu, { menu = false }) {
+                WebMenuItem({ Text("Home") }, { menu = false; onHome() })
                 Destination.entries.forEach { entry ->
-                    DropdownMenuItem({ Text(entry.label) }, { menu = false; onDestination(entry) })
+                    WebMenuItem({ Text(entry.label) }, { menu = false; onDestination(entry) })
                 }
-                if (search != null) DropdownMenuItem({ Text("Jump to") }, { menu = false; onJump() })
+                if (search != null) WebMenuItem({ Text("Jump to") }, { menu = false; onJump() })
             }
         }
-        Box {
+        Box(if (fixedSearch) Modifier.weight(1f) else Modifier) {
             Brand(header = true, modifier = Modifier.height(Web.headerHeight).clickable(role = Role.Button, onClick = onHome))
             if (search == null && mentions > 0) Badge(Modifier.align(Alignment.TopEnd), containerColor = Web.error) {
                 Text(if (mentions > 99) "99+" else mentions.toString())
             }
         }
         if (search != null) {
-            Box(Modifier.weight(1f).padding(horizontal = 12.dp).height(Web.headerHeight).clickable(onClick = onSearch),
-                contentAlignment = Alignment.Center) {
-                Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().height(28.dp)
+            Box(if (fixedSearch) Modifier.width(searchWidth) else Modifier.weight(1f)) {
+                Row(Modifier.fillMaxWidth().height(28.dp).clickable(role = Role.Button, onClick = onSearch)
                     .background(Color.White.copy(alpha = .08f), Web.control)
                     .border(1.dp, Color.White.copy(alpha = .16f), Web.control).padding(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     WebIcon(SEARCH_ICON, Web.sideText, Modifier.size(16.dp))
-                    Text("Search $search…", color = Web.sideText, style = MaterialTheme.typography.bodySmall,
+                    Text("Search $search…", Modifier.weight(1f), color = Web.sideText, style = MaterialTheme.typography.bodySmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!showMenu) Text("Ctrl ⇧ F", Modifier.background(Color.White.copy(alpha = .12f), Web.control)
+                        .padding(horizontal = 5.dp), color = Web.sideText, style = webText(10, line = 16), fontFamily = Web.mono)
                 }
             }
         } else Spacer(Modifier.weight(1f))
         if (search != null) {
             Box {
-                TextButton(onMentions, modifier = Modifier.size(48.dp, Web.headerHeight).semantics { contentDescription = "Recent mentions" },
+                QuietButton(onMentions, modifier = Modifier.size(Web.rowHeight).semantics { contentDescription = "Recent mentions" },
                     contentPadding = PaddingValues(0.dp)) { Text("@", color = Web.sideText) }
                 if (mentions > 0) Badge(Modifier.align(Alignment.TopEnd), containerColor = Web.error) {
                     Text(if (mentions > 99) "99+" else mentions.toString())
@@ -443,23 +445,26 @@ private fun GlobalHeader(
             }
             ShellIcon("Saved messages", "M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z", Web.sideText, onSaved)
         }
-        if (live != Connection.Connected && !showMenu) Text(live.label, color = Web.sideText, style = MaterialTheme.typography.bodySmall)
-        Box {
-            ShellIcon("Help", HELP_ICON, Web.sideText) { help = true }
-            DropdownMenu(help, { help = false }) {
-                DropdownMenuItem({ Text("Keyboard shortcuts") }, { help = false; onShortcuts() })
-                if (search != null && !showMenu) DropdownMenuItem({ Text("Jump to") }, { help = false; onJump() })
-                if (account.admin) DropdownMenuItem({ Text("Ask Support to change Conclave") }, { help = false; onSupport() })
+        Row(if (fixedSearch) Modifier.weight(1f) else Modifier,
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            if (live != Connection.Connected && !showMenu) Text(live.label, color = Web.sideText, style = MaterialTheme.typography.bodySmall)
+            Box {
+                ShellIcon("Help", HELP_ICON, Web.sideText) { help = true }
+                WebMenu(help, { help = false }) {
+                    WebMenuItem({ Text("Keyboard shortcuts") }, { help = false; onShortcuts() })
+                    if (search != null && !showMenu) WebMenuItem({ Text("Jump to") }, { help = false; onJump() })
+                    if (account.admin) WebMenuItem({ Text("Ask Support to change Conclave") }, { help = false; onSupport() })
+                }
             }
+            AccountMenu(api, nav, account, live == Connection.Connected, live.label, status, onStatus, onError, onLogout)
         }
-        AccountMenu(api, nav, account, live == Connection.Connected, live.label, status, onStatus, onError, onLogout)
     }
 }
 
 @Composable
 internal fun ShellIcon(label: String, path: String, color: Color = Web.text, onClick: () -> Unit) {
     Box(
-        Modifier.size(48.dp, Web.headerHeight).semantics { contentDescription = label }.clickable(role = Role.Button, onClick = onClick),
+        Modifier.size(Web.rowHeight).semantics { contentDescription = label }.clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { WebIcon(path, color, Modifier.size(18.dp)) }
 }
@@ -498,14 +503,14 @@ private fun ShortcutsDialog(close: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(action, Modifier.weight(1f))
                         Text(keys, Modifier.background(Web.surface2, Web.control).border(1.dp, Web.borderStrong, Web.control)
-                            .padding(horizontal = 6.dp, vertical = 2.dp), fontFamily = FontFamily.Monospace,
+                            .padding(horizontal = 6.dp, vertical = 2.dp), fontFamily = Web.mono,
                             style = MaterialTheme.typography.labelMedium)
                     }
                     HorizontalDivider(color = Web.border)
                 }
             }
         },
-        confirmButton = { TextButton(close) { Text("Close") } },
+        confirmButton = { QuietButton(close) { Text("Close") } },
     )
 }
 
@@ -545,7 +550,7 @@ private fun WorkspaceRail(
                             onClick = { if (!selected || screen !is Screen.Space) nav.push(Screen.Space(ws)) }),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.size(48.dp).then(if (selected) Modifier.border(2.dp, Web.sideText, Web.panel) else Modifier),
+                    Box(Modifier.size(48.dp).offset(y = (-6).dp).then(if (selected) Modifier.border(2.dp, Web.sideText, Web.panel) else Modifier),
                         contentAlignment = Alignment.Center) {
                         Box(Modifier.size(40.dp).background(Color.White.copy(alpha = if (selected) .16f else .10f), Web.panel),
                             contentAlignment = Alignment.Center) {
@@ -557,14 +562,14 @@ private fun WorkspaceRail(
                     if (count > 0) Badge(Modifier.align(Alignment.BottomEnd), containerColor = Color(0xFFE5484D)) {
                         Text(if (count > 99) "99+" else count.toString())
                     } else if (hasUnread) Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(12.dp).background(Color(0xFFE5484D), CircleShape))
-                    DropdownMenu(move, { move = false }) {
-                        DropdownMenuItem({ Text("Move up") }, { move = false; reorder(index, index - 1) }, enabled = index > 0)
-                        DropdownMenuItem({ Text("Move down") }, { move = false; reorder(index, index + 1) }, enabled = index < workspaces.lastIndex)
+                    WebMenu(move, { move = false }) {
+                        WebMenuItem({ Text("Move up") }, { move = false; reorder(index, index - 1) }, enabled = index > 0)
+                        WebMenuItem({ Text("Move down") }, { move = false; reorder(index, index + 1) }, enabled = index < workspaces.lastIndex)
                     }
                 }
             }
             item {
-                Box(Modifier.size(52.dp).semantics { contentDescription = "All workspaces" }
+                Box(Modifier.size(52.dp, 40.dp).semantics { contentDescription = "All workspaces" }
                     .clickable(role = Role.Button) { nav.push(Screen.Home) }, contentAlignment = Alignment.Center) {
                     Box(Modifier.size(40.dp).border(1.dp, Color.White.copy(alpha = .32f), Web.panel), contentAlignment = Alignment.Center) {
                         WebIcon(ADD_ICON, Web.sideText)
@@ -572,7 +577,7 @@ private fun WorkspaceRail(
                 }
             }
             item {
-                HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 6.dp).width(40.dp),
+                HorizontalDivider(Modifier.padding(bottom = 10.dp).width(40.dp),
                     color = Color.White.copy(alpha = .16f))
             }
             items(Destination.entries) { destination ->
@@ -580,7 +585,7 @@ private fun WorkspaceRail(
                 val selected = screen == Screen.Global(destination) || (destination == Destination.Sessions && screen is Screen.Terminal) ||
                     (destination == Destination.Agents && screen is Screen.AgentDetail)
                 Box(
-                    Modifier.size(48.dp).semantics {
+                    Modifier.size(48.dp, Web.buttonHeight).semantics {
                         contentDescription = destination.label + if (count > 0) ", $count waiting" else ""
                         this.selected = selected
                     }
@@ -625,7 +630,7 @@ private fun EmergencyStop(api: Api, connection: Connection, nav: Nav, onError: (
         }
     }
     Box(
-        Modifier.height(48.dp).fillMaxWidth().semantics {
+        Modifier.height(Web.smallButtonHeight).fillMaxWidth().semantics {
             contentDescription = if (active) "Agents are stopped. Let them run again." else "Emergency stop: stop every agent"
         }.clickable(enabled = !busy, role = Role.Button) { if (active) set(false) else confirm = true },
         contentAlignment = Alignment.Center,
@@ -642,8 +647,8 @@ private fun EmergencyStop(api: Api, connection: Connection, nav: Nav, onError: (
         onDismissRequest = { confirm = false },
         title = { Text("Emergency stop") },
         text = { Text("Stop every agent now? Loops pause, reviews end, and no agent session can start.") },
-        dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } },
-        confirmButton = { Button({ confirm = false; set(true) }) { Text("STOP") } },
+        dismissButton = { QuietButton({ confirm = false }) { Text("Cancel") } },
+        confirmButton = { PrimaryButton({ confirm = false; set(true) }) { Text("STOP") } },
     )
 }
 
@@ -678,7 +683,7 @@ internal fun HomeScreen(api: Api, name: String, workspaces: List<Workspace>?, er
     if (hubUrl != null) {
         Page("This computer works for a hub") {
             Text("It is a member of the hub at $hubUrl. Your workspaces, agents and chat live there.")
-            TextButton({ openWebUrl(uri, hubUrl) }) { Text("Open the hub's page") }
+            QuietButton({ openWebUrl(uri, hubUrl) }) { Text("Open the hub's page") }
             Text("Keep Conclave running here so the hub can send it work.", color = Web.muted)
         }
         return
@@ -689,16 +694,15 @@ internal fun HomeScreen(api: Api, name: String, workspaces: List<Workspace>?, er
         if (workspaces == null && error == null) Text("Loading…", color = Web.muted)
         if (workspaces != null) {
             if (workspaces.isEmpty()) NewWorkspaceScreen(api, nav, onCreated, inHome = true)
-            else Button({ nav.push(Screen.NewWorkspace) }, shape = Web.control) { Text("+ Create a new workspace") }
+            else PrimaryButton({ nav.push(Screen.NewWorkspace) }) { Text("+ Create a new workspace") }
             if (workspaces.isNotEmpty()) {
-                Text("or open an existing workspace", style = MaterialTheme.typography.titleLarge)
-                Surface(shape = Web.panel, border = androidx.compose.foundation.BorderStroke(1.dp, Web.border)) {
-                    Column {
-                        workspaces.sortedByDescending { api.deviceLong("opened:${it.id}") }.forEachIndexed { index, ws ->
-                            if (index > 0) HorizontalDivider(color = Web.border)
-                            Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.Space(ws)) }.padding(12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(40.dp).background(Web.accent, Web.panel), contentAlignment = Alignment.Center) {
+                Text("or open an existing workspace", color = Web.muted, style = MaterialTheme.typography.titleSmall)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    workspaces.sortedByDescending { api.deviceLong("opened:${it.id}") }.forEach { ws ->
+                        Surface(shape = Web.panel, border = androidx.compose.foundation.BorderStroke(Web.stroke, Web.border)) {
+                            Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.Space(ws)) }.padding(horizontal = 16.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(40.dp).background(Web.accent, Web.control), contentAlignment = Alignment.Center) {
                                     Text(ws.name.take(1).uppercase(), color = Web.accentInk, style = MaterialTheme.typography.titleMedium)
                                 }
                                 Column(Modifier.weight(1f)) {
@@ -707,7 +711,8 @@ internal fun HomeScreen(api: Api, name: String, workspaces: List<Workspace>?, er
                                     val lead = ws.lead?.let(agents::get)?.name?.let { " · led by $it" }.orEmpty()
                                     val host = if (ws.host == "local") "this computer" else ws.host
                                     Text("$team$lead · $host", color = Web.muted, style = MaterialTheme.typography.bodySmall)
-                                    Text(cases[ws.caseName] ?: ws.caseName, color = Web.muted, style = MaterialTheme.typography.bodySmall)
+                                    Text(cases[ws.caseName] ?: ws.caseName, color = Web.muted, style = MaterialTheme.typography.bodySmall,
+                                        fontFamily = Web.mono, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 val opened = api.deviceLong("opened:${ws.id}")
                                 if (opened > 0L) {
@@ -723,6 +728,13 @@ internal fun HomeScreen(api: Api, name: String, workspaces: List<Workspace>?, er
                                 if (liveMeetings[ws.id] == true) Text("Meeting live", color = Web.accent)
                                 val count = unread[ws.id] ?: 0
                                 if (count > 0) Text("$count unread", color = Web.accent)
+                                Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+                                    ws.agents.take(4).mapNotNull(agents::get).forEach { agent ->
+                                        Box(Modifier.background(Web.surface, CircleShape).padding(2.dp)) {
+                                            ChatAvatar(api, agent.id, agent.name, "agent", agent.avatar, 28.dp)
+                                        }
+                                    }
+                                }
                                 Text("→")
                             }
                         }

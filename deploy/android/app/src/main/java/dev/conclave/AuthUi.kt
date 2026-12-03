@@ -13,11 +13,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,9 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -158,7 +153,7 @@ internal fun AuthScreen(
                     onSubmit = if (!admin && ready) ::submit else null)
                 if (admin) AuthField("Password again", confirm, { confirm = it }, KeyboardType.Password,
                     enabled = !busy, onSubmit = if (ready) ::submit else null)
-                Button(::submit, Modifier.fillMaxWidth().height(40.dp), enabled = ready && !busy, shape = Web.control) {
+                PrimaryButton(::submit, Modifier.fillMaxWidth().height(40.dp), enabled = ready && !busy) {
                     Text(if (busy) if (admin) "Creating…" else "Signing in…" else if (admin) "Create admin" else title)
                 }
             }
@@ -178,29 +173,15 @@ private fun AuthField(
     onBlur: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label)
-        BasicTextField(
-            value, change,
-            Modifier.fillMaxWidth().onFocusChanged {
-                val blurred = focused && !it.isFocused
-                focused = it.isFocused
-                if (blurred) onBlur?.invoke()
-            }.semantics { contentDescription = label },
-            enabled = enabled, singleLine = true, textStyle = webText(15).copy(color = Web.text),
-            cursorBrush = SolidColor(Web.accent),
+    Column(verticalArrangement = Arrangement.spacedBy(Web.fieldGap)) {
+        WebField(value, change, Modifier.fillMaxWidth().onFocusChanged {
+            val blurred = focused && !it.isFocused
+            focused = it.isFocused
+            if (blurred) onBlur?.invoke()
+        }, label = label, enabled = enabled, singleLine = true,
             visualTransformation = if (type == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(keyboardType = type, imeAction = if (onSubmit == null) ImeAction.Next else ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onSubmit?.invoke() }),
-            decorationBox = { inner ->
-                Box(
-                    Modifier.fillMaxWidth().height(40.dp)
-                        .border(if (focused) 2.dp else 1.dp, if (focused) Web.accent else Web.borderStrong, Web.control)
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) { inner() }
-            },
-        )
+            keyboardActions = KeyboardActions(onDone = { onSubmit?.invoke() }))
         hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Web.muted) }
     }
 }

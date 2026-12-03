@@ -21,15 +21,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,9 +84,9 @@ fun MeetingScreen(api: Api, live: Live, ws: Workspace, meetingId: String, nav: N
     Column(Modifier.fillMaxSize().imePadding()) {
         Bar(m?.topic ?: "Meeting", sub = m?.let { "${modeLabel(it.mode)} · ${it.state} · round ${it.round}/${it.maxRounds}" }, onBack = { nav.pop() }) {
             when (m?.state) {
-                "draft" -> TextButton(onClick = { act("start") }) { Text("Start") }
-                "running" -> { TextButton(onClick = { act("pause") }) { Text("Pause") }; TextButton(onClick = { act("end") }) { Text("End") } }
-                "paused" -> { TextButton(onClick = { act("resume") }) { Text("Resume") }; TextButton(onClick = { act("end") }) { Text("End") } }
+                "draft" -> QuietButton(onClick = { act("start") }) { Text("Start") }
+                "running" -> { QuietButton(onClick = { act("pause") }) { Text("Pause") }; QuietButton(onClick = { act("end") }) { Text("End") } }
+                "paused" -> { QuietButton(onClick = { act("resume") }) { Text("Resume") }; QuietButton(onClick = { act("end") }) { Text("End") } }
             }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp, 4.dp)) }
@@ -135,7 +132,8 @@ private fun Tile(agent: Agent?, id: String, speaking: Boolean, moderator: Boolea
     val name = agent?.name ?: id
     Card(
         mod.clickable(onClick = onClick),
-        border = if (speaking) BorderStroke(2.dp, Color(0xFF81C995)) else null,
+        shape = Web.panel, colors = CardDefaults.cardColors(containerColor = Web.surface),
+        border = if (speaking) BorderStroke(2.dp, Color(0xFF81C995)) else BorderStroke(Web.stroke, Web.border),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Initial(name, authorColor("agent", name))
@@ -153,7 +151,8 @@ private fun Tile(agent: Agent?, id: String, speaking: Boolean, moderator: Boolea
 
 @Composable
 private fun Outcome(m: Meeting) {
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth(), shape = Web.panel, colors = CardDefaults.cardColors(containerColor = Web.surface),
+        border = BorderStroke(Web.stroke, Web.border)) {
         SelectionContainer {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Summary", fontWeight = FontWeight.Bold)
@@ -211,7 +210,7 @@ fun NewMeetingScreen(api: Api, ws: Workspace, channel: String, nav: Nav) {
     Column(Modifier.fillMaxSize().imePadding()) {
         Bar("Start meeting", sub = "Posts the summary to #$channel", onBack = { nav.pop() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            WebField(topic, { topic = it }, label = "Topic", minLines = 2, modifier = Modifier.fillMaxWidth())
             Text("Mode", fontWeight = FontWeight.Bold)
             MEETING_MODES.forEach { (id, label) ->
                 Row(Modifier.fillMaxWidth().clickable { mode = id }, verticalAlignment = Alignment.CenterVertically) {
@@ -229,14 +228,14 @@ fun NewMeetingScreen(api: Api, ws: Workspace, channel: String, nav: Nav) {
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Rounds", fontWeight = FontWeight.Bold)
-                OutlinedButton(onClick = { if (rounds > 1) rounds-- }) { Text("−") }
+                OutlineButton(onClick = { if (rounds > 1) rounds-- }) { Text("−") }
                 Text("$rounds")
-                OutlinedButton(onClick = { if (rounds < 10) rounds++ }) { Text("+") }
+                OutlineButton(onClick = { if (rounds < 10) rounds++ }) { Text("+") }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
         Box(Modifier.fillMaxWidth().padding(16.dp)) {
-            Button(
+            PrimaryButton(
                 enabled = !busy && topic.isNotBlank() && picked.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {

@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -110,7 +109,7 @@ internal fun ChatImage(api: Api, ws: String, file: Attachment, open: () -> Unit)
     val image = bitmap
     if (image != null) Image(image.asImageBitmap(), file.name,
         Modifier.sizeIn(maxWidth = 360.dp, maxHeight = 260.dp).border(1.dp, Web.border, Web.panel).clickable(onClick = open))
-    else TextButton(open) { Text("🖼 " + file.name) }
+    else QuietButton(open) { Text("🖼 " + file.name) }
 }
 
 @Composable
@@ -190,7 +189,7 @@ internal fun FileViewer(api: Api, nav: Nav, ws: String, selection: FileSelection
             if (file.image) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     if (index > 0) GlyphButton("‹", "Previous image", color = ink) { index-- }
-                    TextButton({ anchor = Offset(.5f, .5f); zoom = !zoom }, enabled = bitmap != null) { Text(if (zoom) "Fit" else "Zoom", color = ink) }
+                    QuietButton({ anchor = Offset(.5f, .5f); zoom = !zoom }, enabled = bitmap != null) { Text(if (zoom) "Fit" else "Zoom", color = ink) }
                     if (index < selection.items.lastIndex) GlyphButton("›", "Next image", color = ink) { index++ }
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -239,7 +238,7 @@ internal fun FileViewer(api: Api, nav: Nav, ws: String, selection: FileSelection
                     val text = doc
                     when {
                         text != null && markdown && !source -> ChatBody(text, collapse = false)
-                        text != null -> SelectionContainer { Text(text, fontFamily = FontFamily.Monospace) }
+                        text != null -> SelectionContainer { Text(text, fontFamily = Web.mono) }
                         extension in textExtensions && error == null -> Text("Loading…", color = Web.muted)
                         extension !in textExtensions -> Text(file.name)
                     }

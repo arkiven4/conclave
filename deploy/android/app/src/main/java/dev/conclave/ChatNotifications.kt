@@ -178,10 +178,10 @@ internal fun NotificationSettings(api: Api, nav: Nav, focused: Boolean) {
     Text("Notifications on this device", style = MaterialTheme.typography.titleLarge)
     Text(if (allowed) "Allowed on this device." else "Blocked on this device.")
     Row(Modifier.fillMaxWidth()) {
-        if (!allowed && Build.VERSION.SDK_INT >= 33) TextButton({ permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+        if (!allowed && Build.VERSION.SDK_INT >= 33) QuietButton({ permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
             Text("Allow notifications")
         }
-        TextButton({
+        QuietButton({
             context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
         }) { Text("Device notification settings") }
     }
@@ -198,9 +198,9 @@ internal fun NotificationSettings(api: Api, nav: Nav, focused: Boolean) {
     val words = current.optJSONArray("keywords").strings()
     val word = keyword.trim()
     Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(keyword, { if (it.length <= 40) keyword = it }, label = { Text("New keyword") },
+        WebField(keyword, { if (it.length <= 40) keyword = it }, label = "New keyword",
             placeholder = { Text("deploy") }, singleLine = true)
-        TextButton({
+        QuietButton({
             save { it.put("keywords", JSONArray(words + word)) }
             keyword = ""
         }, enabled = !busy && word.length >= 2 && words.size < 20 && words.none { it.equals(word, true) }) { Text("Add") }
@@ -208,7 +208,7 @@ internal fun NotificationSettings(api: Api, nav: Nav, focused: Boolean) {
     words.forEach { existing ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(existing)
-            TextButton({ save { it.put("keywords", JSONArray(words - existing)) } }, enabled = !busy) { Text("Remove $existing") }
+            QuietButton({ save { it.put("keywords", JSONArray(words - existing)) } }, enabled = !busy) { Text("Remove $existing") }
         }
     }
     val overrides = current.optJSONObject("channels")
@@ -217,7 +217,7 @@ internal fun NotificationSettings(api: Api, nav: Nav, focused: Boolean) {
         overrides.keys().forEach { key ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(key.replaceFirst(":", " · ") + ": " + notifyLevels[overrides.optString(key)].orEmpty())
-                TextButton({ save { it.optJSONObject("channels")?.remove(key) } }, enabled = !busy) { Text("Use default") }
+                QuietButton({ save { it.optJSONObject("channels")?.remove(key) } }, enabled = !busy) { Text("Use default") }
             }
         }
     }

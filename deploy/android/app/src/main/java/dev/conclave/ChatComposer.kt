@@ -10,6 +10,8 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -17,11 +19,14 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -85,7 +90,7 @@ internal fun EmojiDialog(title: String, emoji: List<ChatEmoji>, close: () -> Uni
     }
     AlertDialog(onDismissRequest = close, title = { Text(title) }, text = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(query, { query = it }, placeholder = { Text("Search emoji") }, singleLine = true)
+            WebField(query, { query = it }, placeholder = { Text("Search emoji") }, singleLine = true)
             if (groups.values.all { it.isEmpty() }) Text("No emoji called “$query”.")
             LazyVerticalGrid(GridCells.Adaptive(48.dp), Modifier.heightIn(max = 230.dp)) {
                 groups.forEach { (category, entries) ->
@@ -93,13 +98,13 @@ internal fun EmojiDialog(title: String, emoji: List<ChatEmoji>, close: () -> Uni
                         Text(category, Modifier.padding(top = 8.dp), color = Web.muted)
                     }
                     items(entries) { e ->
-                        TextButton({ pick(e.glyph) }, Modifier.semantics { contentDescription = e.name },
+                        QuietButton({ pick(e.glyph) }, Modifier.semantics { contentDescription = e.name },
                             contentPadding = PaddingValues(4.dp)) { Text(e.glyph, style = MaterialTheme.typography.titleLarge) }
                     }
                 }
             }
         }
-    }, confirmButton = { TextButton(close) { Text("Close") } })
+    }, confirmButton = { QuietButton(close) { Text("Close") } })
 }
 
 private data class Format(val label: String, val glyph: String, val prefix: String, val suffix: String = "", val line: Boolean = false)
@@ -286,11 +291,11 @@ internal fun ChatComposer(api: Api, nav: Nav, user: String, workspace: String, c
         ":" -> if (query.length < 2) emptyList() else emoji.search(query).take(8).map { it.glyph + " :" + it.name + ":" to (it.glyph + " ") }
         else -> emptyList()
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         if (slash != null && !preview) {
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 slashHelp.filter { it.first.startsWith(slash) }.forEach { (usage, help) ->
-                    TextButton({
+                    QuietButton({
                         val command = usage.substringBefore(' ') + " "
                         insert(0, before.length, command)
                     }) { Text("$usage · $help") }
@@ -300,107 +305,124 @@ internal fun ChatComposer(api: Api, nav: Nav, user: String, workspace: String, c
         if (suggestions.isNotEmpty() && match != null && !preview) {
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 suggestions.forEach { (label, replacement) ->
-                    TextButton({
+                    QuietButton({
                         val start = before.length - query.length - 1
                         insert(start, before.length, replacement)
                     }) { Text(label) }
                 }
             }
         }
-        if (formatting && !preview && enabled) {
-            FlowRow(Modifier.fillMaxWidth()) {
-                formats.forEach { format ->
-                    GlyphButton(format.glyph, format.label, enabled = !busy) {
-                        val start = value.selection.min
-                        val end = value.selection.max
-                        if (format.line) {
-                            val from = value.text.lastIndexOf('\n', start - 1) + 1
-                            val marked = value.text.substring(from, end).split('\n').mapIndexed { index, line ->
-                                (if (format.prefix == "1. ") (index + 1).toString() + ". " else format.prefix) + line
-                            }.joinToString("\n")
-                            insert(from, end, marked)
-                        } else {
-                            val marked = format.prefix + value.text.substring(start, end) + format.suffix
-                            val cursor = TextRange(start + format.prefix.length, end + format.prefix.length)
-                            insert(start, end, marked, cursor)
-                        }
-                    }
+        var focused by remember { mutableStateOf(false) }
+        Column(Modifier.fillMaxWidth().background(Web.surface, Web.control)
+            .border(Web.stroke, if (focused) Web.borderStrong else Web.border, Web.control)) {
+            if (preview) {
+                Column(Modifier.heightIn(max = 140.dp).verticalScroll(rememberScrollState()).padding(12.dp)) {
+                    ChatBody(value.text, collapse = false)
                 }
-            }
-        }
-        if (preview) {
-            Column(Modifier.heightIn(max = 140.dp).verticalScroll(rememberScrollState())) { ChatBody(value.text, collapse = false) }
-        } else {
-            OutlinedTextField(value, ::change, placeholder = { Text(hint) }, maxLines = 5, enabled = enabled && !busy,
-                shape = Web.control, modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { event ->
-                    if (event.key != Key.Enter || event.isShiftPressed || (ctrlEnter && !event.isCtrlPressed)) {
-                        return@onPreviewKeyEvent false
-                    }
-                    if (event.type == KeyEventType.KeyDown) submit()
-                    true
-                })
-        }
-        if (attachments.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                attachments.forEach { item ->
-                    Column(Modifier.padding(end = 8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(item.label)
-                            TextButton({ attachments = attachments.filterNot { it.id == item.id } }, enabled = !busy) { Text("Remove") }
+            } else {
+                BasicTextField(value, ::change,
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
+                        .semantics { contentDescription = hint }.onPreviewKeyEvent { event ->
+                            if (event.key != Key.Enter || event.isShiftPressed || (ctrlEnter && !event.isCtrlPressed)) {
+                                return@onPreviewKeyEvent false
+                            }
+                            if (event.type == KeyEventType.KeyDown) submit()
+                            true
+                        },
+                    enabled = enabled && !busy, maxLines = 5, textStyle = webText(15, line = 22).copy(color = Web.text),
+                    cursorBrush = SolidColor(Web.accent),
+                    decorationBox = { inner ->
+                        Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp)) {
+                            if (value.text.isEmpty()) Text(hint, color = Web.muted, style = webText(15, line = 22))
+                            inner()
                         }
-                        if (item.error != null) Text(item.error, color = Web.errorInk)
-                        else if (item.name == null) {
-                            val percent = item.percent
-                            if (percent != null) {
-                                LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.width(100.dp))
-                                Text(percent.toString() + "%", color = Web.muted)
-                            } else {
-                                LinearProgressIndicator(Modifier.width(100.dp))
-                                Text("Uploading…", color = Web.muted)
+                    })
+            }
+            if (attachments.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                    attachments.forEach { item ->
+                        Column(Modifier.padding(end = 8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(item.label)
+                                QuietButton({ attachments = attachments.filterNot { it.id == item.id } }, enabled = !busy) { Text("Remove") }
+                            }
+                            if (item.error != null) Text(item.error, color = Web.errorInk)
+                            else if (item.name == null) {
+                                val percent = item.percent
+                                if (percent != null) {
+                                    LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.width(100.dp))
+                                    Text(percent.toString() + "%", color = Web.muted)
+                                } else {
+                                    LinearProgressIndicator(Modifier.width(100.dp))
+                                    Text("Uploading…", color = Web.muted)
+                                }
                             }
                         }
                     }
                 }
             }
-        }
-        if (enabled) {
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                GlyphButton("+", "Attach files", enabled = !busy && attachments.size < 10) { picker.launch("*/*") }
-                GlyphButton("Aa", if (formatting) "Hide formatting" else "Show formatting", active = formatting) {
-                    formatting = !formatting
-                    api.saveDeviceInt("hideChatFormatting", if (formatting) 0 else 1)
-                }
-                GlyphButton("🙂", "Emoji", enabled = !busy) { popup = "emoji" }
-                GlyphButton("!", "Message priority", enabled = !busy, active = priority.isNotEmpty() || ack) { popup = "priority" }
-                GlyphButton("👁", if (preview) "Back to editing" else "Preview", active = preview) { preview = !preview }
-                GlyphButton("➤", "Send", enabled = canSend, primary = true) { submit() }
-                Box {
-                    GlyphButton("▾", "Schedule message", enabled = canSend, primary = true) { popup = "schedule" }
-                    DropdownMenu(popup == "schedule", { popup = "" }) {
-                        scheduleChoices().forEach { (label, at) ->
-                            DropdownMenuItem({ Text(label) }, { submit(at) })
-                        }
-                        DropdownMenuItem({ Text("Choose a time") }, {
-                            popup = ""
-                            chooseDate(context) { submit(it) }
-                        })
+            if (enabled) {
+                FlowRow(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    GlyphButton("+", "Attach files", enabled = !busy && attachments.size < 10) { picker.launch("*/*") }
+                    GlyphButton("Aa", if (formatting) "Hide formatting" else "Show formatting", active = formatting) {
+                        formatting = !formatting
+                        api.saveDeviceInt("hideChatFormatting", if (formatting) 0 else 1)
                     }
+                    if (formatting && !preview) {
+                        formats.forEach { format ->
+                            GlyphButton(format.glyph, format.label, enabled = !busy) {
+                                val start = value.selection.min
+                                val end = value.selection.max
+                                if (format.line) {
+                                    val from = value.text.lastIndexOf('\n', start - 1) + 1
+                                    val marked = value.text.substring(from, end).split('\n').mapIndexed { index, line ->
+                                        (if (format.prefix == "1. ") (index + 1).toString() + ". " else format.prefix) + line
+                                    }.joinToString("\n")
+                                    insert(from, end, marked)
+                                } else {
+                                    val marked = format.prefix + value.text.substring(start, end) + format.suffix
+                                    val cursor = TextRange(start + format.prefix.length, end + format.prefix.length)
+                                    insert(start, end, marked, cursor)
+                                }
+                            }
+                        }
+                    }
+                    GlyphButton("🙂", "Emoji", enabled = !busy) { popup = "emoji" }
+                    GlyphButton("!", "Message priority", enabled = !busy, active = priority.isNotEmpty() || ack) { popup = "priority" }
+                    GlyphButton("👁", if (preview) "Back to editing" else "Preview", active = preview) { preview = !preview }
+                    QuietButton({
+                        ctrlEnter = !ctrlEnter
+                        api.saveDeviceInt("chatCtrlEnter", if (ctrlEnter) 1 else 0)
+                    }, modifier = Modifier.semantics { contentDescription = "Change how a message is sent" },
+                        contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        Text(if (ctrlEnter) "Ctrl+Enter to send · Enter for a new line" else "Enter to send · Shift+Enter for a new line",
+                            style = MaterialTheme.typography.labelMedium)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                        GlyphButton("➤", "Send", enabled = canSend, primary = true) { submit() }
+                        Box {
+                            GlyphButton("▾", "Schedule message", enabled = canSend, primary = true) { popup = "schedule" }
+                            WebMenu(popup == "schedule", { popup = "" }) {
+                                scheduleChoices().forEach { (label, at) ->
+                                    WebMenuItem({ Text(label) }, { submit(at) })
+                                }
+                                WebMenuItem({ Text("Choose a time") }, {
+                                    popup = ""
+                                    chooseDate(context) { submit(it) }
+                                })
+                            }
+                        }
+                    }
+                    if (maxMessage - value.text.length <= 1000) Meta((maxMessage - value.text.length).toString() + " left")
                 }
-                if (maxMessage - value.text.length <= 1000) Meta((maxMessage - value.text.length).toString() + " left")
             }
-        }
-        if (enabled) TextButton({
-            ctrlEnter = !ctrlEnter
-            api.saveDeviceInt("chatCtrlEnter", if (ctrlEnter) 1 else 0)
-        }, modifier = Modifier.semantics { contentDescription = "Change how a message is sent" }) {
-            Text(if (ctrlEnter) "Ctrl+Enter to send · Enter for a new line" else "Enter to send · Shift+Enter for a new line",
-                style = MaterialTheme.typography.bodySmall)
         }
         if (shortcut != null) shortcut()
         error?.let {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(it, color = Web.errorInk, modifier = Modifier.weight(1f))
-                TextButton({ submit(retryAt) }, enabled = canSend) { Text("Retry") }
+                QuietButton({ submit(retryAt) }, enabled = canSend) { Text("Retry") }
             }
         }
         status?.let { Text(it, color = Web.muted) }
@@ -416,7 +438,7 @@ internal fun ChatComposer(api: Api, nav: Nav, user: String, workspace: String, c
                 Choice("Priority", priority, listOf("" to "Standard", "important" to "Important", "urgent" to "Urgent")) { priority = it }
                 CheckLabel("Request acknowledgement", ack) { ack = it }
             }
-        }, confirmButton = { TextButton({ popup = "" }) { Text("Done") } })
+        }, confirmButton = { QuietButton({ popup = "" }) { Text("Done") } })
 }
 
 internal fun tomorrowAtNine(): Calendar = Calendar.getInstance().apply {

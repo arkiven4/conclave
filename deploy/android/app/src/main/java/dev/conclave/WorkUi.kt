@@ -3,6 +3,7 @@
 package dev.conclave
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,8 +19,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -120,7 +122,7 @@ internal fun WorkPage(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 internal fun WorkBox(modifier: Modifier = Modifier.fillMaxWidth(), content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.background(Web.surface, Web.panel).border(1.dp, Web.border, Web.panel).padding(14.dp),
+    Column(modifier.background(Web.surface, Web.panel).border(Web.stroke, Web.border, Web.panel).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
@@ -131,18 +133,22 @@ internal fun Actions(content: @Composable FlowRowScope.() -> Unit) {
 
 @Composable
 internal fun WorkButton(label: String, primary: Boolean = false, enabled: Boolean = true, click: () -> Unit) {
-    if (primary) Button(click, enabled = enabled, shape = Web.control) { Text(label) }
-    else OutlinedButton(click, enabled = enabled, shape = Web.control) { Text(label) }
+    if (primary) PrimaryButton(click, enabled = enabled) { Text(label) }
+    else OutlineButton(click, enabled = enabled) { Text(label) }
 }
 
 @Composable
 internal fun GlyphButton(glyph: String, label: String, enabled: Boolean = true, active: Boolean = false,
                          primary: Boolean = false, color: Color = Web.text, click: () -> Unit) {
-    val modifier = Modifier.width(44.dp).semantics { contentDescription = label }
-    if (primary) Button(click, modifier, enabled = enabled, shape = Web.control, contentPadding = PaddingValues(0.dp)) {
-        Text(glyph, Modifier.clearAndSetSemantics {})
-    } else TextButton(click, modifier, enabled = enabled, shape = Web.control, contentPadding = PaddingValues(0.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = color, containerColor = if (active) Web.surface2 else Color.Transparent)) {
+    val modifier = Modifier.width(if (primary) 32.dp else 34.dp).semantics { contentDescription = label }
+    val fill = when {
+        primary && enabled -> Web.accent
+        primary -> Web.surface2
+        active -> Web.surface2
+        else -> Color.Transparent
+    }
+    WebButton(click, modifier, enabled, if (primary && enabled) Web.accentInk else color, fill, Color.Transparent,
+        if (primary) Web.rowHeight else 34.dp, PaddingValues(0.dp)) {
         Text(glyph, Modifier.clearAndSetSemantics {})
     }
 }
@@ -150,33 +156,39 @@ internal fun GlyphButton(glyph: String, label: String, enabled: Boolean = true, 
 @Composable
 internal fun WorkField(label: String, value: String, lines: Int = 1, hint: String = "", enabled: Boolean = true,
                        change: (String) -> Unit) {
-    OutlinedTextField(value, change, enabled = enabled, label = { Text(label) }, singleLine = lines == 1,
+    WebField(value, change, enabled = enabled, label = label, singleLine = lines == 1,
         placeholder = if (hint.isEmpty()) null else ({ Text(hint) }),
         minLines = lines, maxLines = if (lines == 1) 1 else lines + 4,
-        modifier = Modifier.fillMaxWidth(), shape = Web.control)
+        modifier = Modifier.fillMaxWidth())
 }
 
 @Composable
-internal fun WorkTabs(labels: List<String>, selected: String, pick: (String) -> Unit) {
-    Actions {
-        labels.forEach { label ->
-            val on = label == selected
-            Box(Modifier.heightIn(min = 44.dp).background(if (on) Web.surface2 else Web.surface, Web.control)
-                .selectable(on, role = Role.Tab) { pick(label) }.padding(horizontal = 10.dp),
-                contentAlignment = Alignment.Center) {
-                Text(label, color = if (on) Web.accent else Web.text,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+internal fun WorkTabs(
+    labels: List<String>, selected: String, style: TextStyle = MaterialTheme.typography.titleMedium,
+    pick: (String) -> Unit,
+) {
+    Column {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            labels.forEach { label ->
+                val on = label == selected
+                Box(Modifier.heightIn(min = Web.smallButtonHeight).selectable(on, role = Role.Tab) { pick(label) },
+                    contentAlignment = Alignment.Center) {
+                    Text(label, Modifier.padding(horizontal = 12.dp), color = if (on) Web.accent else Web.muted, style = style)
+                    if (on) Box(Modifier.matchParentSize(), contentAlignment = Alignment.BottomCenter) {
+                        Spacer(Modifier.fillMaxWidth().height(2.dp).background(Web.accent))
+                    }
+                }
             }
         }
+        HorizontalDivider(color = Web.border)
     }
-    HorizontalDivider()
 }
 
 @Composable
 internal fun WorkNav(title: String, action: String, add: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.width(280.dp).fillMaxHeight().background(Web.side).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.width(280.dp).fillMaxHeight().background(Web.side).padding(top = 16.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleLarge)
             WorkButton(action, primary = true, click = add)
         }
@@ -186,13 +198,20 @@ internal fun WorkNav(title: String, action: String, add: () -> Unit, content: @C
 
 @Composable
 internal fun WorkNavItem(name: String, sub: String, selected: Boolean, click: () -> Unit, icon: @Composable (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().background(if (selected) Color.White.copy(alpha = .08f) else Color.Transparent, Web.row)
-        .clickable(onClick = click).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        icon?.invoke()
-        Column(Modifier.weight(1f)) {
-            Text(name, color = Color.White, fontWeight = FontWeight.SemiBold)
-            if (sub.isNotEmpty()) Meta(sub, Web.sideText)
+    Box(Modifier.fillMaxWidth().background(if (selected) Color.White.copy(alpha = .08f) else Color.Transparent)
+        .clickable(onClick = click)) {
+        Row(Modifier.heightIn(min = Web.buttonHeight).padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            icon?.invoke()
+            Column(Modifier.weight(1f)) {
+                Text(name, color = Color.White, style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (sub.isNotEmpty()) Text(sub, color = if (selected) Color.White else Web.sideText,
+                    style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (selected) Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterStart) {
+            Spacer(Modifier.width(4.dp).fillMaxHeight().background(Web.brand))
         }
     }
 }
@@ -202,7 +221,7 @@ internal fun Facts(vararg rows: Pair<String, String>) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         rows.forEach { (name, value) ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(name, Modifier.width(120.dp), color = Web.muted)
+                Text(name, Modifier.width(104.dp), color = Web.muted)
                 Text(value.ifEmpty { "—" }, Modifier.weight(1f))
             }
         }
@@ -212,22 +231,22 @@ internal fun Facts(vararg rows: Pair<String, String>) {
 @Composable
 internal fun Excerpt(label: String, value: String) {
     var open by remember { mutableStateOf(false) }
-    TextButton({ open = !open }) { Text(label) }
+    QuietButton({ open = !open }) { Text(label) }
     if (open) PlainExcerpt(value)
 }
 
 @Composable
 internal fun PlainExcerpt(value: String) {
     androidx.compose.foundation.text.selection.SelectionContainer {
-        Text(value, Modifier.fillMaxWidth().background(Web.surface2, Web.control).padding(10.dp), fontFamily = FontFamily.Monospace)
+        Text(value, Modifier.fillMaxWidth().background(Web.surface2, Web.control).padding(10.dp), fontFamily = Web.mono)
     }
 }
 
 @Composable
 internal fun ConfirmWork(prompt: String, action: String, close: () -> Unit, confirm: () -> Unit) {
     AlertDialog(onDismissRequest = close, text = { Text(prompt) },
-        confirmButton = { TextButton({ close(); confirm() }) { Text(action) } },
-        dismissButton = { TextButton(close) { Text("Cancel") } })
+        confirmButton = { QuietButton({ close(); confirm() }) { Text(action) } },
+        dismissButton = { QuietButton(close) { Text("Cancel") } })
 }
 
 @Composable

@@ -1,15 +1,16 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package dev.conclave
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,14 +41,18 @@ private fun faces(seed: String) =
 internal fun FacePick(api: Api, style: String, seed: String, label: String, selected: Boolean,
                       showLabel: Boolean = false, pick: () -> Unit) {
     Column(
-        Modifier.background(if (selected) Web.surface2 else Color.Transparent, Web.panel)
-            .border(if (selected) 2.dp else 1.dp, if (selected) Web.accent else Web.border, Web.panel)
-            .semantics { contentDescription = label }.selectable(selected, role = Role.RadioButton, onClick = pick)
-            .padding(6.dp),
+        Modifier.size(if (showLabel) 111.dp else 76.dp, if (showLabel) 100.dp else 76.dp)
+            .background(Web.surface, Web.panel)
+            .border(2.dp, if (selected) Web.accent else Web.border, Web.panel)
+            .semantics { contentDescription = label }.selectable(selected, role = Role.RadioButton, onClick = pick),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        ChatAvatar(api, "", seed, "agent", "$style:$seed", 56.dp)
-        if (showLabel) Meta(label)
+        val faceShape = androidx.compose.foundation.shape.RoundedCornerShape(3.dp)
+        Box(Modifier.background(Color(0xFFF1F5F9), faceShape)) {
+            ChatAvatar(api, "", seed, "agent", "$style:$seed", 56.dp, faceShape)
+        }
+        if (showLabel) Text(label, Modifier.padding(top = 6.dp), style = webText(13))
     }
 }
 
@@ -77,32 +82,42 @@ internal fun ProfileForm(api: Api, nav: Nav, account: Account, saveLabel: String
         var about by remember { mutableStateOf(oldAbout) }
         var savedAbout by remember { mutableStateOf(oldAbout) }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            ChatAvatar(api, account.username, name, "agent", "$style:$seed", 96.dp)
-            Column(Modifier.weight(1f)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.border(3.dp, Web.accent, CircleShape).padding(3.dp)
+                .background(Color(0xFFF1F5F9), CircleShape)) {
+                ChatAvatar(api, account.username, name, "agent", "$style:$seed", 96.dp)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 WorkField("Display name", name) { name = it.take(60) }
                 Meta("How agents and other people see you.")
             }
         }
-        Strong("Avatar style")
-        Actions {
-            avatarStyles.forEach { option ->
-                FacePick(api, option, seed, option.replace('-', ' '), option == style, showLabel = true) { style = option }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Avatar style")
+            Actions {
+                avatarStyles.forEach { option ->
+                    val label = option.split('-').joinToString(" ") { it.replaceFirstChar(Char::uppercaseChar) }
+                    FacePick(api, option, seed, label, option == style, showLabel = true) { style = option }
+                }
             }
         }
-        Strong("Pick a face")
-        Actions {
-            seeds.forEachIndexed { index, face ->
-                FacePick(api, style, face, "Face ${index + 1}", face == seed) { seed = face }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Pick a face")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically) {
+                seeds.forEachIndexed { index, face ->
+                    FacePick(api, style, face, "Face ${index + 1}", face == seed) { seed = face }
+                }
+                WorkButton("More faces") { seeds = faces(seed) }
             }
-            WorkButton("More faces") { seeds = faces(seed) }
         }
-        Actions {
-            Column {
-                Choice("Language", language, (profileLanguages + (language to language)).distinctBy { it.first }) { language = it }
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Choice("Language", language, (profileLanguages + (language to language)).distinctBy { it.first },
+                    modifier = Modifier.fillMaxWidth()) { language = it }
                 Meta("Agents answer you in this language.")
             }
-            TimeZoneChoice(zone, zones) { zone = it }
+            TimeZoneChoice(zone, zones, Modifier.weight(1f)) { zone = it }
         }
         if (account.admin) {
             WorkField("About you, and how agents should work with you", about, lines = 5,
@@ -130,9 +145,9 @@ internal fun ProfileForm(api: Api, nav: Nav, account: Account, saveLabel: String
 }
 
 @Composable
-private fun TimeZoneChoice(zone: String, zones: List<String>, pick: (String) -> Unit) {
+private fun TimeZoneChoice(zone: String, zones: List<String>, modifier: Modifier, pick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    WorkButton("Time zone · $zone ▾") { open = true }
+    SelectBox("Time zone", zone, { open = true }, modifier)
     if (open) {
         val scroll = rememberLazyListState(initialFirstVisibleItemIndex = zones.indexOf(zone).coerceAtLeast(0))
         AlertDialog(
@@ -140,14 +155,14 @@ private fun TimeZoneChoice(zone: String, zones: List<String>, pick: (String) -> 
             text = {
                 LazyColumn(Modifier.heightIn(max = 360.dp), state = scroll) {
                     items(zones, key = { it }) { value ->
-                        DropdownMenuItem({ Text(value, color = if (value == zone) Web.accent else Web.text) }, {
+                        WebMenuItem({ Text(value, color = if (value == zone) Web.accent else Web.text) }, {
                             pick(value)
                             open = false
                         })
                     }
                 }
             },
-            confirmButton = { TextButton({ open = false }) { Text("Cancel") } },
+            confirmButton = { QuietButton({ open = false }) { Text("Cancel") } },
         )
     }
 }

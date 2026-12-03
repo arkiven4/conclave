@@ -111,7 +111,7 @@ internal fun SetupWizard(api: Api, nav: Nav, account: Account, onDone: (JSONObje
                                 if (current < steps.lastIndex) {
                                     val isTeam = steps[current] == "First agents"
                                     val create = isTeam && team.canCreate
-                                    if (isTeam && (create || !team.loaded)) TextButton({ go(current + 1) }, enabled = !action.busy) { Text("Skip") }
+                                    if (isTeam && (create || !team.loaded)) QuietButton({ go(current + 1) }, enabled = !action.busy) { Text("Skip") }
                                     WorkButton(
                                         if (action.busy) "Working…" else if (create && team.rows.isNotEmpty()) "Create team" else "Next",
                                         primary = true, enabled = !blocked && !action.busy && (!isTeam || (team.loaded && team.naming == null)),
@@ -173,8 +173,8 @@ private fun ComputerRole(api: Api, nav: Nav, joining: Boolean, member: JSONObjec
 
 @Composable
 private fun SecretField(label: String, value: String, change: (String) -> Unit) {
-    OutlinedTextField(value, change, label = { Text(label) }, singleLine = true,
-        shape = Web.control, modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(),
+    WebField(value, change, label = label, singleLine = true,
+        modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
 }
 

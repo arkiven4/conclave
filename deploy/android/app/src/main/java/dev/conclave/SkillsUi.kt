@@ -133,7 +133,7 @@ internal fun AgentSkillLibrary(api: Api, nav: Nav, agent: Agent) {
 private fun SkillFiles(api: Api, nav: Nav, path: String, value: JSONObject) {
     value.optJSONArray("files").strings().forEach { file -> key(file) {
         var open by remember { mutableStateOf(false) }
-        TextButton({ open = !open }) { Text(file) }
+        QuietButton({ open = !open }) { Text(file) }
         if (open) {
             val result = workData(nav, api, path, file) { JSONObject(api.get("$path/file?file=${enc(file)}")) }
             WorkResult(result) { PlainExcerpt(it.optString("content")) }
@@ -210,7 +210,7 @@ private fun SkillLibrary(api: Api, nav: Nav, skills: List<LibrarySkill>, counts:
     skills.forEach { s -> key(s.path) {
         var previous by remember { mutableStateOf<Int?>(null) }
         WithWorkActions(nav) { state, run ->
-            TextButton({ open = s.path }) { Text(s.name) }
+            QuietButton({ open = s.path }) { Text(s.name) }
             Meta(listOfNotNull(if (s.shared) "shared" else s.agent.name, "${counts[s.name] ?: 0} times", "v${s.version}",
                 "pinned".takeIf { s.pinned }, s.status.takeUnless { it == "active" }?.let { if (it == "draft") "waiting" else it })
                 .joinToString(" · "))
@@ -272,7 +272,7 @@ internal fun LearningPage(api: Api, nav: Nav) {
                 }
             }
         }
-        TextButton({ nav.push(Screen.Global(Destination.Skills)) }) { Text("Review waiting skills") }
+        QuietButton({ nav.push(Screen.Global(Destination.Skills)) }) { Text("Review waiting skills") }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth >= 800.dp) Row {

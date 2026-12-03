@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -590,7 +591,7 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
     val dm = ch.agentId != null
 
     val sidebar: @Composable (Modifier) -> Unit = { mod ->
-        ChatSidebar(api, ws, channels, meetings, channel, unread, lastTs, sidebarPrefs, drafts, status, mod,
+        ChatSidebar(api, ws, agents, channels, meetings, channel, unread, lastTs, sidebarPrefs, drafts, status, mod,
             onChannel = ::go, onMeeting = { drawer = false; nav.push(Screen.MeetingRoom(ws, it.id)) },
             onNewMeeting = { drawer = false; nav.push(Screen.NewMeeting(ws, channel)) }, onSettings = ::goSettings,
             onNewChannel = ::addChannel, onBrowse = { browse = true }, update = { next -> request { saveSidebar(next) } },
@@ -599,54 +600,93 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
     }
     val chat: @Composable (Modifier, Boolean) -> Unit = { mod, compact ->
         Column(mod) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (compact) TextButton({ drawer = true }) { Text("Channels") }
+            Row(Modifier.fillMaxWidth().heightIn(min = 61.dp).padding(start = 14.dp, end = 16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (compact) QuietButton({ drawer = true }) { Text("Channels") }
                 Box {
-                    TextButton({ titleMenu = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                        Text(ch.label + " ⌄", style = MaterialTheme.typography.titleMedium)
+                    QuietButton({ titleMenu = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                        Text(ch.label + " ⌄", color = Web.text, style = MaterialTheme.typography.titleMedium)
                     }
-                    DropdownMenu(titleMenu, { titleMenu = false }) {
+                    WebMenu(titleMenu, { titleMenu = false }) {
                         ChannelMenu(ch, sidebarPrefs, ch.id in unread, { titleMenu = false }) { channelAction(ch, it) }
                     }
                 }
-                TextButton({ toggleFavorite(ch) }, modifier = Modifier.semantics {
-                    contentDescription = if (ch.id in sidebarPrefs.favs) "Remove from favorites" else "Add to favorites"
-                }, contentPadding = PaddingValues(0.dp)) { Text(if (ch.id in sidebarPrefs.favs) "★" else "☆") }
+                val favorited = ch.id in sidebarPrefs.favs
+                GlyphButton(if (favorited) "★" else "☆", if (favorited) "Remove from favorites" else "Add to favorites",
+                    color = if (favorited) Web.brandInk else Web.muted) { toggleFavorite(ch) }
+                Spacer(Modifier.padding(horizontal = 6.dp).width(1.dp).height(17.dp).background(Web.border))
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     when {
-                        ch.archived -> Text("Archived", color = Web.muted)
-                        dm -> Text(agentPresence(status, ch.agentId), color = Web.muted)
-                        ch.topic.isNotBlank() -> ChatInline(ch.topic)
-                        else -> TextButton({ channelAction(ch, ChannelAction.Topic) }) { Text("Add a topic") }
+                        ch.archived -> Meta("Archived")
+                        dm -> Meta(agentPresence(status, ch.agentId))
+                        ch.topic.isNotBlank() -> ProvideTextStyle(MaterialTheme.typography.labelMedium.copy(color = Web.muted)) {
+                            ChatInline(ch.topic)
+                        }
+                        else -> QuietButton({ channelAction(ch, ChannelAction.Topic) }) { Text("Add a topic") }
                     }
-                    if (dm) TextButton({ openPanel("Info", ch) }) { Text("About " + ch.label) }
-                    else {
-                        TextButton(::goSettings) { Text("Team · " + ws.agents.size) }
-                        if (ws.agents.isNotEmpty()) TextButton({ nav.push(Screen.NewMeeting(ws, channel)) }) { Text("Start meeting") }
+                }
+                if (dm) QuietButton({ openPanel("Info", ch) }) { Text("About " + ch.label) }
+                else {
+                    QuietButton(::goSettings, Modifier.semantics { contentDescription = "Team · " + ws.agents.size }) {
+                        WebIcon(Destination.Agents.icon, Web.muted, Modifier.size(16.dp))
+                        Text(ws.agents.size.toString(), Modifier.padding(start = 4.dp), color = Web.muted,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (ws.agents.isNotEmpty()) OutlineButton({ nav.push(Screen.NewMeeting(ws, channel)) },
+                        Modifier.height(Web.smallButtonHeight)) {
+                        Text("Start meeting", style = webText(13, FontWeight.SemiBold))
                     }
                 }
             }
             HorizontalDivider(color = Web.border)
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
-                TextButton({ panel = null; threadId = null }) { Text("Messages") }
-                TextButton({ openPanel("Files and links", ch) }) { Text("Files and links") }
-                TextButton({ openPanel("Pins", ch) }) { Text(if (pins.isEmpty()) "Pins" else "Pins (" + pins.size + ")") }
-                if (!dm) TextButton({ openPanel("Meeting notes", ch) }) { Text("Meeting notes") }
+            val pinsTab = if (pins.isEmpty()) "Pins" else "Pins (${pins.size})"
+            val tabs = listOf("Messages", "Files and links", pinsTab) + if (dm) emptyList() else listOf("Meeting notes")
+            val tab = when (panel?.kind) {
+                "Files and links" -> "Files and links"
+                "Meeting notes" -> "Meeting notes"
+                "Pins" -> pinsTab
+                else -> "Messages"
             }
-            HorizontalDivider(color = Web.border)
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                WorkTabs(tabs, tab, webText(13, FontWeight.SemiBold)) {
+                    when (it) {
+                        "Messages" -> { panel = null; threadId = null }
+                        pinsTab -> openPanel("Pins", ch)
+                        else -> openPanel(it, ch)
+                    }
+                }
+            }
             meetings.firstOrNull { it.channel == channel && it.state in setOf("running", "paused") }?.let { m ->
                 Row(Modifier.fillMaxWidth().background(Web.surface2).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(m.topic + " · " + if (m.state == "paused") "paused" else "live", Modifier.weight(1f))
-                    TextButton({ nav.push(Screen.MeetingRoom(ws, m.id)) }) { Text("Join") }
+                    QuietButton({ nav.push(Screen.MeetingRoom(ws, m.id)) }) { Text("Join") }
                 }
             }
-            pins.getOrNull(pinIndex % pins.size.coerceAtLeast(1))?.let { pin ->
-                Row(Modifier.fillMaxWidth().background(Web.surface2).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({ jump(pin.channel, pin.id, pin.thread); pinIndex = (pinIndex + 1) % pins.size }, Modifier.weight(1f)) {
-                        Text("📌 " + firstChatLine(pin.text), maxLines = 1)
+            val activePin = pinIndex % pins.size.coerceAtLeast(1)
+            pins.getOrNull(activePin)?.let { pin ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 16.dp, end = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).clickable {
+                        jump(pin.channel, pin.id, pin.thread)
+                        pinIndex = (pinIndex + 1) % pins.size
+                    }.padding(horizontal = 6.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("📌")
+                        Column {
+                            val title = if (pins.size == 1) "Pinned message" else "Pinned message ${activePin + 1} of ${pins.size}"
+                            Text(title, color = Web.accent, style = webText(12, FontWeight.Bold))
+                            Text(androidx.compose.ui.text.buildAnnotatedString {
+                                pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold))
+                                append(pin.authorName + ":")
+                                pop()
+                                append(" " + firstChatLine(pin.text).ifBlank { pin.files.firstOrNull()?.name ?: "…" })
+                            }, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
                     }
-                    GlyphButton("☰", "All pinned messages (${pins.size})") { openPanel("Pins", ch) }
+                    GlyphButton("☰", "All pinned messages (${pins.size})", color = Web.muted) { openPanel("Pins", ch) }
                 }
+                HorizontalDivider(color = Web.border)
             }
             error?.let { ErrorBanner(it) }
             notice?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = Web.muted) }
@@ -665,7 +705,7 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
                 if (ch.archived) {
                     Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("You are viewing an archived channel. New messages cannot be posted.", Modifier.weight(1f), color = Web.muted)
-                        TextButton({ setArchive(ch) }) { Text("Unarchive") }
+                        QuietButton({ setArchive(ch) }) { Text("Unarchive") }
                     }
                 } else ChatComposer(api, nav, account.username, ws.id, channel, null, "Message " + ch.label,
                     draft(ws.id + ":" + channel), agents, channels, enabled = loaded, onDraft = onDraft, onCommand = ::slash) {
@@ -762,7 +802,7 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
                 val main = Modifier.weight(1f).fillMaxHeight()
                 when {
                     settings -> Column(main) {
-                        if (!desktop) TextButton({ drawer = true }) { Text("Channels") }
+                        if (!desktop) QuietButton({ drawer = true }) { Text("Channels") }
                         WorkspaceSettingsPage(api, nav, ws, onWorkspaceChange) { onWorkspaceChange(); nav.allWorkspaces() }
                     }
                     !showThreadFull && !showPanelFull -> chat(main, !desktop)
@@ -810,17 +850,17 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
             Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
                 val builtIn = if (moving.agentId == null) "channels" to "Channels" else "dms" to "Direct messages"
                 (listOf(builtIn, "favorites" to "Favorites") + sidebarPrefs.categories.map { it.id to it.name }).forEach { (id, label) ->
-                    TextButton({
+                    QuietButton({
                         moveTo = null
                         request { saveSidebar(sidebarPrefs.moving(moving.id, id)) }
                     }) { Text(label) }
                 }
-                TextButton({
+                QuietButton({
                     moveTo = null
                     input = newCategoryInput(sidebarPrefs, moving.id, ::saveSidebar)
                 }) { Text("New category…") }
             }
-        }, confirmButton = { TextButton({ moveTo = null }) { Text("Close") } })
+        }, confirmButton = { QuietButton({ moveTo = null }) { Text("Close") } })
     }
     notify?.let { target ->
         val prefs = serverPrefs
@@ -828,7 +868,7 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
             updatePrefs("notify", it)
             api.notifyRevision++
         } else AlertDialog(onDismissRequest = { notify = null }, title = { Text("Notifications for " + target.label) },
-            text = { Text(error ?: "Loading…") }, confirmButton = { TextButton({ notify = null }) { Text("Cancel") } })
+            text = { Text(error ?: "Loading…") }, confirmButton = { QuietButton({ notify = null }) { Text("Cancel") } })
     }
     selected?.let { (m, action) ->
         val close = { selected = null }
@@ -846,7 +886,7 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
                     Column {
                         listOf("30 minutes" to 30L, "1 hour" to 60L, "2 hours" to 120L, "Tomorrow 9:00" to 0L)
                             .forEach { (label, minutes) ->
-                                TextButton({
+                                QuietButton({
                                     close()
                                     val due = if (minutes == 0L) tomorrowAtNine().timeInMillis else System.currentTimeMillis() + minutes * 60_000L
                                     request {
@@ -856,7 +896,7 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
                                 }) { Text(label) }
                             }
                     }
-                }, confirmButton = { TextButton(close) { Text("Cancel") } })
+                }, confirmButton = { QuietButton(close) { Text("Cancel") } })
                 else -> Unit
             }
         }
@@ -885,10 +925,10 @@ private fun ChannelIntro(ws: Workspace, channel: Channel, settings: () -> Unit, 
         }
         Text(text, color = Web.muted)
         Row {
-            if (dm) OutlinedButton({ action(ChannelAction.Info) }) { Text("About " + channel.label) }
+            if (dm) OutlineButton({ action(ChannelAction.Info) }) { Text("About " + channel.label) }
             else if (!channel.archived) {
-                OutlinedButton(settings) { Text("Add agents") }
-                TextButton({ action(ChannelAction.Topic) }) { Text(if (channel.topic.isBlank()) "Set a topic" else "Edit topic") }
+                OutlineButton(settings) { Text("Add agents") }
+                QuietButton({ action(ChannelAction.Topic) }) { Text(if (channel.topic.isBlank()) "Set a topic" else "Edit topic") }
             }
         }
     }
@@ -954,32 +994,32 @@ private fun ChannelPane(api: Api, nav: Nav, ws: Workspace, kind: String, ch: Cha
                 if (dm != null) {
                     Text(agentPresence(status, dm), color = Web.muted)
                     agents.find { it.id == dm }?.let { Text(it.role); Text(it.cli, color = Web.muted) }
-                    TextButton({ action(ChannelAction.Link) }) { Text("Copy link") }
+                    QuietButton({ action(ChannelAction.Link) }) { Text("Copy link") }
                 } else {
                     Text("Link it in a message as ~" + ch.id + if (ch.archived) " · archived" else "", color = Web.muted)
                     Text("Topic", style = MaterialTheme.typography.titleMedium)
                     if (ch.topic.isBlank()) Text("No topic yet.", color = Web.muted) else ChatInline(ch.topic)
                     if (!ch.archived) {
                         Row(Modifier.horizontalScroll(rememberScrollState())) {
-                            TextButton({ action(ChannelAction.Topic) }) { Text("Edit topic") }
-                            TextButton({ action(ChannelAction.Rename) }) { Text("Rename") }
-                            TextButton({ action(ChannelAction.Mute) }) { Text(if (muted) "Unmute" else "Mute") }
+                            QuietButton({ action(ChannelAction.Topic) }) { Text("Edit topic") }
+                            QuietButton({ action(ChannelAction.Rename) }) { Text("Rename") }
+                            QuietButton({ action(ChannelAction.Mute) }) { Text(if (muted) "Unmute" else "Mute") }
                         }
                     }
                     Text("Members (" + ws.agents.size + " agents and you)", style = MaterialTheme.typography.titleMedium)
                     ws.agents.forEach { id ->
                         val agent = agents.find { it.id == id }
-                        TextButton({ member(id) }) {
+                        QuietButton({ member(id) }) {
                             Text((agent?.name ?: id) + " · " + agentPresence(status, id) + (agent?.role?.let { " · $it" } ?: ""))
                         }
                     }
-                    OutlinedButton(settings) { Text("Add or remove agents") }
+                    OutlineButton(settings) { Text("Add or remove agents") }
                     Text("In this channel", style = MaterialTheme.typography.titleMedium)
-                    TextButton({ view("Pins") }) { Text("Pinned messages") }
-                    TextButton({ view("Files and links") }) { Text("Files and links") }
-                    TextButton({ action(ChannelAction.Link) }) { Text("Copy link") }
-                    if (!ch.archived && ch.id != "general") TextButton({ action(ChannelAction.Leave) }) { Text("Leave channel") }
-                    if (ch.id !in setOf("general", "tasks")) TextButton({ action(ChannelAction.Archive) }) {
+                    QuietButton({ view("Pins") }) { Text("Pinned messages") }
+                    QuietButton({ view("Files and links") }) { Text("Files and links") }
+                    QuietButton({ action(ChannelAction.Link) }) { Text("Copy link") }
+                    if (!ch.archived && ch.id != "general") QuietButton({ action(ChannelAction.Leave) }) { Text("Leave channel") }
+                    if (ch.id !in setOf("general", "tasks")) QuietButton({ action(ChannelAction.Archive) }) {
                         Text(if (ch.archived) "Unarchive" else "Archive channel")
                     }
                 }
@@ -994,7 +1034,7 @@ private fun ChannelPane(api: Api, nav: Nav, ws: Workspace, kind: String, ch: Cha
                         Column(Modifier.padding(vertical = 8.dp)) {
                             Text(m.authorName, style = MaterialTheme.typography.titleMedium)
                             Text(m.text.take(240))
-                            TextButton({ jump(m) }) { Text("Go to message") }
+                            QuietButton({ jump(m) }) { Text("Go to message") }
                         }
                     }
                 }
@@ -1008,7 +1048,7 @@ private fun ChannelPane(api: Api, nav: Nav, ws: Workspace, kind: String, ch: Cha
                     if (notes.isEmpty()) item { Text("No meeting in this channel has ended with notes yet.", Modifier.padding(12.dp), color = Web.muted) }
                     items(notes, key = { it.id }) { m ->
                         Column(Modifier.padding(vertical = 8.dp)) {
-                            TextButton({ meeting(m) }) { Text(m.topic) }
+                            QuietButton({ meeting(m) }) { Text(m.topic) }
                             if (m.summary.isNotBlank()) Text(m.summary)
                             if (m.decisions.isNotEmpty()) {
                                 Text("Decisions", style = MaterialTheme.typography.titleMedium)

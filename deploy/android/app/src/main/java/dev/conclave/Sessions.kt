@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -36,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -265,7 +263,7 @@ internal fun TerminalScreen(api: Api, session: SessionInfo, onBack: (() -> Unit)
     Column(Modifier.fillMaxSize().imePadding()) {
         if (showHeader) {
             Row(Modifier.fillMaxWidth().padding(8.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (onBack != null) TextButton(onClick = onBack) { Text("‹ Back") }
+                if (onBack != null) QuietButton(onClick = onBack) { Text("‹ Back") }
                 Column(Modifier.weight(1f)) {
                     Section(session.name)
                     Meta("${session.mode} · ${session.workingDir} · ${session.state}")
@@ -287,7 +285,7 @@ private fun KeyRow(term: TermView, ctrl: Boolean) {
         fun key(label: String, active: Boolean = false, onClick: () -> Unit) {
             Text(
                 label,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = Web.mono,
                 fontSize = 16.sp,
                 color = if (active) Color.Black else Color.White,
                 modifier = Modifier

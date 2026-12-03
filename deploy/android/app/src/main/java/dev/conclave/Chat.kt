@@ -14,12 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -106,7 +103,7 @@ internal fun ResizeHandle(
 @Composable
 fun Bar(title: String, sub: String?, onBack: (() -> Unit)?, actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(4.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) TextButton(onClick = onBack) { Text("‹ Back") } else Spacer(Modifier.width(12.dp))
+        if (onBack != null) QuietButton(onClick = onBack) { Text("‹ Back") } else Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -155,13 +152,13 @@ fun Composer(hint: String, onSend: suspend (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(8.dp)) {
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(text, { text = it }, placeholder = { Text(hint) }, maxLines = 6,
+            WebField(text, { text = it }, placeholder = { Text(hint) }, maxLines = 6,
                 modifier = Modifier.weight(1f).onPreviewKeyEvent { event ->
                     if (event.key != Key.Enter || event.isShiftPressed) return@onPreviewKeyEvent false
                     if (event.type == KeyEventType.KeyDown) submit()
                     true
                 })
-            Button(enabled = !busy && text.isNotBlank(), onClick = ::submit) { Text("Send") }
+            PrimaryButton(enabled = !busy && text.isNotBlank(), onClick = ::submit) { Text("Send") }
         }
     }
 }

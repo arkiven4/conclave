@@ -11,7 +11,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import java.text.Normalizer
 import kotlinx.coroutines.CancellationException
@@ -30,15 +29,13 @@ internal suspend fun <T> apiAttempt(nav: Nav, onError: (String) -> Unit, request
 
 @Composable
 internal fun Choice(label: String, value: String, options: List<Pair<String, String>>, enabled: Boolean = true,
-                    optionEnabled: (String) -> Boolean = { true }, pick: (String) -> Unit) {
+                    optionEnabled: (String) -> Boolean = { true }, modifier: Modifier = Modifier, pick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton({ open = true }, enabled = enabled, shape = Web.control) {
-            Text("$label · ${options.firstOrNull { it.first == value }?.second ?: value} ▾")
-        }
-        DropdownMenu(open, { open = false }) {
+    Box(modifier) {
+        SelectBox(label, options.firstOrNull { it.first == value }?.second ?: value, { open = true }, enabled = enabled)
+        WebMenu(open, { open = false }) {
             options.forEach { (id, title) ->
-                DropdownMenuItem({ Text(title) }, { open = false; pick(id) }, enabled = enabled && optionEnabled(id))
+                WebMenuItem({ Text(title) }, { open = false; pick(id) }, enabled = enabled && optionEnabled(id))
             }
         }
     }
@@ -46,7 +43,7 @@ internal fun Choice(label: String, value: String, options: List<Pair<String, Str
 
 @Composable
 internal fun CheckLabel(label: String, checked: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
-    Row(Modifier.heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = change),
+    Row(Modifier.heightIn(min = Web.rowHeight).toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = change),
         verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.padding(end = 10.dp))
         Text(label)
@@ -95,21 +92,21 @@ private fun FolderPicker(api: Api, nav: Nav, start: String, close: () -> Unit, p
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val parent = folder?.str("parent")
-                TextButton({ parent?.let { path = it } }, enabled = parent != null) { Text("↑ Up") }
-                Text(folder?.optString("path") ?: "Loading…", fontFamily = FontFamily.Monospace)
+                QuietButton({ parent?.let { path = it } }, enabled = parent != null) { Text("↑ Up") }
+                Text(folder?.optString("path") ?: "Loading…", fontFamily = Web.mono)
             }
             error?.let { ErrorBanner(it) }
             val dirs = folder?.optJSONArray("entries").objects { it }.filter { it.optString("type") == "directory" }
             if (folder != null && dirs.isEmpty()) Text("No folders inside.", color = Web.muted)
             LazyColumn(Modifier.heightIn(max = 280.dp)) {
                 items(dirs, key = { it.optString("path") }) { dir ->
-                    TextButton({ path = dir.getString("path") }) { Text("📁 ${dir.optString("name")}") }
+                    QuietButton({ path = dir.getString("path") }) { Text("📁 ${dir.optString("name")}") }
                 }
             }
         }
     }, confirmButton = {
-        Button({ folder?.let { pick(it.getString("path")) } }, enabled = folder != null) { Text("Use this folder") }
-    }, dismissButton = { TextButton(close) { Text("Cancel") } })
+        PrimaryButton({ folder?.let { pick(it.getString("path")) } }, enabled = folder != null) { Text("Use this folder") }
+    }, dismissButton = { QuietButton(close) { Text("Cancel") } })
 }
 
 @Composable
@@ -152,10 +149,10 @@ private fun NewWorkspaceForm(api: Api, nav: Nav, onCreated: (Workspace) -> Unit,
     error?.let { ErrorBanner(it) }
     if (people == null) {
         if (error == null) Text("Loading…")
-        cancel?.let { TextButton(it) { Text("Cancel") } }
+        cancel?.let { QuietButton(it) { Text("Cancel") } }
         return
     }
-    OutlinedTextField(name, { name = it.take(60) }, label = { Text("Name") }, placeholder = { Text("e.g. Shop app") },
+    WebField(name, { name = it.take(60) }, label = "Name", placeholder = { Text("e.g. Shop app") },
         singleLine = true, modifier = Modifier.fillMaxWidth())
     Text("Main folder", style = MaterialTheme.typography.titleMedium)
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -165,9 +162,9 @@ private fun NewWorkspaceForm(api: Api, nav: Nav, onCreated: (Workspace) -> Unit,
     if (!existing) Text("Created as ${caseSlug(name.trim())} in your cases folder.", color = Web.muted)
     else {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(path, { path = it }, label = { Text("Folder") },
+            WebField(path, { path = it }, label = "Folder",
                 placeholder = { Text("/home/you/projects/shop-app") }, singleLine = true, modifier = Modifier.weight(1f))
-            TextButton({ browsing = true }) { Text("Browse…") }
+            QuietButton({ browsing = true }) { Text("Browse…") }
         }
         known?.let { Text("Already a case: ${it.optString("name")}.", color = Web.muted) }
         if (cases.isNotEmpty()) Choice("Your cases", known?.optString("path").orEmpty(),
@@ -180,8 +177,8 @@ private fun NewWorkspaceForm(api: Api, nav: Nav, onCreated: (Workspace) -> Unit,
     Text("The lead reports to you, runs meetings and hands work to the others.", color = Web.muted)
     AgentPicker(people, team, lead) { team = it }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        cancel?.let { TextButton(it, enabled = !busy) { Text("Cancel") } }
-        Button({
+        cancel?.let { QuietButton(it, enabled = !busy) { Text("Cancel") } }
+        PrimaryButton({
             val wsName = name.trim()
             val selectedTeam = team
             val selectedLead = lead
@@ -260,7 +257,7 @@ internal fun WorkspaceSettingsPage(api: Api, nav: Nav, ws: Workspace, onChange: 
     }
 
     Page("Workspace settings") {
-        TextButton({ nav.push(Screen.Home) }) { Text("All workspaces") }
+        QuietButton({ nav.push(Screen.Home) }) { Text("All workspaces") }
         error?.let { ErrorBanner(it) }
         status?.let { Text(it, color = Web.muted) }
         val current = data
@@ -275,7 +272,7 @@ internal fun WorkspaceSettingsPage(api: Api, nav: Nav, ws: Workspace, onChange: 
         Text("${current.optString("name")} · site: $host (every agent and folder of this workspace lives there)", color = Web.muted)
         WorkspaceCard("Team and org chart") {
             Text("Who reports to whom. Agents hand work along this chart.", color = Web.muted)
-            TextButton({ editTeam = !editTeam }) { Text(if (editTeam) "Done" else "Add agent") }
+            QuietButton({ editTeam = !editTeam }) { Text(if (editTeam) "Done" else "Add agent") }
             if (editTeam) {
                 Choice("Workspace lead", lead, listOf("" to "No lead") + people.map { it.id to it.name }) {
                     val patch = if (it.isEmpty()) json("lead" to null)
@@ -292,14 +289,14 @@ internal fun WorkspaceSettingsPage(api: Api, nav: Nav, ws: Workspace, onChange: 
         val folders = current.optJSONArray("folders").objects { it }
         WorkspaceCard("Folders") {
             Text("Agents of this workspace can see these. Read-only or editable per folder.", color = Web.muted)
-            Text(mainFolder, fontFamily = FontFamily.Monospace)
+            Text(mainFolder, fontFamily = Web.mono)
             Text("main · sessions start here · Editable", color = Web.muted)
-            TextButton({ addFolder = !addFolder }) { Text("Add folder") }
+            QuietButton({ addFolder = !addFolder }) { Text("Add folder") }
             if (addFolder) {
-                OutlinedTextField(path, { path = it }, label = { Text("Folder path") }, placeholder = { Text("/home/you/data") },
+                WebField(path, { path = it }, label = "Folder path", placeholder = { Text("/home/you/data") },
                     singleLine = true, modifier = Modifier.fillMaxWidth())
                 Choice("Access", access, folderAccess) { access = it }
-                Button({
+                PrimaryButton({
                     save(json("folders" to JSONArray(folders + json("path" to path.trim(), "access" to access))), "Folder added.") {
                         path = ""; access = "read"; addFolder = false
                     }
@@ -309,14 +306,14 @@ internal fun WorkspaceSettingsPage(api: Api, nav: Nav, ws: Workspace, onChange: 
         WorkspaceCard("More folders") {
             folders.forEachIndexed { index, folder ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(folder.optString("path"), Modifier.weight(1f), fontFamily = FontFamily.Monospace)
+                    Text(folder.optString("path"), Modifier.weight(1f), fontFamily = Web.mono)
                     Choice("Access", folder.optString("access"), folderAccess) { next ->
                         val updated = folders.mapIndexed { i, f ->
                             if (i == index) json("path" to f.optString("path"), "access" to next) else f
                         }
                         save(json("folders" to JSONArray(updated)), "Access saved.")
                     }
-                    TextButton({ save(json("folders" to JSONArray(folders.filterIndexed { i, _ -> i != index })), "Folder removed.") },
+                    QuietButton({ save(json("folders" to JSONArray(folders.filterIndexed { i, _ -> i != index })), "Folder removed.") },
                         enabled = !busy) { Text("Remove") }
                 }
             }
@@ -349,7 +346,7 @@ internal fun WorkspaceSettingsPage(api: Api, nav: Nav, ws: Workspace, onChange: 
         }
         WorkspaceCard("Delete workspace") {
             Text("Removes the workspace only. Its folders, files and agents stay.", color = Web.muted)
-            OutlinedButton({ confirm = true }, enabled = !busy) { Text("Delete workspace…", color = MaterialTheme.colorScheme.error) }
+            OutlineButton({ confirm = true }, enabled = !busy) { Text("Delete workspace…", color = MaterialTheme.colorScheme.error) }
         }
         if (confirm) ConfirmAction("Delete workspace", "Removes the workspace only. Its folders, files and agents stay.",
             "Delete ${current.optString("name")}", { confirm = false }) {
@@ -389,5 +386,5 @@ private fun SourceChecks(data: JSONObject, key: String, sources: List<String>, e
 @Composable
 internal fun ConfirmAction(title: String, description: String, action: String, close: () -> Unit, confirm: () -> Unit) {
     AlertDialog(onDismissRequest = close, title = { Text(title) }, text = { Text(description) },
-        confirmButton = { Button(confirm) { Text(action) } }, dismissButton = { TextButton(close) { Text("Cancel") } })
+        confirmButton = { PrimaryButton(confirm) { Text(action) } }, dismissButton = { QuietButton(close) { Text("Cancel") } })
 }

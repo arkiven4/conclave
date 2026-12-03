@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.vector.PathParser
@@ -47,7 +48,7 @@ internal fun avatarPath(id: String, name: String, choice: String): String {
 }
 
 @Composable
-internal fun ChatAvatar(api: Api, id: String, name: String, kind: String, avatar: String = "", size: Dp = 32.dp) {
+internal fun ChatAvatar(api: Api, id: String, name: String, kind: String, avatar: String = "", size: Dp = 32.dp, shape: Shape = CircleShape) {
     val path = if (kind == "agent") avatarPath(id, name, avatar) else null
     val key = api.baseUrl + "/" + path
     val pixel = path?.let { api.avatars.get(key) }
@@ -71,8 +72,8 @@ internal fun ChatAvatar(api: Api, id: String, name: String, kind: String, avatar
         }
     }
     val current = bitmap
-    if (current != null) Image(current.asImageBitmap(), null, Modifier.size(size).clip(CircleShape))
-    else Box(Modifier.size(size).background(if (kind == "system") Web.error else Web.borderStrong, CircleShape),
+    if (current != null) Image(current.asImageBitmap(), null, Modifier.size(size).clip(shape))
+    else Box(Modifier.size(size).background(if (kind == "system") Web.error else Web.borderStrong, shape),
         contentAlignment = Alignment.Center) {
         Text(if (kind == "system") "!" else name.ifBlank { "?" }.take(1).uppercase(),
             color = if (kind == "system") androidx.compose.ui.graphics.Color.White else Web.text,

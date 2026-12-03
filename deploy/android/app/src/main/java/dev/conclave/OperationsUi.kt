@@ -147,8 +147,8 @@ private fun FloorField(label: String, current: String, hint: String, optional: B
     val pct = text.toDoubleOrNull()
     val valid = if (pct == null) optional && text.isBlank() else pct in 0.0..100.0
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(text, { text = it.take(12) }, modifier = Modifier.weight(1f), label = { Text(label) },
-            placeholder = { Text(hint) }, suffix = { Text("%") }, singleLine = true, shape = Web.control,
+        WebField(text, { text = it.take(12) }, modifier = Modifier.weight(1f), label = label,
+            placeholder = { Text(hint) }, suffix = { Text("%") }, singleLine = true,
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
         WorkButton("Save", enabled = enabled && valid && text != current) { save(pct) }
     }

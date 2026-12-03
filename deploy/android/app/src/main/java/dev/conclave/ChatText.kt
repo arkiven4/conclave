@@ -13,6 +13,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -23,7 +25,6 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -128,7 +129,7 @@ internal fun ChatInline(text: String, modifier: Modifier = Modifier) {
                         }
                         if (labeled.isEmpty()) append(mark.removePrefix(url))
                     }
-                    m.groupValues[1].isNotEmpty() -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackground)) {
+                    m.groupValues[1].isNotEmpty() -> withStyle(SpanStyle(fontFamily = Web.mono, background = codeBackground)) {
                         append(mark.drop(1).dropLast(1))
                     }
                     m.groupValues[2].isNotEmpty() || m.groupValues[3].isNotEmpty() ->
@@ -161,18 +162,25 @@ internal fun ChatBody(text: String, collapse: Boolean = true, depth: Int = 0) {
                 visible.forEach { block ->
                     val content = if (long && !expanded) block.text.lineSequence().take(18).joinToString("\n").take(1000) else block.text
                     when (block.kind) {
-                        "code" -> Column(Modifier.fillMaxWidth().background(Web.surface2, Web.control)) {
+                        "code" -> Column(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(Web.row)
+                            .border(Web.stroke, Web.border, Web.row).background(Web.surface2)) {
                             var copied by remember(block) { mutableStateOf(false) }
                             LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
-                            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(block.label.ifEmpty { "code" }, Modifier.weight(1f), color = Web.muted)
-                                TextButton({ copyText(context, block.text); copied = true },
-                                    Modifier.semantics { contentDescription = "Copy code" }) {
-                                    Text(if (copied) "Copied" else "Copy")
-                                }
+                            Row(Modifier.fillMaxWidth().heightIn(min = 22.dp).background(Color(0xFFF4F5F7))
+                                .padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(block.label.ifEmpty { "code" }, Modifier.weight(1f),
+                                    color = Color(0xFF475569), style = MaterialTheme.typography.labelMedium)
+                                Text(if (copied) "Copied" else "Copy",
+                                    Modifier.semantics { contentDescription = "Copy code" }
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                            copyText(context, block.text)
+                                            copied = true
+                                        }.padding(vertical = 2.dp),
+                                    color = Web.accent, style = webText(12, FontWeight.Bold))
                             }
-                            Text(content, Modifier.horizontalScroll(rememberScrollState()).padding(10.dp),
-                                fontFamily = FontFamily.Monospace)
+                            HorizontalDivider(color = Web.border)
+                            Text(content, Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp),
+                                style = webText(13, line = 22), fontFamily = Web.mono)
                         }
                         "heading" -> ProvideTextStyle(MaterialTheme.typography.titleMedium) { ChatInline(content) }
                         "rule" -> HorizontalDivider(color = Web.border)
@@ -191,7 +199,7 @@ internal fun ChatBody(text: String, collapse: Boolean = true, depth: Int = 0) {
                 }
             }
         }
-        if (long) TextButton({ expanded = !expanded }) { Text(if (expanded) "Show less" else "Show more") }
+        if (long) QuietButton({ expanded = !expanded }) { Text(if (expanded) "Show less" else "Show more") }
     }
 }
 

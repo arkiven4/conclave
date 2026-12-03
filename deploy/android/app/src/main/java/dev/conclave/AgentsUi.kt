@@ -37,15 +37,16 @@ internal fun AgentsPage(api: Api, nav: Nav, workspaces: List<Workspace>, selecte
     val current = selected ?: agents.firstOrNull()?.id
     Row(Modifier.fillMaxSize()) {
         WorkNav("Agents", "New agent", { adding = true }) {
-            OutlinedTextField(query, { query = it }, label = { Text("Find an agent") }, placeholder = { Text("Name, role, CLI") },
-                modifier = Modifier.fillMaxWidth().background(Web.surface, Web.control), singleLine = true)
+            WebField(query, { query = it }, placeholder = { Text("Name, role, CLI") },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { contentDescription = "Find an agent" },
+                singleLine = true, height = Web.smallButtonHeight)
             LazyColumn(Modifier.weight(1f)) {
                 items(agents.filter { "${it.name} ${it.role} ${it.cli}".contains(query, ignoreCase = true) }, key = { it.id }) { a ->
                     WorkNavItem(a.name, listOf(a.role, a.cli).filter(String::isNotEmpty).joinToString(" · "), !adding && a.id == current,
-                        { adding = false; nav.push(Screen.AgentDetail(a.id)) }) { ChatAvatar(api, a.id, a.name, "agent", a.avatar) }
+                        { adding = false; nav.push(Screen.AgentDetail(a.id)) }) { ChatAvatar(api, a.id, a.name, "agent", a.avatar, shape = Web.panel) }
                 }
             }
-            AgentBackup(api, nav, directory::reload)
+            Box(Modifier.padding(horizontal = 16.dp)) { AgentBackup(api, nav, directory::reload) }
         }
         WorkColumn(Modifier.weight(1f).fillMaxHeight()) {
             WorkResult(directory) {
@@ -105,8 +106,8 @@ private fun AgentBackup(api: Api, nav: Nav, reload: () -> Unit) {
             }
         }
         Actions {
-            TextButton({ export.launch("conclave-agents.json") }, enabled = !state.busy) { Text("Back up agents", color = Color.White) }
-            TextButton({ importPicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, enabled = !state.busy) {
+            QuietButton({ export.launch("conclave-agents.json") }, enabled = !state.busy) { Text("Back up agents", color = Color.White) }
+            QuietButton({ importPicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, enabled = !state.busy) {
                 Text("Import", color = Color.White)
             }
         }
@@ -164,21 +165,25 @@ private fun AgentDetailPage(api: Api, nav: Nav, workspaces: List<Workspace>, id:
     WorkResult(detail) { agent ->
         val name = agent.optString("name", id)
         WithWorkActions(nav) { state, run ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.semantics { contentDescription = "Change ${name}'s avatar and background" }
                     .clickable(role = Role.Button) { tab = "Appearance" }) {
-                    ChatAvatar(api, id, name, "agent", agent.optString("avatar"), 64.dp)
-                    Text("✎", Modifier.align(Alignment.BottomEnd).background(Web.surface, Web.row).padding(horizontal = 4.dp)
-                        .clearAndSetSemantics {})
+                    ChatAvatar(api, id, name, "agent", agent.optString("avatar"), 64.dp, Web.panel)
+                    Text("✎", Modifier.align(Alignment.BottomEnd).background(Web.accent, androidx.compose.foundation.shape.CircleShape)
+                        .border(2.dp, Web.surface, androidx.compose.foundation.shape.CircleShape).padding(horizontal = 5.dp)
+                        .clearAndSetSemantics {}, color = Web.accentInk, style = MaterialTheme.typography.labelSmall)
                 }
                 Column(Modifier.weight(1f)) {
                     Head(name)
-                    Text(agent.optString("role"))
+                    Text(agent.optString("role"), color = Web.muted)
                     val mine = workspaces.filter { id in it.agents }
                     if (mine.isEmpty()) Meta("In no workspace yet.")
                     else Actions {
                         mine.forEach { ws ->
-                            TextButton({ nav.push(Screen.Space(ws)) }) { Text((if (ws.lead == id) "Lead of " else "In ") + ws.name) }
+                            Text((if (ws.lead == id) "Lead of " else "In ") + ws.name,
+                                Modifier.padding(top = 4.dp).border(Web.stroke, Web.border, Web.panel)
+                                    .clickable { nav.push(Screen.Space(ws)) }.padding(horizontal = 10.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -232,7 +237,8 @@ private fun AgentProfile(api: Api, nav: Nav, base: String, a: JSONObject, saved:
         Section("Starter role")
         Meta("A role brings a personality and skills. Applying one adds what is missing and replaces nothing.")
         WorkResult(roles) { list ->
-            Choice("Role", role, listOf("" to "None") + list.map { it.id() to it.optString("label") }) { role = it }
+            Choice("Role", role, listOf("" to "None") + list.map { it.id() to it.optString("label") },
+                modifier = Modifier.fillMaxWidth()) { role = it }
             list.find { it.id() == role }?.let {
                 Facts("Does" to it.optString("does"), "Needs" to it.optString("needs"), "Produces" to it.optString("produces"),
                     "Done means" to it.optString("done"), "Skills" to it.optJSONArray("skills").strings().joinToString(", "))
@@ -268,7 +274,7 @@ private fun AgentProfile(api: Api, nav: Nav, base: String, a: JSONObject, saved:
 private fun CliChain(api: Api, nav: Nav, a: JSONObject) {
     val usage = workData(nav, api) { api.get("api/agents/usage").rows() }
     WorkBox {
-        Section("Coding agents, in order")
+        Text("Coding agents, in order", style = MaterialTheme.typography.titleSmall)
         Meta("When one runs low on quota, new work moves to the next.")
         val chain = a.rows("cliChain").ifEmpty { listOf(json("cli" to a.optString("preferredCli"))) }
         chain.forEachIndexed { index, c ->
@@ -278,10 +284,14 @@ private fun CliChain(api: Api, nav: Nav, a: JSONObject) {
                 source == cli || source.startsWith("$cli:")
             }
             val pct = reading?.str("remainingPct")?.toDoubleOrNull()
+            HorizontalDivider(color = Web.border)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Meta((index + 1).toString())
-                Text(listOfNotNull(cli, c.str("model")).joinToString(" · "), Modifier.weight(1f))
-                Meta(pct?.let { "${kotlin.math.round(it).toInt()}% left" } ?: "no reading")
+                Text((index + 1).toString(), Modifier.background(Web.surface2, Web.panel).padding(horizontal = 4.dp),
+                    color = Web.muted, style = MaterialTheme.typography.labelSmall)
+                Text(listOfNotNull(cli, c.str("model")).joinToString(" · "), Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall, fontFamily = Web.mono)
+                Text(pct?.let { "${kotlin.math.round(it).toInt()}% left" } ?: "no reading",
+                    color = if (pct == null) Web.muted else Web.ok, style = MaterialTheme.typography.labelMedium)
             }
         }
     }

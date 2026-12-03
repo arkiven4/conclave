@@ -1,6 +1,7 @@
 package dev.conclave
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -8,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -15,11 +17,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.text.DateFormat
+import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Locale
 import java.util.Date
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -29,8 +37,21 @@ import org.json.JSONObject
 internal fun channelLink(api: Api, ws: String, channel: String) =
     api.baseUrl + "/w/" + enc(ws) + "/c/" + enc(channel)
 
-private fun time(ts: Long) = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ts))
-private fun day(ts: Long) = DateFormat.getDateInstance(DateFormat.FULL).format(Date(ts))
+private fun time(ts: Long): String {
+    val locale = Locale.getDefault()
+    val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "HHmm")
+    return SimpleDateFormat(pattern, locale).format(Date(ts))
+}
+
+private fun day(ts: Long): String {
+    val date = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDate()
+    val today = LocalDate.now()
+    return when (date) {
+        today -> "Today"
+        today.minusDays(1) -> "Yesterday"
+        else -> android.icu.text.DateFormat.getPatternInstance("EEEEMMMd", Locale.getDefault()).format(Date(ts))
+    }
+}
 
 @Composable
 internal fun ActionDialog(title: String, action: String, nav: Nav, close: () -> Unit, enabled: Boolean = true,
@@ -45,7 +66,7 @@ internal fun ActionDialog(title: String, action: String, nav: Nav, close: () -> 
             error?.let { ErrorBanner(it) }
         }
     }, confirmButton = {
-        Button({
+        PrimaryButton({
             busy = true
             error = null
             scope.launch {
@@ -54,7 +75,7 @@ internal fun ActionDialog(title: String, action: String, nav: Nav, close: () -> 
                 if (result == true) close()
             }
         }, enabled = enabled && !busy) { Text(action) }
-    }, dismissButton = { TextButton(dismiss, enabled = !busy) { Text("Cancel") } })
+    }, dismissButton = { QuietButton(dismiss, enabled = !busy) { Text("Cancel") } })
 }
 
 internal enum class MessageAction { React, Follow, Unread, Remind, Forward, CopyText, CopyLink, Pin, Save, Edit, Delete, History, Profile, Ack }
@@ -119,7 +140,7 @@ internal fun ChatTimeline(api: Api, workspace: String, agents: List<Agent>, mess
                 val prev = rows.getOrNull(index - 1)
                 val sameDay = index > 0 && days[index - 1] == days[index]
                 val isNew = m.id == newId
-                val grouped = !isNew && prev != null && sameDay && !prev.deleted && !m.deleted && m.authorKind != "system" &&
+                val grouped = !isNew && prev != null && sameDay && !prev.deleted && !m.deleted && !m.pinned && m.authorKind != "system" &&
                     prev.authorKind == m.authorKind && prev.authorId == m.authorId && m.ts - prev.ts in 0L until 300_000L
                 val defaultFollow = (m.authorKind == "human" && m.authorId == user) || user in m.replyAuthors
                 val followed = follows?.optBoolean(m.id, defaultFollow) ?: defaultFollow
@@ -132,15 +153,15 @@ internal fun ChatTimeline(api: Api, workspace: String, agents: List<Agent>, mess
                 }
             }
             if (more) item(key = "older") {
-                TextButton(onOlder, modifier = Modifier.fillMaxWidth()) { Text("Load older") }
+                QuietButton(onOlder, modifier = Modifier.fillMaxWidth()) { Text("Load older") }
             }
         }
         if (!following && rows.isNotEmpty()) {
-            Button({
+            PrimaryButton({
                 following = true
                 latestChanged(true)
                 scope.launch { state.animateScrollToItem(0) }
-            }, Modifier.align(Alignment.BottomEnd).padding(12.dp), shape = Web.control) { Text("Jump to latest") }
+            }, Modifier.align(Alignment.BottomEnd).padding(12.dp)) { Text("Jump to latest") }
         }
     }
 }
@@ -163,82 +184,93 @@ private fun ChatMessageRow(api: Api, workspace: String, agents: List<Agent>, m: 
     val mine = m.authorKind == "human" && m.authorId == user
     var menu by remember { mutableStateOf(false) }
     var showImages by remember(collapseImages) { mutableStateOf(!collapseImages) }
-    Row(Modifier.fillMaxWidth().background(when {
-        flashed -> Web.errorFill
-        m.pinned -> Web.surface2
-        else -> Color.Transparent
-    })
-        .padding(start = 14.dp, end = 8.dp, top = if (grouped) 2.dp else 7.dp, bottom = 3.dp)) {
-        Box(Modifier.width(42.dp).padding(top = 2.dp), contentAlignment = Alignment.TopStart) {
-            when {
-                system -> Text("●", color = Web.muted)
-                !grouped -> ChatAvatar(api, m.authorId, m.authorName, m.authorKind, agents.find { it.id == m.authorId }?.avatar.orEmpty())
-                else -> Text(time(m.ts), color = Web.muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-            }
-        }
-        Column(Modifier.weight(1f).padding(start = 4.dp)) {
-            if (m.pinned || saved) {
-                Text(listOfNotNull("📌 Pinned".takeIf { m.pinned }, "🔖 Saved".takeIf { saved }).joinToString(" · "),
-                    color = Web.muted, style = MaterialTheme.typography.labelMedium)
-            }
-            if (!grouped && !system) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val author = if (!system) Modifier.clickable { action(MessageAction.Profile, null) } else Modifier
-                    Text(m.authorName, author, fontWeight = FontWeight.Bold)
-                    if (m.authorKind == "agent") Text("AI", color = Web.muted, style = MaterialTheme.typography.labelSmall)
-                    Text(time(m.ts), color = Web.muted, style = MaterialTheme.typography.labelSmall)
+    Box(Modifier.fillMaxWidth().background(if (flashed) Web.errorFill else Color.Transparent)
+        .padding(horizontal = 20.dp, vertical = if (grouped) 2.dp else 6.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            val labeled = m.pinned || saved
+            Box(Modifier.width(40.dp).padding(top = if (labeled) 20.dp else 2.dp), contentAlignment = Alignment.TopStart) {
+                when {
+                    system -> Text("●", color = Web.muted)
+                    !grouped -> ChatAvatar(api, m.authorId, m.authorName, m.authorKind, agents.find { it.id == m.authorId }?.avatar.orEmpty())
+                    else -> Text(time(m.ts), color = Web.muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             }
-            m.priority?.let { Text(if (it == "urgent") "Urgent" else "Important", color = Web.errorInk,
-                style = MaterialTheme.typography.labelMedium) }
-            if (m.deleted) Text("(message deleted)", color = Web.muted)
-            else {
-                if (m.text.isNotEmpty()) {
-                    ChatBody(m.text)
-                    ChatLinkPreview(api, m.text)
+            Column(Modifier.weight(1f).padding(end = if (grouped) 26.dp else 0.dp)) {
+                if (m.pinned || saved) {
+                    Text(listOfNotNull("📌 Pinned".takeIf { m.pinned }, "🔖 Saved".takeIf { saved }).joinToString(" · "),
+                        color = Web.muted, style = webText(12, FontWeight.Bold))
                 }
-                if (m.editedAt > 0L) Text("(edited)", Modifier.clickable { action(MessageAction.History, null) },
-                    color = Web.muted, style = MaterialTheme.typography.labelMedium)
-                val images = m.files.count { it.image }
-                if (images > 0) TextButton({ showImages = !showImages }) {
-                    Text((if (showImages) "▾ Hide " else "▸ Show ") + if (images == 1) "image" else "$images images")
+                if (!grouped && !system) {
+                    Row(Modifier.padding(end = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val author = if (!system) Modifier.clickable { action(MessageAction.Profile, null) } else Modifier
+                        Text(m.authorName, author, style = MaterialTheme.typography.titleMedium)
+                        if (m.authorKind == "agent") Text("AI", Modifier.background(Web.surface2, Web.control).padding(horizontal = 4.dp),
+                            color = Web.muted, style = webText(10, FontWeight.Bold, 14))
+                        Text(time(m.ts), color = Web.muted, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
-                m.files.forEach { file ->
-                    if (!file.image) ChatFileCard(file) { onFile(m, file) }
-                    else if (showImages) ChatImage(api, workspace, file) { onFile(m, file) }
-                    else TextButton({ onFile(m, file) }, contentPadding = PaddingValues(0.dp)) { Text("🖼 " + file.name) }
-                }
-                if (m.requestAck) Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({ action(MessageAction.Ack, null) }) { Text(if (user in m.acks) "✓ Acknowledged" else "✓ Acknowledge") }
-                    if (m.acks.isNotEmpty()) Text(m.acks.size.toString() + " acknowledged", color = Web.muted)
-                }
-                if (m.reactions.isNotEmpty()) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        m.reactions.forEach { (emoji, users) ->
-                            FilterChip(user in users, { action(MessageAction.React, emoji) },
-                                label = { Text(emoji + " " + users.size) },
-                                modifier = Modifier.semantics { contentDescription = emoji + " · " + users.joinToString() })
+                m.priority?.let { Text(if (it == "urgent") "Urgent" else "Important", color = Web.errorInk,
+                    style = MaterialTheme.typography.labelMedium) }
+                if (m.deleted) Text("(message deleted)", fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+                else {
+                    if (m.text.isNotEmpty()) {
+                        ProvideTextStyle(MaterialTheme.typography.bodyLarge) { ChatBody(m.text) }
+                        ChatLinkPreview(api, m.text)
+                    }
+                    if (m.editedAt > 0L) Text("(edited)", Modifier.clickable { action(MessageAction.History, null) },
+                        color = Web.muted, style = MaterialTheme.typography.labelMedium)
+                    val images = m.files.count { it.image }
+                    if (images > 0) QuietButton({ showImages = !showImages }) {
+                        Text((if (showImages) "▾ Hide " else "▸ Show ") + if (images == 1) "image" else "$images images")
+                    }
+                    m.files.forEach { file ->
+                        if (!file.image) ChatFileCard(file) { onFile(m, file) }
+                        else if (showImages) ChatImage(api, workspace, file) { onFile(m, file) }
+                        else QuietButton({ onFile(m, file) }, contentPadding = PaddingValues(0.dp)) { Text("🖼 " + file.name) }
+                    }
+                    if (m.requestAck) Row(verticalAlignment = Alignment.CenterVertically) {
+                        QuietButton({ action(MessageAction.Ack, null) }) { Text(if (user in m.acks) "✓ Acknowledged" else "✓ Acknowledge") }
+                        if (m.acks.isNotEmpty()) Text(m.acks.size.toString() + " acknowledged", color = Web.muted)
+                    }
+                    if (m.reactions.isNotEmpty()) {
+                        Row(Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            m.reactions.forEach { (emoji, users) ->
+                                val reacted = user in users
+                                Box(Modifier.heightIn(min = 24.dp)
+                                    .background(if (reacted) Web.accent.copy(alpha = .08f) else Web.surface2, Web.control)
+                                    .border(Web.stroke, if (reacted) Web.accent else Web.border, Web.control)
+                                    .semantics { contentDescription = emoji + " · " + users.joinToString() }
+                                    .toggleable(reacted, role = Role.Checkbox) { action(MessageAction.React, emoji) }
+                                    .padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                                    Text("$emoji ${users.size}", color = if (reacted) Web.accent else Web.muted,
+                                        style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
                         }
                     }
                 }
-            }
-            if (onThread != null && m.replies > 0) {
-                TextButton({ onThread(m) }) {
-                    ReplyAvatars(api, agents, m)
-                    Spacer(Modifier.width(6.dp))
-                    Text(m.replies.toString() + if (m.replies == 1) " reply" else " replies")
-                    if (m.repliesLastTs > 0L) Text("Last reply " + time(m.repliesLastTs), Modifier.padding(start = 6.dp),
-                        color = Web.muted, style = MaterialTheme.typography.labelSmall)
-                    if (badge != null && badge.unread > 0) Badge(Modifier.padding(start = 6.dp),
-                        containerColor = if (badge.mentioned) Web.error else Web.accent) { Text(badge.unread.toString()) }
+                if (onThread != null && m.replies > 0) {
+                    QuietButton({ onThread(m) }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        ReplyAvatars(api, agents, m)
+                        Spacer(Modifier.width(6.dp))
+                        Text(m.replies.toString() + if (m.replies == 1) " reply" else " replies",
+                            style = webText(12, FontWeight.Bold))
+                        if (m.repliesLastTs > 0L) Text("Last reply " + time(m.repliesLastTs), Modifier.padding(start = 6.dp),
+                            color = Web.muted, style = MaterialTheme.typography.labelSmall)
+                        if (badge != null && badge.unread > 0) Badge(Modifier.padding(start = 6.dp),
+                            containerColor = if (badge.mentioned) Web.error else Web.accent) { Text(badge.unread.toString()) }
+                    }
                 }
             }
         }
         if (!system && !m.deleted) {
-            Box {
-                TextButton({ menu = true }, Modifier.width(40.dp).semantics { contentDescription = "More actions" },
-                    contentPadding = PaddingValues(0.dp)) { Text("⋯") }
-                DropdownMenu(menu, { menu = false }) {
+            Box(Modifier.align(Alignment.TopEnd)) {
+                QuietButton({ menu = true }, Modifier.size(24.dp).background(Web.surface, Web.control)
+                    .semantics { contentDescription = "More actions" }, contentPadding = PaddingValues(0.dp)) {
+                    Text("⋯", color = Web.muted)
+                }
+                WebMenu(menu, { menu = false }) {
                     fun run(item: MessageAction, value: String? = null) { menu = false; action(item, value) }
                     val recent = remember { recentEmoji(context) }
                     Row(Modifier.padding(horizontal = 8.dp)) {
@@ -249,18 +281,18 @@ private fun ChatMessageRow(api: Api, workspace: String, agents: List<Agent>, m: 
                         if (onThread != null) GlyphButton("↩", "Reply in thread to " + m.authorName) { menu = false; onThread(m) }
                     }
                     if (m.thread == null) {
-                        DropdownMenuItem({ Text(if (followed) "Unfollow thread" else "Follow thread") },
+                        WebMenuItem({ Text(if (followed) "Unfollow thread" else "Follow thread") },
                             { run(MessageAction.Follow, (!followed).toString()) })
-                        if (!m.channel.startsWith("tasks")) DropdownMenuItem({ Text("Mark as unread") }, { run(MessageAction.Unread) })
+                        if (!m.channel.startsWith("tasks")) WebMenuItem({ Text("Mark as unread") }, { run(MessageAction.Unread) })
                     }
-                    DropdownMenuItem({ Text("Remind me…") }, { run(MessageAction.Remind) })
-                    DropdownMenuItem({ Text("Forward…") }, { run(MessageAction.Forward) })
-                    DropdownMenuItem({ Text("Copy text") }, { run(MessageAction.CopyText) })
-                    DropdownMenuItem({ Text("Copy link") }, { run(MessageAction.CopyLink) })
-                    DropdownMenuItem({ Text(if (m.pinned) "Unpin" else "Pin to channel") }, { run(MessageAction.Pin) })
-                    DropdownMenuItem({ Text(if (saved) "Remove from saved" else "Save") }, { run(MessageAction.Save) })
-                    if (mine) DropdownMenuItem({ Text("Edit message") }, { run(MessageAction.Edit) })
-                    if (mine || admin) DropdownMenuItem({ Text("Delete message") }, { run(MessageAction.Delete) })
+                    WebMenuItem({ Text("Remind me…") }, { run(MessageAction.Remind) })
+                    WebMenuItem({ Text("Forward…") }, { run(MessageAction.Forward) })
+                    WebMenuItem({ Text("Copy text") }, { run(MessageAction.CopyText) })
+                    WebMenuItem({ Text("Copy link") }, { run(MessageAction.CopyLink) })
+                    WebMenuItem({ Text(if (m.pinned) "Unpin" else "Pin to channel") }, { run(MessageAction.Pin) })
+                    WebMenuItem({ Text(if (saved) "Remove from saved" else "Save") }, { run(MessageAction.Save) })
+                    if (mine) WebMenuItem({ Text("Edit message") }, { run(MessageAction.Edit) })
+                    if (mine || admin) WebMenuItem({ Text("Delete message") }, { run(MessageAction.Delete) })
                 }
             }
         }
@@ -297,7 +329,7 @@ internal fun ForwardMessage(api: Api, nav: Nav, ws: Workspace, m: Message, chann
         done(to, result)
     }) {
         Choice("To", to, targets.map { it.id to it.label }) { to = it }
-        OutlinedTextField(note, { note = it.take(2000) }, label = { Text("Add a note (optional)") },
+        WebField(note, { note = it.take(2000) }, label = "Add a note (optional)",
             maxLines = 3, modifier = Modifier.fillMaxWidth())
         Text(m.authorName + " · " + m.text.take(300), color = Web.muted)
     }
@@ -307,7 +339,7 @@ internal fun ForwardMessage(api: Api, nav: Nav, ws: Workspace, m: Message, chann
 internal fun EditMessage(m: Message, nav: Nav, close: () -> Unit, save: suspend (String) -> Unit) {
     var text by remember { mutableStateOf(m.text) }
     ActionDialog("Edit message", "Save", nav, close, enabled = text.isNotBlank(), perform = { save(text.trim()) }) {
-        OutlinedTextField(text, { text = it.take(8000) }, modifier = Modifier.fillMaxWidth(), maxLines = 8)
+        WebField(text, { text = it.take(8000) }, modifier = Modifier.fillMaxWidth(), maxLines = 8)
     }
 }
 
@@ -322,7 +354,7 @@ internal fun EditHistory(m: Message, close: () -> Unit) {
                 Text(text)
             }
         }
-    }, confirmButton = { TextButton(close) { Text("Close") } })
+    }, confirmButton = { QuietButton(close) { Text("Close") } })
 }
 
 @Composable
@@ -344,5 +376,5 @@ internal fun HumanProfile(api: Api, nav: Nav, message: Message, close: () -> Uni
             presence?.let { Text(it) }
             status?.str("text")?.let { Text(status?.str("emoji").orEmpty() + " " + it) }
         }
-    }, confirmButton = { TextButton(close) { Text("Close") } })
+    }, confirmButton = { QuietButton(close) { Text("Close") } })
 }

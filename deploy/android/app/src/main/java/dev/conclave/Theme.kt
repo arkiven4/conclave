@@ -9,16 +9,22 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.LocalTonalElevationEnabled
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,11 +61,26 @@ internal object Web {
     val headerHeight = 44.dp
     val railWidth = 65.dp
     val desktop = 761.dp
+    val buttonHeight = 40.dp
+    val smallButtonHeight = 36.dp
+    val rowHeight = 32.dp
+    val fieldHeight = 40.dp
+    val selectHeight = 44.dp
+    val fieldInset = 12.dp
+    val fieldGap = 6.dp
+    val stroke = 1.dp
+    val sans = FontFamily(
+        Font(R.font.open_sans_regular, FontWeight.Normal),
+        Font(R.font.open_sans_semibold, FontWeight.SemiBold),
+        Font(R.font.open_sans_bold, FontWeight.Bold),
+    )
+    val mono = FontFamily(Font(R.font.jetbrains_mono_regular))
 }
 
 internal fun webText(size: Int, weight: FontWeight = FontWeight.Normal, line: Int = size + 4) =
-    TextStyle(fontFamily = FontFamily.SansSerif, fontSize = size.sp, fontWeight = weight, lineHeight = line.sp)
+    TextStyle(fontFamily = Web.sans, fontSize = size.sp, fontWeight = weight, lineHeight = line.sp)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ConclaveTheme(content: @Composable () -> Unit) {
     MaterialTheme(
@@ -69,22 +90,37 @@ internal fun ConclaveTheme(content: @Composable () -> Unit) {
             secondaryContainer = Web.surface2, onSecondaryContainer = Web.text,
             background = Web.background, onBackground = Web.text, surface = Web.surface, onSurface = Web.text,
             surfaceVariant = Web.surface2, onSurfaceVariant = Web.muted,
-            surfaceContainer = Web.surface, surfaceContainerHigh = Web.surface2,
+            surfaceContainer = Web.surface, surfaceContainerHigh = Web.surface,
             outline = Web.borderStrong, outlineVariant = Web.border, error = Web.errorInk,
             errorContainer = Web.errorFill, onErrorContainer = Web.errorInk,
         ),
         typography = Typography(
-            headlineMedium = webText(26, FontWeight.SemiBold),
-            headlineSmall = webText(20, FontWeight.SemiBold),
-            titleLarge = webText(18, FontWeight.SemiBold),
-            titleMedium = webText(16, FontWeight.Bold),
-            bodyLarge = webText(15, line = 23), bodyMedium = webText(14), bodySmall = webText(13),
-            labelLarge = webText(14, FontWeight.SemiBold), labelMedium = webText(12), labelSmall = webText(12),
+            displayLarge = webText(32, FontWeight.Bold),
+            displayMedium = webText(28, FontWeight.SemiBold),
+            displaySmall = webText(26, FontWeight.Bold),
+            headlineLarge = webText(26, FontWeight.Bold, 36),
+            headlineMedium = webText(24, FontWeight.Bold, 32),
+            headlineSmall = webText(22, FontWeight.Bold, 30),
+            titleLarge = webText(18, FontWeight.Bold, 25),
+            titleMedium = webText(16, FontWeight.Bold, 22),
+            titleSmall = webText(14, FontWeight.Bold, 20),
+            bodyLarge = webText(15, line = 23),
+            bodyMedium = webText(14, line = 20),
+            bodySmall = webText(13, line = 18),
+            labelLarge = webText(14, FontWeight.SemiBold, 20),
+            labelMedium = webText(12, line = 17),
+            labelSmall = webText(11, line = 16),
         ),
         shapes = Shapes(extraSmall = Web.control, small = Web.control, medium = Web.panel,
             large = Web.panel, extraLarge = Web.panel),
-        content = content,
-    )
+    ) {
+        CompositionLocalProvider(
+            LocalMinimumInteractiveComponentSize provides 0.dp,
+            LocalRippleConfiguration provides null,
+            LocalTonalElevationEnabled provides false,
+            content = content,
+        )
+    }
 }
 
 @Composable
@@ -94,7 +130,7 @@ internal fun Page(title: String, content: @Composable () -> Unit) {
             Modifier.widthIn(max = 880.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.headlineMedium)
+            Text(title, style = MaterialTheme.typography.headlineLarge)
             content()
         }
     }

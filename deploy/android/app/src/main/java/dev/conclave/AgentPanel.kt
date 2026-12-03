@@ -26,7 +26,7 @@ internal fun AgentPanel(api: Api, nav: Nav, live: Live, ws: Workspace, agentId: 
             verticalAlignment = Alignment.CenterVertically) {
             ChatAvatar(api, agentId, name, "agent", agent?.avatar.orEmpty(), 36.dp)
             Box(Modifier.weight(1f)) { Section(name) }
-            TextButton(close, modifier = Modifier.semantics { contentDescription = "Close agent panel" }) { Text("Close") }
+            QuietButton(close, modifier = Modifier.semantics { contentDescription = "Close agent panel" }) { Text("Close") }
         }
         WorkTabs(listOf("About", "Terminal", "Tasks", "Memory", "Skills"), tab) { tab = it }
         key(agentId, tab) {

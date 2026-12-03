@@ -30,7 +30,7 @@ internal fun SettingsScreen(api: Api, nav: Nav, account: Account, focused: Boole
     val body: @Composable () -> Unit = {
         key(selected) {
             WorkColumn(Modifier.widthIn(max = 900.dp).fillMaxSize().imePadding()) {
-                Text(selected, style = webText(22, androidx.compose.ui.text.font.FontWeight.SemiBold))
+                Text(selected, style = MaterialTheme.typography.headlineSmall)
                 when (selected) {
                     "Your profile" -> ProfileForm(api, nav, account, onSaved = { profileChanged(it) })
                     "Coding agents" -> CodingAgentsForm(api, nav, account.admin)
@@ -59,11 +59,11 @@ internal fun SettingsScreen(api: Api, nav: Nav, account: Account, focused: Boole
         if (maxWidth >= 700.dp) Row(Modifier.fillMaxSize()) {
             Column(Modifier.width(280.dp).fillMaxHeight().background(Web.side).verticalScroll(rememberScrollState())
                 .padding(vertical = 16.dp)) {
-                Text("Settings", Modifier.padding(start = 16.dp, bottom = 10.dp), color = Color.White,
+                Text("Settings", Modifier.padding(start = 16.dp, bottom = 13.dp), color = Color.White,
                     style = MaterialTheme.typography.titleLarge)
                 settingsTabs.forEach { label ->
                     val active = label == selected
-                    Box(Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                    Box(Modifier.fillMaxWidth().heightIn(min = 38.dp)
                         .background(if (active) Color.White.copy(alpha = .08f) else Color.Transparent)
                         .selectable(active, role = Role.Tab) { selected = label }) {
                         if (active) Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterStart) {
@@ -72,6 +72,7 @@ internal fun SettingsScreen(api: Api, nav: Nav, account: Account, focused: Boole
                         Text(label, Modifier.align(Alignment.CenterStart).padding(start = 20.dp),
                             color = if (active) Color.White else Web.sideText)
                     }
+                    Spacer(Modifier.height(8.dp))
                 }
             }
             Box(Modifier.weight(1f)) { body() }
@@ -113,8 +114,8 @@ private fun MeetingSettings(api: Api) {
     meetingLimits.forEach { field ->
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(field.label, Modifier.width(136.dp))
-            OutlinedTextField(values[field.key].orEmpty(), { values[field.key] = it.filter(Char::isDigit).take(4); saved = false },
-                Modifier.width(100.dp).semantics { contentDescription = field.label }, shape = Web.control, singleLine = true,
+            WebField(values[field.key].orEmpty(), { values[field.key] = it.filter(Char::isDigit).take(4); saved = false },
+                Modifier.width(100.dp).semantics { contentDescription = field.label }, singleLine = true,
                 isError = values[field.key]?.toIntOrNull()?.let { it !in field.range } ?: true,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
             Meta(field.unit)
@@ -195,7 +196,7 @@ private fun RemoteAccessSettings(api: Api, nav: Nav) {
             Text("Tunnel", Modifier.width(120.dp), color = Web.muted)
             if (value.optBoolean("running")) {
                 Text(if (url == null) "running" else "running ·")
-                if (url != null) TextButton({ openWebUrl(uri, url) }, modifier = Modifier.weight(1f, fill = false)) { Text(url) }
+                if (url != null) QuietButton({ openWebUrl(uri, url) }, modifier = Modifier.weight(1f, fill = false)) { Text(url) }
             } else Text("off")
         }
         Facts("Login" to if (value.optBoolean("loginConfigured")) "password set" else "no password: anyone with the link gets in")

@@ -102,7 +102,7 @@ internal fun AccountMenu(api: Api, nav: Nav, account: Account, connected: Boolea
 
     Box {
         Box(
-            Modifier.size(48.dp, Web.headerHeight).semantics {
+            Modifier.size(Web.rowHeight).semantics {
                 contentDescription = "$name, ${if (connected) presence else connectionLabel}"
             }.clickable(role = Role.Button, enabled = !busy) {
                 now = System.currentTimeMillis()
@@ -113,7 +113,7 @@ internal fun AccountMenu(api: Api, nav: Nav, account: Account, connected: Boolea
                 }
             }, contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(28.dp).background(Color(0xFFF1F5F9), CircleShape), contentAlignment = Alignment.Center) {
                 if (account.avatar.isNotEmpty()) ChatAvatar(api, account.username, name, "agent", account.avatar, 28.dp)
                 else Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = .16f), CircleShape),
                     contentAlignment = Alignment.Center) {
@@ -123,7 +123,7 @@ internal fun AccountMenu(api: Api, nav: Nav, account: Account, connected: Boolea
                     .background(if (connected) presenceColor(currentState) else Web.brand, CircleShape).border(2.dp, Web.chrome, CircleShape))
             }
         }
-        DropdownMenu(open, { open = false; dnd = false }, containerColor = Web.surface) {
+        WebMenu(open, { open = false; dnd = false }) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Strong(name)
                 Meta(listOfNotNull(account.username, "admin".takeIf { account.admin }, connectionLabel).joinToString(" · "))
@@ -131,17 +131,17 @@ internal fun AccountMenu(api: Api, nav: Nav, account: Account, connected: Boolea
             HorizontalDivider()
             if (dnd) {
                 dndOptions.forEach { (value, label) ->
-                    DropdownMenuItem({ Text(label) }, { setPresence("dnd", value) })
+                    WebMenuItem({ Text(label) }, { setPresence("dnd", value) })
                 }
-                DropdownMenuItem({ Text("‹ Back") }, { dnd = false })
+                WebMenuItem({ Text("‹ Back") }, { dnd = false })
             } else {
-                DropdownMenuItem({ Text(if (currentText == null) "💬 Set a custom status"
+                WebMenuItem({ Text(if (currentText == null) "💬 Set a custom status"
                     else listOfNotNull(currentEmoji, currentText).joinToString(" ")) }, {
                     open = false
                     custom = true
                 })
                 presenceLabels.forEach { (state, label) ->
-                    DropdownMenuItem(
+                    WebMenuItem(
                         text = { Text(label) }, onClick = { if (state == "dnd") dnd = true else setPresence(state) },
                         leadingIcon = { Box(Modifier.size(10.dp).background(presenceColor(state), CircleShape)) },
                         trailingIcon = {
@@ -154,7 +154,7 @@ internal fun AccountMenu(api: Api, nav: Nav, account: Account, connected: Boolea
                         },
                     )
                 }
-                DropdownMenuItem({ Text("Sign out") }, { open = false; onLogout() })
+                WebMenuItem({ Text("Sign out") }, { open = false; onLogout() })
             }
         }
     }
@@ -178,11 +178,11 @@ internal fun AccountMenu(api: Api, nav: Nav, account: Account, connected: Boolea
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(emoji, { emoji = it.take(16) }, Modifier.width(78.dp),
-                            label = { Text("Emoji") }, singleLine = true, shape = Web.control)
-                        OutlinedTextField(text, { text = it.take(100) }, Modifier.weight(1f),
-                            placeholder = { Text("What's your status?") }, singleLine = true, shape = Web.control,
-                            label = { Text("Status") })
+                        WebField(emoji, { emoji = it.take(16) }, Modifier.width(78.dp),
+                            label = "Emoji", singleLine = true)
+                        WebField(text, { text = it.take(100) }, Modifier.weight(1f),
+                            placeholder = { Text("What's your status?") }, singleLine = true,
+                            label = "Status")
                     }
                     Choice("Clear after", after, clearOptions) { after = it }
                     if (currentText != null) WorkButton("Clear status") { save("") }
