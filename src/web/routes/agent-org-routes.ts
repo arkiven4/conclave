@@ -22,7 +22,15 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { AgentStoreError, getAgent, listAgents } from '../../agents/agent-store.js';
-import { cancelTask, delegate, reportResult, tick, type DelegationDeps } from '../../agents/delegation.js';
+import {
+  acceptTask,
+  cancelTask,
+  delegate,
+  rejectTask,
+  reportResult,
+  tick,
+  type DelegationDeps,
+} from '../../agents/delegation.js';
 import { delegatesOf, ORG_ROOT, readOrg, writeOrg } from '../../agents/org-store.js';
 import {
   createWorkspace,
@@ -231,6 +239,34 @@ export function registerAgentOrgRoutes(app: FastifyInstance, deps: DelegationDep
     try {
       const who = await asker(req);
       return { success: true, data: await cancelTask(req.params.id, who.id, deps) };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.post<{ Params: { id: string } }>('/api/tasks/:id/accept', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      const who = await asker(req);
+      const b = z
+        .object({ note: z.string().max(1000).optional() })
+        .strict()
+        .parse(req.body ?? {});
+      return { success: true, data: await acceptTask(req.params.id, who.id, b.note, deps) };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+
+  app.post<{ Params: { id: string } }>('/api/tasks/:id/reject', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      const who = await asker(req);
+      const b = z
+        .object({ reason: z.string().trim().min(1).max(1000).default('Result needs revision') })
+        .strict()
+        .parse(req.body ?? {});
+      return { success: true, data: await rejectTask(req.params.id, who.id, b.reason, deps) };
     } catch (err) {
       return agentErrorReply(reply, err);
     }

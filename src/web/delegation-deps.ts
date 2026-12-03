@@ -23,7 +23,8 @@ import { buildSnapshot } from '../agents/snapshot.js';
 import { skillIndex } from '../agents/skill-store.js';
 import { workerPrompt, type DelegationDeps } from '../agents/delegation.js';
 import { createPickCli, chainOf } from '../agents/auto-router.js';
-import { freeModeApplies, isFreeChoice, isPooledFree } from '../agents/free-mode.js';
+import { freeModeApplies, isFreeChoice, isFreeCloudChoice, isPooledFree } from '../agents/free-mode.js';
+import { sanitizeTextForFreeTier } from '../agents/free-providers.js';
 import { isAllowedChoice } from '../agents/sensitive-data.js';
 import { listWorkspaces } from '../agents/workspace-store.js';
 import { ORG_ROOT } from '../agents/org-store.js';
@@ -116,6 +117,10 @@ export function createConclaveRuntime(app: FastifyInstance, ctx: Ctx): { deps: D
   const deps: DelegationDeps = {
     async startWorker(task, agent, choice) {
       const sender = task.from === ORG_ROOT ? 'the user' : ((await getAgent(task.from))?.name ?? task.from);
+      const endpoints = await readCustomModelHosts(getDataDir()).catch(() => []);
+      const freeCloud = isFreeCloudChoice(choice, endpoints);
+      const rawPrompt = workerPrompt(task, sender);
+      const firstPrompt = freeCloud ? sanitizeTextForFreeTier(rawPrompt) : rawPrompt;
       if (agent.host && agent.host !== 'local') {
         // P3 §6: the hub never connects to a member; the job waits for the member's long-poll.
         const m = getMember(agent.host);
@@ -139,9 +144,10 @@ export function createConclaveRuntime(app: FastifyInstance, ctx: Ctx): { deps: D
           snapshot: await buildSnapshot({
             agent,
             caseName: task.caseName,
+            freeTier: freeCloud,
             extra: [{ title: 'Your skills (load one with skill_view before using it)', items: skills }],
           }),
-          firstPrompt: workerPrompt(task, sender),
+          firstPrompt,
         });
         await recordAgentSession(job.sessionId, {
           agentId: agent.id,
@@ -166,7 +172,7 @@ export function createConclaveRuntime(app: FastifyInstance, ctx: Ctx): { deps: D
         ...(task.caseName ? { caseName: task.caseName } : {}),
         ...(task.worktree ? { worktree: task.id } : {}),
         sessionName: `${agent.name}: ${task.title}`.slice(0, 128),
-        agentFirstPrompt: workerPrompt(task, sender),
+        agentFirstPrompt: firstPrompt,
         ...(choice.endpoint
           ? {
               customModel: {
@@ -193,7 +199,7 @@ export function createConclaveRuntime(app: FastifyInstance, ctx: Ctx): { deps: D
     },
     sessionCostUsd: (id) => ctx.sessions.get(id)?.totalCost,
     stopSession,
-    // Free mode and sensitive data limit what a task in that workspace's folder may run on.
+    // Free mode, "No free cloud tiers here", and sensitive data limit what a task in that workspace may run on.
     pickCli: createPickCli(
       () => monitor.readings(),
       undefined,
@@ -201,10 +207,15 @@ export function createConclaveRuntime(app: FastifyInstance, ctx: Ctx): { deps: D
         const ws = (await listWorkspaces()).find((w) => w.caseName === task.caseName);
         const free = freeModeApplies(ws, agent.id) ? ws : undefined;
         const marked = ws?.sensitive ? ws : undefined;
-        if (!free && !marked) return undefined;
+        const noFreeCloud = ws?.noFreeCloudTiers ? ws : undefined;
+        // Free cloud tiers are workers only: a lead or Personal assistant never falls back onto one.
+        const notWorker = ws?.lead === agent.id || !!agent.permissions?.assistant;
+        if (!free && !marked && !noFreeCloud && !notWorker) return undefined;
         const endpoints = await readCustomModelHosts(getDataDir());
         return (c) => {
           if (marked && !isAllowedChoice(c, marked, endpoints)) return 'sensitive data: not allowed here';
+          if (noFreeCloud && isFreeCloudChoice(c, endpoints)) return 'no free cloud tiers here';
+          if (notWorker && isFreeCloudChoice(c, endpoints)) return 'free cloud tiers are for workers only';
           return free && !isFreeChoice(c, endpoints, free.freeSources) ? 'free mode: not a $0 option' : undefined;
         };
       },

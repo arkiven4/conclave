@@ -12,8 +12,11 @@
  */
 
 import { z } from 'zod';
+import { getDataDir } from '../config/instance.js';
+import { readCustomModelHosts } from '../custom-model-hosts.js';
 import { AGENT_ID_PATTERN, AgentStoreError, getAgent, serialized, slugifyAgentId } from './agent-store.js';
 import { deleteDoc, listDocs, putDoc } from './conclave-db.js';
+import { isFreeTierAgent } from './free-mode.js';
 import { assertNoCycle, ORG_ROOT, OrgSchema, readOrg, type Org } from './org-store.js';
 
 export const WORKSPACE_ID_PATTERN = AGENT_ID_PATTERN;
@@ -78,6 +81,8 @@ export const WorkspaceSchema = z
       .default([]),
     /** Sensitive data (sensitive-data.ts): only models on this computer, or `allowedSources`, run here. */
     sensitive: z.boolean().default(false),
+    /** Refuse all free cloud tiers (OpenRouter, Groq, Gemini, NVIDIA, OpenCode Zen -free) here. */
+    noFreeCloudTiers: z.boolean().default(false),
     /** CLI or endpoint ids the human allows to see this workspace's data. */
     allowedSources: z
       .array(z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/))
@@ -159,6 +164,16 @@ function assertFolderFree(list: Workspace[], ws: Workspace): void {
   if (other) throw new AgentStoreError(`Workspace "${other.name}" already uses that main folder`, 'conflict');
 }
 
+async function assertLeadNotFreeTier(leadId: string | undefined): Promise<void> {
+  if (!leadId) return;
+  const lead = await getAgent(leadId);
+  if (!lead) return;
+  const endpoints = await readCustomModelHosts(getDataDir()).catch(() => []);
+  if (isFreeTierAgent(lead, endpoints)) {
+    throw new AgentStoreError(`"${lead.name}" runs on free cloud tiers and cannot be the workspace lead`, 'invalid');
+  }
+}
+
 export async function createWorkspace(input: unknown, now = Date.now()): Promise<Workspace> {
   const body = WorkspaceCreateSchema.parse(input);
   return serialized(async () => {
@@ -181,6 +196,7 @@ export async function createWorkspace(input: unknown, now = Date.now()): Promise
     assertConsistent(ws);
     assertFolderFree(list, ws);
     await assertAgentsExist(ws.agents);
+    await assertLeadNotFreeTier(ws.lead);
     save(ws);
     return ws;
   });
@@ -217,6 +233,7 @@ export async function updateWorkspace(id: string, patch: unknown, now = Date.now
     assertConsistent(next);
     assertFolderFree(list, next);
     await assertAgentsExist(next.agents);
+    await assertLeadNotFreeTier(next.lead);
     save(next);
     return next;
   });

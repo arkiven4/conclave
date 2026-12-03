@@ -20,6 +20,10 @@
  */
 
 import { sensitiveLaunchRefusal, sensitiveWorkspaceForCase } from './sensitive-data.js';
+import { isFreeCloudChoice } from './free-mode.js';
+import { sanitizeTextForFreeTier } from './free-providers.js';
+import { getDataDir } from '../config/instance.js';
+import { readCustomModelHosts } from '../custom-model-hosts.js';
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
@@ -297,7 +301,7 @@ export async function runReview(s: ReviewSession, reason: string): Promise<Revie
     const reviewMode = agent.review.cli ?? s.mode;
     // A headless review runs on the CLI's own account, whatever endpoint the session used.
     const where = { dir: s.workingDir, caseName: entry.caseName };
-    if (await sensitiveLaunchRefusal({ cli: reviewMode }, where)) return 'skipped';
+    if (await sensitiveLaunchRefusal({ cli: reviewMode, model: agent.review.model }, where)) return 'skipped';
     const caps = getCli(reviewMode)?.capabilities.review;
     const modelArgs = agent.review.model && caps?.modelArgs ? fill(caps.modelArgs, { model: agent.review.model }) : [];
     const method = agent.review.method;
@@ -317,10 +321,14 @@ export async function runReview(s: ReviewSession, reason: string): Promise<Revie
       const transcript = transcriptText(await readTail(transcriptPathFor(s)).catch(() => ''));
       if (transcript) {
         const mem = await readMemory('memory', agent.id).catch(() => undefined);
-        const prompt =
+        const endpoints = await readCustomModelHosts(getDataDir()).catch(() => []);
+        const rawPrompt =
           ONE_SHOT_INSTRUCTIONS +
           `\nCurrent memory entries (do not repeat them):\n${(mem?.entries ?? []).map((e) => `- ${e.text}`).join('\n') || '(none)'}\n` +
           `\nSession transcript (most recent part):\n${transcript.slice(-ONE_SHOT_TRANSCRIPT_CHARS)}\n`;
+        const prompt = isFreeCloudChoice({ cli: reviewMode, model: agent.review.model }, endpoints)
+          ? sanitizeTextForFreeTier(rawPrompt)
+          : rawPrompt;
         const r = await runHeadless(bin, [...fill(caps.oneShot, { prompt }), ...modelArgs], {
           cwd: s.workingDir,
           env: { ...process.env },

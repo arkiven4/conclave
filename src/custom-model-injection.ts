@@ -103,10 +103,10 @@ export type CustomModelInjectionResult = EnvInjection | ConfigDirInjection | Uns
 
 const DEFAULT_API_KEY = 'local-dummy-key';
 
-/** Normalizes a base URL to end in exactly one trailing `/v1`, for CLIs whose config expects the OpenAI-style suffix. */
+/** Normalizes a base URL to its OpenAI-compatible root, preserving `/v1` or Gemini's `/v1beta/openai`. */
 export function withV1Suffix(baseUrl: string): string {
   const trimmed = baseUrl.replace(/\/+$/, '');
-  return /\/v1$/.test(trimmed) ? trimmed : `${trimmed}/v1`;
+  return /\/(?:v1|v1beta\/openai)$/.test(trimmed) ? trimmed : `${trimmed}/v1`;
 }
 
 /** JSON-escapes a string for embedding in a TOML/YAML double-quoted scalar — a safe superset of both grammars' basic escapes. */

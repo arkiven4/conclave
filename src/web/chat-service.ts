@@ -30,6 +30,7 @@ import {
 import { getTask, type Task } from '../agents/task-store.js';
 import { workspaceForCase, type Workspace } from '../agents/workspace-store.js';
 import { ORG_ROOT } from '../agents/org-store.js';
+import { isSensitiveFreeTierFile, sanitizeTextForFreeTier } from '../agents/free-providers.js';
 
 export interface ChatDeps {
   /** Starts the agent's chat session in the workspace's folder with a first prompt; returns its id. */
@@ -39,6 +40,8 @@ export interface ChatDeps {
   alive(sessionId: string): boolean;
   working(sessionId: string): boolean;
   broadcast(ws: Workspace, message: ChatMessage): void;
+  /** True when this agent/session runs on a free cloud tier (scrub secrets and sensitive attachments). */
+  isFreeTier?(ws: Workspace, agentId: string, sessionId?: string): Promise<boolean>;
   now?(): number;
   sleep?(ms: number): Promise<void>;
   /** How long a queued message waits for a busy agent before it is sent anyway. */
@@ -47,15 +50,24 @@ export interface ChatDeps {
 
 const ONE_LINE = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-export function deliveryPrompt(ws: Workspace, msg: ChatMessage, fromName: string): string {
+export function deliveryPrompt(
+  ws: Workspace,
+  msg: ChatMessage,
+  fromName: string,
+  opts: { freeTier?: boolean } = {}
+): string {
   const where = msg.channel.startsWith('dm-') ? 'a direct message' : `#${msg.channel}`;
   const reply = msg.thread ?? msg.id;
+  const text = opts.freeTier ? sanitizeTextForFreeTier(msg.text) : msg.text;
+  const files = opts.freeTier
+    ? (msg.files ?? []).filter((f) => !isSensitiveFreeTierFile(f.name) && !isSensitiveFreeTierFile(f.path))
+    : msg.files;
   return [
     `[Conclave] New message for you in workspace "${ws.name}", ${where}, from ${fromName} (the user):`,
     '',
-    msg.text,
-    ...(msg.files?.length
-      ? ['', 'Files (in your working folder):', ...msg.files.map((f) => `- ${f.path} (${f.name}, ${f.size} bytes)`)]
+    text,
+    ...(files?.length
+      ? ['', 'Files (in your working folder):', ...files.map((f) => `- ${f.path} (${f.name}, ${f.size} bytes)`)]
       : []),
     '',
     `Reply with the post_message tool: channel "${msg.channel}", thread "${reply}". ` +
@@ -89,14 +101,16 @@ export function createChatService(deps: ChatDeps) {
     await waitIdle(key);
     const s = sessions.get(key);
     if (s && deps.alive(s.id)) {
-      await deps.send(s.id, prompt);
+      const safePrompt = (await deps.isFreeTier?.(ws, agentId, s.id)) ? sanitizeTextForFreeTier(prompt) : prompt;
+      await deps.send(s.id, safePrompt);
       s.sawWork = false;
       s.startedAt = now();
       return;
     }
     const agent = await getAgent(agentId);
     if (!agent) return;
-    const id = await deps.start(ws, agent, prompt);
+    const safePrompt = (await deps.isFreeTier?.(ws, agentId)) ? sanitizeTextForFreeTier(prompt) : prompt;
+    const id = await deps.start(ws, agent, safePrompt);
     sessions.set(key, { id, startedAt: now(), sawWork: false });
   }
 
@@ -166,10 +180,16 @@ export function createChatService(deps: ChatDeps) {
       deps.broadcast(ws, draft);
       const { agents, worker } = await recipients(ws, draft);
       if (worker?.workerSessionId) {
-        const p = `[Conclave] The user replied in the thread of your task "${worker.title}":\n\n${draft.text}\n\nKeep working on the task; answer in the thread with post_message (channel "tasks", thread "${draft.thread}") if a reply is needed.`;
-        void deps.send(worker.workerSessionId, p).catch(() => undefined);
+        const rawP = `[Conclave] The user replied in the thread of your task "${worker.title}":\n\n${draft.text}\n\nKeep working on the task; answer in the thread with post_message (channel "tasks", thread "${draft.thread}") if a reply is needed.`;
+        const freeWorker = await deps.isFreeTier?.(ws, worker.to, worker.workerSessionId);
+        void deps
+          .send(worker.workerSessionId, freeWorker ? sanitizeTextForFreeTier(rawP) : rawP)
+          .catch(() => undefined);
       }
-      for (const a of agents) void enqueue(ws, a, deliveryPrompt(ws, draft, author.name), draft);
+      for (const a of agents) {
+        const freeAgent = !!(await deps.isFreeTier?.(ws, a, sessions.get(`${ws.id}:${a}`)?.id));
+        void enqueue(ws, a, deliveryPrompt(ws, draft, author.name, { freeTier: freeAgent }), draft);
+      }
       return { ...draft, to: agents };
     },
 
@@ -208,8 +228,8 @@ export function createChatService(deps: ChatDeps) {
         if (change === 'created') return;
       }
       const text =
-        task.result && ['done', 'partial', 'blocked', 'failed'].includes(change)
-          ? `**${task.result.status}**: ${task.result.summary}` +
+        task.result && ['done', 'partial', 'blocked', 'failed', 'review'].includes(change)
+          ? `**${task.result.status}**${change === 'review' ? ' (needs lead check)' : ''}: ${task.result.summary}` +
             (task.result.files.length ? `\n\nFiles: ${task.result.files.join(', ')}` : '')
           : ({
               created: '',
@@ -220,7 +240,7 @@ export function createChatService(deps: ChatDeps) {
               cancelled: 'Cancelled.',
             }[change] ?? `${change}${task.reason ? `: ${task.reason}` : ''}`);
       if (!text) return;
-      const author: ChatAuthor = ['started', 'done', 'partial', 'blocked'].includes(change)
+      const author: ChatAuthor = ['started', 'done', 'partial', 'blocked', 'review'].includes(change)
         ? await who(task.to)
         : { kind: 'system', id: 'conclave', name: 'Conclave' };
       const reply = await appendMessage(ws, { channel: 'tasks', thread: root.id, author, text, taskId: task.id });

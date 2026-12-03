@@ -286,6 +286,21 @@ code {
   background: #e3f4ee;
   color: #007a5a;
 }
+.badge.warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+.row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.list.compact .row {
+  padding: 6px 10px;
+  font-size: 13px;
+}
 .field select,
 .field textarea {
   min-height: 44px;

@@ -51,6 +51,9 @@ export const LIMIT_RULES: LimitRule[] = [
   { text: 'no credentials', cooldownMs: 30 * MIN },
   { text: 'usage limit', backoff: true },
   { text: 'rate limit', backoff: true },
+  { text: 'rate_limit_exceeded', backoff: true },
+  { text: 'tokens per minute', backoff: true },
+  { text: 'requests per minute', backoff: true },
   { text: 'too many requests', backoff: true },
   { text: 'quota exceeded', backoff: true },
   { text: 'quota exhausted', backoff: true },
@@ -66,6 +69,8 @@ export const LIMIT_RULES: LimitRule[] = [
   { text: 'at capacity', backoff: true },
 ];
 
+const HTTP_429_RE = /(?:http|status|error|code)[:\s(]*429\b|\b429\b/i;
+
 /** Pure: the first rule the screen tail matches, or null. */
 export function classifyLimit(text: string): LimitVerdict | null {
   const lower = text.toLowerCase();
@@ -74,6 +79,10 @@ export function classifyLimit(text: string): LimitVerdict | null {
     if (at < 0) continue;
     const { text: _t, ...rest } = r;
     return { reason: text.slice(at, at + 120).split('\n')[0], ...rest };
+  }
+  const m429 = HTTP_429_RE.exec(text);
+  if (m429) {
+    return { reason: text.slice(m429.index, m429.index + 120).split('\n')[0], backoff: true };
   }
   return null;
 }

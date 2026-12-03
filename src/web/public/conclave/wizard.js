@@ -81,36 +81,158 @@ export const TIERS = [
   ['local', 'Local'],
 ];
 
+/**
+ * Single provider table for Conclave's free cloud tiers (mirrors src/agents/free-providers.ts).
+ * Never include an endpoint that publishes prompts publicly.
+ */
+export const FREE_CLOUD_PROVIDERS = [
+  {
+    id: 'openrouter',
+    label: 'OpenRouter (free models)',
+    baseUrl: 'https://openrouter.ai/api',
+    hosts: ['openrouter.ai'],
+    keyPrefixHint: 'sk-or-…',
+    keyLabel: 'OpenRouter API key',
+    needsKey: true,
+    mayTrain: true,
+    freeModelsOnly: true,
+    freeModelRule: 'openrouter',
+    tierBadge: 'free tier, prompts may be used for training',
+    intro: 'The key is sent only to openrouter.ai. Only free models are used.',
+  },
+  {
+    id: 'groq',
+    label: 'Groq',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    hosts: ['api.groq.com'],
+    keyPrefixHint: 'gsk_…',
+    keyLabel: 'Groq API key',
+    needsKey: true,
+    mayTrain: false,
+    freeModelsOnly: true,
+    freeModelRule: 'all',
+    tierBadge: 'free tier',
+    rateLimitNote: '8,000 tokens/minute limit; Conclave rotates away on 429.',
+    intro:
+      'The key is sent only to api.groq.com. Does not train (ZDR on). 8,000 tokens/minute limit; Conclave rotates away on 429.',
+  },
+  {
+    id: 'gemini',
+    label: 'Google Gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    hosts: ['generativelanguage.googleapis.com'],
+    keyPrefixHint: 'AIza…',
+    keyLabel: 'Google AI Studio API key',
+    needsKey: true,
+    mayTrain: true,
+    freeModelsOnly: true,
+    freeModelRule: 'all',
+    tierBadge: 'free tier, prompts may be used for training',
+    intro:
+      'The key is sent only to generativelanguage.googleapis.com. Free tier prompts may be used by Google for training.',
+  },
+  {
+    id: 'nvidia',
+    label: 'NVIDIA Build',
+    baseUrl: 'https://integrate.api.nvidia.com/v1',
+    hosts: ['integrate.api.nvidia.com'],
+    keyPrefixHint: 'nvapi-…',
+    keyLabel: 'NVIDIA Build API key',
+    needsKey: true,
+    mayTrain: true,
+    freeModelsOnly: true,
+    freeModelRule: 'all',
+    tierBadge: 'free tier, prompts may be used for training',
+    intro: 'The key is sent only to integrate.api.nvidia.com (build.nvidia.com trial). Prompts may be used by NVIDIA.',
+  },
+  {
+    id: 'opencode-zen',
+    label: 'OpenCode Zen (free models)',
+    hosts: [],
+    needsKey: false,
+    mayTrain: true,
+    freeModelsOnly: true,
+    freeModelRule: 'suffix-free',
+    tierBadge: 'free tier, prompts may be used for training',
+    intro:
+      'No key needed: its free models (ids ending -free) run through the opencode CLI itself. Free models may be used for training.',
+  },
+];
+
 const LOCAL_HOST = /^(localhost|127\.|\[?::1\]?$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.|.*\.local$)/;
 
+function hostOf(url) {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+export function freeProviderForEndpoint(ep) {
+  const host = hostOf(ep?.baseUrl);
+  return (
+    FREE_CLOUD_PROVIDERS.find((p) => p.hosts.includes(host)) ??
+    FREE_CLOUD_PROVIDERS.find((p) => p.needsKey && p.id === ep?.id)
+  );
+}
+
+export function isFreeCloudChoice(choice, endpoints = []) {
+  if (!choice) return false;
+  if (!choice.endpoint) return choice.cli === 'opencode' && /-free$/.test(choice.model || '');
+  const ep = endpoints.find((e) => e.id === choice.endpoint);
+  if (ep && (ep.id === 'local-ollama' || LOCAL_HOST.test(hostOf(ep.baseUrl)))) return false;
+  const provider = freeProviderForEndpoint(ep ?? { id: choice.endpoint });
+  if (!provider) return !!ep?.freeModelsOnly;
+  const model = choice.model ?? ep?.defaultModelId ?? '';
+  if (provider.freeModelRule === 'openrouter') {
+    return model ? model.endsWith(':free') || model === 'openrouter/free' : !!ep?.freeModelsOnly;
+  }
+  return true;
+}
+
+export function isFreeTierAgent(agent, endpoints = []) {
+  const chain = agent?.cliChain?.length
+    ? agent.cliChain
+    : agent?.preferredCli
+      ? [{ cli: agent.preferredCli, model: agent.preferredModel }]
+      : [];
+  return chain.length > 0 && chain.every((c) => isFreeCloudChoice(c, endpoints));
+}
+
 /**
- * Pure: the options of each tier. Subscription = installed coding agents; Free = OpenRouter free models
- * (free-mode.ts rule); Local = models of an endpoint on this machine or network. Endpoint models run
- * through OpenCode, so Free and Local need it installed. Option value = a stable key, `choice` = the
- * agent's chain entry.
+ * Pure: the options of each tier. Subscription = installed coding agents; Free = free cloud providers
+ * + OpenCode Zen `-free` models; Local = models of an endpoint on this machine or network. Endpoint
+ * models run through OpenCode, so Free and Local need it installed. Option value = a stable key,
+ * `choice` = the agent's chain entry.
  */
-export function tierOptions(clis, endpoints) {
+export function tierOptions(clis, endpoints, zenModels = []) {
   const out = { subscription: [], free: [], local: [] };
   for (const c of clis) out.subscription.push({ value: `cli:${c.id}`, label: c.label, choice: { cli: c.id } });
   if (!clis.some((c) => c.id === 'opencode')) return out;
   for (const ep of endpoints) {
-    let host = '';
-    try {
-      host = new URL(ep.baseUrl).hostname;
-    } catch {
-      continue;
-    }
-    const free = host === 'openrouter.ai';
-    const tier = free ? 'free' : ep.id === 'local-ollama' || LOCAL_HOST.test(host) ? 'local' : null;
+    const host = hostOf(ep.baseUrl);
+    if (!host) continue;
+    const provider = freeProviderForEndpoint(ep);
+    const tier = provider ? 'free' : ep.id === 'local-ollama' || LOCAL_HOST.test(host) ? 'local' : null;
     if (!tier) continue;
     for (const model of ep.models ?? []) {
-      if (free && !(model.endsWith(':free') || model === 'openrouter/free')) continue;
+      if (provider?.freeModelRule === 'openrouter' && !(model.endsWith(':free') || model === 'openrouter/free'))
+        continue;
       out[tier].push({
         value: `ep:${ep.id}:${model}`,
         label: `${model} · ${ep.label}`,
         choice: { cli: 'opencode', endpoint: ep.id, model },
       });
     }
+  }
+  for (const model of zenModels) {
+    if (!/-free$/.test(model)) continue;
+    out.free.push({
+      value: `zen:${model}`,
+      label: `${model} · OpenCode Zen`,
+      choice: { cli: 'opencode', model },
+    });
   }
   return out;
 }
@@ -253,7 +375,7 @@ export function AgentsStep() {
 
 // ---------------------------------------------------------------- step 2: models
 
-function EndpointForm({ title, intro, fields, onSave }) {
+function EndpointForm({ idPrefix, title, badge, badgeWarn, intro, fields, onSave }) {
   const [vals, setVals] = useState(Object.fromEntries(fields.map((f) => [f.key, f.value || ''])));
   const [msg, setMsg] = useState({});
   const [busy, setBusy] = useState(false);
@@ -261,20 +383,28 @@ function EndpointForm({ title, intro, fields, onSave }) {
     e.preventDefault();
     setBusy(true);
     setMsg({});
-    setMsg(await onSave(vals));
+    const res = await onSave(vals);
+    setMsg(res);
+    if (res.ok) {
+      setVals((cur) => Object.fromEntries(fields.map((f) => [f.key, f.type === 'password' ? '' : cur[f.key]])));
+    }
     setBusy(false);
   }
   return html`<form class="panel" onSubmit=${submit}>
-    <h3>${title}</h3>
+    <div class="row-head">
+      <h3>${title}</h3>
+      ${badge && html`<span class=${'badge' + (badgeWarn ? ' warn' : '')}>${badge}</span>`}
+    </div>
     <p class="hint">${intro}</p>
     ${fields.map(
       (f) =>
         html`<div class="field" key=${f.key}>
-          <label for=${'ep-' + f.key}>${f.label}</label>
+          <label for=${idPrefix + '-' + f.key}>${f.label}</label>
           <input
-            id=${'ep-' + f.key}
+            id=${idPrefix + '-' + f.key}
             type=${f.type || 'text'}
             value=${vals[f.key]}
+            placeholder=${f.placeholder || ''}
             onInput=${(e) => setVals({ ...vals, [f.key]: e.currentTarget.value })}
             autocomplete="off"
             required
@@ -287,51 +417,115 @@ function EndpointForm({ title, intro, fields, onSave }) {
 }
 
 async function addEndpoint(host) {
-  const r = await api('api/model-endpoints', { method: 'POST', body: host });
-  if (!r.ok && r.json?.errorCode !== 'ALREADY_EXISTS') return { err: errorText(r, 'Could not save the endpoint.') };
+  let r = await api('api/model-endpoints', { method: 'POST', body: host });
+  let verb = 'Saved';
+  if (!r.ok && r.json?.errorCode === 'ALREADY_EXISTS') {
+    r = await api(`api/model-endpoints/${encodeURIComponent(host.id)}`, { method: 'PUT', body: host });
+    verb = r.ok ? 'Updated' : 'Already saved';
+  }
+  if (!r.ok) return { err: errorText(r, 'Could not save the endpoint.') };
   const d = await api(`api/model-endpoints/${encodeURIComponent(host.id)}/discover-models`, {
     method: 'POST',
     body: {},
   });
   if (!d.ok) return { err: errorText(d, 'Saved, but the model list could not be read. Check the address or key.') };
   const n = d.json?.data?.models?.length ?? 0;
-  return { ok: `${r.ok ? 'Saved' : 'Already saved'}. ${n} model${n === 1 ? '' : 's'} found.` };
+  return { ok: `${verb}. ${n} model${n === 1 ? '' : 's'} found.` };
+}
+
+function OpenCodeZenCard({ provider, zen, onRefresh, busy }) {
+  return html`<div class="panel">
+    <div class="row-head">
+      <h3>${provider.label}</h3>
+      <span class="badge warn">${provider.tierBadge}</span>
+    </div>
+    <p class="hint">${provider.intro}</p>
+    ${zen === null
+      ? html`<p class="hint">Checking OpenCode Zen models…</p>`
+      : !zen.installed
+        ? html`<p class="hint">OpenCode CLI is not installed on this computer.</p>`
+        : zen.models.length === 0
+          ? html`<p class="hint">No <code>-free</code> models reported by <code>opencode models opencode</code>.</p>`
+          : html`<ul class="list compact">
+              ${zen.models.map((m) => html`<li key=${m} class="row"><code>${m}</code></li>`)}
+            </ul>`}
+    <button type="button" class="btn" disabled=${busy} onClick=${onRefresh}>
+      ${busy ? 'Checking…' : 'Find models'}
+    </button>
+  </div>`;
 }
 
 export function ModelsStep() {
   const [list, setList] = useState([]);
+  const [zen, setZen] = useState(null);
+  const [zenBusy, setZenBusy] = useState(false);
   const load = () =>
     api('api/model-endpoints').then((r) => r.ok && setList(Array.isArray(r.json) ? r.json : (r.json?.data ?? [])));
-  useEffect(() => void load(), []);
+  const loadZen = async () => {
+    setZenBusy(true);
+    const r = await api('api/model-endpoints/opencode-zen/models');
+    if (r.ok) setZen(r.json?.data ?? { installed: false, models: [] });
+    setZenBusy(false);
+  };
+  useEffect(() => {
+    void load();
+    void loadZen();
+  }, []);
   const saved = (res) => (load(), res);
-  return html` <p class="lead">Optional. Extra models for agents that should not use your paid plans.</p>
+  const byId = new Map(list.map((h) => [h.id, h]));
+  return html` <p class="lead">
+      Optional. Extra models for agents that should not use your paid plans. Free cloud tiers are worker-only and never
+      run in sensitive workspaces.
+    </p>
     ${list.length > 0 &&
     html`<ul class="list">
-      ${list.map(
-        (h) =>
-          html`<li key=${h.id} class="row">
-            <span class="name">${h.label}</span><span class="meta">${(h.models || []).length} models</span>
-          </li>`
-      )}
+      ${list.map((h) => {
+        const provider = freeProviderForEndpoint(h);
+        return html`<li key=${h.id} class="row">
+          <span class="name">${h.label}</span>
+          ${provider && html`<span class=${'badge' + (provider.mayTrain ? ' warn' : '')}>${provider.tierBadge}</span>`}
+          <span class="meta">${h.apiKeySet ? 'key saved · ' : ''}${(h.models || []).length} models</span>
+        </li>`;
+      })}
     </ul>`}
     <div class="grid2">
+      ${FREE_CLOUD_PROVIDERS.map((p) => {
+        if (!p.needsKey) {
+          return html`<${OpenCodeZenCard} key=${p.id} provider=${p} zen=${zen} onRefresh=${loadZen} busy=${zenBusy} />`;
+        }
+        const existing = byId.get(p.id);
+        return html`<${EndpointForm}
+          key=${p.id}
+          idPrefix=${'ep-' + p.id}
+          title=${p.label}
+          badge=${p.tierBadge}
+          badgeWarn=${p.mayTrain}
+          intro=${p.intro}
+          fields=${[
+            {
+              key: 'apiKey',
+              label: p.keyLabel,
+              type: 'password',
+              placeholder: existing?.apiKeySet
+                ? `Key saved (enter new ${p.keyPrefixHint} to replace)`
+                : p.keyPrefixHint,
+            },
+          ]}
+          onSave=${async (v) =>
+            saved(
+              await addEndpoint({
+                id: p.id,
+                label: p.label,
+                baseUrl: p.baseUrl,
+                apiKey: v.apiKey.trim(),
+                authStyle: 'bearer',
+                freeModelsOnly: p.freeModelsOnly,
+              })
+            )}
+        />`;
+      })}
       <${EndpointForm}
-        title="OpenRouter (free models)"
-        intro="The key is sent only to openrouter.ai. Only free models are used."
-        fields=${[{ key: 'apiKey', label: 'OpenRouter API key', type: 'password' }]}
-        onSave=${async (v) =>
-          saved(
-            await addEndpoint({
-              id: 'openrouter',
-              label: 'OpenRouter (free models)',
-              baseUrl: 'https://openrouter.ai/api',
-              apiKey: v.apiKey.trim(),
-              authStyle: 'bearer',
-              freeModelsOnly: true,
-            })
-          )}
-      />
-      <${EndpointForm}
+        idPrefix="ep-local"
         title="Local model server"
         intro="llama.cpp, llama-swap, Ollama or any OpenAI-compatible server on your network."
         fields=${[{ key: 'baseUrl', label: 'Address', value: 'http://127.0.0.1:8080' }]}
@@ -411,7 +605,7 @@ export function ComputersStep() {
 
 const TIER_HINT = {
   subscription: 'Your paid plans. Conclave moves to the next one as quota runs out.',
-  free: 'Free cloud models (OpenRouter). Rate-limited; Conclave rotates them.',
+  free: 'Free cloud models (OpenRouter, Groq, Gemini, NVIDIA, OpenCode Zen). Rate-limited; Conclave rotates them. Workers only.',
   local: 'Models on this computer or your network. No quota, only speed.',
 };
 const MAX_AGENTS = 8;
@@ -426,6 +620,7 @@ const newRow = (t) => ({ ...t, key: t.key ?? `r${++rowSeq}` });
 function TeamStep({ onNext }) {
   const [clis, setClis] = useState([]);
   const [endpoints, setEndpoints] = useState([]);
+  const [zenModels, setZenModels] = useState([]);
   const [existing, setExisting] = useState(null);
   const [rows, setRows] = useState(() => presetRows('software').map(newRow));
   const [preset, setPreset] = useState('software');
@@ -437,20 +632,24 @@ function TeamStep({ onNext }) {
   useEffect(() => {
     api('api/clis').then((r) => r.ok && setClis(r.json.data.filter((c) => c.kind === 'agent' && c.installed)));
     api('api/model-endpoints').then((r) => r.ok && setEndpoints(r.json.data));
+    api('api/model-endpoints/opencode-zen/models').then((r) => r.ok && setZenModels(r.json?.data?.models ?? []));
     api('api/agents').then((r) => setExisting(r.ok ? r.json.data : []));
   }, []);
 
-  const options = tierOptions(clis, endpoints);
+  const options = tierOptions(clis, endpoints, zenModels);
   const set = (key, patch) =>
     setRows((rs) =>
-      rs.map((r) =>
-        r.key === key
-          ? { ...r, ...patch }
-          : // One lead: picking Lead for a row makes the old lead a reviewer.
-            patch.position === 'lead' && r.position === 'lead'
-            ? { ...r, position: 'reviewer' }
-            : r
-      )
+      rs.map((r) => {
+        if (r.key === key) {
+          const next = { ...r, ...patch };
+          if (next.position === 'lead' && next.tier === 'free') {
+            next.tier = options.subscription.length ? 'subscription' : 'local';
+          }
+          return next;
+        }
+        // One lead: picking Lead for a row makes the old lead a reviewer.
+        return patch.position === 'lead' && r.position === 'lead' ? { ...r, position: 'reviewer' } : r;
+      })
     );
 
   async function newName(key) {
@@ -463,6 +662,9 @@ function TeamStep({ onNext }) {
   async function create() {
     setErr('');
     if (!rows.length) return true;
+    const badLead = rows.find((r) => r.position === 'lead' && r.tier === 'free');
+    if (badLead)
+      return (setErr(`${badLead.name || 'Lead'}: free-tier agents are workers only and cannot be the lead.`), false);
     const missing = rows.find((r) => !r.name.trim() || !options[r.tier].length);
     if (missing)
       return (
@@ -586,8 +788,15 @@ function TeamStep({ onNext }) {
               >
                 ${TIERS.map(
                   ([v, label]) =>
-                    html`<option value=${v} disabled=${options[v].length === 0}>
-                      ${label}${options[v].length === 0 ? ' (not set up)' : ''}
+                    html`<option
+                      value=${v}
+                      disabled=${options[v].length === 0 || (row.position === 'lead' && v === 'free')}
+                    >
+                      ${label}${row.position === 'lead' && v === 'free'
+                        ? ' (workers only)'
+                        : options[v].length === 0
+                          ? ' (not set up)'
+                          : ''}
                     </option>`
                 )}
               </select>

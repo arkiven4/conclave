@@ -108,6 +108,7 @@ import {
 } from '../../agents/read-marks.js';
 import { agentErrorReply, agentGate } from './agent-routes.js';
 import { asker, humanOnly } from './agent-org-routes.js';
+import { resolveCaller } from './agent-knowledge-routes.js';
 
 const channelParam = z.string().regex(/^[a-z0-9][a-z0-9-]{0,43}$/);
 const PostSchema = z
@@ -139,6 +140,17 @@ async function workspace(id: string): Promise<Workspace> {
   const ws = await getWorkspace(id);
   if (!ws) throw new AgentStoreError(`Workspace "${id}" not found`, 'not_found');
   return ws;
+}
+
+async function rejectFreeTierHistoryRead(req: FastifyRequest): Promise<void> {
+  if (!req.headers['x-conclave-parent-session']) return;
+  const c = await resolveCaller(req, 'self');
+  if (c.freeTier) {
+    throw new AgentStoreError(
+      'Free-tier workers work from delegated tasks and threads, not whole channel history',
+      'forbidden'
+    );
+  }
 }
 
 export function registerChatRoutes(
@@ -416,6 +428,7 @@ export function registerChatRoutes(
   app.get<P>('/api/workspaces/:id/replies', async (req, reply) => {
     if (!agentGate(req, reply)) return;
     try {
+      await rejectFreeTierHistoryRead(req);
       const ws = await workspace(req.params.id);
       const limit = req.query.limit ? z.coerce.number().int().min(1).max(100).parse(req.query.limit) : 30;
       const user = getAuthUser(req).username;
@@ -444,6 +457,7 @@ export function registerChatRoutes(
   app.get<P>('/api/workspaces/:id/threads', async (req, reply) => {
     if (!agentGate(req, reply)) return;
     try {
+      await rejectFreeTierHistoryRead(req);
       const ws = await workspace(req.params.id);
       const user = getAuthUser(req).username;
       const limit = req.query.limit ? z.coerce.number().int().min(1).max(200).parse(req.query.limit) : 50;
@@ -548,6 +562,7 @@ export function registerChatRoutes(
         const root = z.string().regex(MESSAGE_ID_PATTERN).parse(req.query.thread);
         return { success: true, data: { messages: await readThread(ws.id, ch, root), more: false } };
       }
+      await rejectFreeTierHistoryRead(req);
       const before = req.query.before ? z.coerce.number().int().parse(req.query.before) : undefined;
       const limit = req.query.limit ? z.coerce.number().int().min(1).max(200).parse(req.query.limit) : undefined;
       return { success: true, data: await readChannel(ws.id, ch, { before, limit }) };
@@ -711,6 +726,7 @@ export function registerChatRoutes(
     async (req, reply) => {
       if (!agentGate(req, reply)) return;
       try {
+        await rejectFreeTierHistoryRead(req);
         const ws = await workspace(req.params.id);
         const q = z
           .string()
@@ -763,6 +779,7 @@ export function registerChatRoutes(
     async (req, reply) => {
       if (!agentGate(req, reply)) return;
       try {
+        await rejectFreeTierHistoryRead(req);
         const ws = await workspace(req.params.id);
         if (!ws.agents.includes(req.params.agentId))
           throw new AgentStoreError('That agent is not in this workspace', 'not_found');
@@ -821,12 +838,17 @@ export function registerChatRoutes(
   // Personal assistant (BRAINSTORM X point 5, phase 1). The user grants it per agent; a sensitive workspace is
   // never among what it reads, unless it works in that one.
   const assistant = async (req: FastifyRequest) => {
-    const who = await asker(req);
-    if (who.id === ORG_ROOT) throw new AgentStoreError('"self" needs the X-Conclave-Parent-Session header', 'invalid');
-    const agent = await getAgent(who.id);
-    if (!agent?.permissions.assistant)
+    const c = await resolveCaller(req, 'self');
+    if (c.freeTier) {
+      throw new AgentStoreError('Free-tier agents are workers only and cannot be a Personal assistant', 'forbidden');
+    }
+    if (!c.agent.permissions.assistant)
       throw new AgentStoreError('The user has not made you a personal assistant (agent profile)', 'forbidden');
-    return { agent, caseName: who.caseName, workspaces: await withoutSensitive(await listWorkspaces(), who.caseName) };
+    return {
+      agent: c.agent,
+      caseName: c.caseName,
+      workspaces: await withoutSensitive(await listWorkspaces(), c.caseName),
+    };
   };
   const reminderUser = (agentId: string) => `agent:${agentId}`;
 

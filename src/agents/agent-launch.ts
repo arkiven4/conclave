@@ -21,6 +21,8 @@ export interface AgentLaunchContext {
   workingDir: string;
   /** False for a remote or Docker case: its workingDir is not on this host, so no workspace file. */
   local?: boolean;
+  /** True when this launch runs on a free cloud tier (restricts snapshot + knowledge access). */
+  freeTier?: boolean;
 }
 
 export async function prepareAgentLaunch(
@@ -32,6 +34,7 @@ export async function prepareAgentLaunch(
     agentId: agent.id,
     startedAt: Date.now(),
     mode: launch.mode,
+    ...(launch.freeTier ? { freeTier: true } : {}),
     caseName: launch.caseName,
     workingDir: launch.workingDir,
   });
@@ -41,6 +44,7 @@ export async function prepareAgentLaunch(
     await buildSnapshot({
       agent,
       caseName: launch.caseName,
+      freeTier: launch.freeTier,
       extra: [{ title: 'Your skills (load one with skill_view before using it)', items: skills }],
     })
   );

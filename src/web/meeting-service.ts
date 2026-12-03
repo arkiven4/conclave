@@ -18,6 +18,9 @@
 
 import { getAgent } from '../agents/agent-store.js';
 import { isEstopActive } from '../agents/estop.js';
+import { isFreeTierAgent } from '../agents/free-mode.js';
+import { getDataDir } from '../config/instance.js';
+import { readCustomModelHosts } from '../custom-model-hosts.js';
 import {
   CONTEXT_TURNS,
   CreateMeetingSchema,
@@ -269,7 +272,10 @@ export function createMeetingService(deps: MeetingDeps) {
       if (outside) throw new AgentStoreError(`${outside} is not in this workspace`, 'invalid');
       if (!channelExists(ws, parsed.channel) || parsed.channel.startsWith('dm-'))
         throw new AgentStoreError(`No channel #${parsed.channel} in this workspace`, 'invalid');
-      const m = makeMeeting(ws, parsed, now());
+      const leadAgent = ws.lead ? await getAgent(ws.lead).catch(() => undefined) : undefined;
+      const endpoints = leadAgent ? await readCustomModelHosts(getDataDir()).catch(() => []) : [];
+      const freeTierLead = !!leadAgent && isFreeTierAgent(leadAgent, endpoints);
+      const m = makeMeeting(ws, parsed, now(), { freeTierLead });
       await save(m, 'created');
       arm(m);
       return m;

@@ -14,8 +14,10 @@
  * bench: { id: { until, reason } } }`.
  */
 import { z } from 'zod';
+import { withV1Suffix } from '../custom-model-injection.js';
 import { serialized } from './agent-store.js';
 import { getDoc, putDoc } from './conclave-db.js';
+import { findFreeProviderByUrl } from './free-providers.js';
 import { BACKOFF_MAX_LEVEL, backoffMs } from './limit-rules.js';
 
 export type UsageTier = 'subscription' | 'free' | 'local';
@@ -203,14 +205,6 @@ export interface UsageMonitorDeps {
 /** CLIs read through a `/usage` probe session (no API). */
 export const PROBED_CLIS: Record<string, string> = { antigravity: 'Antigravity', cursor: 'Cursor Agent' };
 
-const isOpenRouter = (url: string) => {
-  try {
-    return new URL(url).hostname === 'openrouter.ai';
-  } catch {
-    return false;
-  }
-};
-
 export function createUsageMonitor(deps: UsageMonitorDeps) {
   let readings = new Map<string, UsageReading>();
   let running: Promise<UsageReading[]> | undefined;
@@ -218,7 +212,8 @@ export function createUsageMonitor(deps: UsageMonitorDeps) {
 
   async function endpointReading(e: EndpointInfo, t: number): Promise<UsageReading> {
     const signal = AbortSignal.timeout(10_000);
-    if (isOpenRouter(e.baseUrl)) {
+    const provider = findFreeProviderByUrl(e.baseUrl);
+    if (provider?.id === 'openrouter') {
       try {
         const res = await deps.fetch('https://openrouter.ai/api/v1/key', {
           headers: e.apiKey ? { authorization: `Bearer ${e.apiKey}` } : {},
@@ -231,18 +226,24 @@ export function createUsageMonitor(deps: UsageMonitorDeps) {
         return { source: e.id, label: e.label, tier: 'free', note: 'key check failed', at: t };
       }
     }
+    const tier: UsageTier = provider ? 'free' : 'local';
+    const headers = provider && e.apiKey ? { authorization: `Bearer ${e.apiKey}` } : undefined;
     try {
-      const res = await deps.fetch(new URL('/v1/models', e.baseUrl), { redirect: 'error', signal });
+      const res = await deps.fetch(`${withV1Suffix(e.baseUrl)}/models`, {
+        ...(headers ? { headers } : {}),
+        redirect: 'error',
+        signal,
+      });
       return {
         source: e.id,
         label: e.label,
-        tier: 'local',
+        tier,
         remainingPct: res.ok ? 100 : 0,
-        note: res.ok ? 'up' : `HTTP ${res.status}`,
+        note: res.ok ? (provider?.rateLimitNote ?? 'up') : `HTTP ${res.status}`,
         at: t,
       };
     } catch {
-      return { source: e.id, label: e.label, tier: 'local', remainingPct: 0, note: 'not reachable', at: t };
+      return { source: e.id, label: e.label, tier, remainingPct: 0, note: 'not reachable', at: t };
     }
   }
 

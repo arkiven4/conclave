@@ -3980,6 +3980,16 @@ Object.assign(ConclaveApp.prototype, {
         const modelSummary = modelCount === 0
           ? 'No models discovered yet'
           : `${modelCount} model${modelCount === 1 ? '' : 's'}${h.defaultModelId ? ` · default: ${escapeHtml(h.defaultModelId)}` : ' · no default set'}`;
+        let tierNote = '';
+        try {
+          const host = new URL(h.baseUrl).hostname.toLowerCase();
+          if (host === 'api.groq.com') tierNote = ' · free tier (does not train, ZDR on; 8,000 TPM)';
+          else if (host === 'openrouter.ai' || host === 'generativelanguage.googleapis.com' || host === 'integrate.api.nvidia.com' || h.freeModelsOnly) {
+            tierNote = ' · free tier, prompts may be used for training';
+          }
+        } catch {
+          if (h.freeModelsOnly) tierNote = ' · free tier, prompts may be used for training';
+        }
         // escapeHtml(JSON.stringify(h.id)) — not JSON.stringify(h.id) alone —
         // because JSON.stringify's own double quotes would otherwise terminate
         // this double-quoted attribute at the first one, and everything after
@@ -3992,7 +4002,7 @@ Object.assign(ConclaveApp.prototype, {
           <div class="set-row" data-endpoint-id="${escapeHtml(h.id)}">
             <div class="set-row-text">
               <span class="set-row-label">${escapeHtml(h.label)}</span>
-              <span class="set-row-desc">${escapeHtml(h.baseUrl)} — ${modelSummary}</span>
+              <span class="set-row-desc">${escapeHtml(h.baseUrl)} — ${modelSummary}${escapeHtml(tierNote)}</span>
             </div>
             <div class="set-row-actions">
               <button type="button" class="btn-toolbar btn-sm" onclick="app.discoverCustomModelHostModels(${idArg})">Discover</button>

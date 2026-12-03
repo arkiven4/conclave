@@ -7,6 +7,8 @@
 import { prepareMemberLaunch } from '../../agents/member-client.js';
 import { getAgent } from '../../agents/agent-store.js';
 import { sensitiveLaunchRefusal } from '../../agents/sensitive-data.js';
+import { isFreeCloudChoice } from '../../agents/free-mode.js';
+import { isSensitiveFreeTierFile, sanitizeTextForFreeTier } from '../../agents/free-providers.js';
 import { deliverSnapshotIfNeeded, prepareAgentLaunch } from '../../agents/agent-launch.js';
 import { isEstopActive } from '../../agents/estop.js';
 import { snapshotPath } from '../../agents/snapshot.js';
@@ -1814,6 +1816,11 @@ export function registerSessionRoutes(
     if (!endpoint) {
       return createErrorResponse(ApiErrorCode.NOT_FOUND, 'Model endpoint not found');
     }
+    const cmSensitive = await sensitiveLaunchRefusal(
+      { cli: session.mode, endpoint: endpoint.id, model: body.modelId },
+      { dir: session.workingDir, owner: session.owner }
+    );
+    if (cmSensitive) return createErrorResponse(ApiErrorCode.FORBIDDEN, cmSensitive);
     // The model Conclave runs on this Mac: only while its own runtime is up, and only the model
     // that was installed, with the digest stored then (undefined for every other endpoint).
     // Before anything is written or restarted.
@@ -2316,12 +2323,18 @@ export function registerSessionRoutes(
     const { input, useMux, seq, clientId, wait, waitTimeout } = parseBody(SessionInputWithLimitSchema, req.body);
     const session = findSessionOrFail(ctx, id, req);
 
-    const inputStr = String(input);
+    let inputStr = String(input);
     if (inputStr.length > MAX_INPUT_LENGTH) {
       return createErrorResponse(
         ApiErrorCode.INVALID_INPUT,
         `Input exceeds maximum length (${MAX_INPUT_LENGTH} bytes)`
       );
+    }
+    if (inputStr.length >= 4 && !inputStr.startsWith('\x1b')) {
+      const endpoints = await readCustomModelHosts(CONCLAVE_CONFIG_DIR).catch(() => []);
+      if (isFreeCloudChoice(session.launchChoice, endpoints)) {
+        inputStr = sanitizeTextForFreeTier(inputStr);
+      }
     }
 
     // Send-and-wait (agent orchestration). This has to be ONE endpoint rather than a
@@ -4359,11 +4372,19 @@ export function registerSessionRoutes(
     }
 
     // By case name too: a remote case's folder is not on this host, so the launch check cannot see it.
-    const qsSensitive = await sensitiveLaunchRefusal(
-      { cli: mode, endpoint: customModel?.endpointId, model: customModel?.modelId },
-      { caseName }
-    );
+    const qsLaunchChoice = {
+      cli: mode,
+      endpoint: customModel?.endpointId,
+      model: customModel?.modelId ?? openCodeConfig?.model ?? modelOverride,
+    };
+    const qsSensitive = await sensitiveLaunchRefusal(qsLaunchChoice, { caseName });
     if (qsSensitive) return createErrorResponse(ApiErrorCode.FORBIDDEN, qsSensitive);
+    const qsIsFreeCloud = isFreeCloudChoice(
+      qsLaunchChoice,
+      await readCustomModelHosts(CONCLAVE_CONFIG_DIR).catch(() => [])
+    );
+    const safeAgentFirstPrompt =
+      qsIsFreeCloud && agentFirstPrompt ? sanitizeTextForFreeTier(agentFirstPrompt) : agentFirstPrompt;
 
     // Resolved ONCE here: the same value labels a case directory this request creates
     // (agent-case-marker.ts) and draws the tab lineage line on the session below.
@@ -5054,6 +5075,7 @@ export function registerSessionRoutes(
           caseName,
           workingDir: workspacePath,
           local: !remote && !docker,
+          freeTier: qsIsFreeCloud,
         });
       } catch (err) {
         await session.stop();
@@ -5142,7 +5164,7 @@ export function registerSessionRoutes(
           () => fs.readFile(snapshotPath(session.id), 'utf-8'),
           () => ctx.sessions.get(session.id),
           undefined,
-          agentFirstPrompt
+          safeAgentFirstPrompt
         );
       }
 
@@ -6281,6 +6303,16 @@ export function registerSessionRoutes(
       return createErrorResponse(ApiErrorCode.INVALID_INPUT, `Unexpected field "${part.fieldname}", expected "image"`);
     }
 
+    const freeCloudSession = isFreeCloudChoice(
+      session.launchChoice,
+      await readCustomModelHosts(CONCLAVE_CONFIG_DIR).catch(() => [])
+    );
+    if (freeCloudSession && part.filename && isSensitiveFreeTierFile(part.filename)) {
+      await finished(part.file.resume()).catch(() => {});
+      reply.code(403);
+      return createErrorResponse(ApiErrorCode.FORBIDDEN, 'Sensitive files cannot be attached to a free-tier session');
+    }
+
     if (isVideo) {
       let ext = '';
       if (part.filename) {
@@ -6391,10 +6423,14 @@ export function registerSessionRoutes(
             : `File bytes do not match declared type ${origExt}`
         );
       }
+      const uploadBytes =
+        freeCloudSession && TEXT_UPLOAD_EXTS.has(origExt)
+          ? Buffer.from(sanitizeTextForFreeTier(imageBytes.toString('utf-8')), 'utf-8')
+          : imageBytes;
       const saved = await writeBufferedUpload(
         session.workingDir,
         origExt,
-        imageBytes,
+        uploadBytes,
         sanitizeUploadStem(part.filename)
       );
       if (!saved) {

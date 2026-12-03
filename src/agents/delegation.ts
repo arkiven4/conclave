@@ -10,8 +10,11 @@
 import { AgentStoreError, getAgent, type AgentProfile } from './agent-store.js';
 import { isEstopActive } from './estop.js';
 import { canDelegate, readOrg, ORG_ROOT } from './org-store.js';
-import { orgForCase } from './workspace-store.js';
+import { orgForCase, workspaceForCase } from './workspace-store.js';
 import { benchKey, type LimitVerdict } from './limit-rules.js';
+import { isFreeCloudChoice } from './free-mode.js';
+import { getDataDir } from '../config/instance.js';
+import { readCustomModelHosts } from '../custom-model-hosts.js';
 import {
   applyTaskEvent,
   createTask,
@@ -180,7 +183,7 @@ export async function tick(deps: DelegationDeps): Promise<string[]> {
   const estop = await isEstopActive();
   const t0 = now(deps);
   for (const t of await listTasks()) {
-    if (TERMINAL.has(t.state)) continue;
+    if (TERMINAL.has(t.state) || t.state === 'review') continue;
     let reason: string | undefined;
     let kind: 'cancel' | 'fail' = 'fail';
     if (estop) [reason, kind] = ['estop', 'cancel'];
@@ -243,12 +246,52 @@ export async function reportResult(workerSessionId: string, raw: unknown, deps: 
   const result: TaskResult = TaskResultSchema.parse(raw);
   const t = (await listTasks()).find((x) => x.workerSessionId === workerSessionId && x.state === 'running');
   if (!t) throw new AgentStoreError('This session is not working on a task', 'forbidden');
-  const next = await applyTaskEvent(t.id, { type: 'result', result, now: now(deps) });
+  const endpoints = await readCustomModelHosts(getDataDir()).catch(() => []);
+  const needsReview =
+    result.status !== 'failed' &&
+    isFreeCloudChoice({ cli: t.cli ?? '', endpoint: t.endpoint, model: t.model }, endpoints);
+  const next = await applyTaskEvent(t.id, { type: 'result', result, needsReview, now: now(deps) });
   deps.notify(next, next.state);
   const source = t.endpoint ?? t.cli;
   if (source && result.status !== 'failed')
     await deps.unbench?.(t.model ? [source, `${source}#${t.model}`] : [source]).catch(() => {});
   await deps.stopSession(workerSessionId).catch(() => {});
+  await pump(deps);
+  return next;
+}
+
+async function assertReviewer(t: Task, by: string): Promise<void> {
+  if (by === ORG_ROOT) return;
+  const ws = await workspaceForCase(t.caseName).catch(() => undefined);
+  const isLead = !!ws?.lead && ws.lead === by;
+  if (by === t.to || (by !== t.from && !isLead)) {
+    throw new AgentStoreError('Only the lead, sender, or user checks a worker result', 'forbidden');
+  }
+}
+
+/** Lead or user accepts a free-tier worker's checked result, marking the task done. */
+export async function acceptTask(
+  id: string,
+  by: string,
+  note: string | undefined,
+  deps: DelegationDeps
+): Promise<Task> {
+  const t = await getTask(id);
+  if (!t) throw new AgentStoreError(`Task ${id} not found`, 'not_found');
+  await assertReviewer(t, by);
+  const next = await applyTaskEvent(id, { type: 'accept', note, now: now(deps) });
+  deps.notify(next, 'done');
+  await pump(deps);
+  return next;
+}
+
+/** Lead or user rejects a free-tier worker's result, marking it failed with feedback. */
+export async function rejectTask(id: string, by: string, reason: string, deps: DelegationDeps): Promise<Task> {
+  const t = await getTask(id);
+  if (!t) throw new AgentStoreError(`Task ${id} not found`, 'not_found');
+  await assertReviewer(t, by);
+  const next = await applyTaskEvent(id, { type: 'reject', reason, now: now(deps) });
+  deps.notify(next, 'failed');
   await pump(deps);
   return next;
 }

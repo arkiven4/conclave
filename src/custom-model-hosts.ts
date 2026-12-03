@@ -11,6 +11,7 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
+import { findFreeProviderForHost, isOpenRouterFreeModelId } from './agents/free-providers.js';
 
 const CUSTOM_MODEL_HOSTS_FILE = 'custom-model-hosts.json';
 
@@ -119,13 +120,21 @@ export interface CustomModelHost {
  * the quickstart route and boot recovery each re-write the CLI's config files, and a site
  * that forgot the fallback silently loses the endpoint default on the next respawn.
  */
-export const isFreeModelId = (id: string) => id.endsWith(':free') || id === 'openrouter/free';
+export const isFreeModelId = isOpenRouterFreeModelId;
+
+/** True when `modelId` is a free model on `host` (per `FREE_CLOUD_PROVIDERS`, else OpenRouter rule). */
+export function isFreeModelForHost(host: Pick<CustomModelHost, 'id' | 'baseUrl'>, modelId: string): boolean {
+  const provider = findFreeProviderForHost(host);
+  return provider ? provider.isFreeModel(modelId) : isFreeModelId(modelId);
+}
 
 /** Why a launch of `modelId` on this endpoint is refused, or null. */
 export function freeOnlyRefusal(host: CustomModelHost, modelId: string | undefined): string | null {
   if (!host.freeModelsOnly) return null;
   const id = modelId || host.defaultModelId;
-  return id && isFreeModelId(id) ? null : `${host.label} is set to free models only; ${id ?? '(no model)'} is not free`;
+  return id && isFreeModelForHost(host, id)
+    ? null
+    : `${host.label} is set to free models only; ${id ?? '(no model)'} is not free`;
 }
 
 export function resolveCustomModelContextLength(host: CustomModelHost, modelId: string): number | undefined {

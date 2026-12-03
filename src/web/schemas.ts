@@ -2540,7 +2540,7 @@ export const CustomModelHostSchema = z.object({
   // No 'both': live-tested against a real server, sending both auth header
   // conventions on one request reliably HANGS it — see custom-model-hosts.ts.
   authStyle: z.enum(['bearer', 'api-key']).optional(),
-  models: z.array(z.string().max(200)).max(200).optional(),
+  models: z.array(z.string().max(200)).max(1000).optional(),
   lastDiscoveredAt: z.string().max(64).optional(),
   freeModelsOnly: z.boolean().optional(),
   // The Run-menu picker's per-endpoint default; validated against `models` at the

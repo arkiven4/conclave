@@ -109,7 +109,8 @@ export const CreateMeetingSchema = z
 export function makeMeeting(
   ws: { id: string; lead?: string },
   input: z.infer<typeof CreateMeetingSchema>,
-  now = Date.now()
+  now = Date.now(),
+  opts: { freeTierLead?: boolean } = {}
 ): Meeting {
   if (!WORKSPACE_ID_PATTERN.test(ws.id)) throw new AgentStoreError('Bad workspace', 'invalid');
   const participants = [...new Set(input.participants)];
@@ -122,7 +123,8 @@ export function makeMeeting(
     topic: input.topic,
     mode: input.mode,
     participants,
-    moderator: input.leadModerates && ws.lead && participants.includes(ws.lead) ? ws.lead : undefined,
+    moderator:
+      !opts.freeTierLead && input.leadModerates && ws.lead && participants.includes(ws.lead) ? ws.lead : undefined,
     limits,
     state: 'draft',
     round: 0,

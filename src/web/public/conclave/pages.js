@@ -18,6 +18,7 @@ import {
   ProfileStep,
   RoleOptions,
   avatarUrl,
+  isFreeTierAgent,
   useRoles,
 } from './wizard.js';
 import { AnimatedAvatar, tileBackground } from './meeting.js';
@@ -312,7 +313,7 @@ export function ActivityPage() {
 const COLUMNS = [
   ['Queued', (t) => t.state === 'queued'],
   ['Running', (t) => t.state === 'running'],
-  ['Needs you', (t) => t.state === 'failed'],
+  ['Needs you', (t) => t.state === 'failed' || t.state === 'review'],
   ['Done', (t) => t.state === 'done' || t.state === 'cancelled'],
 ];
 
@@ -324,7 +325,7 @@ export function TaskBoardPage() {
   useEffect(() => subscribe('agent:task', reload), []);
   const byCase = new Map((Array.isArray(wss) ? wss : []).map((w) => [w.caseName, w]));
   const list = (Array.isArray(tasks) ? tasks : []).filter((t) => !ws || t.caseName === ws);
-  const act = (t, verb) => api(`api/tasks/${enc(t.id)}/${verb}`, { method: 'POST', body: {} }).then(reload);
+  const act = (t, verb, body = {}) => api(`api/tasks/${enc(t.id)}/${verb}`, { method: 'POST', body }).then(reload);
   return html`<main class="page wide">
     <${PageHead} title="Task board" lead="Every task in every workspace. Open one to jump to its thread in #tasks.">
       <div class="field inline">
@@ -346,14 +347,17 @@ export function TaskBoardPage() {
           ${col.map((t) => {
             const w = byCase.get(t.caseName);
             return html`<article key=${t.id} class="pg-card">
-              <strong>${t.title}</strong>
+              <div class="row-head">
+                <strong>${t.title}</strong>
+                ${t.state === 'review' && html`<span class="badge warn">Needs lead check</span>`}
+              </div>
               <span class="meta block"
                 >${[`${who(agents, t.from)} → ${who(agents, t.to)}`, t.cli, w?.name, ago(t.updatedAt)]
                   .filter(Boolean)
                   .join(' · ')}</span
               >
               ${(t.reason || t.result?.summary) &&
-              html`<p class="meta">${(t.reason || t.result.summary).slice(0, 160)}</p>`}
+              html`<p class="meta">${(t.result?.summary || t.reason).slice(0, 160)}</p>`}
               <div class="pg-actions">
                 ${w &&
                 html`<a
@@ -364,6 +368,11 @@ export function TaskBoardPage() {
                 >`}
                 ${(t.state === 'queued' || t.state === 'running') &&
                 html`<button class="btn small" onClick=${() => act(t, 'cancel')}>Cancel</button>`}
+                ${t.state === 'review' &&
+                html`<button class="btn small primary" onClick=${() => act(t, 'accept')}>Accept</button>
+                  <button class="btn small" onClick=${() => act(t, 'reject', { reason: 'Needs revision' })}>
+                    Reject
+                  </button>`}
                 ${t.state === 'failed' &&
                 html`<button class="btn small primary" onClick=${() => act(t, 'retry')}>Retry</button>`}
               </div>
@@ -549,7 +558,9 @@ function AgentProfile({ a, onSaved }) {
 
 /** Personal assistant: what the agent may read beyond its own workspace. The user's grant, off by default. */
 function AssistantSwitch({ a, onSaved }) {
+  const [endpoints] = useApi('api/model-endpoints');
   const [msg, setMsg] = useState('');
+  const freeWorker = Array.isArray(endpoints) && isFreeTierAgent(a, endpoints);
   const set = async (assistant) => {
     const r = await api(`api/agents/${enc(a.id)}`, { method: 'PATCH', body: { permissions: { assistant } } });
     setMsg(r.ok ? 'Saved.' : errorText(r, 'Not saved.'));
@@ -558,11 +569,17 @@ function AssistantSwitch({ a, onSaved }) {
   return html`<section class="pg-box">
     <h2>Personal assistant</h2>
     <label class="pg-switch">
-      <input type="checkbox" checked=${!!a.permissions?.assistant} onChange=${(e) => set(e.target.checked)} />
+      <input
+        type="checkbox"
+        checked=${!!a.permissions?.assistant}
+        disabled=${freeWorker}
+        onChange=${(e) => set(e.target.checked)}
+      />
       <span class="grow"
         >Reads across workspaces and sets reminders<span class="meta block"
-          >Sees chat, direct messages with agents, and tasks of every workspace except those with sensitive data. It
-          cannot write in other workspaces. Reminders arrive in its direct message with you.</span
+          >${freeWorker
+            ? 'Free-tier agents are workers only and cannot be a Personal assistant.'
+            : 'Sees chat, direct messages with agents, and tasks of every workspace except those with sensitive data. It cannot write in other workspaces. Reminders arrive in its direct message with you.'}</span
         ></span
       >
     </label>

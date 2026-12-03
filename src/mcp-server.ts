@@ -605,6 +605,37 @@ const AGENT_TOOL_DEFINITIONS: ToolDefinition[] = [
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   },
   {
+    name: 'accept_task',
+    title: 'Accept a checked worker result',
+    description: 'Lead only: after checking a free-tier worker result (state "review"), mark the task as done.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        task_id: { type: 'string', maxLength: 60 },
+        note: { type: 'string', maxLength: 1000 },
+      },
+      required: ['task_id'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: 'reject_task',
+    title: 'Reject a checked worker result',
+    description:
+      'Lead only: reject a free-tier worker result (state "review") with what failed so the task does not count as done.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        task_id: { type: 'string', maxLength: 60 },
+        reason: { type: 'string', minLength: 1, maxLength: 1000 },
+      },
+      required: ['task_id', 'reason'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
     name: 'report_result',
     title: 'Report your task result',
     description:
@@ -1348,11 +1379,32 @@ export function createToolRunner(deps: ToolRunnerDeps) {
         throw new ToolError(
           `Task ${id} has no result yet (state: ${String(t.state)}${t.reason ? `, ${String(t.reason)}` : ''}).`
         );
-      return structuredResult({ id, state: t.state, ...(t.result as Record<string, unknown>) });
+      return structuredResult({
+        id,
+        state: t.state,
+        ...(t.state === 'review' ? { needs_lead_check: true } : {}),
+        ...(t.result as Record<string, unknown>),
+      });
     },
     async cancel_task(args, signal) {
       const id = readString(args, 'task_id', { required: true, max: 60 })!;
       return agentCall({ method: 'POST', path: `/api/tasks/${encodeURIComponent(id)}/cancel`, body: {} }, signal);
+    },
+    async accept_task(args, signal) {
+      const id = readString(args, 'task_id', { required: true, max: 60 })!;
+      const note = readString(args, 'note', { max: 1000 });
+      return agentCall(
+        { method: 'POST', path: `/api/tasks/${encodeURIComponent(id)}/accept`, body: note ? { note } : {} },
+        signal
+      );
+    },
+    async reject_task(args, signal) {
+      const id = readString(args, 'task_id', { required: true, max: 60 })!;
+      const reason = readString(args, 'reason', { required: true, max: 1000 })!;
+      return agentCall(
+        { method: 'POST', path: `/api/tasks/${encodeURIComponent(id)}/reject`, body: { reason } },
+        signal
+      );
     },
     async report_result(args, signal) {
       const body: Record<string, unknown> = {

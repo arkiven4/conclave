@@ -5,7 +5,7 @@
 import { html, useEffect, useState } from './vendor/htm-preact-standalone-3.1.1.js';
 import { api, errorText } from './api.js';
 import { BASE, link, navigate } from './router.js';
-import { agentAvatar } from './wizard.js';
+import { agentAvatar, freeProviderForEndpoint, isFreeTierAgent } from './wizard.js';
 import { readMarks, useReadMarks } from './chat.js';
 
 export { agentAvatar } from './wizard.js';
@@ -42,15 +42,17 @@ export function caseSlug(name) {
 const list = (r) => (Array.isArray(r.json) ? r.json : (r.json?.data ?? []));
 
 function useData() {
-  const [d, setD] = useState({ agents: [], cases: [], org: { nodes: {} }, ready: false });
+  const [d, setD] = useState({ agents: [], cases: [], org: { nodes: {} }, endpoints: [], ready: false });
   useEffect(() => {
-    Promise.all([api('api/agents'), api('api/cases'), api('api/org')]).then(([a, c, o]) =>
-      setD({
-        agents: a.ok ? list(a) : [],
-        cases: c.ok ? list(c) : [],
-        org: o.ok ? o.json.data : { nodes: {} },
-        ready: true,
-      })
+    Promise.all([api('api/agents'), api('api/cases'), api('api/org'), api('api/model-endpoints')]).then(
+      ([a, c, o, e]) =>
+        setD({
+          agents: a.ok ? list(a) : [],
+          cases: c.ok ? list(c) : [],
+          org: o.ok ? o.json.data : { nodes: {} },
+          endpoints: e.ok ? list(e) : [],
+          ready: true,
+        })
     );
   }, []);
   return d;
@@ -131,13 +133,16 @@ function FolderPicker({ start, onPick, onClose }) {
 // ---------------------------------------------------------------- create
 
 /** Suggested lead: whoever leads in the company org (under the human, with people under them). */
-export function suggestLead(agents, org) {
+export function suggestLead(agents, org, endpoints = []) {
+  const eligible = agents.filter((a) => !isFreeTierAgent(a, endpoints));
   const n = org?.nodes || {};
-  return (agents.find((a) => n[a.id]?.reportsTo === 'human' && n[a.id]?.canDelegateTo?.length) ?? agents[0])?.id ?? '';
+  return (
+    (eligible.find((a) => n[a.id]?.reportsTo === 'human' && n[a.id]?.canDelegateTo?.length) ?? eligible[0])?.id ?? ''
+  );
 }
 
-function NewWorkspace({ agents, cases, org, onCancel }) {
-  const lead0 = suggestLead(agents, org);
+function NewWorkspace({ agents, cases, org, endpoints, onCancel }) {
+  const lead0 = suggestLead(agents, org, endpoints);
   const [f, setF] = useState({
     name: '',
     folder: 'new',
@@ -255,7 +260,12 @@ function NewWorkspace({ agents, cases, org, onCancel }) {
       <label for="nw-lead">Workspace lead</label>
       <select id="nw-lead" value=${f.lead} onChange=${set('lead')} aria-describedby="nw-lead-hint">
         <option value="">No lead yet</option>
-        ${agents.map((a) => html`<option value=${a.id}>${a.name}</option>`)}
+        ${agents.map((a) => {
+          const free = isFreeTierAgent(a, endpoints);
+          return html`<option value=${a.id} disabled=${free}>
+            ${a.name}${free ? ' (free tier — worker only)' : ''}
+          </option>`;
+        })}
       </select>
       <span id="nw-lead-hint" class="hint">The lead reports to you, runs meetings and hands work to the others.</span>
     </div>
@@ -279,7 +289,7 @@ function NewWorkspace({ agents, cases, org, onCancel }) {
 
 export function Home() {
   useReadMarks();
-  const { agents, cases, org, ready } = useData();
+  const { agents, cases, org, endpoints, ready } = useData();
   const [list_, setList] = useState(null);
   const [err, setErr] = useState('');
   const [creating, setCreating] = useState(false);
@@ -334,6 +344,7 @@ export function Home() {
           agents=${agents}
           cases=${cases}
           org=${org}
+          endpoints=${endpoints}
           onCancel=${list_.length ? () => setCreating(false) : null}
         />`
       : html`<button class="btn primary create-ws" onClick=${() => setCreating(true)}>
@@ -424,7 +435,7 @@ function OrgChart({ ws, byId }) {
 }
 
 export function WorkspacePage({ id }) {
-  const { agents, cases } = useData();
+  const { agents, cases, endpoints } = useData();
   const [ws, setWs] = useState(null);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
@@ -498,7 +509,12 @@ export function WorkspacePage({ id }) {
             }}
           >
             <option value="">No lead</option>
-            ${agents.map((a) => html`<option value=${a.id}>${a.name}</option>`)}
+            ${agents.map((a) => {
+              const free = isFreeTierAgent(a, endpoints);
+              return html`<option value=${a.id} disabled=${free}>
+                ${a.name}${free ? ' (free tier — worker only)' : ''}
+              </option>`;
+            })}
           </select>
         </div>
         <${AgentPicker}
@@ -610,9 +626,27 @@ export function WorkspacePage({ id }) {
         Free mode: only the lead uses paid plans</label
       >
       <p id="ws-free-hint" class="hint">
-        Every other agent runs only on options that cost nothing: free OpenRouter or OpenCode models, a model on this
-        computer, or a coding agent you mark below. An agent with none of these in its CLI list is not started, and the
-        chat says why. Sessions already running keep their coding agent until they end.
+        Every other agent runs only on options that cost nothing: free OpenRouter, Groq, Google Gemini, NVIDIA Build or
+        OpenCode Zen models, a model on this computer, or a coding agent you mark below. An agent with none of these in
+        its CLI list is not started, and the chat says why. Sessions already running keep their coding agent until they
+        end.
+      </p>
+      <label class="check"
+        ><input
+          type="checkbox"
+          checked=${!!ws.noFreeCloudTiers}
+          aria-describedby="ws-nofreecloud-hint"
+          onChange=${(e) => {
+            const noFreeCloudTiers = e.currentTarget.checked;
+            setWs({ ...ws, noFreeCloudTiers });
+            save({ noFreeCloudTiers }, 'Saved.');
+          }}
+        />
+        No free cloud tiers here</label
+      >
+      <p id="ws-nofreecloud-hint" class="hint">
+        Refuses all free cloud tiers (OpenRouter, Groq, Google Gemini, NVIDIA Build, OpenCode Zen -free) when starting
+        sessions, running tasks or calling models here. Local and paid models still run.
       </p>
       ${(() => {
         const clis = [
@@ -677,6 +711,10 @@ export function WorkspacePage({ id }) {
       </p>
       ${ws.sensitive &&
       (() => {
+        const isFreeEndpointId = (src) => {
+          const ep = endpoints.find((e) => e.id === src);
+          return !!ep && !!freeProviderForEndpoint(ep);
+        };
         const sources = [
           ...new Set([
             ...ws.agents.flatMap((aid) => {
@@ -687,14 +725,15 @@ export function WorkspacePage({ id }) {
             }),
             ...(ws.allowedSources || []),
           ]),
-        ].filter(Boolean);
+        ].filter((src) => src && !isFreeEndpointId(src));
         const allowed = ws.allowedSources || [];
         return (
           sources.length > 0 &&
           html`<fieldset class="bare" aria-describedby="ws-allowed-hint">
             <legend>Also allowed here</legend>
             <p id="ws-allowed-hint" class="hint">
-              Tick a source only if its provider may see this data. Models on this computer need no tick.
+              Tick a source only if its provider may see this data. Models on this computer need no tick. Free cloud
+              tiers never run in a sensitive workspace, even if listed.
             </p>
             ${sources.map(
               (src) =>

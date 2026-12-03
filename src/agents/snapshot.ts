@@ -25,6 +25,10 @@ import { orgSliceItems, reportsOf } from './org-store.js';
 import { orgForCase, workspaceForCase } from './workspace-store.js';
 import { memberLabel, roleItems, teamItems } from './roles.js';
 import { listAgents } from './agent-store.js';
+import { getDataDir } from '../config/instance.js';
+import { readCustomModelHosts } from '../custom-model-hosts.js';
+import { isFreeTierAgent } from './free-mode.js';
+import { sanitizeTextForFreeTier } from './free-providers.js';
 
 const SESSION_ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
 
@@ -64,14 +68,21 @@ export interface SnapshotInput {
   caseName?: string;
   /** Extra sections later steps add (skill index, recent lessons). */
   extra?: Section[];
+  /** When true, omit shared/workspace knowledge (USER.md, org, PROJECT.md) and scrub secrets. */
+  freeTier?: boolean;
 }
 
-export async function buildSnapshot({ agent, caseName, extra = [] }: SnapshotInput): Promise<string> {
+export async function buildSnapshot({ agent, caseName, extra = [], freeTier }: SnapshotInput): Promise<string> {
   const dropped = { n: 0 };
+  const endpoints = freeTier === undefined ? await readCustomModelHosts(getDataDir()).catch(() => []) : [];
+  const restrictedFree = freeTier ?? isFreeTierAgent(agent, endpoints);
+  const scrub = (items: string[]) => (restrictedFree ? items.map(sanitizeTextForFreeTier) : items);
   const mem = async (t: MemoryTarget) =>
-    safeItems(
-      (await readMemory(t, agent.id, caseName).catch(() => undefined))?.entries.map((e) => e.text) ?? [],
-      dropped
+    scrub(
+      safeItems(
+        (await readMemory(t, agent.id, caseName).catch(() => undefined))?.entries.map((e) => e.text) ?? [],
+        dropped
+      )
     );
   const soul = await readSoul(agent.id).catch(() => '');
   const org = await orgForCase(caseName).catch(() => undefined);
@@ -79,25 +90,34 @@ export async function buildSnapshot({ agent, caseName, extra = [] }: SnapshotInp
   const names = new Map(agents.map((a) => [a.id, memberLabel(a)]));
   const ws = await workspaceForCase(caseName).catch(() => undefined);
   const memberIds = new Set(ws?.agents ?? Object.keys(org?.nodes ?? {}));
-  const team = teamItems(
-    agent,
-    agents.filter((a) => memberIds.has(a.id) || a.id === agent.id),
-    ws?.lead === agent.id || (!!org && reportsOf(org, agent.id).length > 0)
-  );
-  const orgItems = org ? orgSliceItems(org, agent.id, (id) => names.get(id) ?? id) : [];
+  const team = restrictedFree
+    ? []
+    : teamItems(
+        agent,
+        agents.filter((a) => memberIds.has(a.id) || a.id === agent.id),
+        ws?.lead === agent.id || (!!org && reportsOf(org, agent.id).length > 0)
+      );
+  const orgItems = !restrictedFree && org ? orgSliceItems(org, agent.id, (id) => names.get(id) ?? id) : [];
   const identity: Section[] = [
-    { title: 'Who you are (SOUL.md)', items: soul ? safeItems([soul], dropped) : [], prose: true },
-    { title: 'Your role', items: roleItems(agent) },
+    { title: 'Who you are (SOUL.md)', items: soul ? scrub(safeItems([soul], dropped)) : [], prose: true },
+    { title: 'Your role', items: scrub(roleItems(agent)) },
   ];
-  const background: Section[] = [
-    { title: 'Your memory (MEMORY.md)', items: await mem('memory') },
-    { title: 'About the user (USER.md, shared by all agents)', items: await mem('user') },
-    { title: 'Your organization', items: orgItems },
-    { title: 'Your team', items: safeItems(team, dropped) },
-    ...(orgItems.length ? [{ title: 'Organization memory (shared; managers write it)', items: await mem('org') }] : []),
-    ...(caseName ? [{ title: `Project "${caseName}" (PROJECT.md, shared)`, items: await mem('project') }] : []),
-    ...extra,
-  ];
+  const background: Section[] = restrictedFree
+    ? [
+        { title: 'Your memory (MEMORY.md)', items: await mem('memory') },
+        ...extra.map((s) => ({ ...s, items: scrub(s.items) })),
+      ]
+    : [
+        { title: 'Your memory (MEMORY.md)', items: await mem('memory') },
+        { title: 'About the user (USER.md, shared by all agents)', items: await mem('user') },
+        { title: 'Your organization', items: orgItems },
+        { title: 'Your team', items: safeItems(team, dropped) },
+        ...(orgItems.length
+          ? [{ title: 'Organization memory (shared; managers write it)', items: await mem('org') }]
+          : []),
+        ...(caseName ? [{ title: `Project "${caseName}" (PROJECT.md, shared)`, items: await mem('project') }] : []),
+        ...extra,
+      ];
 
   const header =
     `<conclave-context agent="${agent.id}">\n` +

@@ -27,6 +27,9 @@ import { ApiErrorCode, createErrorResponse } from '../../types.js';
 import { AgentStoreError, type AgentProfile, agentForSession, getAgent } from '../../agents/agent-store.js';
 import { mutateMemory, readMemory, readSoul, writeSoul, type Writer } from '../../agents/memory-store.js';
 import { assertStaysHere, withoutSensitive } from '../../agents/sensitive-data.js';
+import { isFreeCloudChoice, isFreeTierAgent } from '../../agents/free-mode.js';
+import { getDataDir } from '../../config/instance.js';
+import { readCustomModelHosts } from '../../custom-model-hosts.js';
 import { firstThreatMessage } from '../../agents/text-safety.js';
 import {
   SKILL_NAME_PATTERN,
@@ -77,6 +80,7 @@ export interface Caller {
   writer: Writer;
   sessionId?: string;
   caseName?: string;
+  freeTier?: boolean;
 }
 
 /** Resolve `:id` + the session header into the acting agent. Throws AgentStoreError. */
@@ -91,7 +95,12 @@ export async function resolveCaller(req: FastifyRequest, id: string): Promise<Ca
     }
     const agent = await getAgent(entry.agentId);
     if (!agent) throw new AgentStoreError(`Agent "${entry.agentId}" not found`, 'not_found');
-    return { agent, writer: 'agent', sessionId, caseName: entry.caseName };
+    const endpoints = await readCustomModelHosts(getDataDir()).catch(() => []);
+    const freeTier =
+      !!entry.freeTier ||
+      isFreeCloudChoice({ cli: entry.mode, endpoint: entry.endpoint, model: entry.model }, endpoints) ||
+      isFreeTierAgent(agent, endpoints);
+    return { agent, writer: 'agent', sessionId, caseName: entry.caseName, freeTier };
   }
   if (id === 'self') throw new AgentStoreError('"self" needs the X-Conclave-Parent-Session header', 'invalid');
   const agent = await getAgent(id);
@@ -111,6 +120,9 @@ export function registerAgentKnowledgeRoutes(app: FastifyInstance): void {
     try {
       const c = await resolveCaller(req, req.params.id);
       const target = targetSchema.parse(req.query.target ?? 'memory');
+      if (c.writer === 'agent' && c.freeTier && target !== 'memory') {
+        throw new AgentStoreError('Free-tier workers only read their own memory', 'forbidden');
+      }
       const caseName = c.writer === 'agent' ? c.caseName : caseNameSchema.parse(req.query.caseName);
       return { success: true, data: await readMemory(target, c.agent.id, caseName) };
     } catch (err) {
@@ -123,6 +135,9 @@ export function registerAgentKnowledgeRoutes(app: FastifyInstance): void {
     try {
       const c = await resolveCaller(req, req.params.id);
       const b = MemoryWriteSchema.parse(req.body ?? {});
+      if (c.writer === 'agent' && c.freeTier && b.target !== 'memory') {
+        throw new AgentStoreError('Free-tier workers only write their own memory', 'forbidden');
+      }
       requirePermission(
         c,
         b.target === 'user' ? c.agent.permissions.writeUser : c.agent.permissions.writeMemory,

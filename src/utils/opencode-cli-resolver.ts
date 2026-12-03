@@ -32,6 +32,11 @@ export function resolveOpenCodeDir(): string | null {
   return openCodeResolver.resolve()?.directory ?? null;
 }
 
+/** Finds the full path to the `opencode` binary, or null if not installed. */
+export function resolveOpenCodeBinary(): string | null {
+  return openCodeResolver.resolve()?.binaryPath ?? null;
+}
+
 /**
  * Check if OpenCode CLI is available on the system.
  */

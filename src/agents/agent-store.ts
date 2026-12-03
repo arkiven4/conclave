@@ -16,8 +16,10 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { dataPath } from '../config/instance.js';
+import { dataPath, getDataDir } from '../config/instance.js';
+import { readCustomModelHosts } from '../custom-model-hosts.js';
 import { db, getDoc, listDocs, putDoc, tx } from './conclave-db.js';
+import { isFreeTierAgent } from './free-mode.js';
 
 export const AGENT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** Ids that would collide with fixed `/api/agents/<x>` routes. */
@@ -232,6 +234,21 @@ export async function listAgents(): Promise<AgentProfile[]> {
   return out.sort((a, b) => a.id.localeCompare(b.id));
 }
 
+async function assertWorkerOnlyRules(profile: AgentProfile): Promise<void> {
+  const endpoints = await readCustomModelHosts(getDataDir()).catch(() => []);
+  if (!isFreeTierAgent(profile, endpoints)) return;
+  if (profile.permissions.assistant) {
+    throw new AgentStoreError('Free-tier agents are workers only and cannot be a Personal assistant', 'forbidden');
+  }
+  const led = listDocs<{ id: string; name?: string; lead?: string }>('workspace').find((w) => w.lead === profile.id);
+  if (led) {
+    throw new AgentStoreError(
+      `"${profile.name}" leads workspace "${led.name ?? led.id}" and cannot switch to free cloud tiers only`,
+      'forbidden'
+    );
+  }
+}
+
 export function createAgent(input: z.input<typeof AgentCreateSchema>): Promise<AgentProfile> {
   return serialized(async () => {
     const body = AgentCreateSchema.parse(input);
@@ -246,6 +263,7 @@ export function createAgent(input: z.input<typeof AgentCreateSchema>): Promise<A
     }
     const now = Date.now();
     const profile = AgentProfileSchema.parse({ ...body, id, createdAt: now, updatedAt: now });
+    await assertWorkerOnlyRules(profile);
     saveAgent(profile);
     return profile;
   });
@@ -269,6 +287,7 @@ export function updateAgent(id: string, patch: z.input<typeof AgentUpdateSchema>
       createdAt: current.createdAt,
       updatedAt: Date.now(),
     });
+    await assertWorkerOnlyRules(next);
     saveAgent(next);
     return next;
   });
@@ -301,6 +320,9 @@ export interface AgentSessionEntry {
   agentId: string;
   startedAt: number;
   mode: string;
+  endpoint?: string;
+  model?: string;
+  freeTier?: boolean;
   caseName?: string;
   workingDir?: string;
   /** Set when started with a goal (Ralph Loop). `stoppedAt` once the deadline or e-stop ended it. */

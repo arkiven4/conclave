@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { AGENT_ID_PATTERN, AgentStoreError, serialized } from './agent-store.js';
 import { getDoc, listDocs, putDoc } from './conclave-db.js';
 
-export const TASK_STATES = ['queued', 'running', 'done', 'failed', 'cancelled'] as const;
+export const TASK_STATES = ['queued', 'running', 'review', 'done', 'failed', 'cancelled'] as const;
 export type TaskState = (typeof TASK_STATES)[number];
 export const TERMINAL: ReadonlySet<TaskState> = new Set(['done', 'failed', 'cancelled']);
 
@@ -71,7 +71,9 @@ export type TaskEvent =
       note?: string;
       now: number;
     }
-  | { type: 'result'; result: TaskResult; now: number }
+  | { type: 'result'; result: TaskResult; needsReview?: boolean; now: number }
+  | { type: 'accept'; note?: string; now: number }
+  | { type: 'reject'; reason: string; now: number }
   | { type: 'fail'; reason: string; now: number }
   | { type: 'cancel'; reason: string; now: number }
   | { type: 'hold'; reason: string; now: number }
@@ -81,11 +83,13 @@ export type TaskEvent =
 const ALLOWED: Record<TaskEvent['type'], readonly TaskState[]> = {
   start: ['queued'],
   result: ['running'],
+  accept: ['review'],
+  reject: ['review'],
   fail: ['queued', 'running'],
-  cancel: ['queued', 'running'],
+  cancel: ['queued', 'running', 'review'],
   hold: ['queued'],
   requeue: ['running'],
-  retry: ['failed', 'cancelled'],
+  retry: ['review', 'failed', 'cancelled'],
 };
 
 /** Pure: the next task, or throws a 'conflict' AgentStoreError for an event this state does not take. */
@@ -108,14 +112,24 @@ export function reduceTask(t: Task, e: TaskEvent): Task {
         deadlineAt: t.deadlineMinutes ? e.now + t.deadlineMinutes * 60_000 : undefined,
         attempts: t.attempts + 1,
       };
-    case 'result':
-      return {
-        ...base,
-        state: e.result.status === 'failed' ? 'failed' : 'done',
-        reason: e.result.status === 'failed' ? 'worker reported failure' : undefined,
-        result: e.result,
-        endedAt: e.now,
-      };
+    case 'result': {
+      if (e.result.status === 'failed') {
+        return { ...base, state: 'failed', reason: 'worker reported failure', result: e.result, endedAt: e.now };
+      }
+      if (e.needsReview) {
+        return {
+          ...base,
+          state: 'review',
+          reason: 'waiting for lead to check result',
+          result: e.result,
+        };
+      }
+      return { ...base, state: 'done', reason: undefined, result: e.result, endedAt: e.now };
+    }
+    case 'accept':
+      return { ...base, state: 'done', reason: e.note, endedAt: e.now };
+    case 'reject':
+      return { ...base, state: 'failed', reason: e.reason, endedAt: e.now };
     case 'fail':
       return { ...base, state: 'failed', reason: e.reason, endedAt: e.now };
     case 'cancel':

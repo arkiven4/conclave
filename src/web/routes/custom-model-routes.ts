@@ -29,6 +29,8 @@
  * and removed through the local model routes.
  */
 
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ApiErrorCode, createErrorResponse, LOCAL_MODEL_INSTALL_LABELS, type ApiResponse } from '../../types.js';
 import { isAdmin, parseBody, readJsonConfig, SETTINGS_PATH } from '../route-helpers.js';
@@ -37,10 +39,15 @@ import { getDataDir } from '../../config/instance.js';
 import { isBlockedWebviewUrl } from '../webview-egress-policy.js';
 import { egressBlockedReason, webviewFetch } from '../webview-egress.js';
 import { CustomModelHostSchema, MAX_DISCOVERED_CONTEXT_TOKENS } from '../schemas.js';
-import { isFreeModelId, readCustomModelHosts, type CustomModelHost } from '../../custom-model-hosts.js';
+import { isFreeModelForHost, readCustomModelHosts, type CustomModelHost } from '../../custom-model-hosts.js';
 import { customModelHostsWriteErrorResponse, mutateCustomModelHosts } from '../../custom-model-hosts-writer.js';
+import { withV1Suffix } from '../../custom-model-injection.js';
+import { publicFreeProviderInfo } from '../../agents/free-providers.js';
 import { isLocalModelEndpointId, isManagedLocalEndpoint } from '../../local-model/connect.js';
+import { resolveOpenCodeBinary } from '../../utils/opencode-cli-resolver.js';
 import type { CliEntry } from '../../config/cli-registry/types.js';
+
+const execFileAsync = promisify(execFile);
 
 const CONCLAVE_CONFIG_DIR = getDataDir();
 const DISCOVER_TIMEOUT_MS = 8000;
@@ -342,7 +349,7 @@ async function discoverModels(
   host: Pick<CustomModelHost, 'baseUrl' | 'apiKey' | 'authStyle'>
 ): Promise<DiscoveryResult> {
   const headers = authHeaders(host);
-  const res = await webviewFetch(new URL(`${host.baseUrl.replace(/\/+$/, '')}/v1/models`), {
+  const res = await webviewFetch(new URL(`${withV1Suffix(host.baseUrl)}/models`), {
     headers,
     signal: AbortSignal.timeout(DISCOVER_TIMEOUT_MS),
   });
@@ -757,7 +764,7 @@ export function triggerLlamaSwapLoad(
 
 function applyDiscoveredModels(host: CustomModelHost, result: DiscoveryResult): CustomModelHost {
   const { contextLengths, slotCounts, sizesGB } = result;
-  const models = host.freeModelsOnly ? result.models.filter(isFreeModelId) : result.models;
+  const models = host.freeModelsOnly ? result.models.filter((id) => isFreeModelForHost(host, id)) : result.models;
   const defaultModelId = host.defaultModelId && models.includes(host.defaultModelId) ? host.defaultModelId : undefined;
   // Merge onto what's already known rather than replacing: a model not probed this round
   // (not currently loaded) keeps whatever context length an earlier round already learned
@@ -937,7 +944,35 @@ function managedEndpointRefusal(): ApiResponse<never> {
   return createErrorResponse(ApiErrorCode.INVALID_INPUT, LOCAL_MODEL_INSTALL_LABELS.endpointManaged);
 }
 
+export async function listOpenCodeZenFreeModels(): Promise<{ installed: boolean; models: string[] }> {
+  const bin = resolveOpenCodeBinary();
+  if (!bin) return { installed: false, models: [] };
+  try {
+    const { stdout } = await execFileAsync(bin, ['models', 'opencode'], {
+      timeout: DISCOVER_TIMEOUT_MS,
+      maxBuffer: 1024 * 1024,
+    });
+    const models = stdout
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => /-free$/.test(l));
+    return { installed: true, models };
+  } catch {
+    return { installed: true, models: [] };
+  }
+}
+
 export function registerCustomModelRoutes(app: FastifyInstance): void {
+  app.get('/api/model-endpoints/providers', async (req) => {
+    if (isMultiUserMode() && !isAdmin(req)) return { success: true, data: [] };
+    return { success: true, data: publicFreeProviderInfo() };
+  });
+
+  app.get('/api/model-endpoints/opencode-zen/models', async (req) => {
+    if (isMultiUserMode() && !isAdmin(req)) return { success: true, data: { installed: false, models: [] } };
+    return { success: true, data: await listOpenCodeZenFreeModels() };
+  });
+
   app.get('/api/model-endpoints', async (req): Promise<RedactedHost[]> => {
     if (isMultiUserMode() && !isAdmin(req)) return [];
     const hosts = await readCustomModelHosts(CONCLAVE_CONFIG_DIR);
@@ -987,7 +1022,7 @@ export function registerCustomModelRoutes(app: FastifyInstance): void {
         // Free-only is sticky: an editor that does not know the flag must not drop it, nor send back a paid list.
         const freeModelsOnly = incoming.freeModelsOnly ?? hosts[index].freeModelsOnly;
         const host = freeModelsOnly
-          ? { ...merged, freeModelsOnly, models: merged.models?.filter(isFreeModelId) }
+          ? { ...merged, freeModelsOnly, models: merged.models?.filter((id) => isFreeModelForHost(merged, id)) }
           : merged;
         const next = [...hosts];
         next[index] = host;

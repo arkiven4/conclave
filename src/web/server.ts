@@ -89,9 +89,20 @@ import { isOutsideWorktreeRootRefused, loadAttachmentGuardConfig } from '../conf
 import { getCli, enabledClis, listClis } from '../config/cli-registry/registry.js';
 import { isCliEntryInstalled, probeStockCliAvailability } from '../utils/cli-installed-probes.js';
 import { readCustomModelHosts, resolveCustomModelContextLength } from '../custom-model-hosts.js';
-import { isAllowedChoice, noAllowedOptionMessage, sensitiveLaunchRefusal } from '../agents/sensitive-data.js';
+import {
+  isAllowedChoice,
+  noAllowedOptionMessage,
+  noFreeCloudAllowedMessage,
+  sensitiveLaunchRefusal,
+} from '../agents/sensitive-data.js';
 import { chainOf } from '../agents/auto-router.js';
-import { freeChain, freeModeApplies, noFreeOptionMessage } from '../agents/free-mode.js';
+import {
+  freeChain,
+  freeModeApplies,
+  isFreeCloudChoice,
+  isFreeTierAgent,
+  noFreeOptionMessage,
+} from '../agents/free-mode.js';
 import {
   applyCustomModelInjection,
   customModelConfigDir,
@@ -1618,13 +1629,20 @@ export class WebServer extends EventEmitter {
           let first = agent.cliChain?.[0];
           let model = agent.preferredModel;
           const freeOnly: boolean = freeModeApplies(ws, agent.id);
-          const limited = freeOnly || ws.sensitive;
+          const limited = freeOnly || ws.sensitive || ws.noFreeCloudTiers;
           if (limited) {
             const endpoints = await readCustomModelHosts(getDataDir());
             const free = freeOnly ? freeChain(agent, ws, endpoints) : undefined;
             if (free && !free.length) throw new Error(noFreeOptionMessage(agent.name));
-            first = (free ?? chainOf(agent)).find((c) => !ws.sensitive || isAllowedChoice(c, ws, endpoints));
-            if (!first) throw new Error(noAllowedOptionMessage(agent.name, ws));
+            first = (free ?? chainOf(agent)).find(
+              (c) =>
+                (!ws.sensitive || isAllowedChoice(c, ws, endpoints)) &&
+                (!ws.noFreeCloudTiers || !isFreeCloudChoice(c, endpoints))
+            );
+            if (!first)
+              throw new Error(
+                ws.sensitive ? noAllowedOptionMessage(agent.name, ws) : noFreeCloudAllowedMessage(agent.name, ws)
+              );
             model = first.model;
           }
           const viaEndpoint = first?.endpoint ? first : undefined;
@@ -1654,12 +1672,26 @@ export class WebServer extends EventEmitter {
           const s = this.sessions.get(id);
           const refused =
             s &&
-            (await sensitiveLaunchRefusal(
-              { cli: s.mode, endpoint: s.customModel?.endpointId, model: s.customModel?.modelId },
-              { dir: s.workingDir, owner: s.owner, caseName: (await agentForSession(id))?.caseName }
-            ));
+            (await sensitiveLaunchRefusal(s.launchChoice, {
+              dir: s.workingDir,
+              owner: s.owner,
+              caseName: (await agentForSession(id))?.caseName,
+            }));
           if (refused) throw new Error(`${refused} Close this agent's session first.`);
           await injectJson(`/api/sessions/${encodeURIComponent(id)}/input`, { input: `${prompt}\r`, useMux: true });
+        },
+        isFreeTier: async (ws, agentId, sessionId) => {
+          const endpoints = await readCustomModelHosts(getDataDir()).catch(() => []);
+          const s = sessionId ? this.sessions.get(sessionId) : undefined;
+          if (s && isFreeCloudChoice(s.launchChoice, endpoints)) return true;
+          const a = await getAgent(agentId).catch(() => undefined);
+          if (!a) return false;
+          if (isFreeTierAgent(a, endpoints)) return true;
+          if (freeModeApplies(ws, agentId)) {
+            const free = freeChain(a, ws, endpoints);
+            return !!free[0] && isFreeCloudChoice(free[0], endpoints);
+          }
+          return false;
         },
         alive: (id) => {
           const s = this.sessions.get(id);

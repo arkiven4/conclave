@@ -143,6 +143,8 @@ const PREFIX_TOKENS = [
   String.raw`glpat-[A-Za-z0-9_-]{10,}`,
   String.raw`xai-[A-Za-z0-9]{30,}`,
   String.raw`gsk_[A-Za-z0-9]{10,}`,
+  String.raw`nvapi-[A-Za-z0-9_-]{10,}`,
+  String.raw`amm_[A-Za-z0-9]{10,}`,
   String.raw`gAAAA[A-Za-z0-9_=-]{20,}`,
   String.raw`eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`, // JWT
 ];

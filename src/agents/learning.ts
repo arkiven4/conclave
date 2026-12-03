@@ -31,7 +31,11 @@ import {
   sessionsOfAgent,
   writeFileAtomic,
 } from './agent-store.js';
-import { touchesSensitive } from './sensitive-data.js';
+import { sensitiveLaunchRefusal, touchesSensitive } from './sensitive-data.js';
+import { isFreeCloudChoice } from './free-mode.js';
+import { sanitizeTextForFreeTier } from './free-providers.js';
+import { getDataDir } from '../config/instance.js';
+import { readCustomModelHosts } from '../custom-model-hosts.js';
 import { isEstopActive } from './estop.js';
 import { binaryFor, extractJsonObject, fill, runHeadless, takeBudget } from './review.js';
 import { transcriptText } from './session-index.js';
@@ -71,9 +75,22 @@ function reviewBinary(agent: AgentProfile): { bin: string; args: (p: string) => 
   return { bin, args: (prompt) => [...fill(caps.oneShot!, { prompt }), ...model] };
 }
 
-export async function oneShot(agent: AgentProfile, prompt: string): Promise<Record<string, unknown>> {
+export async function oneShot(
+  agent: AgentProfile,
+  prompt: string,
+  where?: { dir?: string; caseName?: string }
+): Promise<Record<string, unknown>> {
+  const mode = agent.review.cli ?? agent.preferredCli;
+  const choice = { cli: mode, model: agent.review.model };
+  const refused = await sensitiveLaunchRefusal(choice, {
+    dir: where?.dir,
+    caseName: where?.caseName ?? agent.preferredCase,
+  });
+  if (refused) throw new AgentStoreError(refused, 'forbidden');
+  const endpoints = await readCustomModelHosts(getDataDir()).catch(() => []);
+  const safePrompt = isFreeCloudChoice(choice, endpoints) ? sanitizeTextForFreeTier(prompt) : prompt;
   const { bin, args } = reviewBinary(agent);
-  const r = await runHeadless(bin, args(prompt), { cwd: agentDir(agent.id), env: { ...process.env } });
+  const r = await runHeadless(bin, args(safePrompt), { cwd: agentDir(agent.id), env: { ...process.env } });
   const out = extractJsonObject(r.stdout) as Record<string, unknown> | undefined;
   if (!out) throw new AgentStoreError(`The review CLI gave no JSON answer (exit ${r.code})`, 'refused');
   return out;
@@ -151,7 +168,16 @@ export async function learnSkill(agent: AgentProfile, src: LearnSource, hint?: s
   if (learning.has(agent.id)) throw new AgentStoreError('A learn is already running for this agent', 'refused');
   learning.add(agent.id);
   try {
-    const out = await oneShot(agent, learnPrompt(await gatherSource(agent.id, src), hint));
+    const where =
+      'sessionId' in src
+        ? await sessionsOfAgent(agent.id).then((list) => {
+            const s = list.find((x) => x.sessionId === src.sessionId);
+            return s ? { dir: s.workingDir, caseName: s.caseName } : undefined;
+          })
+        : 'path' in src
+          ? { dir: resolve(src.path) }
+          : undefined;
+    const out = await oneShot(agent, learnPrompt(await gatherSource(agent.id, src), hint), where);
     const name = typeof out.name === 'string' ? out.name : '';
     if (!SKILL_NAME_PATTERN.test(name)) throw new AgentStoreError('The answer had no valid skill name', 'refused');
     const exists = await getSkill(agent.id, name);

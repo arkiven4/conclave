@@ -2078,14 +2078,20 @@ export class Session extends EventEmitter {
 
   /** Throws the guard's sentence (`LaunchRefusedError`) when a new agent process must not be started now. */
   private async _assertLaunchAllowed(): Promise<void> {
-    const sensitive = await sensitiveLaunchRefusal(
-      { cli: this.mode, endpoint: this._customModel?.endpointId, model: this._customModel?.modelId },
-      { dir: this.workingDir, owner: this._owner }
-    );
+    const sensitive = await sensitiveLaunchRefusal(this.launchChoice, { dir: this.workingDir, owner: this._owner });
     if (sensitive) throw new LaunchRefusedError(sensitive);
     if (!this._launchGuard) return;
     const refusal = await this._launchGuard();
     if (refusal) throw new LaunchRefusedError(refusal);
+  }
+
+  /** Effective `{ cli, endpoint, model }` for policy checks (sensitive data, free cloud tiers). */
+  get launchChoice(): { cli: string; endpoint?: string; model?: string } {
+    return {
+      cli: this.mode,
+      endpoint: this._customModel?.endpointId,
+      model: this._customModel?.modelId ?? this._openCodeConfig?.model ?? this._model,
+    };
   }
 
   // Custom Model Endpoint Profiles (docs/custom-model-endpoints-plan.md) — public-safe
