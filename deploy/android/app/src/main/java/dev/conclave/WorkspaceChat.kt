@@ -48,15 +48,21 @@ internal fun mergeMessages(current: List<Message>, incoming: List<Message>, reta
                 replies = if (old.repliesLastTs > next.repliesLastTs) old.replies else next.replies,
                 repliesLastTs = maxOf(old.repliesLastTs, next.repliesLastTs),
                 replyAuthors = if (old.repliesLastTs > next.repliesLastTs) old.replyAuthors else next.replyAuthors,
+                replyPeople = if (old.repliesLastTs > next.repliesLastTs) old.replyPeople else next.replyPeople,
             ).let {
                 if (old.deleted || (old.editedAt > next.editedAt)) old.copy(
-                    replies = it.replies, repliesLastTs = it.repliesLastTs, replyAuthors = it.replyAuthors,
+                    replies = it.replies, repliesLastTs = it.repliesLastTs, replyAuthors = it.replyAuthors, replyPeople = it.replyPeople,
                 ) else it
             }
-            else -> next.copy(replies = old.replies, repliesLastTs = old.repliesLastTs, replyAuthors = old.replyAuthors)
+            else -> next.copy(replies = old.replies, repliesLastTs = old.repliesLastTs, replyAuthors = old.replyAuthors, replyPeople = old.replyPeople)
         }
     }.sortedWith(compareBy<Message> { it.ts }.thenBy { it.id })
 }
+
+private fun firstChatLine(text: String): String = text.lineSequence()
+    .firstOrNull { it.isNotBlank() && !it.trimStart().startsWith("```") }.orEmpty()
+    .replace(Regex("""^\s*(#{1,6}|>|[-*]|\d+\.)\s+"""), "")
+    .replace(Regex("[*_`~]"), "").trim()
 
 private fun JSONObject.times(): Map<String, Long> = keys().asSequence().associateWith { optLong(it) }
 
@@ -86,7 +92,8 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
     var seenRead by remember(channel, settings) { mutableStateOf<Long?>(null) }
     var manualUnread by remember(channel, settings) { mutableStateOf(false) }
     var onLatest by remember(channel, settings) { mutableStateOf(true) }
-    var threadId by remember(channel, settings) { mutableStateOf<String?>(null) }
+    var threadId by remember(channel, screen.thread, screen.message, settings) { mutableStateOf(screen.thread) }
+    var replyTarget by remember(channel, screen.thread, screen.message) { mutableStateOf(screen.message.takeIf { screen.thread != null }) }
     var threadWide by remember(channel, settings) { mutableStateOf(false) }
     var alsoSend by remember(channel, threadId) { mutableStateOf(false) }
     var drawer by remember(settings) { mutableStateOf(false) }
@@ -100,7 +107,14 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
     var more by remember(channel, settings) { mutableStateOf(false) }
     var loaded by remember(channel, settings) { mutableStateOf(false) }
     var paging by remember(channel) { mutableStateOf(false) }
-    var jumpTarget by remember(channel, screen.message) { mutableStateOf(screen.message) }
+    var jumpTarget by remember(channel, screen.message, screen.thread) { mutableStateOf(screen.message.takeIf { screen.thread == null }) }
+    var fileViewer by remember { mutableStateOf<FileSelection?>(null) }
+    var switcher by remember { mutableStateOf(false) }
+    var searchText by remember { mutableStateOf("") }
+    var threads by remember { mutableStateOf<List<ThreadEntry>?>(null) }
+    var threadRefresh by remember { mutableIntStateOf(0) }
+    var threadTimer by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var pinIndex by remember(channel) { mutableIntStateOf(0) }
     var fileToSave by remember { mutableStateOf<Attachment?>(null) }
     var panel by remember(channel, settings) { mutableStateOf<ChatOverlay?>(null) }
     var browse by remember { mutableStateOf(false) }
@@ -121,8 +135,7 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
         val file = fileToSave
         fileToSave = null
         if (uri != null && file != null) request {
-            val filename = file.path.substringAfterLast('/')
-            api.download("$base/files/" + enc(filename)) {
+            api.download(file.endpoint(ws.id)) {
                 context.contentResolver.openOutputStream(uri) ?: throw java.io.IOException("Could not open the destination.")
             }
             notice = "Downloaded " + file.name
@@ -163,6 +176,7 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
             val result = JSONObject(api.put("api/me/sidebar", json("ws" to ws.id, "sidebar" to next.jsonValue())))
             sidebarPrefs = SidebarPrefs.parse(result)
             updateWorkspacePrefs("sidebar", result)
+            api.notifyRevision++
         }
     }
     fun go(id: String) {
@@ -192,7 +206,70 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
     }
     fun goSettings() { drawer = false; nav.push(Screen.WorkspaceSettings(ws, channel)) }
     fun openPanel(kind: String, ch: Channel) { drawer = false; threadId = null; threadWide = false; panel = ChatOverlay(kind, ch) }
-    fun openThread(m: Message) { panel = null; threadId = m.id; threadWide = false }
+    fun jump(id: String, message: String?, thread: String?) {
+        drawer = false
+        panel = null
+        if (id == channel && !settings) {
+            threadId = thread
+            threadWide = false
+            replyTarget = message.takeIf { thread != null }
+            jumpTarget = message.takeIf { thread == null }
+        } else nav.push(Screen.Space(ws, id, message, thread))
+    }
+    fun openThread(m: Message) = jump(m.channel, null, m.id)
+    fun openFile(rows: List<Message>, message: Message, file: Attachment) {
+        fileViewer = selectFile(rows.distinctBy { it.id }, message, file)
+    }
+    fun openAttachment(rows: List<Message>, message: Message, file: Attachment) {
+        if (file.image || file.name.substringAfterLast('.').lowercase() in textExtensions) openFile(rows, message, file)
+        else download(file)
+    }
+    fun search(text: String = "") {
+        searchText = text
+        openPanel("Search", Channel(channel, "", "", null))
+    }
+    fun workspaceAction(action: String) {
+        when (action) {
+            "Search" -> search()
+            "Jump to" -> switcher = true
+            else -> openPanel(action, Channel(channel, "", "", null))
+        }
+    }
+    suspend fun markThreads(entries: Map<String, Long>) {
+        if (entries.isEmpty()) return
+        api.put("$base/threads/read", json("roots" to JSONObject(entries)))
+        threads = threads?.map { if ((entries[it.root.id] ?: 0L) >= it.root.repliesLastTs) it.copy(unread = 0, mentioned = false) else it }
+        threadRefresh++
+    }
+    suspend fun slash(text: String): Boolean {
+        val match = chatCommand.matchEntire(text) ?: return false
+        val (command, rest) = match.destructured
+        when (command) {
+            "help" -> notice = slashHelp.joinToString(" · ") { (usage, hint) -> "$usage: $hint" }
+            "meeting" -> nav.push(Screen.NewMeeting(ws, channel))
+            "search" -> search(rest.trim().take(200))
+            "stop" -> confirm = ChatConfirmation("Emergency stop", "Emergency stop: stop every agent now?", "STOP") {
+                api.post("api/agents/estop", json("on" to true, "reason" to "chat /stop"))
+                api.estopRevision++
+                notice = "Every agent is stopped. Resume from the STOP button."
+            }
+            "goal", "learn" -> {
+                val args = Regex("""^@?([\w-]+)\s+([\s\S]+)$""").matchEntire(rest)
+                val who = args?.groupValues?.get(1)
+                val agent = agents.find { it.id.equals(who, true) || it.name.equals(who, true) }
+                if (agent == null || args == null) notice = "Write /$command @agent and then the text."
+                else {
+                    val arg = args.groupValues[2].trim()
+                    val endpoint = "api/agents/" + enc(agent.id)
+                    if (command == "goal") api.post("$endpoint/sessions", json("caseName" to ws.caseName, "goal" to arg))
+                    else api.post("$endpoint/learn", json("text" to arg))
+                    notice = if (command == "goal") "${agent.name} got the goal." else "${agent.name} is learning it."
+                }
+            }
+            else -> notice = "Unknown command /$command. Type /help."
+        }
+        return true
+    }
     fun toggleFavorite(ch: Channel) {
         request {
             val sb = sidebarPrefs
@@ -255,20 +332,21 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
     fun applyMessage(m: Message, touched: Boolean = true) {
         if (m.thread == null && m.ts > (lastTs[m.channel] ?: 0L)) lastTs = lastTs + (m.channel to m.ts)
         if (m.channel != channel || settings) return
+        val previousPin = pins.any { it.id == m.id }
+        if (m.pinned || previousPin) {
+            pins = (pins.filterNot { it.id == m.id } + listOfNotNull(m.takeIf { it.pinned && !it.deleted })).sortedByDescending { it.ts }
+        }
         val root = threadId
         if (m.thread == null) {
             messages = mergeMessages(messages, listOf(m), retainNewer = false)
             if (m.id == root && replies.any { it.id == m.id }) replies = mergeMessages(replies, listOf(m), retainNewer = false)
-            val previousPin = pins.any { it.id == m.id }
-            if (m.pinned || previousPin) {
-                pins = (pins.filterNot { it.id == m.id } + listOfNotNull(m.takeIf { it.pinned && !it.deleted })).sortedByDescending { it.ts }
-            }
         } else {
             if (root == m.thread) replies = mergeMessages(replies, listOf(m), retainNewer = false)
             if (touched) messages = messages.map { item ->
                 if (item.id != m.thread || item.repliesLastTs >= m.ts) item
                 else item.copy(replies = item.replies + 1, repliesLastTs = m.ts,
-                    replyAuthors = if (m.authorKind == "human") (item.replyAuthors + m.authorId).distinct() else item.replyAuthors)
+                    replyAuthors = if (m.authorKind == "human") (item.replyAuthors + m.authorId).distinct() else item.replyAuthors,
+                    replyPeople = (item.replyPeople + ChatAuthor(m.authorId, m.authorName, m.authorKind)).distinctBy { it.kind to it.id }.take(5))
             }
         }
     }
@@ -292,6 +370,7 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
             MessageAction.Follow -> request {
                 val updated = JSONObject(api.put("api/me/follows", json("ws" to ws.id, "thread" to m.id, "follow" to value.toBoolean())))
                 updateWorkspacePrefs("follows", updated)
+                threadRefresh++
                 notice = if (value.toBoolean()) "Following the thread: replies show in Activity" else "Not following the thread"
             }
             MessageAction.Unread -> request {
@@ -394,7 +473,11 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
     LaunchedEffect(threadId, latestReply) {
         val root = threadId ?: return@LaunchedEffect
         val at = latestReply ?: return@LaunchedEffect
-        apiAttempt(nav, {}) { api.put("$base/threads/read", json("roots" to json(root to at))) }
+        apiAttempt(nav, {}) { markThreads(mapOf(root to at)) }
+    }
+
+    LaunchedEffect(base, generation, threadRefresh) {
+        apiAttempt(nav, ::fail) { threads = parseThreads(api.get("$base/threads")) }
     }
 
     val latestEvent by rememberUpdatedState<(String, JSONObject) -> Unit> { name, event ->
@@ -404,6 +487,8 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
                     runCatching { Parse.message(o) }.getOrNull()?.let { m ->
                         if (channels.none { it.id == m.channel }) request { refreshChannels() }
                         applyMessage(m)
+                        threadTimer?.cancel()
+                        threadTimer = scope.launch { delay(1500); threadRefresh++ }
                     }
                 }
             }
@@ -448,8 +533,9 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
             key == KeyEvent.KEYCODE_ESCAPE && drawer -> { drawer = false; true }
             key == KeyEvent.KEYCODE_ESCAPE && threadId != null -> { threadId = null; true }
             key == KeyEvent.KEYCODE_ESCAPE && panel != null -> { panel = null; true }
-            event.isCtrlPressed && key == KeyEvent.KEYCODE_K -> { nav.push(Screen.Jump); true }
-            event.isCtrlPressed && event.isShiftPressed && key == KeyEvent.KEYCODE_F -> { nav.push(Screen.Search); true }
+            !settings && (event.isCtrlPressed || event.isMetaPressed) && key == KeyEvent.KEYCODE_K -> { switcher = true; true }
+            !settings && (event.isCtrlPressed || event.isMetaPressed) && event.isShiftPressed && key == KeyEvent.KEYCODE_F -> { search(); true }
+            !settings && (event.isCtrlPressed || event.isMetaPressed) && event.isShiftPressed && key == KeyEvent.KEYCODE_M -> { workspaceAction("Recent mentions"); true }
             event.isAltPressed && !event.isCtrlPressed &&
                 (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) -> {
                 val ids = channels.filter { !it.archived && it.id !in sidebarPrefs.left }.map { it.id }
@@ -464,9 +550,11 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
             else -> false
         }
     }
+    val shellAction by rememberUpdatedState<(String) -> Unit>(::workspaceAction)
     DisposableEffect(nav, settings) {
         nav.workspaceKeys = { handleKey(it) }
-        onDispose { nav.workspaceKeys = null }
+        nav.workspaceAction = if (settings) null else { action -> shellAction(action) }
+        onDispose { nav.workspaceKeys = null; nav.workspaceAction = null }
     }
     BackHandler(drawer || threadId != null || panel != null) {
         when {
@@ -475,7 +563,8 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
             else -> panel = null
         }
     }
-    val saved = serverPrefs?.optJSONObject("saved")?.optJSONArray(ws.id).objects { it.optString("id") }.toSet()
+    val savedRows = serverPrefs?.optJSONObject("saved")?.optJSONArray(ws.id).objects(Parse::message)
+    val saved = savedRows.map { it.id }.toSet()
     val follows = serverPrefs?.optJSONObject("follows")?.optJSONObject(ws.id)
     val serverDrafts = serverPrefs?.optJSONObject("drafts")
     fun draft(key: String): String? = draftEdits[key] ?: serverDrafts?.optJSONObject(key)?.str("text")
@@ -483,6 +572,15 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
         val key = ws.id + ":" + ch.id
         !(api.deviceText("draft:" + account.username + ":" + key) ?: draft(key)).isNullOrBlank()
     }.map { it.id }.toSet()
+    val draftPrefix = ws.id + ":"
+    val draftRows = (draftEdits.keys + serverDrafts?.keys()?.asSequence()?.toList().orEmpty() +
+        api.deviceKeys("draft:${account.username}:$draftPrefix").map { draftPrefix + it })
+        .filter { it.startsWith(draftPrefix) }.distinct()
+        .sortedByDescending { serverDrafts?.optJSONObject(it)?.optLong("at") ?: Long.MAX_VALUE }
+        .mapNotNull { key ->
+            (api.deviceText("draft:${account.username}:$key") ?: draft(key))
+                ?.takeIf { it.isNotBlank() }?.let { key.removePrefix(draftPrefix) to it }
+        }
     val onDraft: (String, String) -> Unit = { key, text -> draftEdits[key] = text }
     val ch = channels.firstOrNull { it.id == channel } ?: Channel(channel, "#$channel", "", null)
     val dm = ch.agentId != null
@@ -492,7 +590,8 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
             onChannel = ::go, onMeeting = { drawer = false; nav.push(Screen.MeetingRoom(ws, it.id)) },
             onNewMeeting = { drawer = false; nav.push(Screen.NewMeeting(ws, channel)) }, onSettings = ::goSettings,
             onNewChannel = ::addChannel, onBrowse = { browse = true }, update = { next -> request { saveSidebar(next) } },
-            onAction = ::channelAction, ask = { input = it }, save = ::saveSidebar)
+            onAction = ::channelAction, ask = { input = it }, save = ::saveSidebar,
+            threadUnread = threads.orEmpty().count { it.unread > 0 }, saved = savedRows.size, openPanel = if (settings) null else ::workspaceAction)
     }
     val chat: @Composable (Modifier, Boolean) -> Unit = { mod, compact ->
         Column(mod) {
@@ -537,10 +636,10 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
                     TextButton({ nav.push(Screen.MeetingRoom(ws, m.id)) }) { Text("Join") }
                 }
             }
-            pins.firstOrNull()?.let { pin ->
+            pins.getOrNull(pinIndex % pins.size.coerceAtLeast(1))?.let { pin ->
                 Row(Modifier.fillMaxWidth().background(Web.surface2).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({ jumpTarget = pin.id }, Modifier.weight(1f)) {
-                        Text("📌 " + pin.text.lineSequence().firstOrNull().orEmpty(), maxLines = 1)
+                    TextButton({ jump(pin.channel, pin.id, pin.thread); pinIndex = (pinIndex + 1) % pins.size }, Modifier.weight(1f)) {
+                        Text("📌 " + firstChatLine(pin.text), maxLines = 1)
                     }
                     TextButton({ openPanel("Pins", ch) }) { Text("All pinned messages") }
                 }
@@ -548,7 +647,7 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
             error?.let { ErrorBanner(it) }
             notice?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = Web.muted) }
             key(channel) {
-                ChatTimeline(messages, Modifier.weight(1f), more, seenRead ?: 0L, account.username, account.admin,
+                ChatTimeline(api, ws.id, agents, messages, Modifier.weight(1f), more, seenRead ?: 0L, account.username, account.admin,
                     saved, follows, onOlder = ::older, onThread = ::openThread, jumpTo = jumpTarget.takeIf { loaded },
                     onJumped = { jumpTarget = null }, onAtLatest = { onLatest = it }, intro = {
                         when {
@@ -556,14 +655,16 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
                             error == null -> Text("Loading…", Modifier.padding(16.dp), color = Web.muted)
                             else -> Unit
                         }
-                    }, onFile = ::download, action = ::messageAction)
+                    }, onFile = { m, f -> openAttachment(messages + replies, m, f) },
+                    collapseImages = api.deviceInt("collapseImages") == 1,
+                    threadBadges = threads.orEmpty().associateBy { it.root.id }, action = ::messageAction)
                 if (ch.archived) {
                     Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("You are viewing an archived channel. New messages cannot be posted.", Modifier.weight(1f), color = Web.muted)
                         TextButton({ setArchive(ch) }) { Text("Unarchive") }
                     }
                 } else ChatComposer(api, nav, account.username, ws.id, channel, null, "Message " + ch.label,
-                    draft(ws.id + ":" + channel), agents, channels, enabled = loaded, onDraft = onDraft) {
+                    draft(ws.id + ":" + channel), agents, channels, enabled = loaded, onDraft = onDraft, onCommand = ::slash) {
                     applyMessage(Parse.message(it))
                     manualUnread = false
                 }
@@ -579,8 +680,11 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
             key(rootId) {
                 val root = messages.find { it.id == rootId } ?: replies.find { it.id == rootId }
                 val list = listOfNotNull(root) + replies.filterNot { it.id == rootId }
-                ChatTimeline(list, Modifier.weight(1f), user = account.username, admin = account.admin,
-                    saved = saved, follows = follows, onFile = ::download, action = ::messageAction)
+                ChatTimeline(api, ws.id, agents, list, Modifier.weight(1f), user = account.username, admin = account.admin,
+                    saved = saved, follows = follows, jumpTo = replyTarget.takeIf { replies.isNotEmpty() },
+                    onJumped = { replyTarget = null }, onFile = { m, f -> openAttachment(messages + list, m, f) },
+                    collapseImages = api.deviceInt("collapseImages") == 1,
+                    action = ::messageAction)
                 val hint = if (channel == "tasks") {
                     val worker = taskWorker?.let { id -> agents.find { it.id == id }?.name ?: id } ?: "the worker"
                     "Your reply goes to $worker as an instruction…"
@@ -593,7 +697,7 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
                     val reply = Parse.message(result)
                     applyMessage(reply)
                     if (alsoSend && !dm && root != null) {
-                        val quote = "> " + root.authorName + ": " + root.text.lineSequence().firstOrNull().orEmpty().take(120)
+                        val quote = "> " + root.authorName + ": " + firstChatLine(root.text).take(120)
                         val sent = api.post(path, json("text" to (quote + "\n\n" + reply.text).take(8000)))
                         applyMessage(Parse.message(JSONObject(sent)))
                     }
@@ -613,16 +717,26 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
             val root = threadId
             val overlay = panel
             val showThreadFull = root != null && (!hasSidePanel || threadWide)
-            val showPanelFull = overlay != null && !hasSidePanel
+            val showPanelFull = overlay != null && (!hasSidePanel || (overlay.kind == "Threads" && threadWide))
             val pane: @Composable (Modifier, ChatOverlay) -> Unit = { mod, visible ->
-                ChannelPane(api, nav, ws, visible.kind, visible.channel, agents, status, ch.id, pins, meetings,
-                    mod, { panel = null }, ::goSettings, { channelAction(visible.channel, it) },
-                    { kind -> openPanel(kind, visible.channel) },
-                    { agent -> channels.find { it.agentId == agent }?.let { openPanel("Info", it) } },
-                    { m ->
-                        if (m.channel == channel) { panel = null; jumpTarget = m.id }
-                        else nav.push(Screen.Space(ws, m.channel, m.id))
-                    }, { nav.push(Screen.MeetingRoom(ws, it.id)) }, ::download, ::openChatLink, visible.channel.id in sidebarPrefs.muted)
+                val uri = LocalUriHandler.current
+                val link: (String) -> Unit = { if (!openChatLink(it)) openWebUrl(uri, it) }
+                when (visible.kind) {
+                    "Search" -> WorkspaceSearch(api, nav, ws, account.username, channels, agents, searchText, mod,
+                        { panel = null }, { jump(it.channel, it.id, it.thread) }, ::openFile)
+                    "Threads", "Workspace files", "Recent mentions", "Saved", "Drafts", "Scheduled" ->
+                        WorkspaceListPane(api, nav, ws, visible.kind, mod, channels, agents, threads, savedRows, draftRows, generation,
+                            threadWide, if (visible.kind == "Threads" && hasSidePanel) ({ threadWide = !threadWide }) else null,
+                            { panel = null }, ::jump, ::openFile, link, { entries ->
+                                request { markThreads(entries.associate { it.root.id to it.root.repliesLastTs }) }
+                            })
+                    else -> ChannelPane(api, nav, ws, visible.kind, visible.channel, agents, status, ch.id, pins, messages, meetings,
+                        mod, { panel = null }, ::goSettings, { channelAction(visible.channel, it) },
+                        { kind -> openPanel(kind, visible.channel) },
+                        { agent -> channels.find { it.agentId == agent }?.let { openPanel("Info", it) } },
+                        { m -> jump(m.channel, m.id, m.thread) }, { nav.push(Screen.MeetingRoom(ws, it.id)) },
+                        ::openFile, link, visible.channel.id in sidebarPrefs.muted)
+                }
             }
             Row(Modifier.fillMaxSize()) {
                 if (desktop) {
@@ -660,6 +774,11 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
         }
     }
 
+    if (switcher) JumpTo(channels.filterNot { it.archived }, lastTs, unread, { switcher = false }) {
+        switcher = false
+        go(it)
+    }
+    fileViewer?.let { FileViewer(api, nav, ws.id, it, agents, { fileViewer = null }, ::download) }
     if (browse) BrowseChannels(channels, channel, sidebarPrefs.left, { browse = false },
         view = { browse = false; go(it.id) }, join = { joined ->
             request {
@@ -690,9 +809,12 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
         }, confirmButton = { TextButton({ moveTo = null }) { Text("Close") } })
     }
     notify?.let { target ->
-        ChannelNotifications(api, nav, ws.id, target, serverPrefs?.optJSONObject("notify"), { notify = null }) {
+        val prefs = serverPrefs
+        if (prefs != null) ChannelNotifications(api, nav, ws.id, target, prefs.optJSONObject("notify"), { notify = null }) {
             updatePrefs("notify", it)
-        }
+            api.notifyRevision++
+        } else AlertDialog(onDismissRequest = { notify = null }, title = { Text("Notifications for " + target.label) },
+            text = { Text(error ?: "Loading…") }, confirmButton = { TextButton({ notify = null }) { Text("Cancel") } })
     }
     selected?.let { (m, action) ->
         val close = { selected = null }
@@ -761,10 +883,10 @@ private fun ChannelIntro(ws: Workspace, channel: Channel, settings: () -> Unit, 
 @Composable
 private fun ChannelNotifications(api: Api, nav: Nav, ws: String, target: Channel, prefs: JSONObject?, close: () -> Unit,
                                  saved: (JSONObject) -> Unit) {
-    val configured = prefs ?: json("desktop" to "mentions", "sound" to true, "keywords" to JSONArray(), "channels" to JSONObject())
+    val configured = prefs ?: notifyDefaults()
     val key = "$ws:" + target.id
     var level by remember(key) { mutableStateOf(configured.optJSONObject("channels")?.optString(key, "default") ?: "default") }
-    val names = linkedMapOf("all" to "Every new message", "mentions" to "Mentions, direct messages and keywords", "none" to "Nothing")
+    val names = notifyLevels
     val default = names[configured.optString("desktop", "mentions")].orEmpty().lowercase()
     ActionDialog("Notifications for " + target.label, "Save", nav, close, perform = {
         val next = JSONObject(configured.toString())
@@ -783,21 +905,18 @@ private fun ChannelNotifications(api: Api, nav: Nav, ws: String, target: Channel
     }
 }
 
-private val chatUrls = Regex("""https?://[^\s<>()]+""")
-
 @Composable
 private fun ChannelPane(api: Api, nav: Nav, ws: Workspace, kind: String, ch: Channel, agents: List<Agent>,
-                        status: JSONObject, current: String, localPins: List<Message>, meetings: List<Meeting>,
+                        status: JSONObject, current: String, localPins: List<Message>, localMessages: List<Message>, meetings: List<Meeting>,
                         modifier: Modifier, close: () -> Unit, settings: () -> Unit, action: (ChannelAction) -> Unit,
                         view: (String) -> Unit, member: (String) -> Unit, jump: (Message) -> Unit, meeting: (Meeting) -> Unit,
-                        download: (Attachment) -> Unit, openChatLink: (String) -> Boolean, muted: Boolean) {
+                        openFile: (List<Message>, Message, Attachment) -> Unit, openLink: (String) -> Unit, muted: Boolean) {
     var results by remember(ch.id, kind) { mutableStateOf<List<Message>?>(null) }
     var error by remember(ch.id, kind) { mutableStateOf<String?>(null) }
-    val uri = LocalUriHandler.current
     val base = "api/workspaces/" + enc(ws.id) + "/channels/" + enc(ch.id)
     LaunchedEffect(base, kind, current) {
         when {
-            kind == "Files and links" -> results = apiAttempt(nav, { error = it }) { Parse.messages(api.get("$base/messages?limit=100")) }
+            kind == "Files and links" && ch.id != current -> results = apiAttempt(nav, { error = it }) { Parse.messages(api.get("$base/messages?limit=100")) }
             kind == "Pins" && ch.id != current -> results = apiAttempt(nav, { error = it }) {
                 JSONArray(api.get("$base/pins")).objects(Parse::message)
             }
@@ -805,7 +924,12 @@ private fun ChannelPane(api: Api, nav: Nav, ws: Workspace, kind: String, ch: Cha
     }
     Column(modifier.background(Web.surface)) {
         val dm = ch.agentId
-        Bar(if (kind == "Info" && dm != null) "About " + ch.label else kind, ch.label, null) {
+        val title = when {
+            kind == "Info" && dm != null -> "About " + ch.label
+            kind == "Pins" -> "Pinned in " + ch.label
+            else -> kind
+        }
+        Bar(title, ch.label.takeUnless { kind == "Pins" }, null) {
             ShellIcon("Close", CLOSE_ICON, onClick = close)
         }
         error?.let { ErrorBanner(it) }
@@ -850,43 +974,28 @@ private fun ChannelPane(api: Api, nav: Nav, ws: Workspace, kind: String, ch: Cha
                 val pinned = if (ch.id == current) localPins else results
                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
                     if (pinned == null || pinned.isEmpty()) item {
-                        Text(if (pinned == null) "Loading…" else "No pinned messages.", Modifier.padding(vertical = 12.dp), color = Web.muted)
+                        Text(if (pinned == null) "Loading…" else "Nothing pinned yet. Use a message's ⋯ menu to pin it.", Modifier.padding(vertical = 12.dp), color = Web.muted)
                     }
                     items(pinned.orEmpty(), key = { it.id }) { m ->
                         Column(Modifier.padding(vertical = 8.dp)) {
                             Text(m.authorName, style = MaterialTheme.typography.titleMedium)
-                            ChatBody(m.text)
+                            Text(m.text.take(240))
                             TextButton({ jump(m) }) { Text("Go to message") }
                         }
                     }
                 }
             }
-            "Files and links" -> {
-                val rows = results.orEmpty().filter { it.files.isNotEmpty() || chatUrls.containsMatchIn(it.text) }.asReversed()
-                LazyColumn(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-                    if (rows.isEmpty()) item {
-                        Text(if (results == null) "Loading…" else "No files or links yet.", Modifier.padding(vertical = 12.dp), color = Web.muted)
-                    }
-                    items(rows, key = { it.id }) { m ->
-                        Column {
-                            m.files.forEach { file -> TextButton({ download(file) }) { Text("📎 " + file.name) } }
-                            chatUrls.findAll(m.text).map { it.value.trimEnd('.', ',', ')') }.distinct().forEach { url ->
-                                TextButton({ if (!openChatLink(url)) openWebUrl(uri, url) }) { Text(url) }
-                            }
-                            TextButton({ jump(m) }) { Text("Go to message") }
-                        }
-                        HorizontalDivider(color = Web.border)
-                    }
-                }
-            }
+            "Files and links" -> FileLinks(if (ch.id == current) localMessages.asReversed() else results?.sortedByDescending { it.ts },
+                "No files or links in the loaded messages. Load older messages to look further back.", listOf(ch),
+                jump, openFile, openLink)
             "Meeting notes" -> {
-                val notes = meetings.filter { it.channel == ch.id && it.state == "ended" }
+                val notes = meetings.filter { it.channel == ch.id && it.state == "ended" && (it.summary.isNotBlank() || it.decisions.isNotEmpty()) }
                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
                     if (notes.isEmpty()) item { Text("No meeting in this channel has ended with notes yet.", Modifier.padding(12.dp), color = Web.muted) }
                     items(notes, key = { it.id }) { m ->
                         Column(Modifier.padding(vertical = 8.dp)) {
                             TextButton({ meeting(m) }) { Text(m.topic) }
-                            if (m.summary.isNotBlank()) ChatBody(m.summary)
+                            if (m.summary.isNotBlank()) Text(m.summary)
                             if (m.decisions.isNotEmpty()) {
                                 Text("Decisions", style = MaterialTheme.typography.titleMedium)
                                 m.decisions.forEach { Text("• $it") }

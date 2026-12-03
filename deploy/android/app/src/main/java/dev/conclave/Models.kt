@@ -5,14 +5,16 @@ import org.json.JSONObject
 
 /** Conclave's data, as the web UI reads it (the src/agents stores). Unknown fields are ignored. */
 
-data class Agent(val id: String, val name: String, val role: String, val cli: String, val sources: List<Pair<String, String>> = emptyList())
+data class Agent(val id: String, val name: String, val role: String, val cli: String, val sources: List<Pair<String, String>> = emptyList(), val avatar: String = "")
 
 data class Workspace(val id: String, val name: String, val lead: String?, val agents: List<String>, val freeMode: Boolean, val host: String = "local", val caseName: String = "")
 
 /** A channel or a DM (`dm-<agentId>`). */
-data class Channel(val id: String, val label: String, val topic: String, val agentId: String?, val archived: Boolean = false)
+data class Channel(val id: String, val label: String, val topic: String, val agentId: String?, val archived: Boolean = false, val avatar: String = "")
 
-data class Attachment(val name: String, val path: String)
+data class Attachment(val name: String, val path: String, val mime: String = "", val size: Long = 0)
+
+data class ChatAuthor(val id: String, val name: String, val kind: String)
 
 data class Message(
     val id: String,
@@ -36,6 +38,7 @@ data class Message(
     val acks: List<String>,
     val replyAuthors: List<String>,
     val repliesLastTs: Long,
+    val replyPeople: List<ChatAuthor> = emptyList(),
 )
 
 data class Turn(val by: String, val round: Int, val text: String, val pass: Boolean, val skipped: String?)
@@ -77,7 +80,7 @@ object Parse {
     fun agents(json: String) = JSONArray(json).objects {
         Agent(it.getString("id"), it.optString("name", it.getString("id")), it.optString("role"), it.optString("preferredCli"),
             it.optJSONArray("cliChain").objects { cli -> cli.optString("cli") to cli.optString("endpoint", cli.optString("cli")) }
-                .ifEmpty { listOf(it.optString("preferredCli") to it.optString("preferredCli")) })
+                .ifEmpty { listOf(it.optString("preferredCli") to it.optString("preferredCli")) }, it.optString("avatar"))
     }
 
     fun workspace(o: JSONObject) =
@@ -88,7 +91,7 @@ object Parse {
     fun channels(json: String): List<Channel> {
         val o = JSONObject(json)
         return o.optJSONArray("channels").objects { Channel(it.getString("id"), "#" + it.optString("name", it.getString("id")), it.optString("topic"), null, it.optBoolean("archived")) } +
-            o.optJSONArray("dms").objects { Channel(it.getString("id"), it.optString("name"), "", it.optString("agentId")) }
+            o.optJSONArray("dms").objects { Channel(it.getString("id"), it.optString("name"), "", it.optString("agentId"), avatar = it.optString("avatar")) }
     }
 
     fun message(o: JSONObject) = Message(
@@ -99,7 +102,7 @@ object Parse {
         authorName = o.optJSONObject("author")?.optString("name").orEmpty(),
         authorKind = o.optJSONObject("author")?.optString("kind").orEmpty(),
         text = o.optString("text"),
-        files = o.optJSONArray("files").objects { Attachment(it.optString("name"), it.optString("path")) },
+        files = o.optJSONArray("files").objects { Attachment(it.optString("name"), it.optString("path"), it.optString("mime"), it.optLong("size")) },
         replies = o.optJSONObject("replies")?.optInt("count") ?: 0,
         authorId = o.optJSONObject("author")?.optString("id").orEmpty(),
         deleted = o.optBoolean("deleted"),
@@ -112,8 +115,10 @@ object Parse {
         requestAck = o.optBoolean("requestAck"),
         acks = o.optJSONArray("acks").strings(),
         repliesLastTs = o.optJSONObject("replies")?.optLong("lastTs") ?: 0L,
-        replyAuthors = o.optJSONObject("replies")?.optJSONArray("authors").objects {
-            it.optString("id").takeIf { _ -> it.optString("kind") == "human" }.orEmpty()
+        replyAuthors = o.optJSONObject("replies")?.optJSONArray("authors").objects { it }
+            .filter { it.optString("kind") == "human" }.map { it.optString("id") },
+        replyPeople = o.optJSONObject("replies")?.optJSONArray("authors").objects {
+            ChatAuthor(it.optString("id"), it.optString("name"), it.optString("kind"))
         },
     )
 

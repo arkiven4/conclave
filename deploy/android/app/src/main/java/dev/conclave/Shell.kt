@@ -11,6 +11,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -76,6 +78,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -120,6 +124,9 @@ internal fun Shell(
     nav: Nav,
     ready: Boolean,
     installKeys: (((KeyEvent) -> Boolean)?) -> Unit,
+    focused: Boolean,
+    destination: ChatDestination?,
+    consumeDestination: () -> Unit,
     content: @Composable (Live, List<Workspace>?, String?, Boolean, Map<String, Int>, () -> Unit) -> Unit,
 ) {
     val live = remember { Live() }
@@ -138,6 +145,8 @@ internal fun Shell(
     var dismissed by remember { mutableStateOf(api.dismissedAnnouncement()) }
     var shortcuts by remember { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf(false) }
+    var mentions by remember { mutableStateOf(JSONObject()) }
+    val globalBadges = remember { mutableStateMapOf<Destination, Int>() }
 
     DisposableEffect(Unit) {
         val events = api.openEvents(object : SseListener {
@@ -181,8 +190,66 @@ internal fun Shell(
             }
         }
     }
-    LaunchedEffect(live) {
+    suspend fun loadMentions() {
+        apiAttempt(nav, {}) { JSONObject(api.get("api/mentions")) }?.let { mentions = it }
+    }
+    suspend fun loadTaskBadge() {
+        apiAttempt(nav, {}) { JSONArray(api.get("api/tasks")).objects { it }.count { it.optString("state") == "failed" } }
+            ?.let { globalBadges[Destination.Tasks] = it }
+    }
+    LaunchedEffect(ready, live.generation, api.notifyRevision) {
+        if (ready) loadMentions()
+    }
+    LaunchedEffect(ready, live.generation) {
+        if (!ready) return@LaunchedEffect
+        launch { loadTaskBadge() }
+        launch {
+            val agents = apiAttempt(nav, {}) { Parse.agents(api.get("api/agents")) }.orEmpty()
+            val waiting = mutableSetOf<String>()
+            agents.forEach { agent ->
+                apiAttempt(nav, {}) { JSONArray(api.get("api/agents/" + enc(agent.id) + "/skills")).objects { it } }
+                    .orEmpty().filter { it.optString("status") == "draft" }.forEach { waiting.add(it.optString("name")) }
+            }
+            globalBadges[Destination.Skills] = waiting.size
+        }
+        while (true) {
+            val approvals = apiAttempt(nav, {}) {
+                JSONObject(api.get("api/approvals")).optJSONArray("approvals").objects { it }.count { it.optString("kind") != "idle" }
+            } ?: 0
+            val due = apiAttempt(nav, {}) {
+                val now = System.currentTimeMillis()
+                JSONArray(api.get("api/me/reminders")).objects { it }.count { it.optLong("due") <= now }
+            } ?: 0
+            globalBadges[Destination.Activity] = approvals + due
+            delay(10_000)
+        }
+    }
+    LaunchedEffect(destination, workspaces, ready) {
+        val target = destination ?: return@LaunchedEffect
+        val spaces = workspaces ?: return@LaunchedEffect
+        if (ready && target.server == api.baseUrl && target.user == account.username) {
+            spaces.find { it.id == target.workspace }?.let {
+                nav.push(Screen.Space(it, target.channel, target.message, target.thread))
+            }
+        }
+        consumeDestination()
+    }
+    val totalMentions = mentions.keys().asSequence().sumOf { mentions.optInt(it) }
+    if (ready) ObserveChatNotifications(api, account, nav, live, focused, totalMentions)
+
+    LaunchedEffect(live, ready) {
+        if (!ready) return@LaunchedEffect
+        var mentionTimer: Job? = null
+        var taskTimer: Job? = null
         live.events.collect { (name, event) ->
+            if (name == "chat:message" || name == "chat:read") {
+                mentionTimer?.cancel()
+                mentionTimer = launch { delay(1500); loadMentions() }
+            }
+            if (name == "agent:task") {
+                taskTimer?.cancel()
+                taskTimer = launch { delay(250); loadTaskBadge() }
+            }
             val ws = event.optString("workspace")
             if (name == "chat:read" && event.optString("user") == account.username) {
                 val next = JSONObject(marks.toString())
@@ -259,9 +326,12 @@ internal fun Shell(
             GlobalHeader(
                 account, connection, prefs?.optJSONObject("status"),
                 showMenu = ready && !desktop,
-                search = if (ready && (screen is Screen.Space || screen is Screen.WorkspaceSettings)) workspace?.name else null,
-                onSearch = { nav.push(Screen.Search) },
-                onJump = { nav.push(Screen.Jump) },
+                search = if (ready && screen is Screen.Space) workspace?.name else null,
+                mentions = if (screen is Screen.Space) mentions.optInt(screen.ws.id) else totalMentions,
+                onSearch = { nav.workspaceAction?.invoke("Search") },
+                onJump = { nav.workspaceAction?.invoke("Jump to") },
+                onMentions = { nav.workspaceAction?.invoke("Recent mentions") },
+                onSaved = { nav.workspaceAction?.invoke("Saved") },
                 onHome = { nav.push(Screen.Home) },
                 onDestination = { nav.push(Screen.Global(it)) },
                 onShortcuts = { shortcuts = true },
@@ -294,7 +364,7 @@ internal fun Shell(
             }
             Row(Modifier.weight(1f)) {
                 if (ready && desktop) WorkspaceRail(
-                    api, connection, shown, unread, workspace?.id, screen, prefs != null && !ordering,
+                    api, connection, shown, unread, mentions, globalBadges, workspace?.id, screen, prefs != null && !ordering,
                     nav, ::reorder, { actionError = it },
                 )
                 Box(Modifier.weight(1f).fillMaxHeight()) { content(live, workspaces, loadError, desktop, unread) { revision++ } }
@@ -311,8 +381,11 @@ private fun GlobalHeader(
     status: JSONObject?,
     showMenu: Boolean,
     search: String?,
+    mentions: Int,
     onSearch: () -> Unit,
     onJump: () -> Unit,
+    onMentions: () -> Unit,
+    onSaved: () -> Unit,
     onHome: () -> Unit,
     onDestination: (Destination) -> Unit,
     onShortcuts: () -> Unit,
@@ -345,7 +418,12 @@ private fun GlobalHeader(
                 if (search != null) DropdownMenuItem({ Text("Jump to") }, { menu = false; onJump() })
             }
         }
-        Brand(header = true, modifier = Modifier.height(Web.headerHeight).clickable(role = Role.Button, onClick = onHome))
+        Box {
+            Brand(header = true, modifier = Modifier.height(Web.headerHeight).clickable(role = Role.Button, onClick = onHome))
+            if (search == null && mentions > 0) Badge(Modifier.align(Alignment.TopEnd), containerColor = Web.error) {
+                Text(if (mentions > 99) "99+" else mentions.toString())
+            }
+        }
         if (search != null) {
             Box(Modifier.weight(1f).padding(horizontal = 12.dp).height(Web.headerHeight).clickable(onClick = onSearch),
                 contentAlignment = Alignment.Center) {
@@ -359,6 +437,16 @@ private fun GlobalHeader(
                 }
             }
         } else Spacer(Modifier.weight(1f))
+        if (search != null) {
+            Box {
+                TextButton(onMentions, modifier = Modifier.size(48.dp, Web.headerHeight).semantics { contentDescription = "Recent mentions" },
+                    contentPadding = PaddingValues(0.dp)) { Text("@", color = Web.sideText) }
+                if (mentions > 0) Badge(Modifier.align(Alignment.TopEnd), containerColor = Web.error) {
+                    Text(if (mentions > 99) "99+" else mentions.toString())
+                }
+            }
+            ShellIcon("Saved messages", "M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z", Web.sideText, onSaved)
+        }
         if (live != Connection.Connected && !showMenu) Text(live.label, color = Web.sideText, style = MaterialTheme.typography.bodySmall)
         Box {
             ShellIcon("Help", HELP_ICON, Web.sideText) { help = true }
@@ -453,6 +541,8 @@ private fun WorkspaceRail(
     connection: Connection,
     workspaces: List<Workspace>,
     unread: Map<String, Int>,
+    mentions: JSONObject,
+    globalBadges: Map<Destination, Int>,
     active: String?,
     screen: Screen,
     canReorder: Boolean,
@@ -469,8 +559,13 @@ private fun WorkspaceRail(
                 val index = workspaces.indexOf(ws)
                 var move by remember { mutableStateOf(false) }
                 val selected = ws.id == active
+                val count = mentions.optInt(ws.id)
+                val hasUnread = (unread[ws.id] ?: 0) > 0
                 Box(
-                    Modifier.size(52.dp).semantics { contentDescription = ws.name; this.selected = selected }
+                    Modifier.size(52.dp).semantics {
+                        contentDescription = ws.name + when { count > 0 -> ", $count mentions"; hasUnread -> ", unread messages"; else -> "" }
+                        this.selected = selected
+                    }
                         .combinedClickable(role = Role.Button, onLongClickLabel = "Reorder workspace",
                             onLongClick = if (canReorder && workspaces.size > 1) ({ move = true }) else null,
                             onClick = { if (!selected || screen !is Screen.Space) nav.push(Screen.Space(ws)) }),
@@ -485,8 +580,9 @@ private fun WorkspaceRail(
                                 style = webText(15, FontWeight.SemiBold))
                         }
                     }
-                    val count = unread[ws.id] ?: 0
-                    if (count > 0) Badge(Modifier.align(Alignment.TopEnd)) { Text(count.toString()) }
+                    if (count > 0) Badge(Modifier.align(Alignment.BottomEnd), containerColor = Color(0xFFE5484D)) {
+                        Text(if (count > 99) "99+" else count.toString())
+                    } else if (hasUnread) Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(12.dp).background(Color(0xFFE5484D), CircleShape))
                     DropdownMenu(move, { move = false }) {
                         DropdownMenuItem({ Text("Move up") }, { move = false; reorder(index, index - 1) }, enabled = index > 0)
                         DropdownMenuItem({ Text("Move down") }, { move = false; reorder(index, index + 1) }, enabled = index < workspaces.lastIndex)
@@ -506,15 +602,22 @@ private fun WorkspaceRail(
                     color = Color.White.copy(alpha = .16f))
             }
             items(Destination.entries) { destination ->
+                val count = globalBadges[destination] ?: 0
                 val selected = screen == Screen.Global(destination) || (destination == Destination.Sessions && screen is Screen.Terminal)
                 Box(
-                    Modifier.size(48.dp).semantics { contentDescription = destination.label; this.selected = selected }
+                    Modifier.size(48.dp).semantics {
+                        contentDescription = destination.label + if (count > 0) ", $count waiting" else ""
+                        this.selected = selected
+                    }
                         .clickable(role = Role.Button) { nav.push(Screen.Global(destination)) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.size(40.dp, 36.dp).background(if (selected) Color.White.copy(alpha = .16f) else Color.Transparent, Web.control),
                         contentAlignment = Alignment.Center) {
                         WebIcon(destination.icon, if (selected) Color.White else Web.sideText)
+                    }
+                    if (count > 0) Badge(Modifier.align(Alignment.BottomEnd), containerColor = Color(0xFFE5484D)) {
+                        Text(if (count > 99) "99+" else count.toString())
                     }
                 }
             }
@@ -530,7 +633,7 @@ private fun EmergencyStop(api: Api, connection: Connection, nav: Nav, onError: (
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(connection) {
+    LaunchedEffect(connection, api.estopRevision) {
         if (connection != Connection.Connected || busy) return@LaunchedEffect
         runCatching { JSONObject(api.get("api/agents/estop")).getBoolean("active") }
             .onSuccess { stopped = it }

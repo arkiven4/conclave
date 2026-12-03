@@ -118,7 +118,7 @@ internal fun ChatSidebar(
     status: JSONObject, mod: Modifier, onChannel: (String) -> Unit, onMeeting: (Meeting) -> Unit,
     onNewMeeting: () -> Unit, onSettings: () -> Unit, onNewChannel: () -> Unit, onBrowse: () -> Unit,
     update: (SidebarPrefs) -> Unit, onAction: (Channel, ChannelAction) -> Unit, ask: (ChatInput) -> Unit,
-    save: suspend (SidebarPrefs) -> Unit,
+    save: suspend (SidebarPrefs) -> Unit, threadUnread: Int, saved: Int, openPanel: ((String) -> Unit)?,
 ) {
     var unreads by remember { mutableStateOf(api.deviceInt("sidebarUnreads") == 1) }
     var menu by remember { mutableStateOf("") }
@@ -175,6 +175,15 @@ internal fun ChatSidebar(
         }
 
         LazyColumn(Modifier.weight(1f)) {
+            if (openPanel != null) items(listOf("Threads", "Workspace files", "Drafts", "Scheduled", "Saved")) { panel ->
+                TextButton({ openPanel(panel) }, Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+                    Text(if (panel == "Workspace files") "Files and links" else panel, Modifier.weight(1f), color = Web.sideText)
+                    if (panel == "Threads" && threadUnread > 0) Badge(containerColor = Web.brand, contentColor = Web.text) {
+                        Text(threadUnread.toString())
+                    }
+                    if (panel == "Saved" && saved > 0) Text(saved.toString(), color = Web.sideText)
+                }
+            }
             groups.forEach { group ->
                 val folded = group.id in prefs.collapsed
                 item("section-" + group.id) {
@@ -249,6 +258,7 @@ internal fun ChatSidebar(
                             Row(Modifier.weight(1f).heightIn(min = 42.dp).clickable { onChannel(ch.id) }.padding(start = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (ch.agentId != null) {
+                                    ChatAvatar(api, ch.agentId, ch.label, "agent", ch.avatar, 20.dp)
                                     val active = status.optJSONObject(ch.agentId)
                                     val dot = when {
                                         active?.optBoolean("working") == true -> Web.working

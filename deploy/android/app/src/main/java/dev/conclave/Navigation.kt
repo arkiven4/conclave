@@ -20,11 +20,9 @@ internal fun routeGate(boot: Boot?): Gate = when {
 sealed interface Screen {
     data object Home : Screen
     data object Support : Screen
-    data object Search : Screen
-    data object Jump : Screen
     data object NewWorkspace : Screen
     data class Global(val destination: Destination) : Screen
-    data class Space(val ws: Workspace, val channel: String = "general", val message: String? = null) : Screen
+    data class Space(val ws: Workspace, val channel: String = "general", val message: String? = null, val thread: String? = null) : Screen
     data class WorkspaceSettings(val ws: Workspace, val channel: String = "general") : Screen
     data class MeetingRoom(val ws: Workspace, val id: String) : Screen
     data class NewMeeting(val ws: Workspace, val channel: String) : Screen
@@ -34,6 +32,7 @@ sealed interface Screen {
 class Nav(private val onSignedOut: () -> Unit) {
     private val stack = mutableStateListOf<Screen>(Screen.Home)
     val current: Screen get() = stack.last()
+    internal var workspaceAction: ((String) -> Unit)? = null
     internal var workspaceKeys: ((android.view.KeyEvent) -> Boolean)? = null
     val canGoBack: Boolean get() = stack.size > 1
 

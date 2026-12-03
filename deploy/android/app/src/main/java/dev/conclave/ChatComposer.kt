@@ -107,6 +107,16 @@ private val formats = listOf(
     Format("Code", "</>", "\u0060", "\u0060"), Format("Quote", "❝", "> ", line = true),
     Format("Bulleted list", "•", "- ", line = true), Format("Numbered list", "1.", "1. ", line = true),
 )
+internal val slashHelp = listOf(
+    "/meeting" to "start a meeting in this channel",
+    "/goal @agent text" to "give an agent a goal",
+    "/learn @agent text" to "teach an agent a skill",
+    "/search words" to "search this workspace",
+    "/stop" to "emergency stop: every agent",
+    "/help" to "this list",
+)
+internal val chatCommand = Regex("""^/(\w+)\s*([\s\S]*)$""")
+
 private val completion = Regex("""(?:^|\s)([@#~:])([\w+-]{0,40})$""")
 private val shortcode = Regex(""":([a-z0-9_+-]{1,40}):""", RegexOption.IGNORE_CASE)
 private const val maxMessage = 8000
@@ -148,6 +158,7 @@ internal fun ChatComposer(api: Api, nav: Nav, user: String, workspace: String, c
                           hint: String, draft: String?, agents: List<Agent>, channels: List<Channel>,
                           enabled: Boolean = true, shortcut: (@Composable () -> Unit)? = null,
                           onDraft: (String, String) -> Unit,
+                          onCommand: (suspend (String) -> Boolean)? = null,
                           onSent: suspend (JSONObject) -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -235,8 +246,10 @@ internal fun ChatComposer(api: Api, nav: Nav, user: String, workspace: String, c
         status = null
         popup = ""
         scope.launch {
+            var command = false
             val result = apiAttempt(nav, { error = it }) {
-                JSONObject(api.post("api/workspaces/" + enc(workspace) + "/channels/" + enc(channel) + "/messages", body))
+                command = files.isEmpty() && at == null && onCommand?.invoke(value.text.trim()) == true
+                if (command) JSONObject() else JSONObject(api.post("api/workspaces/" + enc(workspace) + "/channels/" + enc(channel) + "/messages", body))
             }
             if (result != null) {
                 change(TextFieldValue())
@@ -248,7 +261,7 @@ internal fun ChatComposer(api: Api, nav: Nav, user: String, workspace: String, c
                 if (scheduled != null) {
                     val whenScheduled = DateFormat.getDateTimeInstance().format(Date(scheduled.optLong("at")))
                     status = "Scheduled for $whenScheduled. See Scheduled in the sidebar to cancel it."
-                } else apiAttempt(nav, { status = it }) { onSent(result) }
+                } else if (!command) apiAttempt(nav, { status = it }) { onSent(result) }
             }
             busy = false
         }
@@ -262,6 +275,7 @@ internal fun ChatComposer(api: Api, nav: Nav, user: String, workspace: String, c
     val match = completion.find(before)?.takeIf { value.selection.collapsed }
     val query = match?.groupValues?.get(2)?.lowercase().orEmpty()
     val token = match?.groupValues?.get(1)
+    val slash = before.takeIf { onCommand != null && value.selection.collapsed && Regex("""^/\w*$""").matches(it) }
     val suggestions = when (token) {
         "@" -> agents.filter { it.id.startsWith(query) || it.name.startsWith(query, ignoreCase = true) }
             .take(6).map { it.name to ("@" + it.name + " ") }
@@ -271,6 +285,16 @@ internal fun ChatComposer(api: Api, nav: Nav, user: String, workspace: String, c
         else -> emptyList()
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        if (slash != null && !preview) {
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                slashHelp.filter { it.first.startsWith(slash) }.forEach { (usage, help) ->
+                    TextButton({
+                        val command = usage.substringBefore(' ') + " "
+                        insert(0, before.length, command)
+                    }) { Text("$usage · $help") }
+                }
+            }
+        }
         if (suggestions.isNotEmpty() && match != null && !preview) {
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 suggestions.forEach { (label, replacement) ->

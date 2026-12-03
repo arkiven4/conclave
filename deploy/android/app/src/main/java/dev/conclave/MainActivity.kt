@@ -1,6 +1,7 @@
 package dev.conclave
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -26,20 +27,47 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 
 class MainActivity : ComponentActivity() {
+    private var focused by mutableStateOf(false)
+    private var chatDestination by mutableStateOf<ChatDestination?>(null)
     private var shellKeys: ((KeyEvent) -> Boolean)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        receiveChat(intent)
         val api = Api(getSharedPreferences("conclave", Context.MODE_PRIVATE))
         setContent {
             ConclaveTheme {
                 Surface(Modifier.fillMaxSize()) {
                     Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
-                        App(api) { shellKeys = it }
+                        App(api, focused, chatDestination, { chatDestination = null }) { shellKeys = it }
                     }
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        focused = true
+    }
+
+    override fun onPause() {
+        focused = false
+        super.onPause()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receiveChat(intent)
+    }
+
+    private fun receiveChat(intent: Intent) {
+        if (intent.action != OPEN_CHAT) return
+        val parts = intent.data?.pathSegments ?: return
+        if (parts.size != 3) return
+        chatDestination = ChatDestination(intent.getStringExtra("server").orEmpty(), intent.getStringExtra("user").orEmpty(),
+            parts[0], parts[1], parts[2], intent.getStringExtra("thread"))
+        intent.action = null
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
@@ -48,12 +76,15 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun App(api: Api, installKeys: (((KeyEvent) -> Boolean)?) -> Unit) {
+private fun App(api: Api, focused: Boolean, destination: ChatDestination?, consumeDestination: () -> Unit, installKeys: (((KeyEvent) -> Boolean)?) -> Unit) {
     var boot by remember { mutableStateOf<Boot?>(null) }
     var url by remember { mutableStateOf(api.baseUrl) }
     var error by remember { mutableStateOf<String?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val nav = remember {
         Nav {
+            context.getSystemService(android.app.NotificationManager::class.java)?.cancelAll()
+            consumeDestination()
             api.forget()
             boot = Boot(false, boot?.setupDone == true, null)
         }
@@ -78,7 +109,7 @@ private fun App(api: Api, installKeys: (((KeyEvent) -> Boolean)?) -> Unit) {
         }
         Gate.Setup, Gate.Profile, Gate.Ready -> {
             BackHandler(gate == Gate.Ready && nav.canGoBack, nav::pop)
-            Shell(api, requireNotNull(boot?.account), nav, gate == Gate.Ready, installKeys) { live, workspaces, loadError, desktop, unread, refreshWorkspaces ->
+            Shell(api, requireNotNull(boot?.account), nav, gate == Gate.Ready, installKeys, focused, destination, consumeDestination) { live, workspaces, loadError, desktop, unread, refreshWorkspaces ->
                 when (gate) {
                     Gate.Setup -> Coming("This computer")
                     Gate.Profile -> Page("Your profile") {
@@ -92,6 +123,8 @@ private fun App(api: Api, installKeys: (((KeyEvent) -> Boolean)?) -> Unit) {
                         }
                         is Screen.Global -> if (screen.destination == Destination.Sessions) {
                             SessionsScreen(api, { nav.push(Screen.Terminal(it)) }, nav::pop, nav::signedOut)
+                        } else if (screen.destination == Destination.Settings) {
+                            NotificationSettings(api, nav, focused)
                         } else Coming(screen.destination.title)
                         is Screen.Space -> key(screen.ws.id) { WorkspaceScreen(api, live, screen, nav, desktop, requireNotNull(boot?.account), refreshWorkspaces) }
                         is Screen.WorkspaceSettings -> key(screen.ws.id) {
@@ -101,12 +134,10 @@ private fun App(api: Api, installKeys: (((KeyEvent) -> Boolean)?) -> Unit) {
                         is Screen.NewMeeting -> NewMeetingScreen(api, screen.ws, screen.channel, nav)
                         is Screen.Terminal -> key(screen.session.id) { TerminalScreen(api, screen.session, nav::pop, nav::signedOut) }
                         Screen.Support -> Coming("Support")
-                        Screen.Search -> Coming("Search this workspace", "A3")
                         Screen.NewWorkspace -> NewWorkspaceScreen(api, nav, { ws ->
                             refreshWorkspaces()
                             nav.replace(Screen.Space(ws))
                         })
-                        Screen.Jump -> Coming("Jump to a channel or DM", "A3")
                     }
                 }
             }

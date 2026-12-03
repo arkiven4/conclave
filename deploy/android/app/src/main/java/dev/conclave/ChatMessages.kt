@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -59,11 +60,12 @@ internal fun ActionDialog(title: String, action: String, nav: Nav, close: () -> 
 internal enum class MessageAction { React, Follow, Unread, Remind, Forward, CopyText, CopyLink, Pin, Save, Edit, Delete, History, Profile, Ack }
 
 @Composable
-internal fun ChatTimeline(messages: List<Message>, modifier: Modifier, more: Boolean = false, readAfter: Long = 0L,
+internal fun ChatTimeline(api: Api, workspace: String, agents: List<Agent>, messages: List<Message>, modifier: Modifier, more: Boolean = false, readAfter: Long = 0L,
                           user: String, admin: Boolean, saved: Set<String>, follows: JSONObject?,
                           onOlder: () -> Unit = {}, onThread: ((Message) -> Unit)? = null,
                           jumpTo: String? = null, onJumped: () -> Unit = {}, onAtLatest: (Boolean) -> Unit = {},
-                          intro: (@Composable () -> Unit)? = null, onFile: (Attachment) -> Unit,
+                          intro: (@Composable () -> Unit)? = null, onFile: (Message, Attachment) -> Unit,
+                          collapseImages: Boolean = false, threadBadges: Map<String, ThreadEntry> = emptyMap(),
                           action: (Message, MessageAction, String?) -> Unit) {
     val inThread = onThread == null
     val rows = messages.filterIndexed { index, m -> !m.deleted || m.replies > 0 || (inThread && index == 0) }
@@ -72,6 +74,10 @@ internal fun ChatTimeline(messages: List<Message>, modifier: Modifier, more: Boo
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var following by remember { mutableStateOf(true) }
+    var flash by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(flash) {
+        if (flash != null) { delay(1500); flash = null }
+    }
     val latestChanged by rememberUpdatedState(onAtLatest)
     val loadOlder by rememberUpdatedState(onOlder)
     val jumped by rememberUpdatedState(onJumped)
@@ -92,6 +98,7 @@ internal fun ChatTimeline(messages: List<Message>, modifier: Modifier, more: Boo
         if (index >= 0) {
             following = index == rows.lastIndex
             state.scrollToItem(rows.lastIndex - index)
+            flash = jumpTo
             latestChanged(following)
             jumped()
         } else if (more && rows.size < 500) loadOlder()
@@ -114,13 +121,14 @@ internal fun ChatTimeline(messages: List<Message>, modifier: Modifier, more: Boo
                 val isNew = m.id == newId
                 val grouped = !isNew && prev != null && sameDay && !prev.deleted && !m.deleted && m.authorKind != "system" &&
                     prev.authorKind == m.authorKind && prev.authorId == m.authorId && m.ts - prev.ts in 0L until 300_000L
-                val followed = follows?.optBoolean(m.id, m.authorId == user || user in m.replyAuthors)
-                    ?: (m.authorId == user || user in m.replyAuthors)
+                val defaultFollow = (m.authorKind == "human" && m.authorId == user) || user in m.replyAuthors
+                val followed = follows?.optBoolean(m.id, defaultFollow) ?: defaultFollow
                 Column {
-                    if (!sameDay) TimelineDivider(days[index], Web.muted)
+                    if (!sameDay && !inThread) TimelineDivider(days[index], Web.muted)
                     if (isNew) TimelineDivider("New", Web.errorInk)
                     if (inThread && index == 1) TimelineDivider((rows.size - 1).toString() + if (rows.size == 2) " reply" else " replies", Web.muted)
-                    ChatMessageRow(m, grouped, user, admin, m.id in saved, followed, onThread, onFile) { item, value -> action(m, item, value) }
+                    ChatMessageRow(api, workspace, agents, m, grouped, user, admin, m.id in saved, followed, onThread, onFile,
+                        collapseImages, threadBadges[m.id], flashed = flash == m.id) { item, value -> action(m, item, value) }
                 }
             }
             if (more) item(key = "older") {
@@ -147,18 +155,24 @@ private fun TimelineDivider(label: String, color: Color) {
 }
 
 @Composable
-private fun ChatMessageRow(m: Message, grouped: Boolean, user: String, admin: Boolean, saved: Boolean,
-                           followed: Boolean, onThread: ((Message) -> Unit)?, onFile: (Attachment) -> Unit, action: (MessageAction, String?) -> Unit) {
+private fun ChatMessageRow(api: Api, workspace: String, agents: List<Agent>, m: Message, grouped: Boolean, user: String, admin: Boolean, saved: Boolean,
+                           followed: Boolean, onThread: ((Message) -> Unit)?, onFile: (Message, Attachment) -> Unit,
+                           collapseImages: Boolean, badge: ThreadEntry?, flashed: Boolean, action: (MessageAction, String?) -> Unit) {
     val system = m.authorKind == "system"
     val context = LocalContext.current
     val mine = m.authorKind == "human" && m.authorId == user
     var menu by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().then(if (m.pinned) Modifier.background(Web.surface2) else Modifier)
+    var showImages by remember(collapseImages) { mutableStateOf(!collapseImages) }
+    Row(Modifier.fillMaxWidth().background(when {
+        flashed -> Web.errorFill
+        m.pinned -> Web.surface2
+        else -> Color.Transparent
+    })
         .padding(start = 14.dp, end = 8.dp, top = if (grouped) 2.dp else 7.dp, bottom = 3.dp)) {
         Box(Modifier.width(42.dp).padding(top = 2.dp), contentAlignment = Alignment.TopStart) {
             when {
                 system -> Text("●", color = Web.muted)
-                !grouped -> Initial(m.authorName, authorColor(m.authorKind, m.authorName))
+                !grouped -> ChatAvatar(api, m.authorId, m.authorName, m.authorKind, agents.find { it.id == m.authorId }?.avatar.orEmpty())
                 else -> Text(time(m.ts), color = Web.muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
             }
         }
@@ -182,8 +196,14 @@ private fun ChatMessageRow(m: Message, grouped: Boolean, user: String, admin: Bo
                 if (m.text.isNotEmpty()) ChatBody(m.text)
                 if (m.editedAt > 0L) Text("(edited)", Modifier.clickable { action(MessageAction.History, null) },
                     color = Web.muted, style = MaterialTheme.typography.labelMedium)
+                val images = m.files.count { it.image }
+                if (images > 0) TextButton({ showImages = !showImages }) {
+                    Text((if (showImages) "▾ Hide " else "▸ Show ") + if (images == 1) "image" else "$images images")
+                }
                 m.files.forEach { file ->
-                    TextButton({ onFile(file) }, contentPadding = PaddingValues(0.dp)) { Text("📎 " + file.name) }
+                    if (!file.image) ChatFileCard(file) { onFile(m, file) }
+                    else if (showImages) ChatImage(api, workspace, file) { onFile(m, file) }
+                    else TextButton({ onFile(m, file) }, contentPadding = PaddingValues(0.dp)) { Text("🖼 " + file.name) }
                 }
                 if (m.requestAck) Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton({ action(MessageAction.Ack, null) }) { Text(if (user in m.acks) "✓ Acknowledged" else "✓ Acknowledge") }
@@ -200,7 +220,15 @@ private fun ChatMessageRow(m: Message, grouped: Boolean, user: String, admin: Bo
                 }
             }
             if (onThread != null && m.replies > 0) {
-                TextButton({ onThread(m) }) { Text(m.replies.toString() + if (m.replies == 1) " reply" else " replies") }
+                TextButton({ onThread(m) }) {
+                    ReplyAvatars(api, agents, m)
+                    Spacer(Modifier.width(6.dp))
+                    Text(m.replies.toString() + if (m.replies == 1) " reply" else " replies")
+                    if (m.repliesLastTs > 0L) Text("Last reply " + time(m.repliesLastTs), Modifier.padding(start = 6.dp),
+                        color = Web.muted, style = MaterialTheme.typography.labelSmall)
+                    if (badge != null && badge.unread > 0) Badge(Modifier.padding(start = 6.dp),
+                        containerColor = if (badge.mentioned) Web.error else Web.accent) { Text(badge.unread.toString()) }
+                }
             }
         }
         if (!system && !m.deleted) {

@@ -2,6 +2,8 @@ package dev.conclave
 
 import android.content.SharedPreferences
 import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -40,6 +42,9 @@ class Unauthorized : Exception("Signed out: the device token expired or was revo
  */
 class Api(private val prefs: SharedPreferences) {
     private val draftWrites = Mutex()
+    internal val avatars = android.util.LruCache<String, android.graphics.Bitmap>(64)
+    internal var notifyRevision by androidx.compose.runtime.mutableIntStateOf(0)
+    internal var estopRevision by androidx.compose.runtime.mutableIntStateOf(0)
     private val http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .pingInterval(25, TimeUnit.SECONDS) // server terminates sockets silent for 40 s
@@ -101,6 +106,7 @@ class Api(private val prefs: SharedPreferences) {
     }
 
     fun forget() {
+        avatars.evictAll()
         prefs.edit().remove("token").remove("tokenId").remove("expiresAt").apply()
     }
 
@@ -154,6 +160,23 @@ class Api(private val prefs: SharedPreferences) {
         }
     }
 
+    internal suspend fun asset(path: String, limit: Int): ByteArray {
+        val buffer = java.io.ByteArrayOutputStream()
+        download(path) {
+            object : OutputStream() {
+                override fun write(b: Int) {
+                    check(buffer.size() < limit) { "This file is too big to show here. Download it instead." }
+                    buffer.write(b)
+                }
+                override fun write(b: ByteArray, offset: Int, length: Int) {
+                    check(length <= limit - buffer.size()) { "This file is too big to show here. Download it instead." }
+                    buffer.write(b, offset, length)
+                }
+            }
+        }
+        return buffer.toByteArray()
+    }
+
     suspend fun upload(path: String, name: String, body: RequestBody): String = withContext(Dispatchers.IO) {
         val form = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file", name, body).build()
         dataOf(call(Request.Builder().url("$baseUrl/$path").post(form)))
@@ -167,6 +190,10 @@ class Api(private val prefs: SharedPreferences) {
     }
 
     fun deviceText(key: String): String? = prefs.getString("$baseUrl:$key", null)
+    internal fun deviceKeys(prefix: String): List<String> {
+        val full = "$baseUrl:$prefix"
+        return prefs.all.keys.filter { it.startsWith(full) }.map { it.removePrefix(full) }
+    }
     fun saveDeviceText(key: String, value: String?) { prefs.edit().putString("$baseUrl:$key", value).apply() }
 
     fun deviceLong(key: String) = prefs.getLong("$baseUrl:$key", 0L)
