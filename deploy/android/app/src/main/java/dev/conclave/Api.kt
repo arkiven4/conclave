@@ -38,6 +38,8 @@ data class SessionInfo(
 /** The stored device token was rejected (expired, revoked, or the password changed). */
 class Unauthorized : Exception("Signed out: the device token expired or was revoked")
 
+internal class ApiFailure(message: String, val code: String?) : IllegalStateException(message)
+
 /**
  * Client for the Conclave fork's API. Signs in once with the password, then uses the
  * 30-day device token (`Authorization: Bearer cmdt_…`) for REST and the terminal WebSocket.
@@ -46,7 +48,10 @@ class Unauthorized : Exception("Signed out: the device token expired or was revo
 class Api(private val prefs: SharedPreferences) {
     private val draftWrites = Mutex()
     internal val avatars = android.util.LruCache<String, android.graphics.Bitmap>(64)
+    internal val linkPreviews = android.util.LruCache<String, String>(64)
     internal var notifyRevision by androidx.compose.runtime.mutableIntStateOf(0)
+    internal var appearanceRevision by androidx.compose.runtime.mutableIntStateOf(0)
+    internal var announcementRevision by androidx.compose.runtime.mutableIntStateOf(0)
     internal var estopRevision by androidx.compose.runtime.mutableIntStateOf(0)
     private val http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -110,6 +115,7 @@ class Api(private val prefs: SharedPreferences) {
 
     fun forget() {
         avatars.evictAll()
+        linkPreviews.evictAll()
         prefs.edit().remove("token").remove("tokenId").remove("expiresAt").apply()
     }
 
@@ -221,7 +227,8 @@ class Api(private val prefs: SharedPreferences) {
     private fun dataOf(body: String): String {
         if (body.trimStart().startsWith("[")) return body
         val envelope = JSONObject(body)
-        if (!envelope.optBoolean("success", true)) error(envelope.str("error") ?: "Request failed")
+        if (!envelope.optBoolean("success", true)) throw ApiFailure(envelope.str("error") ?: "Request failed", envelope.str("errorCode"))
+        if (!envelope.has("success") && !envelope.has("data")) return body
         return envelope.opt("data")?.toString() ?: "null"
     }
 
@@ -243,7 +250,8 @@ class Api(private val prefs: SharedPreferences) {
             val text = res.body.string()
             if (!res.isSuccessful) {
                 // The server's own sentence ("Free mode: …", "Not found") beats a bare status code.
-                error(runCatching { JSONObject(text).optString("error") }.getOrNull()?.ifEmpty { null } ?: "HTTP ${res.code}")
+                val failure = runCatching { JSONObject(text) }.getOrNull()
+                throw ApiFailure(failure?.str("error") ?: "HTTP ${res.code}", failure?.str("errorCode"))
             }
             text
         }

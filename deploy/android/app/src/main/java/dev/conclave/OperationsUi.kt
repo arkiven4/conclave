@@ -207,14 +207,15 @@ private fun computerWorkspaces(workspaces: List<Workspace>, host: String) =
     workspaces.filter { it.host == host }.joinToString(", ") { it.name }.ifEmpty { "none" }
 
 @Composable
-private fun AddComputer(api: Api, nav: Nav, refresh: () -> Unit) {
+internal fun AddComputer(api: Api, nav: Nav, refresh: () -> Unit, title: String = "Add a computer",
+                         submit: String = "Create its join token") {
     var name by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<JSONObject?>(null) }
     WorkBox {
-        Section("Add a computer")
+        Section(title)
         WorkField("Computer name", name, hint = "e.g. office-pc") { name = it }
         WithWorkActions(nav) { state, run ->
-            WorkButton("Create its join token", true, name.isNotBlank() && !state.busy) {
+            WorkButton(submit, true, name.isNotBlank() && !state.busy) {
                 run {
                     result = JSONObject(api.post("api/hub/members", json("name" to name.trim())))
                     name = ""

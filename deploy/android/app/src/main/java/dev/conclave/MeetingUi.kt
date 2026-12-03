@@ -198,7 +198,8 @@ fun NewMeetingScreen(api: Api, ws: Workspace, channel: String, nav: Nav) {
     var agents by remember { mutableStateOf<List<Agent>>(emptyList()) }
     var topic by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf("standup") }
-    var rounds by remember { mutableStateOf(2) }
+    val defaults = remember { api.meetingDefaults() }
+    var rounds by remember { mutableStateOf(defaults.getInt("maxRounds")) }
     val picked = remember { mutableStateListOf<String>() } // in the order the user ticks them (debate order)
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -243,8 +244,10 @@ fun NewMeetingScreen(api: Api, ws: Workspace, channel: String, nav: Nav) {
                     error = null
                     scope.launch {
                         runCatching {
+                            val limits = JSONObject(defaults.toString()).put("maxRounds", rounds)
+                            val leadModerates = limits.remove("leadModerates")
                             val body = JSONObject().put("topic", topic.trim()).put("mode", mode).put("participants", JSONArray(picked.toList()))
-                                .put("channel", channel).put("limits", JSONObject().put("maxRounds", rounds))
+                                .put("channel", channel).put("leadModerates", leadModerates).put("limits", limits)
                             val id = JSONObject(api.post("api/workspaces/${enc(ws.id)}/meetings", body)).getString("id")
                             api.post("api/meetings/${enc(id)}/start")
                             id

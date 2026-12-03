@@ -159,7 +159,7 @@ internal fun Shell(
         })
         onDispose { events.close() }
     }
-    LaunchedEffect(connection) {
+    LaunchedEffect(connection, api.announcementRevision) {
         if (connection == Connection.Reconnecting) return@LaunchedEffect
         runCatching { api.get("api/announcement").takeUnless { it == "null" }?.let(::JSONObject) }
             .onSuccess { announcement = it }
@@ -324,7 +324,7 @@ internal fun Shell(
         val desktop = maxWidth >= Web.desktop
         Column(Modifier.fillMaxSize()) {
             GlobalHeader(
-                account, connection, prefs?.optJSONObject("status"),
+                api, nav, account, connection, prefs?.optJSONObject("status"),
                 showMenu = ready && !desktop,
                 search = if (ready && screen is Screen.Space) workspace?.name else null,
                 mentions = if (screen is Screen.Space) mentions.optInt(screen.ws.id) else totalMentions,
@@ -332,10 +332,12 @@ internal fun Shell(
                 onJump = { nav.workspaceAction?.invoke("Jump to") },
                 onMentions = { nav.workspaceAction?.invoke("Recent mentions") },
                 onSaved = { nav.workspaceAction?.invoke("Saved") },
-                onHome = { nav.push(Screen.Home) },
+                onHome = { if (ready) nav.push(Screen.Home) },
                 onDestination = { nav.push(Screen.Global(it)) },
                 onShortcuts = { shortcuts = true },
                 onSupport = { if (ready) nav.push(Screen.Support) },
+                onStatus = { status -> prefs = JSONObject(prefs?.toString() ?: "{}").put("status", status) },
+                onError = { actionError = it },
                 onLogout = {
                     if (!signingOut) {
                         signingOut = true
@@ -376,6 +378,8 @@ internal fun Shell(
 
 @Composable
 private fun GlobalHeader(
+    api: Api,
+    nav: Nav,
     account: Account,
     live: Connection,
     status: JSONObject?,
@@ -390,20 +394,12 @@ private fun GlobalHeader(
     onDestination: (Destination) -> Unit,
     onShortcuts: () -> Unit,
     onSupport: () -> Unit,
+    onStatus: (JSONObject) -> Unit,
+    onError: (String) -> Unit,
     onLogout: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
-    var me by remember { mutableStateOf(false) }
-    val name = account.displayName?.ifBlank { account.username } ?: account.username
-    val presence = if ((status?.optLong("until") ?: 0) in 1..System.currentTimeMillis()) "online" else status?.optString("state")
-    val (presenceLabel, presenceColor) = when (presence) {
-        "away" -> "Away" to Color(0xFFF5AB00)
-        "dnd" -> "Do not disturb" to Web.error
-        "offline" -> "Offline" to Web.muted
-        else -> "Online" to Color(0xFF3DB887)
-    }
-    val connectionColor = if (live == Connection.Connected) presenceColor else Web.brand
     Row(
         Modifier.fillMaxWidth().height(Web.headerHeight).background(Web.chrome).padding(start = if (showMenu) 8.dp else 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -456,29 +452,7 @@ private fun GlobalHeader(
                 if (account.admin) DropdownMenuItem({ Text("Ask Support to change Conclave") }, { help = false; onSupport() })
             }
         }
-        Box {
-            Box(
-                Modifier.size(48.dp, Web.headerHeight).semantics {
-                    contentDescription = "$name, ${if (live == Connection.Connected) presenceLabel else live.label}"
-                }.clickable(role = Role.Button) { me = true },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(28.dp).background(Color.White.copy(alpha = .16f), CircleShape), contentAlignment = Alignment.Center) {
-                    Text(name.take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.labelLarge)
-                    Box(Modifier.align(Alignment.BottomEnd).size(10.dp).background(connectionColor, CircleShape)
-                        .border(2.dp, Web.chrome, CircleShape))
-                }
-            }
-            DropdownMenu(me, { me = false }) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text(name, style = MaterialTheme.typography.labelLarge)
-                    Text(listOfNotNull(account.username, "admin".takeIf { account.admin }, live.label).joinToString(" · "),
-                        color = Web.muted, style = MaterialTheme.typography.bodySmall)
-                }
-                HorizontalDivider()
-                DropdownMenuItem({ Text("Sign out") }, { me = false; onLogout() })
-            }
-        }
+        AccountMenu(api, nav, account, live == Connection.Connected, live.label, status, onStatus, onError, onLogout)
     }
 }
 

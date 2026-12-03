@@ -2,7 +2,7 @@ package dev.conclave
 
 import androidx.compose.runtime.mutableStateListOf
 
-internal data class Account(val username: String, val admin: Boolean, val displayName: String?)
+internal data class Account(val username: String, val admin: Boolean, val displayName: String?, val avatar: String = "")
 
 internal data class Boot(val needsAdmin: Boolean, val setupDone: Boolean, val account: Account?)
 
@@ -20,6 +20,7 @@ internal fun routeGate(boot: Boot?): Gate = when {
 sealed interface Screen {
     data object Home : Screen
     data object Support : Screen
+    data object Setup : Screen
     data object NewWorkspace : Screen
     data class Global(val destination: Destination) : Screen
     data class Space(val ws: Workspace, val channel: String = "general", val message: String? = null, val thread: String? = null) : Screen

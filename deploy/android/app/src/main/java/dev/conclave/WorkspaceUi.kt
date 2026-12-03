@@ -29,15 +29,16 @@ internal suspend fun <T> apiAttempt(nav: Nav, onError: (String) -> Unit, request
     catch (e: Exception) { onError(e.message ?: "Request failed"); null }
 
 @Composable
-internal fun Choice(label: String, value: String, options: List<Pair<String, String>>, pick: (String) -> Unit) {
+internal fun Choice(label: String, value: String, options: List<Pair<String, String>>, enabled: Boolean = true,
+                    optionEnabled: (String) -> Boolean = { true }, pick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton({ open = true }, shape = Web.control) {
+        OutlinedButton({ open = true }, enabled = enabled, shape = Web.control) {
             Text("$label · ${options.firstOrNull { it.first == value }?.second ?: value} ▾")
         }
         DropdownMenu(open, { open = false }) {
             options.forEach { (id, title) ->
-                DropdownMenuItem({ Text(title) }, { open = false; pick(id) })
+                DropdownMenuItem({ Text(title) }, { open = false; pick(id) }, enabled = enabled && optionEnabled(id))
             }
         }
     }

@@ -193,7 +193,10 @@ private fun ChatMessageRow(api: Api, workspace: String, agents: List<Agent>, m: 
                 style = MaterialTheme.typography.labelMedium) }
             if (m.deleted) Text("(message deleted)", color = Web.muted)
             else {
-                if (m.text.isNotEmpty()) ChatBody(m.text)
+                if (m.text.isNotEmpty()) {
+                    ChatBody(m.text)
+                    ChatLinkPreview(api, m.text)
+                }
                 if (m.editedAt > 0L) Text("(edited)", Modifier.clickable { action(MessageAction.History, null) },
                     color = Web.muted, style = MaterialTheme.typography.labelMedium)
                 val images = m.files.count { it.image }

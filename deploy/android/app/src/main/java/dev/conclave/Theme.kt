@@ -99,8 +99,3 @@ internal fun Page(title: String, content: @Composable () -> Unit) {
         }
     }
 }
-
-@Composable
-internal fun Coming(title: String, step: String = "A4") {
-    Page(title) { Text("Coming in $step", color = Web.muted) }
-}

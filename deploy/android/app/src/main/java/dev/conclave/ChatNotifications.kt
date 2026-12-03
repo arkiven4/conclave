@@ -168,61 +168,58 @@ internal fun NotificationSettings(api: Api, nav: Nav, focused: Boolean) {
             busy = false
         }
     }
-    Page("Settings") {
-        Text("Notifications", style = MaterialTheme.typography.titleLarge)
-        error?.let { ErrorBanner(it) }
-        val current = value
-        if (current == null) {
-            if (error == null) Text("Loading…", color = Web.muted)
-            return@Page
-        }
-        Text("These follow you on every device. Do not disturb (your status menu) silences everything.", color = Web.muted)
-        Text("Notifications on this device", style = MaterialTheme.typography.titleLarge)
-        Text(if (allowed) "Allowed on this device." else "Blocked on this device.")
-        Row(Modifier.fillMaxWidth()) {
-            if (!allowed && Build.VERSION.SDK_INT >= 33) TextButton({ permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
-                Text("Allow notifications")
-            }
-            TextButton({
-                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-            }) { Text("Device notification settings") }
-        }
-        Text("Notify me about", style = MaterialTheme.typography.titleLarge)
-        notifyLevels.forEach { (key, label) ->
-            Row(Modifier.clickable(enabled = !busy) { save { it.put("desktop", key) } }, verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(current.optString("desktop", "mentions") == key, { save { it.put("desktop", key) } }, enabled = !busy)
-                Text(label)
-            }
-        }
-        CheckLabel("Play a sound", current.optBoolean("sound", true), enabled = !busy) { new -> save { it.put("sound", new) } }
-        Text("Keywords", style = MaterialTheme.typography.titleLarge)
-        Text("A message with one of these words notifies you like a mention (any case, whole word).", color = Web.muted)
-        val words = current.optJSONArray("keywords").strings()
-        val word = keyword.trim()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(keyword, { if (it.length <= 40) keyword = it }, label = { Text("New keyword") },
-                placeholder = { Text("deploy") }, singleLine = true)
-            TextButton({
-                save { it.put("keywords", JSONArray(words + word)) }
-                keyword = ""
-            }, enabled = !busy && word.length >= 2 && words.size < 20 && words.none { it.equals(word, true) }) { Text("Add") }
-        }
-        words.forEach { existing ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(existing)
-                TextButton({ save { it.put("keywords", JSONArray(words - existing)) } }, enabled = !busy) { Text("Remove $existing") }
-            }
-        }
-        val overrides = current.optJSONObject("channels")
-        if (overrides != null && overrides.length() > 0) {
-            Text("Channels with their own setting", style = MaterialTheme.typography.titleLarge)
-            overrides.keys().forEach { key ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(key.replaceFirst(":", " · ") + ": " + notifyLevels[overrides.optString(key)].orEmpty())
-                    TextButton({ save { it.optJSONObject("channels")?.remove(key) } }, enabled = !busy) { Text("Use default") }
-                }
-            }
-        }
-        if (saved) Text("Saved.", color = Web.ok)
+    error?.let { ErrorBanner(it) }
+    val current = value
+    if (current == null) {
+        if (error == null) Text("Loading…", color = Web.muted)
+        return
     }
+    Text("These follow you on every device. Do not disturb (your status menu) silences everything.", color = Web.muted)
+    Text("Notifications on this device", style = MaterialTheme.typography.titleLarge)
+    Text(if (allowed) "Allowed on this device." else "Blocked on this device.")
+    Row(Modifier.fillMaxWidth()) {
+        if (!allowed && Build.VERSION.SDK_INT >= 33) TextButton({ permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+            Text("Allow notifications")
+        }
+        TextButton({
+            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+        }) { Text("Device notification settings") }
+    }
+    Text("Notify me about", style = MaterialTheme.typography.titleLarge)
+    notifyLevels.forEach { (key, label) ->
+        Row(Modifier.clickable(enabled = !busy) { save { it.put("desktop", key) } }, verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(current.optString("desktop", "mentions") == key, { save { it.put("desktop", key) } }, enabled = !busy)
+            Text(label)
+        }
+    }
+    CheckLabel("Play a sound", current.optBoolean("sound", true), enabled = !busy) { new -> save { it.put("sound", new) } }
+    Text("Keywords", style = MaterialTheme.typography.titleLarge)
+    Text("A message with one of these words notifies you like a mention (any case, whole word).", color = Web.muted)
+    val words = current.optJSONArray("keywords").strings()
+    val word = keyword.trim()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(keyword, { if (it.length <= 40) keyword = it }, label = { Text("New keyword") },
+            placeholder = { Text("deploy") }, singleLine = true)
+        TextButton({
+            save { it.put("keywords", JSONArray(words + word)) }
+            keyword = ""
+        }, enabled = !busy && word.length >= 2 && words.size < 20 && words.none { it.equals(word, true) }) { Text("Add") }
+    }
+    words.forEach { existing ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(existing)
+            TextButton({ save { it.put("keywords", JSONArray(words - existing)) } }, enabled = !busy) { Text("Remove $existing") }
+        }
+    }
+    val overrides = current.optJSONObject("channels")
+    if (overrides != null && overrides.length() > 0) {
+        Text("Channels with their own setting", style = MaterialTheme.typography.titleLarge)
+        overrides.keys().forEach { key ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(key.replaceFirst(":", " · ") + ": " + notifyLevels[overrides.optString(key)].orEmpty())
+                TextButton({ save { it.optJSONObject("channels")?.remove(key) } }, enabled = !busy) { Text("Use default") }
+            }
+        }
+    }
+    if (saved) Text("Saved.", color = Web.ok)
 }

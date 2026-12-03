@@ -54,7 +54,7 @@ internal class WorkData<T> {
 internal fun <T> workData(nav: Nav, vararg keys: Any?, poll: Long = 0L, load: suspend () -> T): WorkData<T> {
     val data = remember(*keys) { WorkData<T>() }
     val latest by rememberUpdatedState(load)
-    LaunchedEffect(data, data.revision) {
+    LaunchedEffect(data, data.revision, poll) {
         do {
             val loaded = apiAttempt(nav, { data.error = it }) { latest() }
             if (loaded != null) {
@@ -148,8 +148,9 @@ internal fun GlyphButton(glyph: String, label: String, enabled: Boolean = true, 
 }
 
 @Composable
-internal fun WorkField(label: String, value: String, lines: Int = 1, hint: String = "", change: (String) -> Unit) {
-    OutlinedTextField(value, change, label = { Text(label) }, singleLine = lines == 1,
+internal fun WorkField(label: String, value: String, lines: Int = 1, hint: String = "", enabled: Boolean = true,
+                       change: (String) -> Unit) {
+    OutlinedTextField(value, change, enabled = enabled, label = { Text(label) }, singleLine = lines == 1,
         placeholder = if (hint.isEmpty()) null else ({ Text(hint) }),
         minLines = lines, maxLines = if (lines == 1) 1 else lines + 4,
         modifier = Modifier.fillMaxWidth(), shape = Web.control)

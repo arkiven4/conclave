@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -23,8 +24,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     private var focused by mutableStateOf(false)
@@ -101,6 +105,13 @@ private fun App(api: Api, focused: Boolean, destination: ChatDestination?, consu
         }
     }
 
+    fun profileChanged(profile: JSONObject, finishSetup: Boolean = false) {
+        val current = boot ?: return
+        val account = current.account ?: return
+        boot = current.copy(setupDone = current.setupDone || finishSetup,
+            account = account.copy(displayName = profile.getString("displayName"), avatar = profileAvatar(profile)))
+    }
+
     val gate = routeGate(boot)
     when (gate) {
         Gate.Loading -> Text("Loading Conclave…", Modifier.padding(40.dp), color = Web.muted)
@@ -109,55 +120,64 @@ private fun App(api: Api, focused: Boolean, destination: ChatDestination?, consu
         }
         Gate.Setup, Gate.Profile, Gate.Ready -> {
             BackHandler(gate == Gate.Ready && nav.canGoBack, nav::pop)
-            Shell(api, requireNotNull(boot?.account), nav, gate == Gate.Ready, installKeys, focused, destination, consumeDestination) { live, workspaces, loadError, desktop, unread, refreshWorkspaces ->
-                when (gate) {
-                    Gate.Setup -> Coming("This computer")
-                    Gate.Profile -> Page("Your profile") {
-                        Text("Before you start: how should agents and other people see you?", color = Web.muted)
-                        Text("Coming in A4", color = Web.muted)
-                    }
-                    else -> when (val screen = nav.current) {
-                        Screen.Home -> HomeScreen(api, boot?.account?.displayName.orEmpty(), workspaces, loadError, unread, nav) { ws ->
-                            refreshWorkspaces()
-                            nav.push(Screen.Space(ws))
+            val account = requireNotNull(boot?.account)
+            val density = LocalDensity.current
+            val zoom = remember(api, api.appearanceRevision) { api.deviceText("textZoom")?.toFloatOrNull() ?: 1f }
+            CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * zoom)) {
+                Shell(api, account, nav, gate == Gate.Ready && nav.current != Screen.Setup, installKeys, focused, destination, consumeDestination) { live, workspaces, loadError, desktop, unread, refreshWorkspaces ->
+                    when (gate) {
+                        Gate.Setup -> SetupWizard(api, nav, account) { profileChanged(it, finishSetup = true) }
+                        Gate.Profile -> Page("Your profile") {
+                            Text("Before you start: how should agents and other people see you?", color = Web.muted)
+                            ProfileForm(api, nav, account, "Save and continue") { profileChanged(it) }
                         }
-                        is Screen.Global -> key(screen.destination) {
-                            when (screen.destination) {
-                                Destination.Activity -> ActivityPage(api, nav, live, workspaces.orEmpty())
-                                Destination.Tasks -> TaskBoard(api, nav, live, workspaces.orEmpty())
-                                Destination.Agents -> AgentsPage(api, nav, workspaces.orEmpty(), null)
-                                Destination.Skills -> SkillsPage(api, nav, live)
-                                Destination.Learning -> LearningPage(api, nav)
-                                Destination.Usage -> UsagePage(api, nav, live)
-                                Destination.Computers -> ComputersPage(api, nav, workspaces.orEmpty(), boot?.account?.admin == true)
-                                Destination.Sessions -> SessionsScreen(api, nav)
-                                Destination.Settings -> NotificationSettings(api, nav, focused)
+                        else -> when (val screen = nav.current) {
+                            Screen.Home -> HomeScreen(api, boot?.account?.displayName.orEmpty(), workspaces, loadError, unread, nav) { ws ->
+                                refreshWorkspaces()
+                                nav.push(Screen.Space(ws))
                             }
-                        }
-                        is Screen.AgentDetail -> AgentsPage(api, nav, workspaces.orEmpty(), screen.id)
-                        is Screen.Space -> key(screen.ws.id) { WorkspaceScreen(api, live, screen, nav, desktop, requireNotNull(boot?.account), refreshWorkspaces) }
-                        is Screen.WorkspaceSettings -> key(screen.ws.id) {
-                            WorkspaceScreen(api, live, Screen.Space(screen.ws, screen.channel), nav, desktop, requireNotNull(boot?.account), refreshWorkspaces, settings = true)
-                        }
-                        is Screen.MeetingRoom -> key(screen.id) { MeetingScreen(api, live, screen.ws, screen.id, nav) }
-                        is Screen.NewMeeting -> NewMeetingScreen(api, screen.ws, screen.channel, nav)
-                        is Screen.Terminal -> key(screen.session.id) {
-                            val state = workData(nav, api, screen.session.id, poll = 5000L) {
-                                api.sessions().find { it.id == screen.session.id } ?: screen.session
+                            is Screen.Global -> key(screen.destination) {
+                                when (screen.destination) {
+                                    Destination.Activity -> ActivityPage(api, nav, live, workspaces.orEmpty())
+                                    Destination.Tasks -> TaskBoard(api, nav, live, workspaces.orEmpty())
+                                    Destination.Agents -> AgentsPage(api, nav, workspaces.orEmpty(), null)
+                                    Destination.Skills -> SkillsPage(api, nav, live)
+                                    Destination.Learning -> LearningPage(api, nav)
+                                    Destination.Usage -> UsagePage(api, nav, live)
+                                    Destination.Computers -> ComputersPage(api, nav, workspaces.orEmpty(), boot?.account?.admin == true)
+                                    Destination.Sessions -> SessionsScreen(api, nav)
+                                    Destination.Settings -> SettingsScreen(api, nav, account, focused) { profileChanged(it) }
+                                }
                             }
-                            val session = state.value ?: screen.session
-                            var restart by remember { mutableStateOf(0) }
-                            key(restart) {
-                                TerminalScreen(api, session, nav::pop, nav::signedOut, controls = {
-                                    SessionActions(api, nav, session, nav::pop) { restart++; state.reload() }
-                                })
+                            is Screen.AgentDetail -> AgentsPage(api, nav, workspaces.orEmpty(), screen.id)
+                            is Screen.Space -> key(screen.ws.id) { WorkspaceScreen(api, live, screen, nav, desktop, requireNotNull(boot?.account), refreshWorkspaces) }
+                            is Screen.WorkspaceSettings -> key(screen.ws.id) {
+                                WorkspaceScreen(api, live, Screen.Space(screen.ws, screen.channel), nav, desktop, requireNotNull(boot?.account), refreshWorkspaces, settings = true)
                             }
+                            is Screen.MeetingRoom -> key(screen.id) { MeetingScreen(api, live, screen.ws, screen.id, nav) }
+                            is Screen.NewMeeting -> NewMeetingScreen(api, screen.ws, screen.channel, nav)
+                            is Screen.Terminal -> key(screen.session.id) {
+                                val state = workData(nav, api, screen.session.id, poll = 5000L) {
+                                    api.sessions().find { it.id == screen.session.id } ?: screen.session
+                                }
+                                val session = state.value ?: screen.session
+                                var restart by remember { mutableStateOf(0) }
+                                key(restart) {
+                                    TerminalScreen(api, session, nav::pop, nav::signedOut, controls = {
+                                        SessionActions(api, nav, session, nav::pop) { restart++; state.reload() }
+                                    })
+                                }
+                            }
+                            Screen.Support -> SupportScreen(api, nav, focused)
+                            Screen.Setup -> SetupWizard(api, nav, account) {
+                                profileChanged(it, finishSetup = true)
+                                nav.allWorkspaces()
+                            }
+                            Screen.NewWorkspace -> NewWorkspaceScreen(api, nav, { ws ->
+                                refreshWorkspaces()
+                                nav.replace(Screen.Space(ws))
+                            })
                         }
-                        Screen.Support -> Coming("Support")
-                        Screen.NewWorkspace -> NewWorkspaceScreen(api, nav, { ws ->
-                            refreshWorkspaces()
-                            nav.replace(Screen.Space(ws))
-                        })
                     }
                 }
             }

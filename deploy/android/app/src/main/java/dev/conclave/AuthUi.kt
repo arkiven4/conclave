@@ -52,7 +52,7 @@ internal suspend fun Api.boot(base: String): Boot {
         val me = JSONObject(get("api/me"))
         val profile = JSONObject(get("api/conclave/profile")).optJSONObject("profile")
         Boot(false, setupDone, Account(me.getString("username"), me.optString("role") == "admin",
-            profile?.optString("displayName")))
+            profile?.optString("displayName"), profileAvatar(profile)))
     } catch (_: Unauthorized) {
         Boot(false, setupDone, null)
     }

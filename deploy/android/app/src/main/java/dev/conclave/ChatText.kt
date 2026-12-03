@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -29,7 +31,9 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import java.net.URI
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import org.json.JSONObject
 
 internal fun copyText(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Conclave", text))
@@ -188,5 +192,47 @@ internal fun ChatBody(text: String, collapse: Boolean = true, depth: Int = 0) {
             }
         }
         if (long) TextButton({ expanded = !expanded }) { Text(if (expanded) "Show less" else "Show more") }
+    }
+}
+
+private val inlineCode = Regex("""\x60[^\x60\n]*\x60""")
+private val previewUrl = Regex("""https?://[^\s<>()]+""")
+
+internal fun firstPreviewLink(text: String): String? = chatBlocks(text).asSequence()
+    .filter { it.kind != "code" }
+    .flatMap { previewUrl.findAll(inlineCode.replace(it.text, " ")) }
+    .map { it.value.trimEnd('.', ',', ';', ':', '!', '?', '\'', '"') }
+    .firstOrNull { it.length <= 2000 && webUrl(it) != null }
+
+@Composable
+internal fun ChatLinkPreview(api: Api, text: String) {
+    val enabled = remember(api, api.appearanceRevision) { api.deviceText("linkPreviews") != "0" }
+    if (!enabled) return
+    val url = remember(text) { firstPreviewLink(text) } ?: return
+    var preview by remember(api, url) { mutableStateOf<JSONObject?>(null) }
+    val uri = LocalUriHandler.current
+    LaunchedEffect(api, url) {
+        try {
+            val raw = api.linkPreviews.get(url) ?: api.get("api/link-preview?url=${enc(url)}")
+                .also { api.linkPreviews.put(url, it) }
+            if (raw != "null") preview = JSONObject(raw)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The message link stays usable when its preview fails.
+        }
+    }
+    val value = preview ?: return
+    val target = value.str("url")?.let(::webUrl) ?: return
+    Column(Modifier.padding(top = 6.dp, bottom = 2.dp).widthIn(max = 520.dp)
+        .background(Web.surface2, Web.row).border(1.dp, Web.border, Web.row)
+        .clickable { openWebUrl(uri, target) }.padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        value.str("site")?.let { Meta(it) }
+        value.str("title")?.let { Text(it, color = Web.accent, fontWeight = FontWeight.SemiBold) }
+        value.str("description")?.let {
+            Text(it, color = Web.muted, style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
     }
 }
