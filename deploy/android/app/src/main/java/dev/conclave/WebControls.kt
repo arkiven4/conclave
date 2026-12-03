@@ -181,3 +181,31 @@ internal fun WebMenuItem(
     DropdownMenuItem(text, onClick, Modifier.heightIn(max = Web.buttonHeight), enabled = enabled,
         leadingIcon = leadingIcon, trailingIcon = trailingIcon)
 }
+
+
+@Composable
+internal fun <T> WorkGrid(items: List<T>, content: @Composable (T, Modifier) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = ((maxWidth.value + 16) / 296).toInt().coerceIn(1, items.size.coerceAtLeast(1))
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            items.chunked(columns).forEach { group ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    group.forEach { item -> content(item, Modifier.weight(1f)) }
+                    repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+internal fun WorkPageHeading(title: String, lead: String = "", action: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Head(title)
+            if (lead.isNotEmpty()) Meta(lead)
+        }
+        action()
+    }
+}

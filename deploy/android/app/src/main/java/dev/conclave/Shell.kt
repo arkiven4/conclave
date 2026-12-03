@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -320,12 +319,13 @@ internal fun Shell(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val desktop = maxWidth >= Web.desktop
+        val chatHeader = screen is Screen.Space || screen is Screen.WorkspaceSettings
         Column(Modifier.fillMaxSize()) {
             GlobalHeader(
                 api, nav, account, connection, prefs?.optJSONObject("status"),
                 showMenu = ready && !desktop,
-                search = if (ready && screen is Screen.Space) workspace?.name else null,
-                mentions = if (screen is Screen.Space) mentions.optInt(screen.ws.id) else totalMentions,
+                search = workspace?.name?.takeIf { ready && chatHeader },
+                mentions = if (chatHeader && workspace != null) mentions.optInt(workspace.id) else totalMentions,
                 onSearch = { nav.workspaceAction?.invoke("Search") },
                 onJump = { nav.workspaceAction?.invoke("Jump to") },
                 onMentions = { nav.workspaceAction?.invoke("Recent mentions") },
@@ -550,14 +550,9 @@ private fun WorkspaceRail(
                             onClick = { if (!selected || screen !is Screen.Space) nav.push(Screen.Space(ws)) }),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.size(48.dp).offset(y = (-6).dp).then(if (selected) Modifier.border(2.dp, Web.sideText, Web.panel) else Modifier),
+                    Box(Modifier.size(48.dp).then(if (selected) Modifier.border(2.dp, Web.sideText, Web.panel) else Modifier),
                         contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(40.dp).background(Color.White.copy(alpha = if (selected) .16f else .10f), Web.panel),
-                            contentAlignment = Alignment.Center) {
-                            val tile = ws.name.trim()
-                            Text(tile.take(1).uppercase() + tile.drop(1).take(1).lowercase(), color = if (selected) Color.White else Web.sideText,
-                                style = webText(15, FontWeight.SemiBold))
-                        }
+                        WorkspaceLogoTile(api, ws, rail = true, active = selected)
                     }
                     if (count > 0) Badge(Modifier.align(Alignment.BottomEnd), containerColor = Color(0xFFE5484D)) {
                         Text(if (count > 99) "99+" else count.toString())
@@ -654,7 +649,7 @@ private fun EmergencyStop(api: Api, connection: Connection, nav: Nav, onError: (
 
 @Composable
 internal fun HomeScreen(api: Api, name: String, workspaces: List<Workspace>?, error: String?, unread: Map<String, Int>,
-                        nav: Nav, onCreated: (Workspace) -> Unit) {
+                        nav: Nav) {
     var hub by remember { mutableStateOf<String?>(null) }
     var agents by remember { mutableStateOf<Map<String, Agent>>(emptyMap()) }
     var cases by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -688,23 +683,29 @@ internal fun HomeScreen(api: Api, name: String, workspaces: List<Workspace>?, er
         }
         return
     }
-    Page("Welcome back" + if (name.isBlank()) "" else ", $name") {
-        Text("Open a workspace, or make a new one for another project.", style = MaterialTheme.typography.bodyLarge, color = Web.muted)
+    val create: @Composable () -> Unit = {
+        PrimaryButton({ nav.push(Screen.NewWorkspace) }) { Text("+ Create a new workspace") }
+    }
+    Page("Welcome back" + if (name.isBlank()) "" else ", $name",
+        lead = "Open a workspace, or make a new one for another project.",
+        action = if (!workspaces.isNullOrEmpty()) create else null) {
         error?.let { ErrorBanner(it) }
         if (workspaces == null && error == null) Text("Loading…", color = Web.muted)
         if (workspaces != null) {
-            if (workspaces.isEmpty()) NewWorkspaceScreen(api, nav, onCreated, inHome = true)
-            else PrimaryButton({ nav.push(Screen.NewWorkspace) }) { Text("+ Create a new workspace") }
-            if (workspaces.isNotEmpty()) {
-                Text("or open an existing workspace", color = Web.muted, style = MaterialTheme.typography.titleSmall)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    workspaces.sortedByDescending { api.deviceLong("opened:${it.id}") }.forEach { ws ->
-                        Surface(shape = Web.panel, border = androidx.compose.foundation.BorderStroke(Web.stroke, Web.border)) {
-                            Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.Space(ws)) }.padding(horizontal = 16.dp, vertical = 14.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(40.dp).background(Web.accent, Web.control), contentAlignment = Alignment.Center) {
-                                    Text(ws.name.take(1).uppercase(), color = Web.accentInk, style = MaterialTheme.typography.titleMedium)
-                                }
+            if (workspaces.isEmpty()) {
+                WorkBox {
+                    Strong("No workspaces yet")
+                    Meta("A workspace brings a project folder, agents and chat together.")
+                    create()
+                }
+            } else {
+                Section("Your workspaces")
+                WorkGrid(workspaces.sortedByDescending { api.deviceLong("opened:${it.id}") }) { ws, modifier ->
+                    Surface(modifier, shape = Web.panel, border = androidx.compose.foundation.BorderStroke(Web.stroke, Web.border)) {
+                        Column(Modifier.fillMaxWidth().clickable { nav.push(Screen.Space(ws)) }
+                            .padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                WorkspaceLogoTile(api, ws)
                                 Column(Modifier.weight(1f)) {
                                     Text(ws.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     val team = "${ws.agents.size} " + if (ws.agents.size == 1) "agent" else "agents"
@@ -714,6 +715,8 @@ internal fun HomeScreen(api: Api, name: String, workspaces: List<Workspace>?, er
                                     Text(cases[ws.caseName] ?: ws.caseName, color = Web.muted, style = MaterialTheme.typography.bodySmall,
                                         fontFamily = Web.mono, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
+                            }
+                            Actions {
                                 val opened = api.deviceLong("opened:${ws.id}")
                                 if (opened > 0L) {
                                     val seconds = (System.currentTimeMillis() - opened).coerceAtLeast(0L) / 1000

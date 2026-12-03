@@ -47,10 +47,11 @@ internal fun SkillsPage(api: Api, nav: Nav, live: Live) {
     val directory = workData(nav, api) { Parse.agents(api.get("api/agents")) }
     var filter by remember { mutableStateOf("All") }
     var teach by remember { mutableStateOf(false) }
+    var reviewResult by remember { mutableStateOf<String?>(null) }
     WorkPage {
         Head("Skills")
         Meta("Procedures agents reuse. New ones an agent learns stay off until you approve them.")
-        WorkButton("Teach a skill (/learn)") { teach = !teach }
+        reviewResult?.let { Meta(it, Web.ok) }
         WorkResult(directory) { agents ->
             val all = workData(nav, api, agents, live.generation) {
                 val shared = mutableSetOf<String>()
@@ -63,25 +64,33 @@ internal fun SkillsPage(api: Api, nav: Nav, live: Live) {
                     JSONObject(api.get("api/agents/${enc(a.id)}/insights")).optJSONObject("skills").rows("uses")
                 }.groupBy { it.optString("name") }.mapValues { (_, rows) -> rows.sumOf { it.optInt("count") } }
             }
+            if (!all.value.isNullOrEmpty()) WorkButton("Teach a skill (/learn)") { teach = !teach }
             if (teach) TeachSkill(api, nav, agents, all::reload) { teach = false }
             WorkResult(all) { skills ->
                 if (skills.isEmpty()) {
                     Section("No skills yet")
                     Meta("An agent writes a skill when it works out how to do something, and asks your OK before using it. You can also teach one yourself.")
-                    if (!teach) WorkButton("Teach a skill", true) { teach = true }
+                    if (agents.isEmpty()) WorkButton("Open Agents", true) { nav.push(Screen.Global(Destination.Agents)) }
+                    else if (!teach) WorkButton("Teach a skill", true) { teach = true }
                 } else {
                     val labels = skillFilters.map { f -> "$f ${skills.count { it.matches(f) }}" }
                     WorkTabs(labels, labels[skillFilters.indexOf(filter)]) { filter = skillFilters[labels.indexOf(it)] }
                     if (filter == "All" || filter == "Waiting for OK") {
                         Section("Waiting for your OK")
                         val waiting = skills.filter { it.status == "draft" }
-                        if (waiting.isEmpty()) Meta("Nothing waits for your OK.")
-                        waiting.forEach { s -> key(s.path, s.version) { WaitingSkill(api, nav, s, all::reload) } }
+                        if (waiting.isEmpty()) Meta("New skills that need approval will appear here.")
+                        waiting.forEach { s -> key(s.path, s.version) { WaitingSkill(api, nav, s, all::reload) { reviewResult = it } } }
                     }
                     if (filter != "Waiting for OK") {
                         Section("Library")
+                        val emptyText = when (filter) {
+                            "Active" -> "Approved skills appear here."
+                            "Pinned" -> "Pin a skill to keep it here."
+                            "Archived" -> "Archived and rejected skills appear here."
+                            else -> "No skills here."
+                        }
                         SkillLibrary(api, nav, skills.filter { it.matches(filter) && (filter != "All" || it.status != "draft") },
-                            counts.value.orEmpty(), all::reload)
+                            counts.value.orEmpty(), all::reload, emptyText)
                     }
                 }
             }
@@ -107,7 +116,7 @@ private fun TeachSkill(api: Api, nav: Nav, agents: List<Agent>, reload: () -> Un
         WorkField("How to do it", text, 5) { text = it }
         WithWorkActions(nav) { state, run ->
             Actions {
-                WorkButton("Teach", true, text.isNotBlank() && id.isNotEmpty() && !state.busy) {
+                WorkButton(if (state.busy) "Starting…" else "Teach", true, text.isNotBlank() && id.isNotEmpty() && !state.busy) {
                     run {
                         api.post("api/agents/${enc(id)}/learn", json("text" to text))
                         text = ""
@@ -142,7 +151,7 @@ private fun SkillFiles(api: Api, nav: Nav, path: String, value: JSONObject) {
 }
 
 @Composable
-private fun WaitingSkill(api: Api, nav: Nav, s: LibrarySkill, reload: () -> Unit) {
+private fun WaitingSkill(api: Api, nav: Nav, s: LibrarySkill, reload: () -> Unit, reviewed: (String) -> Unit) {
     val detail = workData(nav, api, s.path, s.version) { JSONObject(api.get(s.path)) }
     var edit by remember { mutableStateOf(false) }
     var description by remember { mutableStateOf("") }
@@ -154,26 +163,32 @@ private fun WaitingSkill(api: Api, nav: Nav, s: LibrarySkill, reload: () -> Unit
         s.value.str("blocked")?.let { Meta(it, Web.errorInk) }
         WithWorkActions(nav) { state, run ->
             if (edit) {
-                WorkField("Description", description) { description = it }
+                WorkField("Description", description, enabled = !state.busy) { description = it }
                 WorkField("Skill", body, 12) { body = it }
                 Actions {
-                    WorkButton("Save changes", true, !state.busy) {
+                    WorkButton(if (state.busy) "Saving…" else "Save changes", true, !state.busy) {
                         run {
                             api.patch(s.path, json("description" to description, "body" to body))
                             edit = false
+                            state.status = "Saved ${s.name}. Review it before approving."
                             reload()
                         }
                     }
                     WorkButton("Cancel", enabled = !state.busy) { edit = false }
                 }
             } else {
+                if (state.busy) Meta("Updating skill…")
                 WorkResult(detail) {
                     Excerpt("Read it", it.optString("body"))
                     SkillFiles(api, nav, s.path, it)
                 }
                 Actions {
                     WorkButton("Approve", true, !state.busy) {
-                        run { api.post("${s.path}/state", json("status" to "active")); reload() }
+                        run {
+                            api.post("${s.path}/state", json("status" to "active"))
+                            reviewed("${s.name} is active. Agents can use it now.")
+                            reload()
+                        }
                     }
                     WorkButton("Edit", enabled = detail.value != null && !state.busy) {
                         description = s.value.optString("description")
@@ -181,7 +196,11 @@ private fun WaitingSkill(api: Api, nav: Nav, s: LibrarySkill, reload: () -> Unit
                         edit = true
                     }
                     WorkButton("Reject", enabled = !state.busy) {
-                        run { api.post("${s.path}/state", json("status" to "archived")); reload() }
+                        run {
+                            api.post("${s.path}/state", json("status" to "archived"))
+                            reviewed("${s.name} was archived. Find it under Archived.")
+                            reload()
+                        }
                     }
                 }
             }
@@ -190,7 +209,7 @@ private fun WaitingSkill(api: Api, nav: Nav, s: LibrarySkill, reload: () -> Unit
 }
 
 @Composable
-private fun SkillLibrary(api: Api, nav: Nav, skills: List<LibrarySkill>, counts: Map<String, Int>, reload: () -> Unit) {
+private fun SkillLibrary(api: Api, nav: Nav, skills: List<LibrarySkill>, counts: Map<String, Int>, reload: () -> Unit, emptyText: String = "No skills here.") {
     var open by remember { mutableStateOf<String?>(null) }
     val selected = skills.find { it.path == open }
     if (selected != null) {
@@ -206,7 +225,7 @@ private fun SkillLibrary(api: Api, nav: Nav, skills: List<LibrarySkill>, counts:
             }
         }
     }
-    if (skills.isEmpty()) Meta("No skills here.")
+    if (skills.isEmpty()) Meta(emptyText)
     skills.forEach { s -> key(s.path) {
         var previous by remember { mutableStateOf<Int?>(null) }
         WithWorkActions(nav) { state, run ->
@@ -215,7 +234,16 @@ private fun SkillLibrary(api: Api, nav: Nav, skills: List<LibrarySkill>, counts:
                 "pinned".takeIf { s.pinned }, s.status.takeUnless { it == "active" }?.let { if (it == "draft") "waiting" else it })
                 .joinToString(" · "))
             Meta(s.value.optString("description"))
-            fun change(body: JSONObject) = run { api.post("${s.path}/state", body); reload() }
+            if (state.busy) Meta("Updating skill…")
+            fun change(body: JSONObject) = run {
+                api.post("${s.path}/state", body)
+                state.status = when (body.str("status")) {
+                    "active" -> "${s.name} is active. Agents can use it now."
+                    "archived" -> "${s.name} was archived. Find it under Archived."
+                    else -> if (body.optBoolean("pinned")) "${s.name} was pinned." else "${s.name} was unpinned."
+                }
+                reload()
+            }
             Actions {
                 if (s.status == "draft") WorkButton("Approve", true, !state.busy) { change(json("status" to "active")) }
                 WorkButton(if (s.pinned) "Unpin" else "Pin", enabled = !state.busy) { change(json("pinned" to !s.pinned)) }
@@ -252,14 +280,21 @@ internal fun LearningPage(api: Api, nav: Nav) {
         Head("Learning graph")
         Meta("What one agent knows: its skills and memories. Lines join related ones; dashed lines share words.")
         WorkResult(directory) {
-            Choice("Agent", agent?.id.orEmpty(), it.map { a -> a.id to a.name }) { pick = it }
-            if (agent != null) KnowledgeGraph(api, nav, agent)
+            if (agent != null) {
+                Choice("Agent", agent.id, it.map { a -> a.id to a.name }) { pick = it }
+                KnowledgeGraph(api, nav, agent)
+                Meta("● skill · ○ memory · dashed line: shared words")
+            } else WorkBox {
+                Strong("No agents yet")
+                Meta("Agents' skills and memories appear here as they learn.")
+                WorkButton("Open Agents", primary = true) { nav.push(Screen.Global(Destination.Agents)) }
+            }
         }
-        Meta("● skill · ○ memory · dashed line: shared words")
     }
     val feed: @Composable () -> Unit = {
         Section("What agents learned")
         Choice("Period", period, listOf("1" to "Today", "7" to "Last 7 days", "30" to "Last 30 days", "0" to "All time")) { period = it }
+        QuietButton({ nav.push(Screen.Global(Destination.Skills)) }) { Text("Review waiting skills") }
         WorkResult(learned) { all ->
             val since = if (period == "0") 0 else System.currentTimeMillis() - period.toLong() * 86_400_000
             val shown = all.filter { it.optLong("at") >= since }
@@ -272,7 +307,6 @@ internal fun LearningPage(api: Api, nav: Nav) {
                 }
             }
         }
-        QuietButton({ nav.push(Screen.Global(Destination.Skills)) }) { Text("Review waiting skills") }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth >= 800.dp) Row {

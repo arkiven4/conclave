@@ -21,7 +21,7 @@ private val teamNames = listOf("Mira", "Arun", "Lena", "Theo", "Nia")
 private val tierLabels = linkedMapOf("subscription" to "Subscription", "free" to "Free", "local" to "Local")
 private val tierHints = mapOf(
     "subscription" to "Your paid plans. Conclave moves to the next one as quota runs out.",
-    "free" to "Free cloud models (OpenRouter). Rate-limited; Conclave rotates them.",
+    "free" to "Free cloud models (OpenRouter, Groq, Google Gemini, NVIDIA Build, OpenCode Zen). Workers only; never run in sensitive workspaces.",
     "local" to "Models on this computer or your network. No quota, only speed.",
 )
 private val localModelHost = Regex("""^(localhost$|127\.|\[?::1\]?$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.|.*\.local$)""")
@@ -31,21 +31,37 @@ private object SetupCliRegistry {
     fun endpointRunner(installed: List<JSONObject>): String? = installed.find { it.id() == "opencode" }?.id()
 }
 
-private fun teamChoices(clis: List<JSONObject>, endpoints: List<JSONObject>): Map<String, List<JSONObject>> {
+internal fun freeEndpointModels(baseUrl: String, models: List<String>): List<String> {
+    val provider = freeProviderForHost(baseUrl) ?: return emptyList()
+    return if (provider.freeModelsOnly) models.filter { it.endsWith(":free") || it == "openrouter/free" } else models
+}
+
+internal fun teamChoices(
+    clis: List<JSONObject>,
+    endpoints: List<JSONObject>,
+    zenModels: List<String> = emptyList(),
+): Map<String, List<JSONObject>> {
     val installed = clis.filter { it.optString("kind") == "agent" && it.optBoolean("installed") && it.optBoolean("enabled", true) }
     val free = mutableListOf<JSONObject>()
     val local = mutableListOf<JSONObject>()
     val runner = SetupCliRegistry.endpointRunner(installed)
-    if (runner != null) for (endpoint in endpoints) {
-        val host = runCatching { URI(endpoint.optString("baseUrl")).host?.lowercase() }.getOrNull() ?: continue
-        val target = when {
-            host == "openrouter.ai" -> free
-            endpoint.id() == "local-ollama" || localModelHost.containsMatchIn(host) -> local
-            else -> continue
+    if (runner != null) {
+        for (endpoint in endpoints) {
+            val baseUrl = endpoint.optString("baseUrl")
+            val host = runCatching { URI(baseUrl).host?.lowercase() }.getOrNull() ?: continue
+            val models = endpoint.optJSONArray("models").strings()
+            if (freeProviderForHost(baseUrl) != null) {
+                for (model in freeEndpointModels(baseUrl, models)) {
+                    free.add(json("cli" to runner, "endpoint" to endpoint.id(), "model" to model))
+                }
+            } else if (endpoint.id() == "local-ollama" || localModelHost.containsMatchIn(host)) {
+                for (model in models) {
+                    local.add(json("cli" to runner, "endpoint" to endpoint.id(), "model" to model))
+                }
+            }
         }
-        for (model in endpoint.optJSONArray("models").strings()) {
-            if (target === free && !model.endsWith(":free") && model != "openrouter/free") continue
-            target.add(json("cli" to runner, "endpoint" to endpoint.id(), "model" to model))
+        for (model in zenModels) {
+            free.add(json("cli" to runner, "model" to model))
         }
     }
     return mapOf("subscription" to installed.map { json("cli" to it.id()) }, "free" to free, "local" to local)
@@ -53,11 +69,14 @@ private fun teamChoices(clis: List<JSONObject>, endpoints: List<JSONObject>): Ma
 
 internal data class TeamRow(val key: Int, val name: String, val role: String, val tier: String = "subscription")
 
-internal fun changeTeamRow(rows: List<TeamRow>, updated: TeamRow): List<TeamRow> = rows.map {
-    when {
-        it.key == updated.key -> updated
-        updated.role == "lead" && it.role == "lead" -> it.copy(role = "reviewer")
-        else -> it
+internal fun changeTeamRow(rows: List<TeamRow>, updated: TeamRow): List<TeamRow> {
+    val next = if (updated.role == "lead" && updated.tier == "free") updated.copy(tier = "subscription") else updated
+    return rows.map {
+        when {
+            it.key == next.key -> next
+            next.role == "lead" && it.role == "lead" -> it.copy(role = "reviewer")
+            else -> it
+        }
     }
 }
 
@@ -93,6 +112,7 @@ internal class SetupTeamDraft {
         if (ordered.isEmpty()) return
         for (row in ordered.filterNot(::locked)) {
             check(row.name.isNotBlank()) { "Every agent needs a name." }
+            check(!(row.role == "lead" && row.tier == "free")) { "${row.name}: the lead cannot use the free tier. Pick another tier." }
             check(!choices[row.tier].isNullOrEmpty()) { "${row.name}: nothing is set up for the ${row.tier} tier. Pick another tier." }
         }
         for (row in ordered.filterNot(::locked)) {
@@ -135,8 +155,11 @@ internal fun FirstAgentsForm(api: Api, nav: Nav, team: SetupTeamDraft, busy: Boo
     }
     val data = workData(nav, api, team) {
         val agents = api.get("api/agents").rows()
+        val zenModels = runCatching {
+            JSONObject(api.get("api/model-endpoints/opencode-zen/models")).optJSONArray("models").strings()
+        }.getOrElse { emptyList() }
         team.roles = JSONObject(api.get("api/roles")).rows("roles")
-        team.choices = teamChoices(api.get("api/clis").rows(), api.get("api/model-endpoints").rows())
+        team.choices = teamChoices(api.get("api/clis").rows(), api.get("api/model-endpoints").rows(), zenModels)
         team.existing = agents
         Unit
     }
@@ -184,7 +207,12 @@ internal fun FirstAgentsForm(api: Api, nav: Nav, team: SetupTeamDraft, busy: Boo
                         }
                         val roles = team.roles.map { it.id() to it.optString("label") }
                         val tiers = tierLabels.map { (id, label) ->
-                            id to if (team.choices[id].isNullOrEmpty()) "$label (not set up)" else label
+                            val suffix = when {
+                                id == "free" && row.role == "lead" -> " (workers only)"
+                                team.choices[id].isNullOrEmpty() -> " (not set up)"
+                                else -> ""
+                            }
+                            id to (label + suffix)
                         }
                         val selects: @Composable RowScope.() -> Unit = {
                             Box(Modifier.weight(1f)) {
@@ -192,7 +220,9 @@ internal fun FirstAgentsForm(api: Api, nav: Nav, team: SetupTeamDraft, busy: Boo
                             }
                             Box(Modifier.weight(1f)) {
                                 Choice("Tier", row.tier, tiers, enabled = editable,
-                                    optionEnabled = { !team.choices[it].isNullOrEmpty() }) { team.update(row.copy(tier = it)) }
+                                    optionEnabled = {
+                                        !team.choices[it].isNullOrEmpty() && !(it == "free" && row.role == "lead")
+                                    }) { team.update(row.copy(tier = it)) }
                             }
                             GlyphButton("×", "Remove ${row.name.ifBlank { "this agent" }}",
                                 enabled = editable && team.naming != row.key) { team.remove(row) }

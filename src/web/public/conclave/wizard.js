@@ -5,6 +5,8 @@
  */
 import { html, useEffect, useRef, useState } from './vendor/htm-preact-standalone-3.1.1.js';
 import { api, errorText } from './api.js';
+import { saveModelEndpoint } from './model-setup.js';
+import { ActionStatus, actionRequest, usePageAction } from './page-controls.js';
 import { characterAssetUrl } from './character/assets.js';
 
 export const AVATAR_STYLES = ['notionists', 'lorelei', 'open-peeps', 'pixel-art', 'thumbs', 'voxel-bot'];
@@ -275,22 +277,29 @@ function Msg({ err, ok }) {
 
 function RoleStep({ role, setRole, member, onJoined }) {
   const [join, setJoin] = useState({ hubUrl: '', token: '' });
-  const [msg, setMsg] = useState({});
-  async function joinHub(e) {
+  const action = usePageAction();
+  function joinHub(e) {
     e.preventDefault();
-    const r = await api('api/member', {
-      method: 'PUT',
-      body: { hubUrl: join.hubUrl.trim(), token: join.token.trim() },
+    action.run('Joining…', async () => {
+      await actionRequest(
+        'api/member',
+        {
+          method: 'PUT',
+          body: { hubUrl: join.hubUrl.trim(), token: join.token.trim() },
+        },
+        'Check the hub address and member token, then try again.'
+      );
+      setJoin({ hubUrl: '', token: '' });
+      await onJoined();
+      return 'This computer is now a member. It connects to the hub in a moment.';
     });
-    if (!r.ok) return setMsg({ err: errorText(r, 'Could not join the hub.') });
-    setMsg({ ok: 'This computer is now a member. It connects to the hub in a moment.' });
-    onJoined();
   }
   if (member?.configured)
-    return html`<p class="lead">
-      This computer is a <strong>member</strong> of the hub at <code>${member.hubUrl}</code>. Agents and chat live on
-      the hub; this computer runs the work it is given.
-    </p>`;
+    return html`<${ActionStatus} action=${action} />
+      <p class="lead">
+        This computer is a <strong>member</strong> of the hub at <code>${member.hubUrl}</code>. Agents and chat live on
+        the hub; this computer runs the work it is given.
+      </p>`;
   const choice = (value, title, text) =>
     html`<label class=${'panel choice' + (role === value ? ' on' : '')}>
       <input type="radio" name="role" value=${value} checked=${role === value} onChange=${() => setRole(value)} />
@@ -334,61 +343,77 @@ function RoleStep({ role, setRole, member, onJoined }) {
           required
         />
       </div>
-      <button class="btn">Join hub</button>
+      <button class="btn primary" disabled=${!!action.busy}>${action.busy || 'Join hub'}</button>
     </form>`}
-    <${Msg} err=${msg.err} ok=${msg.ok} />`;
+    <${ActionStatus} action=${action} />`;
 }
 
 // ---------------------------------------------------------------- step 1: coding agents
 
 export function AgentsStep() {
   const [clis, setClis] = useState(null);
-  const [err, setErr] = useState('');
-  useEffect(() => {
-    api('api/clis').then((r) =>
-      r.ok
-        ? setClis(r.json.data.filter((c) => c.kind === 'agent'))
-        : setErr(errorText(r, 'Could not list coding agents.'))
-    );
-  }, []);
+  const action = usePageAction();
+  const load = () =>
+    action.run('Checking…', async () => {
+      const r = await actionRequest('api/clis', undefined, 'Select Check again to retry.');
+      setClis(r.json.data.filter((c) => c.kind === 'agent'));
+      return 'Coding agents checked.';
+    });
+  useEffect(() => void load(), []);
   return html` <p class="lead">
       Coding agents found on this computer. Each one signs in by itself; Conclave never stores or sends their logins.
     </p>
-    <${Msg} err=${err} />
-    ${clis === null && !err && html`<p class="lead">Checking…</p>`}
+    <div class="pg-actions"><button class="btn" disabled=${!!action.busy} onClick=${load}>Check again</button></div>
+    <${ActionStatus} action=${action} />
+    ${clis?.length === 0 &&
+    html`<p class="pg-none">No coding agents found. Install one on this computer, then check again.</p>`}
     ${clis &&
-    html`<ul class="list">
+    html`<ul class="list grid2">
       ${clis.map(
         (c) =>
-          html`<li key=${c.id} class="row">
+          html`<li key=${c.id} class="panel">
             <span class="name">${c.label}</span>
             ${c.installed
-              ? html`<span class="badge good">Installed</span>`
+              ? html`<div><span class="badge good">Installed</span></div>`
               : html`<span class="meta"
-                  >Not installed${c.installCommand ? html` · <code>${c.installCommand}</code>` : ''}</span
+                  >Not installed${c.installCommand ? html`<br /><code>${c.installCommand}</code>` : ''}</span
                 >`}
           </li>`
       )}
     </ul>`}
-    <p class="hint">Installing is up to you: run the command in a terminal, then come back.</p>`;
+    <p class="hint">Installing is up to you: run the command in a terminal, then select Check again.</p>`;
 }
 
 // ---------------------------------------------------------------- step 2: models
 
-function EndpointForm({ idPrefix, title, badge, badgeWarn, intro, fields, onSave }) {
+function modelNextStep(tier, inWizard) {
+  if (inWizard) return `In First agents, choose the ${tier} tier for a new worker.`;
+  return html`Open <a href="agents">Agents</a> and choose the ${tier} tier when creating a worker. OpenCode must be
+    installed on this computer.`;
+}
+
+function EndpointForm({ idPrefix, title, badge, badgeWarn, intro, fields, onSave, inWizard }) {
   const [vals, setVals] = useState(Object.fromEntries(fields.map((f) => [f.key, f.value || ''])));
   const [msg, setMsg] = useState({});
-  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState('');
+  const lock = useRef(false);
+  const secret = fields.some((f) => f.type === 'password');
   async function submit(e) {
     e.preventDefault();
-    setBusy(true);
+    if (lock.current || fields.some((f) => !vals[f.key].trim())) return;
+    lock.current = true;
+    setPhase('Saving…');
     setMsg({});
-    const res = await onSave(vals);
-    setMsg(res);
-    if (res.ok) {
-      setVals((cur) => Object.fromEntries(fields.map((f) => [f.key, f.type === 'password' ? '' : cur[f.key]])));
+    try {
+      const res = await onSave(vals, () => setPhase(secret ? 'Checking the key…' : 'Checking the address…'));
+      setMsg(res);
+      if (res.count > 0 && secret) {
+        setVals((cur) => Object.fromEntries(fields.map((f) => [f.key, f.type === 'password' ? '' : cur[f.key]])));
+      }
+    } finally {
+      lock.current = false;
+      setPhase('');
     }
-    setBusy(false);
   }
   return html`<form class="panel" onSubmit=${submit}>
     <div class="row-head">
@@ -406,34 +431,21 @@ function EndpointForm({ idPrefix, title, badge, badgeWarn, intro, fields, onSave
             value=${vals[f.key]}
             placeholder=${f.placeholder || ''}
             onInput=${(e) => setVals({ ...vals, [f.key]: e.currentTarget.value })}
+            disabled=${!!phase}
             autocomplete="off"
             required
           />
         </div>`
     )}
-    <${Msg} err=${msg.err} ok=${msg.ok} />
-    <button class="btn" disabled=${busy}>${busy ? 'Saving…' : 'Save and find models'}</button>
+    <div class="pg-actions">
+      <button class="btn primary" disabled=${!!phase}>${phase || 'Save and find models'}</button>
+    </div>
+    <${Msg} err=${msg.err} ok=${phase || msg.ok} />
+    ${msg.count > 0 && html`<p class="hint model-next">${modelNextStep(secret ? 'Free' : 'Local', inWizard)}</p>`}
   </form>`;
 }
 
-async function addEndpoint(host) {
-  let r = await api('api/model-endpoints', { method: 'POST', body: host });
-  let verb = 'Saved';
-  if (!r.ok && r.json?.errorCode === 'ALREADY_EXISTS') {
-    r = await api(`api/model-endpoints/${encodeURIComponent(host.id)}`, { method: 'PUT', body: host });
-    verb = r.ok ? 'Updated' : 'Already saved';
-  }
-  if (!r.ok) return { err: errorText(r, 'Could not save the endpoint.') };
-  const d = await api(`api/model-endpoints/${encodeURIComponent(host.id)}/discover-models`, {
-    method: 'POST',
-    body: {},
-  });
-  if (!d.ok) return { err: errorText(d, 'Saved, but the model list could not be read. Check the address or key.') };
-  const n = d.json?.data?.models?.length ?? 0;
-  return { ok: `${verb}. ${n} model${n === 1 ? '' : 's'} found.` };
-}
-
-function OpenCodeZenCard({ provider, zen, onRefresh, busy }) {
+function OpenCodeZenCard({ provider, zen, onRefresh, action, inWizard }) {
   return html`<div class="panel">
     <div class="row-head">
       <h3>${provider.label}</h3>
@@ -449,55 +461,79 @@ function OpenCodeZenCard({ provider, zen, onRefresh, busy }) {
           : html`<ul class="list compact">
               ${zen.models.map((m) => html`<li key=${m} class="row"><code>${m}</code></li>`)}
             </ul>`}
-    <button type="button" class="btn" disabled=${busy} onClick=${onRefresh}>
-      ${busy ? 'Checking…' : 'Find models'}
+    <button type="button" class="btn" disabled=${!!action.busy} onClick=${onRefresh}>
+      ${action.busy || 'Find models'}
     </button>
+    <${ActionStatus} action=${action} />
+    ${zen?.models.length > 0 && html`<p class="hint">${modelNextStep('Free', inWizard)}</p>`}
   </div>`;
 }
 
-export function ModelsStep() {
+export function ModelsStep({ inWizard = false }) {
   const [list, setList] = useState([]);
   const [zen, setZen] = useState(null);
-  const [zenBusy, setZenBusy] = useState(false);
+  const listAction = usePageAction();
+  const zenAction = usePageAction();
   const load = () =>
-    api('api/model-endpoints').then((r) => r.ok && setList(Array.isArray(r.json) ? r.json : (r.json?.data ?? [])));
-  const loadZen = async () => {
-    setZenBusy(true);
-    const r = await api('api/model-endpoints/opencode-zen/models');
-    if (r.ok) setZen(r.json?.data ?? { installed: false, models: [] });
-    setZenBusy(false);
-  };
+    listAction.run('Loading…', async () => {
+      const r = await actionRequest('api/model-endpoints', undefined, 'Reload the page to try again.');
+      setList(Array.isArray(r.json) ? r.json : (r.json?.data ?? []));
+    });
+  const loadZen = () =>
+    zenAction.run('Checking…', async () => {
+      const r = await actionRequest(
+        'api/model-endpoints/opencode-zen/models',
+        undefined,
+        'Select Find models to retry.'
+      );
+      const info = r.json.data ?? { installed: false, models: [] };
+      setZen(info);
+      if (!info.installed) return 'Install OpenCode CLI on this computer, then try again.';
+      const count = info.models.length;
+      return count > 0
+        ? `${count} free model${count === 1 ? '' : 's'} found.`
+        : 'No eligible models found. Check which models the provider makes available.';
+    });
   useEffect(() => {
     void load();
     void loadZen();
   }, []);
-  const saved = (res) => (load(), res);
+  const saved = (res) => (void load(), res);
   const byId = new Map(list.map((h) => [h.id, h]));
   return html` <p class="lead">
       Optional. Extra models for agents that should not use your paid plans. Free cloud tiers are worker-only and never
       run in sensitive workspaces.
     </p>
+    <${ActionStatus} action=${listAction} />
     ${list.length > 0 &&
-    html`<ul class="list">
+    html`<ul class="list grid2">
       ${list.map((h) => {
         const provider = freeProviderForEndpoint(h);
-        return html`<li key=${h.id} class="row">
-          <span class="name">${h.label}</span>
+        return html`<li key=${h.id} class="panel endpoint-summary">
+          <strong>${h.label}</strong>
           ${provider && html`<span class=${'badge' + (provider.mayTrain ? ' warn' : '')}>${provider.tierBadge}</span>`}
           <span class="meta">${h.apiKeySet ? 'key saved · ' : ''}${(h.models || []).length} models</span>
         </li>`;
       })}
     </ul>`}
-    <div class="grid2">
+    <div class="grid2 model-options">
       ${FREE_CLOUD_PROVIDERS.map((p) => {
         if (!p.needsKey) {
-          return html`<${OpenCodeZenCard} key=${p.id} provider=${p} zen=${zen} onRefresh=${loadZen} busy=${zenBusy} />`;
+          return html`<${OpenCodeZenCard}
+            key=${p.id}
+            provider=${p}
+            zen=${zen}
+            onRefresh=${loadZen}
+            action=${zenAction}
+            inWizard=${inWizard}
+          />`;
         }
         const existing = byId.get(p.id);
         return html`<${EndpointForm}
           key=${p.id}
           idPrefix=${'ep-' + p.id}
           title=${p.label}
+          inWizard=${inWizard}
           badge=${p.tierBadge}
           badgeWarn=${p.mayTrain}
           intro=${p.intro}
@@ -511,32 +547,39 @@ export function ModelsStep() {
                 : p.keyPrefixHint,
             },
           ]}
-          onSave=${async (v) =>
+          onSave=${async (v, check) =>
             saved(
-              await addEndpoint({
-                id: p.id,
-                label: p.label,
-                baseUrl: p.baseUrl,
-                apiKey: v.apiKey.trim(),
-                authStyle: 'bearer',
-                freeModelsOnly: p.freeModelsOnly,
-              })
+              await saveModelEndpoint(
+                {
+                  id: p.id,
+                  label: p.label,
+                  baseUrl: p.baseUrl,
+                  apiKey: v.apiKey.trim(),
+                  authStyle: 'bearer',
+                  freeModelsOnly: p.freeModelsOnly,
+                },
+                check
+              )
             )}
         />`;
       })}
       <${EndpointForm}
         idPrefix="ep-local"
         title="Local model server"
+        inWizard=${inWizard}
         intro="llama.cpp, llama-swap, Ollama or any OpenAI-compatible server on your network."
         fields=${[{ key: 'baseUrl', label: 'Address', value: 'http://127.0.0.1:8080' }]}
-        onSave=${async (v) =>
+        onSave=${async (v, check) =>
           saved(
-            await addEndpoint({
-              id: 'local-llama',
-              label: 'Local model',
-              // The server appends /v1 itself (custom-model-hosts.ts: baseUrl is the root).
-              baseUrl: v.baseUrl.trim().replace(/\/+$/, '').replace(/\/v1$/, ''),
-            })
+            await saveModelEndpoint(
+              {
+                id: 'local-llama',
+                label: 'Local model',
+                // The server appends /v1 itself (custom-model-hosts.ts: baseUrl is the root).
+                baseUrl: v.baseUrl.trim().replace(/\/+$/, '').replace(/\/v1$/, ''),
+              },
+              check
+            )
           )}
       />
     </div>`;
@@ -544,61 +587,79 @@ export function ModelsStep() {
 
 // ---------------------------------------------------------------- step 3: computers
 
-export function ComputersStep() {
-  const [members, setMembers] = useState([]);
+export function AddComputer({
+  onDone,
+  title = 'Add a computer',
+  submit = 'Create its join token',
+  linkToComputers = false,
+}) {
   const [name, setName] = useState('');
   const [token, setToken] = useState(null);
-  const [msg, setMsg] = useState({});
-  const load = async () => {
-    const l = await api('api/hub/members');
-    if (l.ok) setMembers(l.json.data);
-  };
-  useEffect(() => void load(), []);
-
+  const action = usePageAction();
   async function addComputer(e) {
     e.preventDefault();
-    const r = await api('api/hub/members', { method: 'POST', body: { name: name.trim() } });
-    if (!r.ok) return setMsg({ err: errorText(r, 'Could not add the computer.') });
-    setToken({ name: r.json.data.name, token: r.json.data.token });
-    setName('');
-    load();
+    action.run('Creating token…', async () => {
+      const r = await actionRequest(
+        'api/hub/members',
+        { method: 'POST', body: { name: name.trim() } },
+        'Check the computer name and try again.'
+      );
+      setToken({ name: r.json.data.name, token: r.json.data.token });
+      setName('');
+      void onDone();
+    });
   }
 
-  return html` <p class="lead">
-      This computer is the <strong>hub</strong>. Optional: let other computers join it and run agent work. You can do
-      this later too.
+  return html`<form class="panel" onSubmit=${addComputer}>
+    <h3>${title}</h3>
+    <div class="field">
+      <label for="mc-name">Computer name</label>
+      <input
+        id="mc-name"
+        value=${name}
+        onInput=${(e) => setName(e.currentTarget.value)}
+        placeholder="e.g. office-pc"
+        required
+      />
+    </div>
+    <div class="pg-actions">
+      <button class="btn primary" disabled=${!!action.busy || !name.trim()}>${action.busy || submit}</button>
+    </div>
+    ${token &&
+    html`<div class="token" role="status">
+      <p>Token for <strong>${token.name}</strong>. It is shown <strong>only once</strong>: copy it now.</p>
+      <code class="secret">${token.token}</code>
+      <p class="hint">
+        On that computer, open Conclave's setup, choose "Extra computer (joins a hub)" and paste this hub's address and
+        the token.
+      </p>
+      ${linkToComputers && html`<a href="computers">Check the connection in Computers</a>`}
+    </div>`}
+    <${ActionStatus} action=${action} />
+  </form>`;
+}
+
+export function ComputersStep() {
+  const [members, setMembers] = useState([]);
+  const action = usePageAction();
+  const load = () =>
+    action.run('Loading…', async () => {
+      const r = await actionRequest('api/hub/members', undefined, 'Reload the page to try again.');
+      setMembers(r.json.data);
+    });
+  useEffect(() => void load(), []);
+  return html`<p class="lead">
+      This computer is the hub. Optional: let other computers join it and run agent work. You can do this later too.
     </p>
+    <${ActionStatus} action=${action} />
     ${members.length > 0 &&
-    html`<ul class="list">
+    html`<ul class="list grid2">
       ${members.map(
         (m) =>
-          html`<li key=${m.id} class="row"><span class="name">${m.name}</span><span class="meta">${m.id}</span></li>`
+          html`<li key=${m.id} class="panel"><span class="name">${m.name}</span><span class="meta">${m.id}</span></li>`
       )}
     </ul>`}
-    <form class="panel" onSubmit=${addComputer}>
-      <h3>Add a member computer</h3>
-      <div class="field">
-        <label for="mc-name">Computer name</label>
-        <input
-          id="mc-name"
-          value=${name}
-          onInput=${(e) => setName(e.currentTarget.value)}
-          placeholder="e.g. office-pc"
-          required
-        />
-      </div>
-      <button class="btn">Create its token</button>
-      ${token &&
-      html`<div class="token" role="status">
-        <p>Token for <strong>${token.name}</strong>. It is shown <strong>only once</strong>: copy it now.</p>
-        <code class="secret">${token.token}</code>
-        <p class="hint">
-          On that computer, open Conclave's setup, choose "Extra computer (joins a hub)" and paste this hub's address
-          and the token.
-        </p>
-      </div>`}
-    </form>
-    <${Msg} err=${msg.err} ok=${msg.ok} />`;
+    <${AddComputer} onDone=${load} title="Add a member computer" submit="Create its token" linkToComputers=${true} />`;
 }
 
 // ---------------------------------------------------------------- step 4: first agents
@@ -853,8 +914,7 @@ export function ProfileStep({ me, onSaved, saveLabel = 'Save profile' }) {
   });
   const [seeds, setSeeds] = useState(randomSeeds(me.username));
   const [about, setAbout] = useState('');
-  const [msg, setMsg] = useState({});
-  const [busy, setBusy] = useState(false);
+  const action = usePageAction();
 
   useEffect(() => {
     api('api/conclave/profile').then((r) => {
@@ -870,111 +930,117 @@ export function ProfileStep({ me, onSaved, saveLabel = 'Save profile' }) {
 
   const langs = LANGUAGES.some(([v]) => v === p.language) ? LANGUAGES : [...LANGUAGES, [p.language, p.language]];
 
-  async function save(e) {
+  function save(e) {
     e.preventDefault();
-    setBusy(true);
-    setMsg({});
-    const r = await api('api/conclave/profile', { method: 'PUT', body: p });
-    if (!r.ok) {
-      setBusy(false);
-      return setMsg({ err: errorText(r, 'Could not save the profile.') });
-    }
-    if (isAdmin) {
-      const entries = about
-        .split(/\n\s*\n/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const u = await api('api/agents/user-profile', { method: 'PUT', body: { entries } });
-      if (!u.ok) {
-        setBusy(false);
-        return setMsg({ err: errorText(u, 'Profile saved, but "About you" was not.') });
+    action.run('Saving…', async () => {
+      const r = await actionRequest(
+        'api/conclave/profile',
+        { method: 'PUT', body: p },
+        'Check your display name and try again.'
+      );
+      if (isAdmin) {
+        const entries = about
+          .split(/\n\s*\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        try {
+          await actionRequest(
+            'api/agents/user-profile',
+            { method: 'PUT', body: { entries } },
+            'Check the About you text and try again.'
+          );
+        } catch (err) {
+          throw new Error(`Display profile saved. ${err.message}`);
+        }
       }
-    }
-    setBusy(false);
-    onSaved(r.json.data.profile);
+      await onSaved(r.json.data.profile);
+      return 'Profile saved. Agents will use these preferences.';
+    });
   }
 
   return html`<form onSubmit=${save} class="stack">
-    <div class="profile-head">
-      <img class="av big" src=${avatarUrl(p.avatar.style, p.avatar.seed)} alt="Your avatar" width="96" height="96" />
-      <div class="field grow">
-        <label for="pf-name">Display name</label>
-        <input
-          id="pf-name"
-          value=${p.displayName}
-          onInput=${(e) => setP({ ...p, displayName: e.currentTarget.value })}
-          maxlength="60"
-          required
-        />
-        <span class="hint">How agents and other people see you.</span>
+    <section class="panel">
+      <div class="profile-head">
+        <img class="av big" src=${avatarUrl(p.avatar.style, p.avatar.seed)} alt="Your avatar" width="96" height="96" />
+        <div class="field grow">
+          <label for="pf-name">Display name</label>
+          <input
+            id="pf-name"
+            value=${p.displayName}
+            onInput=${(e) => setP({ ...p, displayName: e.currentTarget.value })}
+            maxlength="60"
+            required
+          />
+          <span class="hint">How agents and other people see you.</span>
+        </div>
       </div>
-    </div>
 
-    <fieldset class="bare">
-      <legend>Avatar style</legend>
-      <div class="pick-grid" role="radiogroup" aria-label="Avatar style">
-        ${AVATAR_STYLES.map(
-          (s) =>
-            html`<button
-              type="button"
-              role="radio"
-              aria-checked=${p.avatar.style === s}
-              class=${'pick' + (p.avatar.style === s ? ' on' : '')}
-              onClick=${() => setP({ ...p, avatar: { ...p.avatar, style: s } })}
-            >
-              <img src=${avatarUrl(s, p.avatar.seed)} alt="" width="56" height="56" /><span
-                >${s.replace('-', ' ')}</span
+      <div class="grid2">
+        <div class="field">
+          <label for="pf-lang">Language</label>
+          <select id="pf-lang" value=${p.language} onChange=${(e) => setP({ ...p, language: e.currentTarget.value })}>
+            ${langs.map(([v, l]) => html`<option value=${v}>${l}</option>`)}
+          </select>
+          <span class="hint">Agents answer you in this language.</span>
+        </div>
+        <div class="field">
+          <label for="pf-tz">Time zone</label>
+          ${tzs.length
+            ? html`<select
+                id="pf-tz"
+                value=${p.timezone}
+                onChange=${(e) => setP({ ...p, timezone: e.currentTarget.value })}
               >
-            </button>`
-        )}
+                ${tzs.map((z) => html`<option value=${z}>${z}</option>`)}
+              </select>`
+            : html`<input
+                id="pf-tz"
+                value=${p.timezone}
+                onInput=${(e) => setP({ ...p, timezone: e.currentTarget.value })}
+              />`}
+        </div>
       </div>
-    </fieldset>
-    <fieldset class="bare">
-      <legend>Pick a face</legend>
-      <div class="pick-row" role="radiogroup" aria-label="Face">
-        ${seeds.map(
-          (seed, i) =>
-            html`<button
-              type="button"
-              role="radio"
-              aria-checked=${p.avatar.seed === seed}
-              aria-label=${'Face ' + (i + 1)}
-              class=${'pick' + (p.avatar.seed === seed ? ' on' : '')}
-              onClick=${() => setP({ ...p, avatar: { ...p.avatar, seed } })}
-            >
-              <img src=${avatarUrl(p.avatar.style, seed)} alt="" width="56" height="56" />
-            </button>`
-        )}
-        <button type="button" class="btn" onClick=${() => setSeeds(randomSeeds(p.avatar.seed))}>More faces</button>
-      </div>
-    </fieldset>
-
-    <div class="grid2">
-      <div class="field">
-        <label for="pf-lang">Language</label>
-        <select id="pf-lang" value=${p.language} onChange=${(e) => setP({ ...p, language: e.currentTarget.value })}>
-          ${langs.map(([v, l]) => html`<option value=${v}>${l}</option>`)}
-        </select>
-        <span class="hint">Agents answer you in this language.</span>
-      </div>
-      <div class="field">
-        <label for="pf-tz">Time zone</label>
-        ${tzs.length
-          ? html`<select
-              id="pf-tz"
-              value=${p.timezone}
-              onChange=${(e) => setP({ ...p, timezone: e.currentTarget.value })}
-            >
-              ${tzs.map((z) => html`<option value=${z}>${z}</option>`)}
-            </select>`
-          : html`<input
-              id="pf-tz"
-              value=${p.timezone}
-              onInput=${(e) => setP({ ...p, timezone: e.currentTarget.value })}
-            />`}
-      </div>
-    </div>
-
+    </section>
+    <section class="panel">
+      <fieldset class="bare">
+        <legend>Avatar style</legend>
+        <div class="pick-grid" role="radiogroup" aria-label="Avatar style">
+          ${AVATAR_STYLES.map(
+            (s) =>
+              html`<button
+                type="button"
+                role="radio"
+                aria-checked=${p.avatar.style === s}
+                class=${'pick' + (p.avatar.style === s ? ' on' : '')}
+                onClick=${() => setP({ ...p, avatar: { ...p.avatar, style: s } })}
+              >
+                <img src=${avatarUrl(s, p.avatar.seed)} alt="" width="56" height="56" /><span
+                  >${s.replace('-', ' ')}</span
+                >
+              </button>`
+          )}
+        </div>
+      </fieldset>
+      <fieldset class="bare">
+        <legend>Pick a face</legend>
+        <div class="pick-row" role="radiogroup" aria-label="Face">
+          ${seeds.map(
+            (seed, i) =>
+              html`<button
+                type="button"
+                role="radio"
+                aria-checked=${p.avatar.seed === seed}
+                aria-label=${'Face ' + (i + 1)}
+                class=${'pick' + (p.avatar.seed === seed ? ' on' : '')}
+                onClick=${() => setP({ ...p, avatar: { ...p.avatar, seed } })}
+              >
+                <img src=${avatarUrl(p.avatar.style, seed)} alt="" width="56" height="56" />
+              </button>`
+          )}
+          <button type="button" class="btn" onClick=${() => setSeeds(randomSeeds(p.avatar.seed))}>More faces</button>
+        </div>
+      </fieldset>
+    </section>
     ${isAdmin &&
     html`<div class="field">
       <label for="pf-about">About you, and how agents should work with you</label>
@@ -993,8 +1059,10 @@ export function ProfileStep({ me, onSaved, saveLabel = 'Save profile' }) {
       >
     </div>`}
 
-    <${Msg} err=${msg.err} ok=${msg.ok} />
-    <button class="btn primary" disabled=${busy}>${busy ? 'Saving…' : saveLabel}</button>
+    <${ActionStatus} action=${action} />
+    <div class="pg-actions">
+      <button class="btn primary" disabled=${!!action.busy}>${action.busy || saveLabel}</button>
+    </div>
   </form>`;
 }
 
@@ -1018,9 +1086,14 @@ export function Wizard({ me, onDone }) {
   async function next() {
     if (nextRun.current) {
       setMoving(true);
-      const ok = await nextRun.current();
-      setMoving(false);
-      if (!ok) return;
+      try {
+        if (!(await nextRun.current())) return;
+      } catch {
+        setErr('Could not finish this step. Check the connection to Conclave and try again.');
+        return;
+      } finally {
+        setMoving(false);
+      }
     }
     go(i + 1);
   }
@@ -1042,8 +1115,11 @@ export function Wizard({ me, onDone }) {
     window.scrollTo(0, 0);
   };
   async function finish(profile) {
-    const r = await api('api/conclave/setup-done', { method: 'POST', body: {} });
-    if (!r.ok) return setErr(errorText(r, 'Could not finish setup.'));
+    await actionRequest(
+      'api/conclave/setup-done',
+      { method: 'POST', body: {} },
+      'Select Save and finish setup to try again.'
+    );
     localStorage.removeItem(STEP_KEY);
     localStorage.removeItem(ROLE_KEY);
     onDone(profile);
@@ -1054,7 +1130,7 @@ export function Wizard({ me, onDone }) {
   const body = {
     role: html`<${RoleStep} role=${role} setRole=${setRole} member=${member} onJoined=${loadMember} />`,
     agents: html`<${AgentsStep} />`,
-    models: html`<${ModelsStep} />`,
+    models: html`<${ModelsStep} inWizard=${true} />`,
     computers: html`<${ComputersStep} />`,
     team: html`<${TeamStep} onNext=${onNext} />`,
     profile: html`<${ProfileStep} me=${me} onSaved=${finish} saveLabel="Save and finish setup" />`,
@@ -1070,7 +1146,7 @@ export function Wizard({ me, onDone }) {
               class=${n === i ? 'now' : n < i ? 'done' : ''}
               aria-current=${n === i ? 'step' : undefined}
             >
-              <button type="button" disabled=${blocked && n > i} onClick=${() => go(n)}>
+              <button type="button" disabled=${moving || (blocked && n > i)} onClick=${() => go(n)}>
                 <span class="num">${n < i ? '✓' : n + 1}</span><span class="label">${t}</span>
               </button>
             </li>`
@@ -1082,11 +1158,11 @@ export function Wizard({ me, onDone }) {
       ${body}
       <${Msg} err=${err} />
       <div class="wz-foot">
-        ${i > 0 && html`<button type="button" class="btn" onClick=${() => go(i - 1)}>Back</button>`}
+        ${i > 0 && html`<button type="button" class="btn" disabled=${moving} onClick=${() => go(i - 1)}>Back</button>`}
         <span class="spacer"></span>
         ${i < steps.length - 1 &&
         nextLabel &&
-        html`<button type="button" class="btn ghost" onClick=${() => go(i + 1)}>Skip</button>`}
+        html`<button type="button" class="btn ghost" disabled=${moving} onClick=${() => go(i + 1)}>Skip</button>`}
         ${i < steps.length - 1 &&
         html`<button type="button" class="btn primary" disabled=${blocked || moving} onClick=${next}>
           ${moving ? 'Working…' : nextLabel || 'Next'}

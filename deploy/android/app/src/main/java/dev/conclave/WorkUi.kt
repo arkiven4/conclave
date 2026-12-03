@@ -15,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -84,7 +86,7 @@ internal class WorkActions {
 }
 
 @Composable
-internal fun WithWorkActions(nav: Nav, body: @Composable (WorkActions, (suspend () -> Unit) -> Unit) -> Unit) {
+internal fun WithWorkActions(nav: Nav, showFeedback: Boolean = true, body: @Composable (WorkActions, (suspend () -> Unit) -> Unit) -> Unit) {
     val scope = rememberCoroutineScope()
     val state = remember { WorkActions() }
     body(state) { action ->
@@ -98,8 +100,17 @@ internal fun WithWorkActions(nav: Nav, body: @Composable (WorkActions, (suspend 
             }
         }
     }
-    state.error?.let { ErrorBanner(it) }
-    state.status?.let { Meta(it) }
+    if (showFeedback) WorkFeedback(state)
+}
+
+@Composable
+internal fun WorkFeedback(state: WorkActions) {
+    state.error?.let { message ->
+        Box(Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) { ErrorBanner(message) }
+    }
+    state.status?.let { message ->
+        Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { Meta(message) }
+    }
 }
 
 @Composable internal fun Head(text: String) { Text(text, style = MaterialTheme.typography.headlineMedium) }
@@ -185,12 +196,12 @@ internal fun WorkTabs(
 }
 
 @Composable
-internal fun WorkNav(title: String, action: String, add: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun WorkNav(title: String, action: String?, add: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.width(280.dp).fillMaxHeight().background(Web.side).padding(top = 16.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleLarge)
-            WorkButton(action, primary = true, click = add)
+            if (action != null) WorkButton(action, primary = true, click = add)
         }
         content()
     }

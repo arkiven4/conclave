@@ -19,6 +19,7 @@
  *
  * Every guard is in src/agents/delegation.ts. Admin only in multi-user mode (agentGate).
  */
+import { promises as fs } from 'node:fs';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { AgentStoreError, getAgent, listAgents } from '../../agents/agent-store.js';
@@ -39,7 +40,10 @@ import {
   listWorkspaces,
   orgForCase,
   updateWorkspace,
+  updateWorkspaceLogo,
+  WORKSPACE_ID_PATTERN,
 } from '../../agents/workspace-store.js';
+import { imageLogoType, WorkspaceLogoHashSchema, workspaceLogoPath } from '../../agents/workspace-logo.js';
 import { applyTaskEvent, getTask, listTasks, type Task } from '../../agents/task-store.js';
 import { readQuota, writeQuota, type UsageMonitor } from '../../agents/usage-monitor.js';
 import { agentErrorReply, agentGate } from './agent-routes.js';
@@ -183,6 +187,51 @@ export function registerAgentOrgRoutes(app: FastifyInstance, deps: DelegationDep
     try {
       humanOnly(req, 'edits workspaces');
       return { success: true, data: await updateWorkspace(req.params.id, req.body ?? {}) };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+  const workspaceId = z.string().regex(WORKSPACE_ID_PATTERN);
+  const imageParams = z.object({ id: workspaceId, hash: WorkspaceLogoHashSchema });
+  app.get('/api/workspaces/:id/logo/:hash', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      humanOnly(req, 'reads workspace logos');
+      const { id, hash } = imageParams.parse(req.params);
+      const ws = await getWorkspace(id);
+      if (ws?.logo.kind === 'image' && ws.logo.hash === hash) {
+        const bytes = await fs.readFile(workspaceLogoPath(id, hash)).catch((err: NodeJS.ErrnoException) => {
+          if (err.code !== 'ENOENT') throw err;
+          return undefined;
+        });
+        const contentType = bytes && imageLogoType(bytes);
+        if (contentType) {
+          return reply
+            .type(contentType)
+            .header('X-Content-Type-Options', 'nosniff')
+            .header('Cache-Control', 'private, no-store')
+            .send(bytes);
+        }
+      }
+      throw new AgentStoreError('Workspace logo not found', 'not_found');
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+  app.put<WsP>('/api/workspaces/:id/logo', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      humanOnly(req, 'edits workspaces');
+      return { success: true, data: await updateWorkspaceLogo(workspaceId.parse(req.params.id), req.body) };
+    } catch (err) {
+      return agentErrorReply(reply, err);
+    }
+  });
+  app.delete<WsP>('/api/workspaces/:id/logo', async (req, reply) => {
+    if (!agentGate(req, reply)) return;
+    try {
+      humanOnly(req, 'edits workspaces');
+      return { success: true, data: await updateWorkspaceLogo(workspaceId.parse(req.params.id), { kind: 'initials' }) };
     } catch (err) {
       return agentErrorReply(reply, err);
     }

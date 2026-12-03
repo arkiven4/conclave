@@ -5,9 +5,9 @@ import org.json.JSONObject
 
 /** Conclave's data, as the web UI reads it (the src/agents stores). Unknown fields are ignored. */
 
-data class Agent(val id: String, val name: String, val role: String, val cli: String, val sources: List<Pair<String, String>> = emptyList(), val avatar: String = "", val background: String? = null, val host: String? = null)
+data class Agent(val id: String, val name: String, val role: String, val cli: String, val sources: List<Pair<String, String>> = emptyList(), val avatar: String = "", val background: String? = null, val host: String? = null, val chain: List<Triple<String, String, String>> = emptyList())
 
-data class Workspace(val id: String, val name: String, val lead: String?, val agents: List<String>, val freeMode: Boolean, val host: String = "local", val caseName: String = "")
+data class Workspace(val id: String, val name: String, val lead: String?, val agents: List<String>, val freeMode: Boolean, val host: String = "local", val caseName: String = "", val sensitive: Boolean = false, val noFreeCloudTiers: Boolean = false, val logo: WorkspaceLogo = WorkspaceLogo.Initials)
 
 /** A channel or a DM (`dm-<agentId>`). */
 data class Channel(val id: String, val label: String, val topic: String, val agentId: String?, val archived: Boolean = false, val avatar: String = "")
@@ -86,13 +86,25 @@ internal fun JSONObject.str(k: String): String? = if (isNull(k)) null else optSt
 
 object Parse {
     fun agents(json: String) = JSONArray(json).objects {
+        val cliChain = it.optJSONArray("cliChain")
+        val chain = cliChain.objects { cli ->
+            Triple(cli.optString("cli"), cli.optString("endpoint"), cli.optString("model"))
+        }.ifEmpty {
+            listOf(Triple(it.optString("preferredCli"), "", it.optString("preferredModel")))
+        }
         Agent(it.getString("id"), it.optString("name", it.getString("id")), it.optString("role"), it.optString("preferredCli"),
-            it.optJSONArray("cliChain").objects { cli -> cli.optString("cli") to cli.optString("endpoint", cli.optString("cli")) }
-                .ifEmpty { listOf(it.optString("preferredCli") to it.optString("preferredCli")) }, it.optString("avatar"), it.str("background"), it.str("host"))
+            cliChain.objects { cli -> cli.optString("cli") to cli.optString("endpoint", cli.optString("cli")) }
+                .ifEmpty { listOf(it.optString("preferredCli") to it.optString("preferredCli")) },
+            it.optString("avatar"), it.str("background"), it.str("host"), chain)
     }
 
-    fun workspace(o: JSONObject) =
-        Workspace(o.getString("id"), o.optString("name"), o.str("lead"), o.optJSONArray("agents").strings(), o.optBoolean("freeMode"), o.optString("host", "local"), o.optString("caseName"))
+    fun workspace(o: JSONObject): Workspace {
+        val logo = o.optJSONObject("logo")
+        return Workspace(o.getString("id"), o.optString("name"), o.str("lead"), o.optJSONArray("agents").strings(),
+            o.optBoolean("freeMode"), o.optString("host", "local"), o.optString("caseName"), o.optBoolean("sensitive"),
+            o.optBoolean("noFreeCloudTiers"),
+            parseWorkspaceLogo(logo?.str("kind"), logo?.str("icon"), logo?.str("color"), logo?.str("hash")))
+    }
 
     fun workspaces(json: String) = JSONArray(json).objects(::workspace)
 

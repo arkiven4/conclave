@@ -30,16 +30,14 @@ internal fun SupportScreen(api: Api, nav: Nav, focused: Boolean) {
     BoxWithConstraints(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
         val terminalHeight = (maxHeight - 208.dp).coerceAtLeast(260.dp)
         WorkColumn(Modifier.widthIn(max = 1100.dp).fillMaxSize()) {
-            Head("Support")
-            Text("A Claude Code session that changes Conclave itself, in a separate copy. Nothing goes live until you click Apply, and Undo takes it back.",
-                style = MaterialTheme.typography.bodyLarge, color = Web.muted)
+            WorkPageHeading("Support", "A Claude Code session that changes Conclave itself, in a separate copy. Nothing goes live until you click Apply, and Undo takes it back.")
             WorkResult(data) { value ->
                 val tickets = value.rows("tickets")
                 val open = tickets.firstOrNull { it.optString("state") in supportOpen }
                 val earlier = tickets.filter { it !== open }
                 if (!value.optBoolean("available")) ErrorBanner(value.optString("reason"))
                 else if (open != null) key(open.id()) {
-                    SupportTicket(api, nav, open, terminalHeight, data::reload)
+                    SupportTicket(api, nav, open, terminalHeight, data::reload, focused)
                 } else WorkBox {
                     WorkField("What do you need?", request, lines = 3,
                         hint = "e.g. The End button in a meeting does nothing on my tablet") { request = it.take(8000) }
@@ -48,7 +46,7 @@ internal fun SupportScreen(api: Api, nav: Nav, focused: Boolean) {
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("Opens a Claude Code terminal here; keep talking to it there.", Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodySmall, color = Web.muted)
-                            WorkButton("Start Support", primary = true, enabled = request.isNotBlank() && !state.busy) {
+                            WorkButton(if (state.busy) "Starting…" else "Start Support", primary = true, enabled = request.isNotBlank() && !state.busy) {
                                 run {
                                     api.post("api/support", json("text" to request))
                                     request = ""
@@ -74,20 +72,27 @@ internal fun SupportScreen(api: Api, nav: Nav, focused: Boolean) {
 
 @Composable
 private fun SupportTicket(api: Api, nav: Nav, ticket: JSONObject, terminalHeight: androidx.compose.ui.unit.Dp?,
-                          reload: () -> Unit) {
+                          reload: () -> Unit, focused: Boolean = false) {
     val state = ticket.optString("state")
     val path = "api/support/${enc(ticket.id())}"
-    val request = ticket.optString("request").substringBefore('\n')
+    val request = ticket.optString("request").let { if (terminalHeight == null) it.substringBefore('\n') else it }
     var confirm by remember { mutableStateOf<String?>(null) }
+    var pending by remember { mutableStateOf("") }
     WithWorkActions(nav) { action, run ->
-        fun act(name: String) = run {
-            api.post("$path/$name")
-            reload()
+        fun act(name: String) {
+            pending = when (name) {
+                "check" -> "Running the checks…"
+                "apply" -> "Applying…"
+                "undo" -> "Undoing…"
+                else -> "Discarding…"
+            }
+            run { api.post("$path/$name"); reload() }
         }
+        if (action.busy) Meta(pending)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(request, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(request, maxLines = if (terminalHeight == null) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis,
                     style = if (terminalHeight == null) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelLarge)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val color = when (state) {
@@ -140,11 +145,21 @@ private fun SupportTicket(api: Api, nav: Nav, ticket: JSONObject, terminalHeight
         val id = ticket.str("sessionId")
         if (id == null) Meta("Starting Claude Code…")
         else {
-            Box(Modifier.fillMaxWidth().height(terminalHeight)) {
-                TerminalScreen(api, SessionInfo(id, "Support: Claude Code terminal", "", "", false, ""),
-                    null, nav::signedOut, showHeader = false)
+            val availability = workData(nav, api, id, poll = if (focused) 3000L else 0L) {
+                api.get("api/sessions/${enc(id)}")
+                true
             }
-            Meta("Type here to talk to Claude. When it is done, press Run checks, then Apply.")
+            when {
+                availability.error != null -> Meta("Session unavailable. If the work is complete, run checks. To start over, discard this request.")
+                availability.value == null -> Meta("Checking session…")
+                else -> {
+                    Box(Modifier.fillMaxWidth().height(terminalHeight)) {
+                        TerminalScreen(api, SessionInfo(id, "Support: Claude Code terminal", "", "", false, ""),
+                            null, nav::signedOut, showHeader = false)
+                    }
+                    Meta("Type here to talk to Claude. When it is done, press Run checks, then Apply.")
+                }
+            }
         }
     }
 }

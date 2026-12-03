@@ -14,6 +14,7 @@ import { NAV } from './pages.js';
 import { subscribe } from './events.js';
 import { BASE, link, navigate } from './router.js';
 import { WorkspacePage, agentAvatar, noteOpened } from './workspaces.js';
+import { WorkspaceLogo } from './workspace-logo.js';
 import { AgentPanel } from './agent-panel.js';
 import { NewMeeting } from './meeting.js';
 import {
@@ -2112,11 +2113,6 @@ function PinBar({ pins, onJump, onList }) {
   </div>`;
 }
 
-const initials = (name) => {
-  const w = (name || '?').trim();
-  return w.charAt(0).toUpperCase() + (w.charAt(1) || '').toLowerCase();
-};
-
 /** The 44px global header every signed-in page shares: brand, an optional centre (the search), help and you. */
 /** Phones hide the workspace bar; this menu carries its global entries instead. */
 function PhoneNav() {
@@ -2398,7 +2394,11 @@ export function TeamBar({ id, path = '' }) {
       });
     });
     const offRead = subscribe('chat:read', counts);
+    const updateLogo = ({ detail }) =>
+      setList((current) => current?.map((ws) => (ws.id === detail.id ? { ...ws, logo: detail.logo } : ws)) ?? current);
+    window.addEventListener('conclave:workspace-logo', updateLogo);
     return () => {
+      window.removeEventListener('conclave:workspace-logo', updateLogo);
       live = false;
       clearTimeout(timer);
       off();
@@ -2472,7 +2472,7 @@ export function TeamBar({ id, path = '' }) {
             aria-current=${w.id === id ? 'page' : undefined}
             aria-label=${w.name + (n ? `, ${n} mentions` : unread ? ', unread messages' : '')}
             title=${w.name}
-            >${initials(w.name)}${n > 0
+            ><${WorkspaceLogo} ws=${w} variant="rail" />${n > 0
               ? html`<span class="team-count" aria-hidden="true">${n > 99 ? '99+' : n}</span>`
               : unread && html`<span class="team-dot" aria-hidden="true"></span>`}</a
           >
@@ -3855,6 +3855,7 @@ export function ChatPage({ id, channel, me, shell, view }) {
               onClick=${link(`/w/${enc(id)}/settings`)}
               title="Workspace settings"
             >
+              <${WorkspaceLogo} ws=${ws} variant="side" />
               <strong>${ws.name}</strong><span class="side-ws-caret" aria-hidden="true">⌄</span>
             </a>
             <span class="side-head-btns">
@@ -4064,7 +4065,13 @@ export function ChatPage({ id, channel, me, shell, view }) {
         />
 
         ${view === 'settings'
-          ? html`<div class="chat-main ws-settings-main"><${WorkspacePage} id=${id} /></div>`
+          ? html`<div class="chat-main ws-settings-main">
+              <${WorkspacePage}
+                key=${id}
+                id=${id}
+                onLogoChange=${(logo) => setWs((current) => (current?.id === id ? { ...current, logo } : current))}
+              />
+            </div>`
           : html`<main class="chat-main" aria-labelledby="ch-title">
               <header class="chat-head">
                 <button class="btn menu-btn" aria-expanded=${menu} onClick=${() => setMenu(!menu)}>Channels</button>

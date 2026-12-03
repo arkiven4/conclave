@@ -42,6 +42,7 @@ payload return `{ "success": true, "data": {} }`.
 `ApiResponse<T>` in `src/types/api.ts` is the canonical type.
 
 > Non-JSON endpoints are exempt from the envelope: `GET /api/sessions/:id/file-raw`,
+> successful `GET /api/workspaces/:id/logo/:hash`,
 > `GET /api/sessions/:id/tail-file` (SSE), `GET /api/download`,
 > `GET /api/screenshots/:name`, `GET /q/:code` (QR redirect),
 > `GET /html-view/:cap/*` (a [rendered HTML file](#rendered-html-files) and its
@@ -242,6 +243,30 @@ error envelope. A full server returns `429 RATE_LIMITED` with `Retry-After: 1`.
   The server needs Playwright and its Chromium browser installed to stream frames.
   Chromium starts on the first authorized connection and closes after 60 seconds
   without viewers. A failed launch can be retried after 60 seconds.
+
+## Workspace logos
+
+Workspace responses carry a `logo` with one of these shapes.
+
+- `{ "kind": "initials" }` is the default for new and existing workspaces.
+- `{ "kind": "icon", "icon": "flask", "color": "teal" }` selects a built-in icon. Icon IDs are
+  `code`, `flask`, `gamepad`, `rocket`, `chart`, `book`, `brain`, `leaf`, `globe`, `camera`, `music`,
+  `bag`, `wrench`, `paw` and `star`. Colors are `teal`, `blue`, `green`, `red`, `amber` and `slate`.
+- `{ "kind": "image", "hash": "<sha256>" }` references the current uploaded image.
+
+These routes use the workspace settings access rules. A human can use them, with administrator access
+required in multi-user mode. An image hash only resolves on the workspace that currently references it.
+
+| Endpoint | Request and response |
+| --- | --- |
+| `PUT /api/v1/workspaces/:id/logo` | Send an initials or icon object, or `{ "kind": "image", "data": "<base64>" }`. Returns the updated workspace in the usual envelope. |
+| `DELETE /api/v1/workspaces/:id/logo` | Resets the logo to initials and returns the updated workspace in the usual envelope. |
+| `GET /api/v1/workspaces/:id/logo/:hash` | Returns the image bytes with the detected image content type and `X-Content-Type-Options: nosniff`. A missing workspace or image, or a hash that no longer matches, returns an enveloped `404`. |
+
+`POST /api/v1/workspaces` accepts the same input as an optional `logo` field. Upload data must be a
+PNG, JPEG or WebP image of at most 512 KiB before base64 encoding. The server checks the image signature
+and rejects invalid or oversized input with `400 INVALID_INPUT`. The web and Android clients resize
+uploads to 128 × 128 before sending them. Uploaded bytes live in the Conclave data directory.
 
 ## Agent characters
 

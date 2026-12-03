@@ -10,6 +10,7 @@ class WorkPagesTest {
         assertEquals("Queued", taskColumn("queued"))
         assertEquals("Running", taskColumn("running"))
         assertEquals("Needs you", taskColumn("failed"))
+        assertEquals("Needs you", taskColumn("review"))
         assertEquals("Done", taskColumn("done"))
         assertEquals("Done", taskColumn("cancelled"))
         assertNull(taskColumn("unknown"))

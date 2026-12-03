@@ -124,13 +124,14 @@ internal fun ConclaveTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun Page(title: String, content: @Composable () -> Unit) {
+internal fun Page(title: String, lead: String = "", action: @Composable (() -> Unit)? = null, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
             Modifier.widthIn(max = 880.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.headlineLarge)
+            if (action == null && lead.isEmpty()) Text(title, style = MaterialTheme.typography.headlineLarge)
+            else WorkPageHeading(title, lead) { action?.invoke() }
             content()
         }
     }

@@ -21,11 +21,17 @@ internal fun UsagePage(api: Api, nav: Nav, live: Live) {
         }
     }
     WorkPage {
-        Head("Usage")
-        Meta("Plan limits per coding agent, tokens per agent. When one drops below its floor, new work moves to the next in the agent's chain.")
         WithWorkActions(nav) { state, run ->
-            WorkButton("Read again", enabled = !state.busy) {
-                run { api.post("api/agents/usage/refresh"); usage.reload(); tokens.reload() }
+            WorkPageHeading("Usage", "Plan limits per coding agent, tokens per agent. When one drops below its floor, new work moves to the next in the agent's chain.") {
+                WorkButton(if (state.busy) "Reading…" else "Read again", enabled = !state.busy) {
+                    run {
+                        api.post("api/agents/usage/refresh")
+                        usage.value = api.get("api/agents/usage").rows()
+                        usage.error = null
+                        tokens.reload()
+                        state.status = "Plan limits refreshed."
+                    }
+                }
             }
         }
         Section("Plan limits")
@@ -109,8 +115,9 @@ private fun QuotaFloors(api: Api, nav: Nav, usage: List<JSONObject>) {
             WithWorkActions(nav) { state, run ->
                 fun put(body: JSONObject) = run {
                     quota.value = JSONObject(api.put(base, body))
-                    state.status = "Saved."
+                    state.status = "Saved. New work uses the updated quota rules."
                 }
+                if (state.busy) Meta("Saving…")
                 FloorField("Every source", floor, "", false, !state.busy) { put(json("minRemainingPct" to it)) }
                 usage.forEach { u ->
                     val source = u.optString("source")
@@ -162,9 +169,10 @@ internal fun ComputersPage(api: Api, nav: Nav, workspaces: List<Workspace>, admi
     val sessions = workData(nav, api) { api.sessions() }
     var adding by remember { mutableStateOf(false) }
     WorkPage {
-        Head("Computers")
-        Meta("This computer is the hub. Other computers join as members and host their own workspaces.")
-        if (admin) WorkButton("Add a computer", true) { adding = !adding }
+        WorkPageHeading("Computers", "This computer is the hub. Other computers join as members and host their own workspaces.") {
+            if (admin) WorkButton("Add a computer", true) { adding = !adding }
+        }
+        Meta("A member keeps working when the hub is offline; its sessions rejoin the hub when it comes back. Members connect only over Tailscale or your local network.")
         member.value?.takeIf { it.optBoolean("configured") }?.let {
             Meta("This computer works for a hub: ${it.optJSONObject("status")?.optString("state") ?: "unknown"}.")
         }
@@ -199,7 +207,6 @@ internal fun ComputersPage(api: Api, nav: Nav, workspaces: List<Workspace>, admi
                 computers.forEach { m -> key(m.id()) { MemberComputer(api, nav, m, workspaces, admin, members::reload) } }
             }
         }
-        Meta("A member keeps working when the hub is offline; its sessions rejoin the hub when it comes back. Members connect only over Tailscale or your local network.")
     }
 }
 
@@ -208,14 +215,14 @@ private fun computerWorkspaces(workspaces: List<Workspace>, host: String) =
 
 @Composable
 internal fun AddComputer(api: Api, nav: Nav, refresh: () -> Unit, title: String = "Add a computer",
-                         submit: String = "Create its join token") {
+                         submit: String = "Create its join token", linkToComputers: Boolean = false) {
     var name by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<JSONObject?>(null) }
     WorkBox {
         Section(title)
         WorkField("Computer name", name, hint = "e.g. office-pc") { name = it }
         WithWorkActions(nav) { state, run ->
-            WorkButton(submit, true, name.isNotBlank() && !state.busy) {
+            WorkButton(if (state.busy) "Creating token…" else submit, true, name.isNotBlank() && !state.busy) {
                 run {
                     result = JSONObject(api.post("api/hub/members", json("name" to name.trim())))
                     name = ""
@@ -227,6 +234,9 @@ internal fun AddComputer(api: Api, nav: Nav, refresh: () -> Unit, title: String 
             Text("Token for ${it.optString("name")}. It is shown only once: copy it now.")
             SelectionContainer { Text(it.optString("token")) }
             Meta("On that computer, open Conclave's setup, choose \"Extra computer (joins a hub)\" and paste this hub's address and the token.")
+            if (linkToComputers) WorkButton("Check the connection in Computers") {
+                nav.push(Screen.Global(Destination.Computers))
+            }
         }
     }
 }

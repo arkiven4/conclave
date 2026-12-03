@@ -132,10 +132,7 @@ private fun App(api: Api, focused: Boolean, destination: ChatDestination?, consu
                             ProfileForm(api, nav, account, "Save and continue") { profileChanged(it) }
                         }
                         else -> when (val screen = nav.current) {
-                            Screen.Home -> HomeScreen(api, boot?.account?.displayName.orEmpty(), workspaces, loadError, unread, nav) { ws ->
-                                refreshWorkspaces()
-                                nav.push(Screen.Space(ws))
-                            }
+                            Screen.Home -> HomeScreen(api, boot?.account?.displayName.orEmpty(), workspaces, loadError, unread, nav)
                             is Screen.Global -> key(screen.destination) {
                                 when (screen.destination) {
                                     Destination.Activity -> ActivityPage(api, nav, live, workspaces.orEmpty())
@@ -150,9 +147,13 @@ private fun App(api: Api, focused: Boolean, destination: ChatDestination?, consu
                                 }
                             }
                             is Screen.AgentDetail -> AgentsPage(api, nav, workspaces.orEmpty(), screen.id, focused)
-                            is Screen.Space -> key(screen.ws.id) { WorkspaceScreen(api, live, screen, nav, desktop, requireNotNull(boot?.account), refreshWorkspaces) }
-                            is Screen.WorkspaceSettings -> key(screen.ws.id) {
-                                WorkspaceScreen(api, live, Screen.Space(screen.ws, screen.channel), nav, desktop, requireNotNull(boot?.account), refreshWorkspaces, settings = true)
+                            is Screen.Space, is Screen.WorkspaceSettings -> {
+                                val space = if (screen is Screen.WorkspaceSettings) Screen.Space(screen.ws, screen.channel)
+                                    else screen as Screen.Space
+                                key(space.ws.id) {
+                                    WorkspaceScreen(api, live, space, nav, desktop, account, refreshWorkspaces,
+                                        settings = screen is Screen.WorkspaceSettings)
+                                }
                             }
                             is Screen.MeetingRoom -> key(screen.id) { MeetingScreen(api, live, screen.ws, screen.id, nav, focused) }
                             is Screen.NewMeeting -> NewMeetingScreen(api, screen.ws, screen.channel, nav)

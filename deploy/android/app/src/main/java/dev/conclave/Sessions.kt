@@ -52,7 +52,8 @@ internal fun SessionsScreen(api: Api, nav: Nav) {
     val rows = sessions.value.orEmpty()
     val open = if (view == null) rows.firstOrNull() else rows.find { it.id == view }
     Row(Modifier.fillMaxSize()) {
-        WorkNav("Sessions", "New session", { view = "new" }) {
+        val showSidebarActions = rows.isNotEmpty() || view != null
+        WorkNav("Sessions", if (showSidebarActions) "New session" else null, { view = "new" }) {
             sessions.error?.let { Meta(it, Web.sideText) }
             if (sessions.value == null && sessions.error == null) Meta("Loading…", Web.sideText)
             LazyColumn(Modifier.weight(1f)) {
@@ -64,7 +65,7 @@ internal fun SessionsScreen(api: Api, nav: Nav) {
                     }
                 }
             }
-            WorkNavItem("History and resume (past sessions)", "", view == "history", { view = "history" })
+            if (showSidebarActions) WorkNavItem("History and resume (past sessions)", "", view == "history", { view = "history" })
         }
         Box(Modifier.weight(1f).fillMaxHeight()) {
             if (open != null) key(open.id, restart) {
@@ -80,9 +81,14 @@ internal fun SessionsScreen(api: Api, nav: Nav) {
                     "new" -> NewSession(api, nav) { view = it; sessions.reload() }
                     "history" -> SessionHistory(api, nav) { view = it; sessions.reload() }
                     else -> if (sessions.value != null && sessions.error == null) {
-                        Section("No session is running")
-                        Meta("Start a plain session in a folder, or give an agent a goal from Agents. Past conversations are under History and resume.")
-                        WorkButton("New session", true) { view = "new" }
+                        WorkBox {
+                            Section("No session is running")
+                            Meta("Start a plain session in a folder, or give an agent a goal from Agents.")
+                            Actions {
+                                WorkButton("New session", true) { view = "new" }
+                                WorkButton("History and resume (past sessions)") { view = "history" }
+                            }
+                        }
                     }
                 }
             }
@@ -105,7 +111,7 @@ private fun NewSession(api: Api, nav: Nav, opened: (String) -> Unit) {
         }
         WorkResult(clis) { Choice("Coding agent", mode, it) { cli = it } }
         WithWorkActions(nav) { state, run ->
-            WorkButton("Start", true, mode.isNotEmpty() && !state.busy) {
+            WorkButton(if (state.busy) "Starting…" else "Start", true, mode.isNotEmpty() && !state.busy) {
                 run {
                     val body = json("mode" to mode)
                     if (folder.isNotEmpty()) body.put("caseName", folder)

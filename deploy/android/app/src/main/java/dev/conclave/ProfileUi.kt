@@ -82,42 +82,46 @@ internal fun ProfileForm(api: Api, nav: Nav, account: Account, saveLabel: String
         var about by remember { mutableStateOf(oldAbout) }
         var savedAbout by remember { mutableStateOf(oldAbout) }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.border(3.dp, Web.accent, CircleShape).padding(3.dp)
-                .background(Color(0xFFF1F5F9), CircleShape)) {
-                ChatAvatar(api, account.username, name, "agent", "$style:$seed", 96.dp)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                WorkField("Display name", name) { name = it.take(60) }
-                Meta("How agents and other people see you.")
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Avatar style")
-            Actions {
-                avatarStyles.forEach { option ->
-                    val label = option.split('-').joinToString(" ") { it.replaceFirstChar(Char::uppercaseChar) }
-                    FacePick(api, option, seed, label, option == style, showLabel = true) { style = option }
+        WorkBox {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.border(3.dp, Web.accent, CircleShape).padding(3.dp)
+                    .background(Color(0xFFF1F5F9), CircleShape)) {
+                    ChatAvatar(api, account.username, name, "agent", "$style:$seed", 96.dp)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WorkField("Display name", name) { name = it.take(60) }
+                    Meta("How agents and other people see you.")
                 }
             }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Pick a face")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-                itemVerticalAlignment = Alignment.CenterVertically) {
-                seeds.forEachIndexed { index, face ->
-                    FacePick(api, style, face, "Face ${index + 1}", face == seed) { seed = face }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Choice("Language", language, (profileLanguages + (language to language)).distinctBy { it.first },
+                        modifier = Modifier.fillMaxWidth()) { language = it }
+                    Meta("Agents answer you in this language.")
                 }
-                WorkButton("More faces") { seeds = faces(seed) }
+                TimeZoneChoice(zone, zones, Modifier.weight(1f)) { zone = it }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Choice("Language", language, (profileLanguages + (language to language)).distinctBy { it.first },
-                    modifier = Modifier.fillMaxWidth()) { language = it }
-                Meta("Agents answer you in this language.")
+        WorkBox {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Avatar style")
+                Actions {
+                    avatarStyles.forEach { option ->
+                        val label = option.split('-').joinToString(" ") { it.replaceFirstChar(Char::uppercaseChar) }
+                        FacePick(api, option, seed, label, option == style, showLabel = true) { style = option }
+                    }
+                }
             }
-            TimeZoneChoice(zone, zones, Modifier.weight(1f)) { zone = it }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Pick a face")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically) {
+                    seeds.forEachIndexed { index, face ->
+                        FacePick(api, style, face, "Face ${index + 1}", face == seed) { seed = face }
+                    }
+                    WorkButton("More faces") { seeds = faces(seed) }
+                }
+            }
         }
         if (account.admin) {
             WorkField("About you, and how agents should work with you", about, lines = 5,
@@ -137,7 +141,7 @@ internal fun ProfileForm(api: Api, nav: Nav, account: Account, saveLabel: String
                         savedAbout = about
                     }
                     onSaved(result)
-                    state.status = "Saved."
+                    state.status = "Profile saved. Agents will use these preferences."
                 }
             }
         }

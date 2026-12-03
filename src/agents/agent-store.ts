@@ -173,7 +173,7 @@ export function slugifyAgentId(name: string): string {
 // ---------- low-level IO ----------
 
 /** temp + rename, 0600 (memory may hold personal facts). */
-export async function writeFileAtomic(path: string, content: string): Promise<void> {
+export async function writeFileAtomic(path: string, content: string | Uint8Array): Promise<void> {
   await fs.mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
   try {

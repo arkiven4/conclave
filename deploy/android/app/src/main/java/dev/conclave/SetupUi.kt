@@ -17,7 +17,123 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import java.net.URI
 import org.json.JSONObject
+
+internal data class FreeCloudProvider(
+    val id: String,
+    val label: String,
+    val host: String?,
+    val baseUrl: String,
+    val keyLabel: String,
+    val keyHint: String,
+    val freeModelsOnly: Boolean,
+    val mayTrain: Boolean,
+    val tierLabel: String,
+    val intro: String,
+    val needsKey: Boolean = true,
+)
+
+internal val freeCloudProviders = listOf(
+    FreeCloudProvider(
+        id = "openrouter",
+        label = "OpenRouter (free models)",
+        host = "openrouter.ai",
+        baseUrl = "https://openrouter.ai/api",
+        keyLabel = "OpenRouter API key",
+        keyHint = "sk-or-…",
+        freeModelsOnly = true,
+        mayTrain = true,
+        tierLabel = "free tier, prompts may be used for training",
+        intro = "Sent only to openrouter.ai. Only free models are used.",
+    ),
+    FreeCloudProvider(
+        id = "groq",
+        label = "Groq",
+        host = "api.groq.com",
+        baseUrl = "https://api.groq.com/openai/v1",
+        keyLabel = "Groq API key",
+        keyHint = "gsk_…",
+        freeModelsOnly = false,
+        mayTrain = false,
+        tierLabel = "free tier, does not train (ZDR on)",
+        intro = "Sent only to api.groq.com/openai/v1. 8,000 tokens/minute limit — Conclave rotates away on 429.",
+    ),
+    FreeCloudProvider(
+        id = "gemini",
+        label = "Google Gemini",
+        host = "generativelanguage.googleapis.com",
+        baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
+        keyLabel = "Google AI Studio API key",
+        keyHint = "AIza…",
+        freeModelsOnly = false,
+        mayTrain = true,
+        tierLabel = "free tier, prompts may be used for training",
+        intro = "Sent only to generativelanguage.googleapis.com/v1beta/openai. Free tier via Google AI Studio.",
+    ),
+    FreeCloudProvider(
+        id = "nvidia",
+        label = "NVIDIA Build",
+        host = "integrate.api.nvidia.com",
+        baseUrl = "https://integrate.api.nvidia.com/v1",
+        keyLabel = "NVIDIA Build API key",
+        keyHint = "nvapi-…",
+        freeModelsOnly = false,
+        mayTrain = true,
+        tierLabel = "free tier, prompts may be used by NVIDIA",
+        intro = "Sent only to integrate.api.nvidia.com/v1. Trial free tier on build.nvidia.com.",
+    ),
+    FreeCloudProvider(
+        id = "opencode-zen",
+        label = "OpenCode Zen (free models)",
+        host = null,
+        baseUrl = "",
+        keyLabel = "",
+        keyHint = "",
+        freeModelsOnly = true,
+        mayTrain = true,
+        tierLabel = "free tier, prompts may be used for training",
+        intro = "No API key needed. Free OpenCode Zen models (-free) run through the opencode CLI itself.",
+        needsKey = false,
+    ),
+)
+
+internal fun freeProviderForHost(baseUrl: String): FreeCloudProvider? {
+    val host = runCatching { URI(baseUrl).host?.lowercase() }.getOrNull() ?: return null
+    return freeCloudProviders.firstOrNull { it.host == host }
+}
+
+internal fun isFreeCloudEndpoint(endpoint: JSONObject): Boolean =
+    freeProviderForHost(endpoint.optString("baseUrl")) != null
+
+internal fun isFreeCloudBaseUrl(cli: String, baseUrl: String?, model: String): Boolean {
+    if (cli == "opencode" && baseUrl.isNullOrBlank() && model.endsWith("-free")) return true
+    if (baseUrl.isNullOrBlank()) return false
+    val provider = freeProviderForHost(baseUrl) ?: return false
+    return if (provider.freeModelsOnly) model.endsWith(":free") || model == "openrouter/free" else true
+}
+
+internal fun isFreeModelChoice(cli: String, endpoint: String, model: String, endpointsById: Map<String, JSONObject>): Boolean {
+    val baseUrl = if (endpoint.isBlank()) null else endpointsById[endpoint]?.optString("baseUrl")
+    return isFreeCloudBaseUrl(cli, baseUrl, model)
+}
+
+internal fun isFreeTierChain(chain: List<Triple<String, String, String>>, endpointsById: Map<String, JSONObject>): Boolean =
+    chain.isNotEmpty() && chain.all { (cli, endpoint, model) -> isFreeModelChoice(cli, endpoint, model, endpointsById) }
+
+internal fun isFreeTierAgent(agent: Agent, endpointsById: Map<String, JSONObject>): Boolean =
+    isFreeTierChain(agent.chain, endpointsById)
+
+internal fun isFreeTierAgentJson(agent: JSONObject, endpointsById: Map<String, JSONObject>): Boolean {
+    val arr = agent.optJSONArray("cliChain")
+    val chain = if (arr != null && arr.length() > 0) {
+        arr.objects { Triple(it.optString("cli"), it.optString("endpoint"), it.optString("model")) }
+    } else {
+        val cli = agent.optString("preferredCli")
+        if (cli.isBlank()) emptyList() else listOf(Triple(cli, "", agent.optString("preferredModel")))
+    }
+    return isFreeTierChain(chain, endpointsById)
+}
 
 internal fun setupSteps(member: Boolean) = if (member) listOf("This computer", "Coding agents", "Your profile")
     else listOf("This computer", "Coding agents", "Models", "Computers", "First agents", "Your profile")
@@ -94,7 +210,7 @@ internal fun SetupWizard(api: Api, nav: Nav, account: Account, onDone: (JSONObje
                                     })
                                 }
                                 "Coding agents" -> CodingAgentsForm(api, nav, account.admin)
-                                "Models" -> ModelsForm(api, nav)
+                                "Models" -> ModelsForm(api, nav, inWizard = true)
                                 "Computers" -> MemberComputerForm(api, nav)
                                 "First agents" -> FirstAgentsForm(api, nav, team, action.busy)
                                 "Your profile" -> ProfileForm(api, nav, account, "Save and finish setup") { profile ->
@@ -172,8 +288,9 @@ private fun ComputerRole(api: Api, nav: Nav, joining: Boolean, member: JSONObjec
 }
 
 @Composable
-private fun SecretField(label: String, value: String, change: (String) -> Unit) {
-    WebField(value, change, label = label, singleLine = true,
+private fun SecretField(label: String, value: String, hint: String = "", enabled: Boolean = true, change: (String) -> Unit) {
+    WebField(value, change, label = label, singleLine = true, enabled = enabled,
+        placeholder = if (hint.isEmpty()) null else ({ Text(hint) }),
         modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
 }
@@ -188,87 +305,173 @@ internal fun CodingAgentsForm(api: Api, nav: Nav, admin: Boolean) {
         style = MaterialTheme.typography.bodyLarge)
     clis.error?.let { ErrorBanner(it) }
     val list = clis.value
-    if (list == null && clis.error == null) Meta("Checking…")
-    if (!list.isNullOrEmpty()) WorkBox {
-        list.forEachIndexed { i, c ->
-            if (i > 0) HorizontalDivider(color = Web.border)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(c.optString("label"), Modifier.weight(1f))
-                if (c.optBoolean("installed")) {
-                    Meta("Installed", Web.ok)
-                    usage[c.id()]?.let { reading ->
-                        Meta(listOfNotNull(
-                            if (reading.has("remainingPct")) "${reading.optDouble("remainingPct").toInt()}% left" else "No reading",
-                            reading.str("note"),
-                        ).joinToString(" · "))
-                    }
-                } else Meta(listOfNotNull("Not installed", c.str("installCommand")).joinToString(" · "))
+    WithWorkActions(nav) { state, run ->
+        WorkButton(if (state.busy) "Checking…" else "Check again", enabled = !state.busy) {
+            run {
+                clis.value = api.get("api/clis").rows().filter { it.optString("kind") == "agent" }
+                clis.error = null
+                state.status = "Coding agents checked."
             }
         }
     }
-    Meta("Installing is up to you: run the command in a terminal, then come back.")
+    if (list == null && clis.error == null) Meta("Checking…")
+    if (list?.isEmpty() == true) Meta("No coding agents found. Install one on this computer, then check again.")
+    WorkGrid(list.orEmpty()) { c, modifier ->
+        WorkBox(modifier) {
+            Strong(c.optString("label"))
+            if (c.optBoolean("installed")) {
+                Meta("Installed", Web.ok)
+                usage[c.id()]?.let { reading ->
+                    Meta(listOfNotNull(
+                        if (reading.has("remainingPct")) "${reading.optDouble("remainingPct").toInt()}% left" else "No reading",
+                        reading.str("note"),
+                    ).joinToString(" · "))
+                }
+            } else {
+                Meta("Not installed")
+                c.str("installCommand")?.let { PlainExcerpt(it) }
+            }
+        }
+    }
+    Meta("Installing is up to you: run the command in a terminal, then select Check again.")
 }
 
 @Composable
-internal fun ModelsForm(api: Api, nav: Nav) {
+internal fun ModelsForm(api: Api, nav: Nav, inWizard: Boolean = false) {
     val models = workData(nav, api) { api.get("api/model-endpoints").rows() }
-    Text("Optional. Extra models for agents that should not use your paid plans.", style = MaterialTheme.typography.bodyLarge)
+    val zen = workData(nav, api) { JSONObject(api.get("api/model-endpoints/opencode-zen/models")) }
+    Text("Optional. Extra models for agents that should not use your paid plans. Free cloud tiers are worker-only and never run in sensitive workspaces.",
+        style = MaterialTheme.typography.bodyLarge)
     models.error?.let { ErrorBanner(it) }
+    if (models.value == null && models.error == null) Meta("Loading…")
     val list = models.value.orEmpty()
-    if (list.isNotEmpty()) WorkBox {
-        list.forEach { model ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Strong(model.optString("label"))
-                Meta("${model.optJSONArray("models")?.length() ?: 0} models")
-            }
+    WorkGrid(list) { model, modifier ->
+        WorkBox(modifier) {
+            Strong(model.optString("label"))
+            freeProviderForHost(model.optString("baseUrl"))?.let { Meta(it.tierLabel) }
+            val saved = if (model.optBoolean("apiKeySet")) "key saved · " else ""
+            Meta("$saved${model.optJSONArray("models")?.length() ?: 0} models")
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        EndpointForm(api, nav, Modifier.weight(1f), "OpenRouter (free models)",
-            "The key is sent only to openrouter.ai. Only free models are used.", "OpenRouter API key", "", true,
-            models::reload) { key ->
-            json("id" to "openrouter", "label" to "OpenRouter (free models)", "baseUrl" to "https://openrouter.ai/api",
-                "apiKey" to key, "authStyle" to "bearer", "freeModelsOnly" to true)
+    val cardItems: List<FreeCloudProvider?> = freeCloudProviders + null
+    @Composable
+    fun renderCard(provider: FreeCloudProvider?, mod: Modifier) {
+        if (provider == null) {
+            EndpointForm(api, nav, mod, "Local model server",
+                "llama.cpp, llama-swap, Ollama or any OpenAI-compatible server on your network.", "Address",
+                "http://127.0.0.1:8080", "http://127.0.0.1:8080", false, inWizard, models::reload) { address ->
+                json("id" to "local-llama", "label" to "Local model", "baseUrl" to address.trimEnd('/').removeSuffix("/v1"))
+            }
+        } else if (provider.needsKey) {
+            EndpointForm(api, nav, mod, provider.label, "${provider.tierLabel}. ${provider.intro}",
+                provider.keyLabel, "", if (list.any { it.id() == provider.id && it.optBoolean("apiKeySet") })
+                    "Key saved (enter new ${provider.keyHint} to replace)" else provider.keyHint,
+                true, inWizard, models::reload) { key ->
+                json("id" to provider.id, "label" to provider.label, "baseUrl" to provider.baseUrl,
+                    "apiKey" to key, "authStyle" to "bearer", "freeModelsOnly" to provider.freeModelsOnly)
+            }
+        } else {
+            ZenModelsCard(api, nav, mod, provider, zen, inWizard)
         }
-        EndpointForm(api, nav, Modifier.weight(1f), "Local model server",
-            "llama.cpp, llama-swap, Ollama or any OpenAI-compatible server on your network.", "Address",
-            "http://127.0.0.1:8080", false, models::reload) { address ->
-            json("id" to "local-llama", "label" to "Local model", "baseUrl" to address.trimEnd('/').removeSuffix("/v1"))
+    }
+    WorkGrid(cardItems) { provider, modifier -> renderCard(provider, modifier) }
+}
+
+@Composable
+private fun ModelNextStep(nav: Nav, secret: Boolean, inWizard: Boolean) {
+    val tier = if (secret) "Free" else "Local"
+    if (inWizard) Meta("In First agents, choose the $tier tier for a new worker.")
+    else {
+        Meta("Open Agents and choose the $tier tier when creating a worker. OpenCode must be installed on this computer.")
+        WorkButton("Open Agents") { nav.push(Screen.Global(Destination.Agents)) }
+    }
+}
+
+@Composable
+private fun ZenModelsCard(api: Api, nav: Nav, modifier: Modifier, provider: FreeCloudProvider, data: WorkData<JSONObject>, inWizard: Boolean) {
+    WorkBox(modifier) {
+        Section(provider.label)
+        Meta("${provider.tierLabel}. ${provider.intro}")
+        WorkResult(data) { value ->
+            val models = value.optJSONArray("models").strings()
+            when {
+                !value.optBoolean("installed") -> Meta("OpenCode CLI is not installed on this computer.")
+                models.isEmpty() -> Meta("No -free models reported by opencode models opencode.")
+                else -> models.forEach { Meta(it) }
+            }
+        }
+        WithWorkActions(nav) { state, run ->
+            var found by remember { mutableStateOf(false) }
+            WorkButton(if (state.busy) "Checking…" else "Find models", enabled = !state.busy) {
+                found = false
+                run {
+                    val result = JSONObject(api.get("api/model-endpoints/opencode-zen/models"))
+                    val count = result.optJSONArray("models").strings().size
+                    state.status = when {
+                        !result.optBoolean("installed") -> "Install OpenCode CLI on this computer, then try again."
+                        count == 0 -> "No eligible models found. Check which models the provider makes available."
+                        else -> "$count free model${if (count == 1) "" else "s"} found."
+                    }
+                    found = count > 0
+                    data.reload()
+                }
+            }
+            if (found) ModelNextStep(nav, secret = true, inWizard = inWizard)
         }
     }
 }
 
 @Composable
 private fun EndpointForm(api: Api, nav: Nav, modifier: Modifier, title: String, intro: String, label: String,
-                         initial: String, secret: Boolean, reload: () -> Unit, body: (String) -> JSONObject) {
+                         initial: String, hint: String, secret: Boolean, inWizard: Boolean, reload: () -> Unit,
+                         body: (String) -> JSONObject) {
     var value by remember { mutableStateOf(initial) }
+    var checking by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf(false) }
     WorkBox(modifier) {
         Section(title)
         Meta(intro)
-        if (secret) SecretField(label, value) { value = it } else WorkField(label, value) { value = it }
         WithWorkActions(nav) { state, run ->
-            WorkButton(if (state.busy) "Saving…" else "Save and find models", enabled = value.isNotBlank() && !state.busy) {
+            if (secret) SecretField(label, value, hint, enabled = !state.busy) { value = it }
+            else WorkField(label, value, enabled = !state.busy) { value = it }
+            val buttonLabel = when {
+                !state.busy -> "Save and find models"
+                !checking -> "Saving…"
+                secret -> "Checking the key…"
+                else -> "Checking the address…"
+            }
+            WorkButton(buttonLabel, primary = true, enabled = value.isNotBlank() && !state.busy) {
+                found = false
+                checking = false
                 run {
                     val host = body(value.trim())
-                    val saved = try {
-                        api.post("api/model-endpoints", host)
-                        "Saved"
-                    } catch (e: ApiFailure) {
-                        if (e.code != "ALREADY_EXISTS") throw e
-                        "Already saved"
-                    }
+                    val path = "api/model-endpoints/${enc(host.id())}"
+                    val recovery = if (secret) "Check the API key and try again." else "Check the address and try again."
                     try {
-                        val count = JSONObject(api.post("api/model-endpoints/${enc(host.id())}/discover-models"))
-                            .optJSONArray("models")?.length() ?: 0
-                        if (secret) value = ""
-                        state.status = "$saved. $count model${if (count == 1) "" else "s"} found."
+                        try {
+                            api.post("api/model-endpoints", host)
+                        } catch (e: ApiFailure) {
+                            if (e.code != "ALREADY_EXISTS") throw e
+                            api.put(path, host)
+                        }
+                        checking = true
+                        val count = JSONObject(api.post("$path/discover-models")).getJSONArray("models").length()
+                        found = count > 0
+                        if (found && secret) value = ""
+                        state.status = if (found) {
+                            "${if (secret) "Key works" else "Server reachable"}, $count model${if (count == 1) "" else "s"} found."
+                        } else "Saved. No eligible models found. Check which models the provider makes available."
+                    } catch (e: ApiFailure) {
+                        state.error = "${if (checking) "Saved. " else ""}${e.message} $recovery"
+                    } catch (_: java.io.IOException) {
+                        state.error = "${if (checking) "Saved. " else ""}Connection lost. Check your connection to Conclave and try again."
                     } finally {
-                        reload()
+                        if (checking) reload()
                     }
                 }
             }
         }
+        if (found) ModelNextStep(nav, secret, inWizard)
     }
 }
 
@@ -279,13 +482,13 @@ internal fun MemberComputerForm(api: Api, nav: Nav) {
         style = MaterialTheme.typography.bodyLarge)
     members.error?.let { ErrorBanner(it) }
     val list = members.value.orEmpty()
-    if (list.isNotEmpty()) WorkBox {
-        list.forEach { member ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Strong(member.optString("name"))
-                Meta(member.id())
-            }
+    if (members.value == null && members.error == null) Meta("Loading…")
+    WorkGrid(list) { member, modifier ->
+        WorkBox(modifier) {
+            Strong(member.optString("name"))
+            Meta(member.id())
         }
     }
-    AddComputer(api, nav, members::reload, title = "Add a member computer", submit = "Create its token")
+    AddComputer(api, nav, members::reload, title = "Add a member computer", submit = "Create its token",
+        linkToComputers = true)
 }

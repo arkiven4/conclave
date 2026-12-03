@@ -18,7 +18,7 @@ internal fun agentName(agents: List<Agent>, id: String) = if (id == "human") "yo
 internal fun taskColumn(state: String) = when (state) {
     "queued" -> "Queued"
     "running" -> "Running"
-    "failed" -> "Needs you"
+    "failed", "review" -> "Needs you"
     "done", "cancelled" -> "Done"
     else -> null
 }
@@ -41,54 +41,77 @@ internal fun TaskBoard(api: Api, nav: Nav, live: Live, workspaces: List<Workspac
         Head("Task board")
         Meta("Every task in every workspace. Open one to jump to its thread in #tasks.")
         Choice("Workspace", filter, listOf("" to "All workspaces") + workspaces.map { it.caseName to it.name }) { filter = it }
-        WorkResult(tasks) { all ->
-            val list = all.filter { filter.isEmpty() || filter == it.optString("caseName") }.sortedByDescending { it.optLong("updatedAt") }
-            val groups = list.groupBy { taskColumn(it.optString("state")) }
-            val lanes = listOf("Queued", "Running", "Needs you", "Done")
-            val lane: @Composable (String) -> Unit = { name ->
-                val entries = groups[name].orEmpty()
-                Section("$name · ${entries.size}")
-                entries.forEach { t -> key(t.id()) {
-                    TaskCard(api, nav, t, directory.value.orEmpty(), workspaces.find { it.caseName == t.optString("caseName") }, tasks::reload)
-                } }
-            }
-            BoxWithConstraints {
-                if (maxWidth >= 800.dp) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    lanes.forEach { name ->
-                        Column(Modifier.weight(1f).background(Web.surface2, Web.panel).padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)) { lane(name) }
-                    }
-                } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { lanes.forEach { lane(it) } }
+        var active by remember { mutableStateOf<String?>(null) }
+        WithWorkActions(nav, showFeedback = false) { action, run ->
+            WorkResult(tasks) { all ->
+                val list = all.filter { filter.isEmpty() || filter == it.optString("caseName") }.sortedByDescending { it.optLong("updatedAt") }
+                val groups = list.groupBy { taskColumn(it.optString("state")) }
+                val lanes = listOf("Queued", "Running", "Needs you", "Done")
+                val lane: @Composable (String) -> Unit = { name ->
+                    val entries = groups[name].orEmpty()
+                    Section("$name · ${entries.size}")
+                    if (entries.isEmpty()) Meta("No tasks here.")
+                    entries.forEach { t -> key(t.id()) {
+                        TaskCard(api, nav, t, directory.value.orEmpty(), workspaces.find { it.caseName == t.optString("caseName") },
+                            tasks::reload, action, active == t.id()) { work ->
+                            active = t.id()
+                            run(work)
+                        }
+                    } }
+                }
+                BoxWithConstraints {
+                    if (maxWidth >= 800.dp) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        lanes.forEach { name ->
+                            Column(Modifier.weight(1f).background(Web.surface2, Web.panel).padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)) { lane(name) }
+                        }
+                    } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { lanes.forEach { lane(it) } }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun TaskCard(api: Api, nav: Nav, t: JSONObject, agents: List<Agent>, ws: Workspace?, reload: () -> Unit) {
+private fun TaskCard(api: Api, nav: Nav, t: JSONObject, agents: List<Agent>, ws: Workspace?,
+                     reload: () -> Unit, state: WorkActions, active: Boolean, run: (suspend () -> Unit) -> Unit) {
     val stateName = t.optString("state")
     WorkBox {
         Strong(t.optString("title"))
         Meta(listOfNotNull(agentName(agents, t.optString("from")) + " → " + agentName(agents, t.optString("to")),
             t.str("cli"), ws?.name, ago(t.optLong("updatedAt"))).joinToString(" · "))
         (t.str("reason") ?: t.optJSONObject("result")?.str("summary"))?.let { Meta(it.take(160)) }
-        WithWorkActions(nav) { state, run ->
-            Actions {
-                if (ws != null) WorkButton("Open thread", enabled = !state.busy) {
-                    run {
-                        nav.push(Screen.Space(ws, "tasks", thread = api.taskThread(ws, t.id())))
-                    }
+        if (stateName == "review") Meta("Needs lead check")
+        if (active && state.busy) Meta("Updating task…")
+        Actions {
+            if (ws != null) WorkButton("Open thread", enabled = !state.busy) {
+                run {
+                    nav.push(Screen.Space(ws, "tasks", thread = api.taskThread(ws, t.id())))
                 }
+            }
+            if (stateName == "review") {
+                WorkButton("Accept", primary = true, enabled = !state.busy) {
+                    run { api.post("api/tasks/${enc(t.id())}/accept"); state.status = "Task accepted."; reload() }
+                }
+                WorkButton("Reject", enabled = !state.busy) {
+                    run { api.post("api/tasks/${enc(t.id())}/reject", json("reason" to "Needs revision")); state.status = "Task returned for revision."; reload() }
+                }
+            } else {
                 val verb = when (stateName) {
                     "queued", "running" -> "Cancel"
                     "failed" -> "Retry"
                     else -> null
                 }
                 if (verb != null) WorkButton(verb, primary = verb == "Retry", enabled = !state.busy) {
-                    run { api.post("api/tasks/${enc(t.id())}/${verb.lowercase()}"); reload() }
+                    run {
+                        api.post("api/tasks/${enc(t.id())}/${verb.lowercase()}")
+                        state.status = if (verb == "Retry") "Task queued again." else "Task cancelled."
+                        reload()
+                    }
                 }
             }
         }
+        if (active) WorkFeedback(state)
     }
 }
 
@@ -186,7 +209,7 @@ internal fun ActivityPage(api: Api, nav: Nav, live: Live, workspaces: List<Works
             val verb = if (e.optString("status") == "draft") "wrote a skill that waits for your OK" else "learned"
             Update(e.optLong("at"), "${agentName(agents, e.optString("agentId"))} $verb: ${e.optString("name")} v${e.optInt("version")}", e.str("blocked"))
         } + chat.value.orEmpty()
-        if (updates.isEmpty() && chat.value != null) Meta("No updates yet.")
+        if (updates.isEmpty() && chat.value != null) Meta("Mentions, task changes and meeting updates will appear here.")
         updates.sortedByDescending { it.at }.take(40).forEach { item ->
             Row(Modifier.fillMaxWidth().then(if (item.screen == null) Modifier else Modifier.clickable { nav.push(item.screen) })
                 .padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -213,7 +236,12 @@ private fun Approval(api: Api, nav: Nav, a: JSONObject, reload: () -> Unit) {
         if (summary.isNotEmpty()) PlainExcerpt(summary)
         a.str("context")?.let { Excerpt("What the terminal shows", it) }
         WithWorkActions(nav) { state, run ->
-            fun answer(body: JSONObject) = run { api.post("$base/answer", body); reload() }
+            var pending by remember { mutableStateOf("") }
+            fun answer(body: JSONObject) {
+                pending = "Sending answer…"
+                run { api.post("$base/answer", body); reload() }
+            }
+            if (state.busy) Meta(pending)
             Actions {
                 val options = a.rows("options")
                 if (a.optBoolean("answerInTerminal")) Meta("Answer this one in its terminal.")
@@ -225,8 +253,14 @@ private fun Approval(api: Api, nav: Nav, a: JSONObject, reload: () -> Unit) {
                     WorkButton("Approve", true, !state.busy) { answer(json("action" to "approve")) }
                     WorkButton("Deny", enabled = !state.busy) { answer(json("action" to "deny")) }
                 }
-                WorkButton("Open its terminal", enabled = !state.busy) { run { api.openSession(a.optString("sessionId"), nav) } }
-                WorkButton("Dismiss", enabled = !state.busy) { run { api.post("$base/dismiss"); reload() } }
+                WorkButton("Open its terminal", enabled = !state.busy) {
+                    pending = "Opening terminal…"
+                    run { api.openSession(a.optString("sessionId"), nav) }
+                }
+                WorkButton("Dismiss", enabled = !state.busy) {
+                    pending = "Dismissing…"
+                    run { api.post("$base/dismiss"); reload() }
+                }
             }
         }
     }

@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 @Composable
@@ -104,6 +105,7 @@ private fun AgentBackup(api: Api, nav: Nav, reload: () -> Unit) {
                 exportUri = null
                 run {
                     api.download("api/agents/backup") { requireNotNull(resolver.openOutputStream(output, "wt")) }
+                    state.status = "Backup saved. You can import it from Agents."
                 }
             }
         }
@@ -123,13 +125,21 @@ private fun roleCatalog(api: Api, nav: Nav) = workData(nav, api) {
 
 @Composable
 private fun NewAgent(api: Api, nav: Nav, cancel: () -> Unit, created: (String) -> Unit) {
-    val clis = installedClis(api, nav)
+    val clis = workData(nav, api) { api.get("api/clis").rows() }
+    val endpoints = workData(nav, api) { api.get("api/model-endpoints").rows() }
+    val zen = workData(nav, api) {
+        JSONObject(api.get("api/model-endpoints/opencode-zen/models")).optJSONArray("models").strings()
+    }
+    val tiers = teamChoices(clis.value.orEmpty(), endpoints.value.orEmpty(), zen.value.orEmpty())
+    var tier by remember { mutableStateOf("subscription") }
+    val chain = if (tier == "subscription") emptyList() else tiers[tier].orEmpty()
     val roles = roleCatalog(api, nav)
     var cli by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var role by remember { mutableStateOf("") }
     var roleId by remember { mutableStateOf("") }
-    val options = clis.value?.ifEmpty { listOf("claude" to "Claude Code") }.orEmpty()
+    val options = clis.value?.filter { it.optString("kind") == "agent" && it.optBoolean("installed") }
+        ?.map { it.id() to it.optString("label", it.id()) }?.ifEmpty { listOf("claude" to "Claude Code") }.orEmpty()
     val chosenCli = cli.ifEmpty { options.firstOrNull()?.first.orEmpty() }
     WorkBox {
         Section("New agent")
@@ -140,14 +150,26 @@ private fun NewAgent(api: Api, nav: Nav, cancel: () -> Unit, created: (String) -
         }
         WorkField(if (roleId.isEmpty()) "Role text" else "Role text (optional)", role,
             hint = if (roleId.isEmpty()) "Developer: writes and tests code" else "Empty: the text of the role above") { role = it.take(200) }
-        WorkResult(clis) { Choice("Coding agent", chosenCli, options) { cli = it } }
         WithWorkActions(nav) { state, run ->
+            val tiersAvailable = listOf("subscription" to "Subscription", "free" to "Free", "local" to "Local")
+                .filter { (id) -> id == "subscription" || tiers[id].orEmpty().isNotEmpty() }
+            if (tiersAvailable.size > 1) Choice("Tier", tier, tiersAvailable, enabled = !state.busy) { tier = it }
+            if (tier == "free") Meta("Free-tier agents are workers only and never run in sensitive workspaces.")
+            if (tier == "subscription") WorkResult(clis) {
+                Choice("Coding agent", chosenCli, options, enabled = !state.busy) { cli = it }
+            }
+            val ready = if (tier == "subscription") chosenCli.isNotEmpty() else chain.isNotEmpty()
             Actions {
-                WorkButton("Create", true, name.isNotBlank() && chosenCli.isNotEmpty() && !state.busy) {
+                WorkButton(if (state.busy) "Creating…" else "Create", true, name.isNotBlank() && ready && !state.busy) {
                     run {
-                        val body = json("name" to name.trim(), "role" to role.trim(), "preferredCli" to chosenCli,
+                        val body = json("name" to name.trim(), "role" to role.trim(), "preferredCli" to (chain.firstOrNull()?.optString("cli") ?: chosenCli),
                             "avatar" to "${api.deviceText("avatarStyle") ?: avatarStyles.first()}:${name.trim()}")
                         if (roleId.isNotEmpty()) body.put("roleId", roleId)
+                        if (chain.isNotEmpty()) {
+                            body.put("preferredModel", chain.first().optString("model"))
+                            body.put("cliChain", JSONArray(chain))
+                            body.put("tier", if (tier == "local") "local" else "premium")
+                        }
                         created(JSONObject(api.post("api/agents", body)).id())
                     }
                 }
@@ -191,12 +213,13 @@ private fun AgentDetailPage(api: Api, nav: Nav, workspaces: List<Workspace>, id:
                 }
                 Actions {
                     WorkButton("Give a goal") { tab = "Goals" }
-                    WorkButton("Start session", primary = true, enabled = !state.busy) {
+                    WorkButton(if (state.busy) "Starting…" else "Start session", primary = true, enabled = !state.busy) {
                         run { api.post("$base/sessions"); nav.push(Screen.Global(Destination.Sessions)) }
                     }
                 }
             }
         }
+        Meta("Give a goal to assign work, or start a session to work with the agent directly.")
         WorkTabs(agentTabs, tab) { tab = it }
         key(tab) {
             if (tab == "Appearance") AgentAppearance(api, nav, base, agent, foreground) { detail.reload(); changed() }
@@ -232,7 +255,7 @@ internal fun agentIdentity(a: JSONObject): Array<Pair<String, String>> = arrayOf
 
 @Composable
 private fun AgentProfile(api: Api, nav: Nav, base: String, a: JSONObject, saved: () -> Unit) {
-    Facts(*agentIdentity(a), "Tier" to a.optString("tier"))
+    WorkBox { Facts(*agentIdentity(a), "Tier" to a.optString("tier")) }
     val roles = roleCatalog(api, nav)
     var role by remember(a.str("roleId")) { mutableStateOf(a.optString("roleId")) }
     WorkBox {
@@ -247,7 +270,7 @@ private fun AgentProfile(api: Api, nav: Nav, base: String, a: JSONObject, saved:
             }
         }
         WithWorkActions(nav) { state, run ->
-            WorkButton("Apply role", true, role.isNotEmpty() && !state.busy) {
+            WorkButton(if (state.busy) "Applying…" else "Apply role", true, role.isNotEmpty() && !state.busy) {
                 run {
                     val result = JSONObject(api.post("$base/role", json("roleId" to role)))
                     val skills = result.optJSONArray("skills").strings().size
@@ -261,13 +284,16 @@ private fun AgentProfile(api: Api, nav: Nav, base: String, a: JSONObject, saved:
             }
         }
     }
+    val endpoints = workData(nav, api) { api.get("api/model-endpoints").rows().associateBy { it.id() } }
+    val isFreeTier = endpoints.value?.let { isFreeTierAgentJson(a, it) } == true
     WorkBox {
         Section("Personal assistant")
         WithWorkActions(nav) { state, run ->
-            CheckLabel("Reads across workspaces and sets reminders", a.optJSONObject("permissions")?.optBoolean("assistant") == true, !state.busy) {
+            CheckLabel("Reads across workspaces and sets reminders", a.optJSONObject("permissions")?.optBoolean("assistant") == true, !state.busy && !isFreeTier) {
                 run { api.patch(base, json("permissions" to json("assistant" to it))); state.status = "Saved."; saved() }
             }
-            Meta("Sees chat, direct messages with agents, and tasks of every workspace except those with sensitive data. It cannot write in other workspaces. Reminders arrive in its direct message with you.")
+            if (isFreeTier) Meta("Free-tier agents are workers only and cannot be a personal assistant.")
+            else Meta("Sees chat, direct messages with agents, and tasks of every workspace except those with sensitive data. It cannot write in other workspaces. Reminders arrive in its direct message with you.")
         }
     }
 }
@@ -430,8 +456,8 @@ private fun AgentPersonality(api: Api, nav: Nav, base: String, name: String) {
             Meta("How $name talks and works. Read at the start of every session.")
             WorkField("Personality", text, lines = 12) { text = it.take(10_000) }
             WithWorkActions(nav) { state, run ->
-                WorkButton("Save", true, !state.busy) {
-                    run { api.put("$base/soul", json("text" to text)); state.status = "Saved." }
+                WorkButton(if (state.busy) "Saving…" else "Save", true, !state.busy) {
+                    run { api.put("$base/soul", json("text" to text)); state.status = "Saved. New sessions use this personality." }
                 }
             }
         }
@@ -448,27 +474,33 @@ internal fun AgentMemory(api: Api, nav: Nav, base: String, target: String = "mem
         Meta("${value.optInt("used")} of ${value.optInt("cap")} characters")
         if (editable) LinearProgressIndicator(progress = { (value.optInt("used").toFloat() / value.optInt("cap").coerceAtLeast(1)).coerceIn(0f, 1f) },
             modifier = Modifier.fillMaxWidth())
-        val entries = value.rows("entries")
-        if (entries.isEmpty()) Meta(empty)
-        entries.forEachIndexed { index, item -> key(index, item.optString("text")) {
-            var remove by remember { mutableStateOf(false) }
-            val text = item.optString("text")
-            WorkBox {
-                Text(text)
-                if (editable) {
-                    val origin = item.optJSONObject("provenance")
-                    val note = if (origin != null) listOfNotNull(origin.str("writer"),
-                        origin.optLong("at").takeIf { it > 0 }?.let(::ago)).joinToString(" · ") else item.str("provenance").orEmpty()
-                    if (note.isNotEmpty()) Meta(note)
-                    WithWorkActions(nav) { state, run ->
+        WithWorkActions(nav, showFeedback = false) { state, run ->
+            if (state.busy) Meta("Removing…")
+            WorkFeedback(state)
+            val entries = value.rows("entries")
+            if (entries.isEmpty()) Meta(empty)
+            entries.forEachIndexed { index, item -> key(index, item.optString("text")) {
+                var remove by remember { mutableStateOf(false) }
+                val text = item.optString("text")
+                WorkBox {
+                    Text(text)
+                    if (editable) {
+                        val origin = item.optJSONObject("provenance")
+                        val note = if (origin != null) listOfNotNull(origin.str("writer"),
+                            origin.optLong("at").takeIf { it > 0 }?.let(::ago)).joinToString(" · ") else item.str("provenance").orEmpty()
+                        if (note.isNotEmpty()) Meta(note)
                         WorkButton("Remove", enabled = !state.busy) { remove = true }
                         if (remove) ConfirmWork("Remove this memory?", "Remove", { remove = false }) {
-                            run { api.post("$base/memory", json("target" to target, "op" to "remove", "match" to text)); memory.reload() }
+                            run {
+                                api.post("$base/memory", json("target" to target, "op" to "remove", "match" to text))
+                                state.status = "Memory removed."
+                                memory.reload()
+                            }
                         }
                     }
                 }
-            }
-        } }
+            } }
+        }
     }
 }
 
@@ -514,6 +546,7 @@ private fun AgentGoals(api: Api, nav: Nav, base: String, workspaces: List<Worksp
                 state.status = if (withGoal) "Started. It works until the finish line or the deadline." else "Session started."
             }
             Actions {
+                if (state.busy) Meta("Starting…")
                 WorkButton("Give the goal", true, goal.isNotBlank() && !state.busy) { start(true) }
                 WorkButton("Start a session without a goal", enabled = !state.busy) { start(false) }
             }

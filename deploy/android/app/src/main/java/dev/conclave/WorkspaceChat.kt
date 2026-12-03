@@ -71,6 +71,7 @@ private fun JSONObject.times(): Map<String, Long> = keys().asSequence().associat
 internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Nav, desktop: Boolean,
                              account: Account, onWorkspaceChange: () -> Unit, settings: Boolean = false) {
     val channel = screen.channel
+    val activeChannel = channel.takeUnless { settings }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val emoji = rememberChatEmoji()
@@ -205,7 +206,10 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
         } else nav.push(Screen.Space(ws, destination.id, message))
         return true
     }
-    fun goSettings() { drawer = false; nav.push(Screen.WorkspaceSettings(ws, channel)) }
+    fun goSettings() {
+        drawer = false
+        if (!settings) nav.push(Screen.WorkspaceSettings(ws, channel))
+    }
     fun openPanel(kind: String, ch: Channel) { drawer = false; threadId = null; threadWide = false; panel = ChatOverlay(kind, ch) }
     fun jump(id: String, message: String?, thread: String?) {
         drawer = false
@@ -316,7 +320,7 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
             ChannelAction.Leave -> confirm = ChatConfirmation("Leave channel", "Leave " + ch.label + "?", "Leave channel") {
                 saveSidebar(sidebarPrefs.copy(left = (sidebarPrefs.left + ch.id).distinct(), favs = sidebarPrefs.favs - ch.id))
                 notice = "You left " + ch.label + ". Find it again in Browse channels."
-                if (ch.id == channel) nav.replace(Screen.Space(ws))
+                if (ch.id == activeChannel) nav.replace(Screen.Space(ws))
             }
             ChannelAction.Archive -> setArchive(ch)
         }
@@ -420,20 +424,19 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
             }
         }
     }
-    LaunchedEffect(base, settings, generation) {
-        if (settings) return@LaunchedEffect
+    LaunchedEffect(base, generation) {
         while (true) {
             apiAttempt(nav, {}) { status = JSONObject(api.get("$base/agents/status")) }
             delay(5000)
         }
     }
     LaunchedEffect(path, settings, generation) {
-        if (settings) return@LaunchedEffect
         apiAttempt(nav, ::fail) {
             readWrite.withLock {
                 marks = JSONObject(api.get("api/reads")).optJSONObject(ws.id)?.times().orEmpty()
-                if (seenRead == null) seenRead = marks[channel] ?: 0L
+                if (!settings && seenRead == null) seenRead = marks[channel] ?: 0L
             }
+            if (settings) return@apiAttempt
             val starting = messages.associateBy { it.id }
             val data = api.get("$path?limit=50")
             val firstLoad = !loaded
@@ -443,12 +446,11 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
             if (firstLoad) more = JSONObject(data).optBoolean("more")
             loaded = true
         }
-        apiAttempt(nav, ::fail) { refreshPins() }
+        if (!settings) apiAttempt(nav, ::fail) { refreshPins() }
     }
-    LaunchedEffect(lastTs, marks, channel, settings) {
-        if (settings) return@LaunchedEffect
+    LaunchedEffect(lastTs, marks, activeChannel) {
         val currentMarks = marks
-        lastTs.filter { (id, ts) -> ts > (currentMarks[id] ?: 0L) && id != channel }.forEach { (id, _) ->
+        lastTs.filter { (id, ts) -> ts > (currentMarks[id] ?: 0L) && id != activeChannel }.forEach { (id, _) ->
             launch {
                 apiAttempt(nav, {}) {
                     val rows = Parse.messages(api.get("$base/channels/" + enc(id) + "/messages?limit=50"))
@@ -538,15 +540,17 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
             key == KeyEvent.KEYCODE_ESCAPE && drawer -> { drawer = false; true }
             key == KeyEvent.KEYCODE_ESCAPE && threadId != null -> { threadId = null; true }
             key == KeyEvent.KEYCODE_ESCAPE && panel != null -> { panel = null; true }
-            !settings && (event.isCtrlPressed || event.isMetaPressed) && key == KeyEvent.KEYCODE_K -> { switcher = true; true }
-            !settings && (event.isCtrlPressed || event.isMetaPressed) && event.isShiftPressed && key == KeyEvent.KEYCODE_F -> { search(); true }
-            !settings && (event.isCtrlPressed || event.isMetaPressed) && event.isShiftPressed && key == KeyEvent.KEYCODE_M -> { workspaceAction("Recent mentions"); true }
+            (event.isCtrlPressed || event.isMetaPressed) && key == KeyEvent.KEYCODE_K -> { switcher = true; true }
+            (event.isCtrlPressed || event.isMetaPressed) && event.isShiftPressed && key == KeyEvent.KEYCODE_F -> { search(); true }
+            (event.isCtrlPressed || event.isMetaPressed) && event.isShiftPressed && key == KeyEvent.KEYCODE_M -> { workspaceAction("Recent mentions"); true }
             event.isAltPressed && !event.isCtrlPressed &&
                 (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) -> {
                 val ids = channels.filter { !it.archived && it.id !in sidebarPrefs.left }.map { it.id }
-                val current = ids.indexOf(channel)
+                val current = ids.indexOfFirst { it == activeChannel }.let {
+                    if (it < 0 && key == KeyEvent.KEYCODE_DPAD_UP) 0 else it
+                }
                 val direction = if (key == KeyEvent.KEYCODE_DPAD_UP) -1 else 1
-                for (step in 1 until (if (current < 0) ids.size + 1 else ids.size)) {
+                for (step in 1..(if (activeChannel !in ids) ids.size else ids.lastIndex)) {
                     val id = ids[Math.floorMod(current + direction * step, ids.size)]
                     if (!event.isShiftPressed || (id in unread && id !in sidebarPrefs.muted)) { go(id); break }
                 }
@@ -556,9 +560,9 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
         }
     }
     val shellAction by rememberUpdatedState<(String) -> Unit>(::workspaceAction)
-    DisposableEffect(nav, settings) {
+    DisposableEffect(nav) {
         nav.workspaceKeys = { handleKey(it) }
-        nav.workspaceAction = if (settings) null else { action -> shellAction(action) }
+        nav.workspaceAction = { action -> shellAction(action) }
         onDispose { nav.workspaceKeys = null; nav.workspaceAction = null }
     }
     BackHandler(drawer || threadId != null || panel != null) {
@@ -591,12 +595,12 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
     val dm = ch.agentId != null
 
     val sidebar: @Composable (Modifier) -> Unit = { mod ->
-        ChatSidebar(api, ws, agents, channels, meetings, channel, unread, lastTs, sidebarPrefs, drafts, status, mod,
+        ChatSidebar(api, ws, agents, channels, meetings, activeChannel, unread, lastTs, sidebarPrefs, drafts, status, mod,
             onChannel = ::go, onMeeting = { drawer = false; nav.push(Screen.MeetingRoom(ws, it)) }, admin = account.admin,
             onNewMeeting = { drawer = false; nav.push(Screen.NewMeeting(ws, channel)) }, onSettings = ::goSettings,
             onNewChannel = ::addChannel, onBrowse = { browse = true }, update = { next -> request { saveSidebar(next) } },
             onAction = ::channelAction, ask = { input = it }, save = ::saveSidebar,
-            threadUnread = threads.orEmpty().count { it.unread > 0 }, saved = savedRows.size, openPanel = if (settings) null else ::workspaceAction)
+            threadUnread = threads.orEmpty().count { it.unread > 0 }, saved = savedRows.size, openPanel = ::workspaceAction)
     }
     val chat: @Composable (Modifier, Boolean) -> Unit = { mod, compact ->
         Column(mod) {
@@ -765,7 +769,7 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
             val showThreadFull = root != null && (!hasSidePanel || threadWide)
             val showPanelFull = overlay != null && (!hasSidePanel || (overlay.kind == "Threads" && threadWide))
             val channelPane: @Composable (Modifier, ChatOverlay, (String) -> Unit) -> Unit = { mod, visible, link ->
-                ChannelPane(api, nav, ws, visible.kind, visible.channel, agents, status, ch.id, pins, messages, meetings,
+                ChannelPane(api, nav, ws, visible.kind, visible.channel, agents, status, activeChannel, pins, messages, meetings,
                         mod, { panel = null }, ::goSettings, { channelAction(visible.channel, it) },
                         { kind -> openPanel(kind, visible.channel) },
                         { agent -> channels.find { it.agentId == agent }?.let { openPanel("Info", it) } },
@@ -801,14 +805,17 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
                 }
                 val main = Modifier.weight(1f).fillMaxHeight()
                 when {
-                    settings -> Column(main) {
+                    settings && !showPanelFull -> Column(main) {
                         if (!desktop) QuietButton({ drawer = true }) { Text("Channels") }
-                        WorkspaceSettingsPage(api, nav, ws, onWorkspaceChange) { onWorkspaceChange(); nav.allWorkspaces() }
+                        error?.let { ErrorBanner(it) }
+                        notice?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = Web.muted) }
+                        WorkspaceSettingsPage(api, nav, ws, onWorkspaceChange,
+                            onLogoChange = { ws = ws.copy(logo = it) }) { onWorkspaceChange(); nav.allWorkspaces() }
                     }
                     !showThreadFull && !showPanelFull -> chat(main, !desktop)
                     else -> Unit
                 }
-                if (!settings && (root != null || overlay != null)) {
+                if (root != null || overlay != null) {
                     val full = showThreadFull || showPanelFull
                     if (!full) {
                         ResizeHandle("Resize the side panel", panelWidth, 280.dp, panelMax, fromRight = true, deviceKey = "threadWidth", api = api) {
@@ -961,7 +968,7 @@ private fun ChannelNotifications(api: Api, nav: Nav, ws: String, target: Channel
 
 @Composable
 private fun ChannelPane(api: Api, nav: Nav, ws: Workspace, kind: String, ch: Channel, agents: List<Agent>,
-                        status: JSONObject, current: String, localPins: List<Message>, localMessages: List<Message>, meetings: List<Meeting>,
+                        status: JSONObject, current: String?, localPins: List<Message>, localMessages: List<Message>, meetings: List<Meeting>,
                         modifier: Modifier, close: () -> Unit, settings: () -> Unit, action: (ChannelAction) -> Unit,
                         view: (String) -> Unit, member: (String) -> Unit, jump: (Message) -> Unit, meeting: (Meeting) -> Unit,
                         openFile: (List<Message>, Message, Attachment) -> Unit, openLink: (String) -> Unit, muted: Boolean) {

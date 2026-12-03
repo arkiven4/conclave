@@ -173,6 +173,7 @@ export function routeFor(path, { needsAdmin, me, setupDone, profile }) {
   const admin = me.role === 'admin';
   if (admin && !setupDone) return path === '/setup' ? null : '/setup';
   if (!profile) return path === '/setup/profile' ? null : '/setup/profile';
+  if (admin && path === '/setup') return null;
   if (path === '/' || path === '/login' || path.startsWith('/setup')) return '/home';
   return null;
 }

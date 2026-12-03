@@ -30,7 +30,19 @@ internal fun SettingsScreen(api: Api, nav: Nav, account: Account, focused: Boole
     val body: @Composable () -> Unit = {
         key(selected) {
             WorkColumn(Modifier.widthIn(max = 900.dp).fillMaxSize().imePadding()) {
-                Text(selected, style = MaterialTheme.typography.headlineSmall)
+                val lead = when (selected) {
+                    "Classic view" -> "Opens in your browser. Use terminal tabs, split panes, files, git, respawn and system settings."
+                    "Setup" -> "Run the first-run setup again. Nothing is deleted; every step can be skipped."
+                    else -> ""
+                }
+                WorkPageHeading(selected, lead) {
+                    when {
+                        selected == "Classic view" -> WorkButton("Open the classic view", primary = true) {
+                            openWebUrl(uri, "${api.baseUrl}/index.html")
+                        }
+                        selected == "Setup" && account.admin -> WorkButton("Open setup", primary = true) { nav.push(Screen.Setup) }
+                    }
+                }
                 when (selected) {
                     "Your profile" -> ProfileForm(api, nav, account, onSaved = { profileChanged(it) })
                     "Coding agents" -> CodingAgentsForm(api, nav, account.admin)
@@ -43,14 +55,7 @@ internal fun SettingsScreen(api: Api, nav: Nav, account: Account, focused: Boole
                     "Appearance" -> AppearanceSettings(api, focused)
                     "Announcement" -> AnnouncementSettings(api, nav, account.admin)
                     "Notifications" -> NotificationSettings(api, nav, focused)
-                    "Classic view" -> {
-                        Text("The classic Conclave view: one terminal per tab, split panes, files, git, respawn and every system setting.")
-                        WorkButton("Open the classic view", primary = true) { openWebUrl(uri, "${api.baseUrl}/index.html") }
-                    }
-                    "Setup" -> {
-                        Text("Run the first-run setup again. Nothing is deleted; every step can be skipped.")
-                        WorkButton("Open setup", primary = true, enabled = account.admin) { nav.push(Screen.Setup) }
-                    }
+                    "Setup" -> if (!account.admin) Meta("Only an admin can open setup.")
                 }
             }
         }
@@ -111,11 +116,11 @@ private fun MeetingSettings(api: Api) {
     var lead by remember { mutableStateOf(stored.optBoolean("leadModerates")) }
     var saved by remember { mutableStateOf(false) }
     Meta("What a new meeting starts with. You can still change each meeting when you start it.")
-    meetingLimits.forEach { field ->
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(field.label, Modifier.width(136.dp))
+    WorkGrid(meetingLimits) { field, modifier ->
+        WorkBox(modifier) {
+            Text(field.label)
             WebField(values[field.key].orEmpty(), { values[field.key] = it.filter(Char::isDigit).take(4); saved = false },
-                Modifier.width(100.dp).semantics { contentDescription = field.label }, singleLine = true,
+                Modifier.fillMaxWidth().semantics { contentDescription = field.label }, singleLine = true,
                 isError = values[field.key]?.toIntOrNull()?.let { it !in field.range } ?: true,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
             Meta(field.unit)
@@ -130,7 +135,7 @@ private fun MeetingSettings(api: Api) {
             api.saveDeviceText("meetingDefaults", body.toString())
             saved = true
         }
-        if (saved) Meta("Saved on this device.")
+        if (saved) Meta("Saved on this device. The next meeting starts with these defaults.")
     }
 }
 
@@ -144,43 +149,68 @@ private fun SafetySettings(api: Api, nav: Nav, admin: Boolean) {
     val list = agents?.value.orEmpty()
     val held = list.isNotEmpty() && list.all { it.optJSONObject("permissions")?.optBoolean("autoApproveSkills", true) == false }
     val stopped = estop?.value?.optBoolean("active") == true
+    var busyLabel by remember { mutableStateOf("Saving…") }
     WithWorkActions(nav) { state, run ->
-        CheckLabel("New skills stay off until I approve them", held, enabled = admin && !state.busy && list.isNotEmpty()) { hold ->
+        fun stop(on: Boolean) {
+            busyLabel = if (on) "Stopping…" else "Resuming…"
             run {
-                val failed = mutableListOf<String>()
-                for (agent in list) {
-                    val permissions = agent.optJSONObject("permissions") ?: JSONObject()
-                    val updated = JSONObject(permissions.toString()).put("autoApproveSkills", !hold)
-                    try {
-                        api.patch("api/agents/${enc(agent.id())}", json("permissions" to updated))
-                    } catch (_: ApiFailure) {
-                        failed.add(agent.optString("name"))
+                api.post("api/agents/estop", json("on" to on))
+                api.estopRevision++
+                state.status = if (on) "Agents stopped. Turn off Emergency stop to allow work again."
+                    else "Emergency stop is off. Agents can work again."
+            }
+        }
+        if (state.busy) Meta(busyLabel)
+        WorkGrid(listOf("skills", "delegation", "voice", "stop")) { control, modifier ->
+            WorkBox(modifier) {
+                when (control) {
+                    "skills" -> {
+                        CheckLabel("New skills stay off until I approve them", held, enabled = admin && !state.busy && list.isNotEmpty()) { hold ->
+                            busyLabel = "Saving…"
+                            run {
+                                val failed = mutableListOf<String>()
+                                for (agent in list) {
+                                    val permissions = agent.optJSONObject("permissions") ?: JSONObject()
+                                    val updated = JSONObject(permissions.toString()).put("autoApproveSkills", !hold)
+                                    try {
+                                        api.patch("api/agents/${enc(agent.id())}", json("permissions" to updated))
+                                    } catch (_: ApiFailure) {
+                                        failed.add(agent.optString("name"))
+                                    }
+                                }
+                                if (failed.isEmpty()) state.status = if (hold) "Saved. New skills will wait under Skills → Waiting for OK."
+                                    else "Saved. New skills can be used immediately."
+                                else state.error = "Not saved for ${failed.joinToString(", ")}. Try saving again."
+                                agents?.reload()
+                            }
+                        }
+                        Meta("Every agent: a skill it writes waits under Skills → Waiting for OK. Set per agent on its page.")
+                    }
+                    "delegation" -> {
+                        CheckLabel("Agents may delegate only inside their org chart", true, enabled = false) {}
+                        Meta("Always on: the server refuses a hand-off to anyone the chart does not allow.")
+                    }
+                    "voice" -> {
+                        CheckLabel("Voice dictation through Claude", settings.value?.optBoolean("claudeVoiceEnabled") == true,
+                            enabled = admin && settings.value != null && !state.busy) {
+                            busyLabel = "Saving…"
+                            run {
+                                api.put("api/settings", json("claudeVoiceEnabled" to it))
+                                state.status = if (it) "Saved. Voice dictation is on." else "Saved. Voice dictation is off."
+                                settings.reload()
+                            }
+                        }
+                        Meta("Off for security unless you need it. Self-update runs only when you press Update in the classic view.")
+                    }
+                    else -> {
+                        CheckLabel("Emergency stop", stopped, enabled = admin && estop?.value != null && !state.busy) {
+                            if (it) confirm = true else stop(false)
+                        }
+                        Meta("Stops every agent until you turn it off.")
                     }
                 }
-                state.status = if (failed.isEmpty()) "Saved." else "Not saved for ${failed.joinToString(", ")}."
-                agents?.reload()
             }
         }
-        Meta("Every agent: a skill it writes waits under Skills → Waiting for OK. Set per agent on its page.")
-        CheckLabel("Agents may delegate only inside their org chart", true, enabled = false) {}
-        Meta("Always on: the server refuses a hand-off to anyone the chart does not allow.")
-        CheckLabel("Voice dictation through Claude", settings.value?.optBoolean("claudeVoiceEnabled") == true,
-            enabled = admin && settings.value != null && !state.busy) {
-            run {
-                api.put("api/settings", json("claudeVoiceEnabled" to it))
-                state.status = "Saved."
-                settings.reload()
-            }
-        }
-        Meta("Off for security unless you need it. Self-update runs only when you press Update in the classic view.")
-        fun stop(on: Boolean) = run {
-            api.post("api/agents/estop", json("on" to on))
-            api.estopRevision++
-        }
-        CheckLabel("Emergency stop", stopped, enabled = admin && estop?.value != null && !state.busy) {
-            if (it) confirm = true else stop(false)
-        }
-        Meta("Stops every agent until you turn it off.")
         if (confirm) ConfirmWork("Stop every agent now? Meetings pause and no new work starts until you turn it off.",
             "Emergency stop", { confirm = false }) { stop(true) }
     }
@@ -191,16 +221,19 @@ private fun RemoteAccessSettings(api: Api, nav: Nav) {
     val uri = LocalUriHandler.current
     val status = workData(nav, api) { JSONObject(api.get("api/tunnel/status")) }
     WorkResult(status) { value ->
-        val url = value.str("url")
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Tunnel", Modifier.width(120.dp), color = Web.muted)
-            if (value.optBoolean("running")) {
-                Text(if (url == null) "running" else "running ·")
-                if (url != null) QuietButton({ openWebUrl(uri, url) }, modifier = Modifier.weight(1f, fill = false)) { Text(url) }
-            } else Text("off")
+        WorkBox {
+            val url = value.str("url")
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Tunnel", Modifier.width(120.dp), color = Web.muted)
+                if (value.optBoolean("running")) {
+                    Text(if (url == null) "running" else "running ·")
+                    if (url != null) QuietButton({ openWebUrl(uri, url) }, modifier = Modifier.weight(1f, fill = false)) { Text(url) }
+                } else Text("off")
+            }
+            Facts("Login" to if (value.optBoolean("loginConfigured")) "password set" else "no password: anyone with the link gets in")
+            Meta("Turn the tunnel on or off in the classic Conclave settings (System → Remote access).")
+            WorkButton("Open the classic view", primary = true) { openWebUrl(uri, "${api.baseUrl}/index.html") }
         }
-        Facts("Login" to if (value.optBoolean("loginConfigured")) "password set" else "no password: anyone with the link gets in")
-        Meta("Turn the tunnel on or off in the classic Conclave settings (System → Remote access).")
     }
 }
 
@@ -210,29 +243,41 @@ private fun BackupSettings(api: Api, nav: Nav, admin: Boolean) {
     WorkResult(backups) { data ->
         val settings = data.optJSONObject("settings")
         Meta("Settings are copied to ${data.optString("dir")} when they change. Keeps ${settings?.optInt("keepCount")} copies, ${settings?.optInt("keepDays")} days.")
-        var restore by remember { mutableStateOf<String?>(null) }
-        WithWorkActions(nav) { state, run ->
+        var restore by remember { mutableStateOf<JSONObject?>(null) }
+        var pending by remember { mutableStateOf("") }
+        WithWorkActions(nav, showFeedback = false) { state, run ->
             WorkButton("Back up now", primary = true, enabled = admin && !state.busy) {
-                run { api.post("api/config-backups"); state.status = "Backed up."; backups.reload() }
+                pending = "Backing up…"
+                run {
+                    api.post("api/config-backups")
+                    backups.reload()
+                    state.status = "Backed up. The new copy appears below."
+                }
             }
+            if (state.busy) Meta(pending)
+            WorkFeedback(state)
             val rows = data.rows("backups").take(20)
-            if (rows.isNotEmpty()) WorkBox {
-                rows.forEachIndexed { i, backup ->
-                    if (i > 0) HorizontalDivider(color = Web.border)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(dateTime(backup.optLong("createdAt")))
-                            Meta(backup.optString("reason") + " · " + backup.rows("files").joinToString(", ") { it.optString("name") })
-                        }
-                        WorkButton("Restore", enabled = admin && !state.busy) { restore = backup.id() }
+            if (rows.isEmpty()) Meta("No backups yet. Use Back up now to save a copy of your settings.")
+            WorkGrid(rows) { backup, modifier ->
+                WorkBox(modifier) {
+                    val date = dateTime(backup.optLong("createdAt"))
+                    Strong(date)
+                    Meta(backup.optString("reason") + " · " + backup.rows("files").joinToString(", ") { it.optString("name") })
+                    Box(Modifier.semantics { contentDescription = "Restore $date" }) {
+                        WorkButton("Restore", enabled = admin && !state.busy) { restore = backup }
                     }
                 }
             }
-            restore?.let { id ->
-                ConfirmWork("Restore the settings from $id? A copy of the current ones is taken first.", "Restore",
+            restore?.let { backup ->
+                val date = dateTime(backup.optLong("createdAt"))
+                ConfirmWork("Restore the settings from $date? A copy of the current ones is taken first.", "Restore",
                     { restore = null }) {
-                    run { api.post("api/config-backups/${enc(id)}/restore"); state.status = "Restored."; backups.reload() }
+                    pending = "Restoring…"
+                    run {
+                        api.post("api/config-backups/${enc(backup.id())}/restore")
+                        backups.reload()
+                        state.status = "Restored the backup from $date. The previous settings were backed up first."
+                    }
                 }
             }
         }
@@ -261,47 +306,52 @@ private fun AppearanceSettings(api: Api, focused: Boolean) {
     var volume by remember { mutableFloatStateOf(api.deviceText("meetingVolume")?.toFloatOrNull()?.coerceIn(0f, 1f) ?: .6f) }
     var face by remember { mutableStateOf(api.deviceText("avatarStyle") ?: avatarStyles.first()) }
     val reduced = remember(focused) { !ValueAnimator.areAnimatorsEnabled() }
-    Meta("Kept on this device.")
-    WorkBox {
-        Strong("Text size")
-        SettingsRadios(zoomOptions, zoom) { zoom = it; api.setAppearance("textZoom", it) }
-    }
-    WorkBox {
-        Strong("Messages")
-        CheckLabel("Show link previews", previews) {
-            previews = it
-            api.setAppearance("linkPreviews", if (it) "1" else "0")
-        }
-        CheckLabel("Collapse image previews by default", collapse) {
-            collapse = it
-            api.saveDeviceInt("collapseImages", if (it) 1 else 0)
-        }
-    }
-    WorkBox {
-        Strong("Character quality")
-        SettingsRadios(qualityOptions, if (reduced) "avatar" else quality, enabled = !reduced) {
-            quality = it
-            api.setAppearance("characterQuality", it)
-        }
-        if (reduced) Meta("Reduced motion is on.")
-    }
-    WorkBox {
-        Strong("Meeting sound")
-        CheckLabel("Play meeting sound", sound) { sound = it; api.setAppearance("meetingMuted", if (it) "0" else "1") }
-        Choice("Voice", voice, listOf("babble" to "Babble", "browser" to "Browser (local)")) {
-            voice = it
-            api.setAppearance("meetingVoice", it)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Volume")
-            Slider(volume, { volume = it }, Modifier.widthIn(max = 320.dp).semantics { contentDescription = "Volume" },
-                onValueChangeFinished = { api.setAppearance("meetingVolume", volume.toString()) }, steps = 19)
-        }
-    }
+    var saved by remember { mutableStateOf(false) }
+    Meta(if (saved) "Saved on this device." else "Kept on this device.")
+    val cards: List<@Composable (Modifier) -> Unit> = listOf(
+        { modifier -> WorkBox(modifier) {
+                Strong("Text size")
+                SettingsRadios(zoomOptions, zoom) { zoom = it; saved = true; api.setAppearance("textZoom", it) }
+        } },
+        { modifier -> WorkBox(modifier) {
+                Strong("Messages")
+                CheckLabel("Show link previews", previews) {
+                    previews = it
+                    saved = true; api.setAppearance("linkPreviews", if (it) "1" else "0")
+                }
+                CheckLabel("Collapse image previews by default", collapse) {
+                    collapse = it
+                    saved = true
+                    api.saveDeviceInt("collapseImages", if (it) 1 else 0)
+                }
+        } },
+        { modifier -> WorkBox(modifier) {
+                Strong("Character quality")
+                SettingsRadios(qualityOptions, if (reduced) "avatar" else quality, enabled = !reduced) {
+                    quality = it
+                    saved = true; api.setAppearance("characterQuality", it)
+                }
+                if (reduced) Meta("Reduced motion is on.")
+        } },
+        { modifier -> WorkBox(modifier) {
+                Strong("Meeting sound")
+                CheckLabel("Play meeting sound", sound) { sound = it; saved = true; api.setAppearance("meetingMuted", if (it) "0" else "1") }
+                Choice("Voice", voice, listOf("babble" to "Babble", "browser" to "Browser (local)")) {
+                    voice = it
+                    saved = true; api.setAppearance("meetingVoice", it)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Volume")
+                    Slider(volume, { volume = it }, Modifier.widthIn(max = 320.dp).semantics { contentDescription = "Volume" },
+                        onValueChangeFinished = { saved = true; api.setAppearance("meetingVolume", volume.toString()) }, steps = 19)
+                }
+        } },
+    )
+    WorkGrid(cards) { card, modifier -> card(modifier) }
     Section("Face style for new agents")
     Actions {
         avatarStyles.forEach { style ->
-            FacePick(api, style, "Conclave", style, face == style) { face = style; api.setAppearance("avatarStyle", style) }
+            FacePick(api, style, "Conclave", style, face == style) { face = style; saved = true; api.setAppearance("avatarStyle", style) }
         }
     }
 }
@@ -334,8 +384,8 @@ private fun AnnouncementSettings(api: Api, nav: Nav, admin: Boolean) {
         WorkBox {
             Strong("Announcement banner")
             Meta("One line under the header for everyone, for example planned downtime. Empty removes it.")
-            WorkField("Announcement banner", draft) { draft = it.take(300) }
             WithWorkActions(nav) { state, run ->
+                WorkField("Announcement banner", draft, enabled = !state.busy) { draft = it.take(300) }
                 fun save(text: String) = run {
                     api.put("api/announcement", json("text" to text))
                     state.status = if (text.isBlank()) "Removed." else "Shown to everyone. Reload a page to see it."
@@ -343,7 +393,7 @@ private fun AnnouncementSettings(api: Api, nav: Nav, admin: Boolean) {
                     announcement.reload()
                 }
                 Actions {
-                    WorkButton("Save", primary = true, enabled = !state.busy) { save(draft) }
+                    WorkButton(if (state.busy) "Saving…" else "Save", primary = true, enabled = !state.busy) { save(draft) }
                     if (current.str("text") != null) WorkButton("Remove", enabled = !state.busy) { save("") }
                 }
             }

@@ -6,6 +6,7 @@
  */
 import { html, useEffect, useState } from './vendor/htm-preact-standalone-3.1.1.js';
 import { api, errorText } from './api.js';
+import { ActionStatus, actionRequest, PageHead, usePageAction } from './page-controls.js';
 
 const STATE = {
   working: 'Working',
@@ -23,17 +24,21 @@ const TONE = { working: 'run', checking: 'run', ready: 'ok', failed: 'bad', 'rol
 const OPEN = ['working', 'ready', 'failed'];
 
 /** Check / Apply / Undo / Discard for one request, plus its change and check log. */
-function useTicketActions(t, onChanged, setErr) {
-  const [busy, setBusy] = useState(false);
-  const act = async (path) => {
-    setBusy(true);
-    setErr('');
-    const r = await api(`api/support/${t.id}/${path}`, { method: 'POST', body: {} });
-    setBusy(false);
-    if (!r.ok) return setErr(errorText(r, 'Request failed'));
-    onChanged();
-  };
-  return { busy, act };
+function useTicketActions(t, onChanged) {
+  const action = usePageAction();
+  const act = (path) =>
+    action.run(
+      { check: 'Running the checks…', apply: 'Applying…', undo: 'Undoing…', discard: 'Discarding…' }[path],
+      async () => {
+        await actionRequest(
+          `api/support/${t.id}/${path}`,
+          { method: 'POST', body: {} },
+          'Check the request and try again.'
+        );
+        await onChanged();
+      }
+    );
+  return { action, busy: !!action.busy, act };
 }
 
 function Details({ t }) {
@@ -58,14 +63,34 @@ function Details({ t }) {
 }
 
 /** An open request: its bar, then the live Claude terminal you type into. */
-function Live({ t, onChanged, setErr }) {
-  const { busy, act } = useTicketActions(t, onChanged, setErr);
+function Live({ t, onChanged }) {
+  const { action, busy, act } = useTicketActions(t, onChanged);
+  const [terminal, setTerminal] = useState(null);
+  useEffect(() => {
+    if (!t.sessionId) return;
+    let active = true;
+    const check = async () => {
+      try {
+        const r = await api(`api/sessions/${encodeURIComponent(t.sessionId)}`);
+        if (active) setTerminal({ id: t.sessionId, available: r.ok && r.json?.success !== false });
+      } catch {
+        if (active) setTerminal({ id: t.sessionId, available: false });
+      }
+    };
+    void check();
+    const timer = setInterval(check, 3000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [t.sessionId]);
+  const available = terminal?.id === t.sessionId ? terminal?.available : null;
   const live =
     t.goesLive === 'reload' ? 'Applies with a page reload.' : 'Applying restarts Conclave; agents keep going.';
   return html`<section class="sp-live" aria-label="Open support request">
     <div class="sp-bar">
       <div class="sp-bar-text">
-        <strong class="sp-req">${t.request.split('\n')[0]}</strong>
+        <strong class="sp-req">${t.request}</strong>
         <span class="meta"
           ><span class=${'sp-state ' + (TONE[t.state] ?? '')}>${STATE[t.state] ?? t.state}</span>${t.state === 'ready'
             ? ` · ${live}`
@@ -81,8 +106,9 @@ function Live({ t, onChanged, setErr }) {
         </button>
       </div>
     </div>
+    <${ActionStatus} action=${action} />
     <${Details} t=${t} />
-    ${t.sessionId
+    ${available === true
       ? html`<div class="pg-term-box sp-term">
           <iframe
             class="term-frame"
@@ -92,13 +118,19 @@ function Live({ t, onChanged, setErr }) {
           ></iframe>
           <div class="pg-term-foot">Type here to talk to Claude. When it is done, press Run checks, then Apply.</div>
         </div>`
-      : html`<p class="pg-none">Starting Claude Code…</p>`}
+      : html`<p class="pg-none" role="status">
+          ${available === false
+            ? 'Session unavailable. If the work is complete, run checks. To start over, discard this request.'
+            : t.sessionId
+              ? 'Checking session…'
+              : 'Starting Claude Code…'}
+        </p>`}
   </section>`;
 }
 
 /** A finished request: one row in the history. */
-function Past({ t, onChanged, setErr }) {
-  const { busy, act } = useTicketActions(t, onChanged, setErr);
+function Past({ t, onChanged }) {
+  const { action, busy, act } = useTicketActions(t, onChanged);
   return html`<li class="sp-past">
     <div class="sp-past-row">
       <span class="sp-req">${t.request.split('\n')[0]}</span>
@@ -117,6 +149,7 @@ function Past({ t, onChanged, setErr }) {
         Undo
       </button>`}
     </div>
+    <${ActionStatus} action=${action} />
     <${Details} t=${t} />
   </li>`;
 }
@@ -125,46 +158,45 @@ export function SupportPage() {
   const [data, setData] = useState(null);
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
+  const start = usePageAction();
   const load = async () => {
-    const r = await api('api/support');
-    if (r.ok) setData(r.json.data);
-    else setErr(errorText(r, 'Could not load Support'));
+    try {
+      const r = await actionRequest('api/support');
+      setData(r.json.data);
+      setErr('');
+    } catch (err) {
+      setErr(err.message);
+    }
   };
   useEffect(() => {
     load();
     const t = setInterval(() => document.visibilityState === 'visible' && load(), 3000);
     return () => clearInterval(t);
   }, []);
-  const send = async (e) => {
+  const send = (e) => {
     e.preventDefault();
-    setBusy(true);
-    setErr('');
-    const r = await api('api/support', { method: 'POST', body: { text } });
-    setBusy(false);
-    if (!r.ok) return setErr(errorText(r, 'Could not start the request'));
-    setText('');
-    load();
+    start.run('Starting…', async () => {
+      await actionRequest('api/support', { method: 'POST', body: { text } }, 'Check the request and try again.');
+      setText('');
+      await load();
+      return 'Request started. The Support terminal opens here.';
+    });
   };
   const tickets = data?.tickets ?? [];
   const open = tickets.find((t) => OPEN.includes(t.state) || ['checking', 'applying', 'restarting'].includes(t.state));
   const past = tickets.filter((t) => t !== open);
   return html`<main class="page wide sp-page">
-    <div class="pg-head">
-      <div class="pg-head-text">
-        <h1>Support</h1>
-        <p class="lead">
-          A Claude Code session that changes Conclave itself, in a separate copy. Nothing goes live until you click
-          Apply, and Undo takes it back.
-        </p>
-      </div>
-    </div>
+    <${PageHead}
+      title="Support"
+      lead="A Claude Code session that changes Conclave itself, in a separate copy. Nothing goes live until you click Apply, and Undo takes it back."
+    />
+    <${ActionStatus} action=${start} />
     ${err && html`<p class="error" role="alert">${err}</p>`}
     ${data && !data.available && html`<p class="error">${data.reason}</p>`}
     ${data === null && !err && html`<p class="lead">Loading…</p>`}
     ${data?.available &&
     (open
-      ? html`<${Live} t=${open} onChanged=${load} setErr=${setErr} />`
+      ? html`<${Live} t=${open} onChanged=${load} />`
       : html`<form class="pg-box sp-new" onSubmit=${send}>
           <label for="support-text"><strong>What do you need?</strong></label>
           <textarea
@@ -176,13 +208,15 @@ export function SupportPage() {
           ></textarea>
           <div class="sp-actions">
             <span class="meta">Opens a Claude Code terminal here; keep talking to it there.</span>
-            <button class="btn primary" disabled=${busy || !text.trim()}>Start Support</button>
+            <button class="btn primary" disabled=${!!start.busy || !text.trim()}>
+              ${start.busy || 'Start Support'}
+            </button>
           </div>
         </form>`)}
     ${past.length > 0 &&
     html`<h2 class="sp-h2">Earlier requests</h2>
       <ul class="sp-list">
-        ${past.map((t) => html`<${Past} key=${t.id} t=${t} onChanged=${load} setErr=${setErr} />`)}
+        ${past.map((t) => html`<${Past} key=${t.id} t=${t} onChanged=${load} />`)}
       </ul>`}
   </main>`;
 }

@@ -6,17 +6,21 @@
  */
 import { html, useEffect, useState } from './vendor/htm-preact-standalone-3.1.1.js';
 import { api, errorText } from './api.js';
+import { ActionStatus, actionRequest, Empty, PageHead, usePageAction } from './page-controls.js';
 import { BASE, link, navigate } from './router.js';
 import { subscribe } from './events.js';
 import { NOTIFY0, refreshNotifyPrefs } from './notify.js';
 import { agentAvatar } from './workspaces.js';
 import {
   AVATAR_STYLES,
+  AddComputer,
   AgentsStep,
   ComputersStep,
   ModelsStep,
   ProfileStep,
   RoleOptions,
+  tierOptions,
+  TIERS,
   avatarUrl,
   isFreeTierAgent,
   useRoles,
@@ -40,8 +44,18 @@ const ago = (ts) => {
 /** Loads `path` once (and again on `deps`), returns [value, reload]. null while loading; no path = nothing loads. */
 function useApi(path, deps = []) {
   const [v, setV] = useState(null);
-  const load = () =>
-    path && api(path).then((r) => setV(data(r) ?? (r.ok ? [] : { error: errorText(r, 'Could not load.') })));
+  const load = async () => {
+    if (!path) return;
+    try {
+      const r = await api(path);
+      if (!r.ok || r.json?.success === false) throw new Error(errorText(r, 'Could not load.'));
+      const value = data(r) ?? [];
+      setV(value);
+      return value;
+    } catch (err) {
+      setV({ error: err.message });
+    }
+  };
   useEffect(() => {
     load();
   }, deps);
@@ -74,26 +88,6 @@ function Tabs({ tabs, tab, setTab, label }) {
   </div>`;
 }
 
-/** Page title with its one-line lead on the left and the page's own buttons or filters on the right. */
-function PageHead({ title, lead, children }) {
-  return html`<div class="pg-head">
-    <div class="pg-head-text">
-      <h1>${title}</h1>
-      ${lead && html`<p class="lead">${lead}</p>`}
-    </div>
-    ${children}
-  </div>`;
-}
-
-/** Second column next to the workspace bar (Agents, Sessions, Settings): title row, then the list. */
-/** A page or section with nothing to show yet: what goes here, and the one thing to do about it. */
-function Empty({ title, children, action }) {
-  return html`<div class="pg-empty">
-    <strong>${title}</strong>
-    ${children && html`<p>${children}</p>`} ${action}
-  </div>`;
-}
-
 function SideNav({ label, title, action, children }) {
   return html`<nav class="pg-nav" aria-label=${label}>
     <div class="pg-nav-head">
@@ -108,12 +102,17 @@ function SideNav({ label, title, action, children }) {
 
 /** One approval: what the agent asks, its options (only those the server parsed), open its terminal. */
 function ApprovalCard({ a, onDone }) {
-  const [err, setErr] = useState('');
-  const answer = async (body) => {
-    const r = await api(`api/approvals/${enc(a.id)}/answer`, { method: 'POST', body });
-    if (r.ok) onDone();
-    else setErr(errorText(r, 'The answer did not reach the agent.'));
-  };
+  const action = usePageAction();
+  const respond = (verb, body) =>
+    action.run(verb === 'answer' ? 'Sending answer…' : 'Dismissing…', async () => {
+      await actionRequest(
+        `api/approvals/${enc(a.id)}/${verb}`,
+        { method: 'POST', body },
+        'Check the terminal before trying again.'
+      );
+      await onDone();
+    });
+  const answer = (body) => respond('answer', body);
   return html`<li class="pg-card pg-ask">
     <div class="pg-card-head">
       <strong>${a.sessionName}</strong>
@@ -138,25 +137,29 @@ function ApprovalCard({ a, onDone }) {
                 html`<button
                   key=${o.n}
                   class=${'btn small' + (o.n === 1 ? ' primary' : '')}
+                  disabled=${!!action.busy}
                   onClick=${() => answer({ action: 'option', option: o.n })}
                 >
                   ${o.label}
                 </button>`
             )
           : a.kind !== 'idle' &&
-            html`<button class="btn small primary" onClick=${() => answer({ action: 'approve' })}>Approve</button>
-              <button class="btn small" onClick=${() => answer({ action: 'deny' })}>Deny</button>`}
+            html`<button
+                class="btn small primary"
+                disabled=${!!action.busy}
+                onClick=${() => answer({ action: 'approve' })}
+              >
+                Approve
+              </button>
+              <button class="btn small" disabled=${!!action.busy} onClick=${() => answer({ action: 'deny' })}>
+                Deny
+              </button>`}
       <a class="btn small" href=${BASE + 'session/' + enc(a.sessionId)} target="_blank" rel="noopener"
         >Open its terminal</a
       >
-      <button
-        class="btn small"
-        onClick=${() => api(`api/approvals/${enc(a.id)}/dismiss`, { method: 'POST', body: {} }).then(onDone)}
-      >
-        Dismiss
-      </button>
+      <button class="btn small" disabled=${!!action.busy} onClick=${() => respond('dismiss', {})}>Dismiss</button>
     </div>
-    ${err && html`<p class="error" role="alert">${err}</p>`}
+    <${ActionStatus} action=${action} />
   </li>`;
 }
 
@@ -260,7 +263,7 @@ export function ActivityPage() {
       ? html`<ul class="pg-cards">
           ${items.map((a) => html`<${ApprovalCard} key=${a.id} a=${a} onDone=${reloadAppr} />`)}
         </ul>`
-      : html`<p class="pg-none">Nothing waits for your approval.</p>`)}
+      : html`<p class="hint">Nothing waits for your approval.</p>`)}
     ${(due.length > 0 || later.length > 0) &&
     html`<h2>Reminders</h2>
       <ul class="list">
@@ -304,7 +307,7 @@ export function ActivityPage() {
               </li>`
           )}
         </ul>`
-      : html`<p class="hint">No updates yet.</p>`}
+      : html`<p class="hint">Mentions, task changes and meeting updates will appear here.</p>`}
   </main>`;
 }
 
@@ -317,15 +320,64 @@ const COLUMNS = [
   ['Done', (t) => t.state === 'done' || t.state === 'cancelled'],
 ];
 
+function BoardTask({ t, agents, w, reload, action, active, setActive }) {
+  const act = (verb, body = {}) => {
+    setActive(t.id);
+    return action.run('Updating task…', async () => {
+      await actionRequest(`api/tasks/${enc(t.id)}/${verb}`, { method: 'POST', body }, 'Check the task and try again.');
+      await reload();
+      return {
+        cancel: 'Task cancelled.',
+        retry: 'Task queued again.',
+        accept: 'Task accepted.',
+        reject: 'Task returned for revision.',
+      }[verb];
+    });
+  };
+  return html`<article key=${t.id} class="pg-card">
+    <div class="row-head">
+      <strong>${t.title}</strong>
+      ${t.state === 'review' && html`<span class="badge warn">Needs lead check</span>`}
+    </div>
+    <span class="meta block"
+      >${[`${who(agents, t.from)} → ${who(agents, t.to)}`, t.cli, w?.name, ago(t.updatedAt)]
+        .filter(Boolean)
+        .join(' · ')}</span
+    >
+    ${(t.reason || t.result?.summary) && html`<p class="meta">${(t.result?.summary || t.reason).slice(0, 160)}</p>`}
+    <div class="pg-actions">
+      ${w &&
+      html`<a class="btn small" href=${`${BASE}w/${enc(w.id)}/c/tasks`} onClick=${link(`/w/${enc(w.id)}/c/tasks`)}
+        >Open thread</a
+      >`}
+      ${(t.state === 'queued' || t.state === 'running') &&
+      html`<button class="btn small" disabled=${!!action.busy} onClick=${() => act('cancel')}>Cancel</button>`}
+      ${t.state === 'review' &&
+      html`<button class="btn small primary" disabled=${!!action.busy} onClick=${() => act('accept')}>Accept</button>
+        <button
+          class="btn small"
+          disabled=${!!action.busy}
+          onClick=${() => act('reject', { reason: 'Needs revision' })}
+        >
+          Reject
+        </button>`}
+      ${t.state === 'failed' &&
+      html`<button class="btn small primary" disabled=${!!action.busy} onClick=${() => act('retry')}>Retry</button>`}
+    </div>
+    ${active === t.id && html`<${ActionStatus} action=${action} />`}
+  </article>`;
+}
+
 export function TaskBoardPage() {
   const [, agents] = useAgents();
   const [tasks, reload] = useApi('api/tasks');
   const [wss] = useApi('api/workspaces');
   const [ws, setWs] = useState('');
+  const [active, setActive] = useState(null);
+  const action = usePageAction();
   useEffect(() => subscribe('agent:task', reload), []);
   const byCase = new Map((Array.isArray(wss) ? wss : []).map((w) => [w.caseName, w]));
   const list = (Array.isArray(tasks) ? tasks : []).filter((t) => !ws || t.caseName === ws);
-  const act = (t, verb, body = {}) => api(`api/tasks/${enc(t.id)}/${verb}`, { method: 'POST', body }).then(reload);
   return html`<main class="page wide">
     <${PageHead} title="Task board" lead="Every task in every workspace. Open one to jump to its thread in #tasks.">
       <div class="field inline">
@@ -344,40 +396,20 @@ export function TaskBoardPage() {
         const col = list.filter(test).sort((a, b) => b.updatedAt - a.updatedAt);
         return html`<section key=${name} class=${'pg-col col-' + name.split(' ')[0].toLowerCase()} aria-label=${name}>
           <h2>${name} · ${col.length}</h2>
-          ${col.map((t) => {
-            const w = byCase.get(t.caseName);
-            return html`<article key=${t.id} class="pg-card">
-              <div class="row-head">
-                <strong>${t.title}</strong>
-                ${t.state === 'review' && html`<span class="badge warn">Needs lead check</span>`}
-              </div>
-              <span class="meta block"
-                >${[`${who(agents, t.from)} → ${who(agents, t.to)}`, t.cli, w?.name, ago(t.updatedAt)]
-                  .filter(Boolean)
-                  .join(' · ')}</span
-              >
-              ${(t.reason || t.result?.summary) &&
-              html`<p class="meta">${(t.result?.summary || t.reason).slice(0, 160)}</p>`}
-              <div class="pg-actions">
-                ${w &&
-                html`<a
-                  class="btn small"
-                  href=${`${BASE}w/${enc(w.id)}/c/tasks`}
-                  onClick=${link(`/w/${enc(w.id)}/c/tasks`)}
-                  >Open thread</a
-                >`}
-                ${(t.state === 'queued' || t.state === 'running') &&
-                html`<button class="btn small" onClick=${() => act(t, 'cancel')}>Cancel</button>`}
-                ${t.state === 'review' &&
-                html`<button class="btn small primary" onClick=${() => act(t, 'accept')}>Accept</button>
-                  <button class="btn small" onClick=${() => act(t, 'reject', { reason: 'Needs revision' })}>
-                    Reject
-                  </button>`}
-                ${t.state === 'failed' &&
-                html`<button class="btn small primary" onClick=${() => act(t, 'retry')}>Retry</button>`}
-              </div>
-            </article>`;
-          })}
+          ${Array.isArray(tasks) && col.length === 0 && html`<p class="hint">No tasks here.</p>`}
+          ${col.map(
+            (t) =>
+              html`<${BoardTask}
+                key=${t.id}
+                t=${t}
+                agents=${agents}
+                w=${byCase.get(t.caseName)}
+                reload=${reload}
+                action=${action}
+                active=${active}
+                setActive=${setActive}
+              />`
+          )}
         </section>`;
       })}
     </div>
@@ -386,26 +418,47 @@ export function TaskBoardPage() {
 
 // ------------------------------------------------------------------------------------------- Agents
 
-function Backup() {
-  const [msg, setMsg] = useState('');
-  const restore = async (e) => {
-    const f = e.target.files?.[0];
+function Backup({ reload }) {
+  const action = usePageAction();
+  const download = () =>
+    action.run('Backing up…', async () => {
+      const r = await actionRequest('api/agents/backup', undefined, 'Try backing up again.');
+      const url = URL.createObjectURL(new Blob([JSON.stringify(r.json.data)], { type: 'application/json' }));
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'conclave-agents.json';
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return 'Backup ready. Find conclave-agents.json in your downloads.';
+    });
+  const restore = (e) => {
+    const f = e.currentTarget.files?.[0];
     if (!f) return;
-    let body;
-    try {
-      body = JSON.parse(await f.text());
-    } catch {
-      return setMsg('That file is not an agents backup.');
-    }
-    const r = await api('api/agents/backup', { method: 'POST', body });
-    setMsg(r.ok ? 'Imported. Existing files were kept.' : errorText(r, 'Not imported.'));
+    e.currentTarget.value = '';
+    action.run('Importing…', async () => {
+      let body;
+      try {
+        const parsed = JSON.parse(await f.text());
+        body = parsed?.data ?? parsed;
+      } catch {
+        throw new Error('That file is not an agents backup. Choose a Conclave agents backup JSON file.');
+      }
+      await actionRequest(
+        'api/agents/backup',
+        { method: 'POST', body },
+        'Choose a Conclave agents backup JSON file and try again.'
+      );
+      await reload();
+      return 'Imported. Existing files were kept.';
+    });
   };
   return html`<div class="pg-actions">
-    <a class="btn small" href=${BASE + 'api/agents/backup'} download="conclave-agents.json">Back up agents</a>
+    <button type="button" class="btn small" disabled=${!!action.busy} onClick=${download}>Back up agents</button>
     <label class="btn small"
-      >Import<input type="file" accept=".json,application/json" hidden onChange=${restore}
-    /></label>
-    <span class="meta">${msg}</span>
+      >Import
+      <input type="file" accept=".json,application/json" hidden disabled=${!!action.busy} onChange=${restore} />
+    </label>
+    <${ActionStatus} action=${action} />
   </div>`;
 }
 
@@ -414,22 +467,39 @@ function NewAgent({ onDone }) {
   const [clis] = useApi('api/clis');
   const cat = useRoles();
   const [f, setF] = useState({ name: '', role: '', roleId: '', preferredCli: 'claude' });
-  const [msg, setMsg] = useState('');
+  const [endpoints] = useApi('api/model-endpoints');
+  const [zen] = useApi('api/model-endpoints/opencode-zen/models');
+  const [tier, setTier] = useState('subscription');
+  const action = usePageAction();
   const list = (Array.isArray(clis) ? clis : []).filter((c) => c.kind === 'agent' && c.installed);
-  const create = async (e) => {
+  const tiers = tierOptions(list, Array.isArray(endpoints) ? endpoints : [], zen?.models);
+  const preferred = list.find((c) => c.id === f.preferredCli)?.id ?? list[0]?.id ?? f.preferredCli;
+  const chain = tier === 'subscription' ? [] : tiers[tier].map((item) => item.choice);
+  const create = (e) => {
     e.preventDefault();
     const name = f.name.trim();
-    const body = {
-      name,
-      role: f.role.trim(),
-      ...(f.roleId && { roleId: f.roleId }),
-      preferredCli: f.preferredCli,
-      avatar: `${appearance().avatarStyle}:${name}`,
-    };
-    const r = await api('api/agents', { method: 'POST', body });
-    if (!r.ok) return setMsg(errorText(r, 'Not created.'));
-    onDone();
-    navigate('/agents/' + enc(r.json.data.id));
+    if (!name || (tier !== 'subscription' && !chain.length)) return;
+    action.run('Creating…', async () => {
+      const body = {
+        name,
+        role: f.role.trim(),
+        ...(f.roleId && { roleId: f.roleId }),
+        preferredCli: chain[0]?.cli ?? preferred,
+        ...(chain.length && {
+          preferredModel: chain[0].model,
+          cliChain: chain,
+          tier: tier === 'local' ? 'local' : 'premium',
+        }),
+        avatar: `${appearance().avatarStyle}:${name}`,
+      };
+      const r = await actionRequest(
+        'api/agents',
+        { method: 'POST', body },
+        'Check the name and coding agent, then try again.'
+      );
+      onDone();
+      navigate('/agents/' + enc(r.json.data.id));
+    });
   };
   return html`<form class="pg-box" onSubmit=${create}>
     <h2>New agent</h2>
@@ -461,18 +531,36 @@ function NewAgent({ onDone }) {
         onInput=${(e) => setF({ ...f, role: e.target.value })}
       />
     </div>
-    <div class="field">
+    ${(tiers.free.length > 0 || tiers.local.length > 0) &&
+    html`<div class="field">
+      <label for="na-tier">Tier</label>
+      <select id="na-tier" value=${tier} disabled=${!!action.busy} onChange=${(e) => setTier(e.currentTarget.value)}>
+        ${TIERS.filter(([id]) => id === 'subscription' || tiers[id].length).map(
+          ([id, label]) => html`<option key=${id} value=${id}>${label}</option>`
+        )}
+      </select>
+      ${tier === 'free' &&
+      html`<p class="hint">Free-tier agents are workers only and never run in sensitive workspaces.</p>`}
+    </div>`}
+    ${tier === 'subscription' &&
+    html`<div class="field">
       <label for="na-c">Coding agent</label>
-      <select id="na-c" value=${f.preferredCli} onChange=${(e) => setF({ ...f, preferredCli: e.target.value })}>
+      <select
+        id="na-c"
+        disabled=${tier !== 'subscription' || !!action.busy}
+        value=${preferred}
+        onChange=${(e) => setF({ ...f, preferredCli: e.target.value })}
+      >
         ${(list.length ? list : [{ id: 'claude', name: 'Claude Code' }]).map(
           (c) => html`<option key=${c.id} value=${c.id}>${c.name ?? c.label ?? c.id}</option>`
         )}
       </select>
-    </div>
+    </div>`}
     <div class="pg-actions">
-      <button class="btn primary small">Create</button
-      ><button type="button" class="btn small" onClick=${onDone}>Cancel</button><span class="meta">${msg}</span>
+      <button class="btn primary small" disabled=${!!action.busy}>${action.busy || 'Create'}</button
+      ><button type="button" class="btn small" onClick=${onDone}>Cancel</button>
     </div>
+    <${ActionStatus} action=${action} />
   </form>`;
 }
 
@@ -522,7 +610,7 @@ export function AgentsPage({ id, tab }) {
         )}
       </ul>
       <span class="pg-nav-fill"></span>
-      <${Backup} />
+      <${Backup} reload=${reload} />
     <//>
     <main class="pg-main">
       ${raw === null
@@ -542,16 +630,18 @@ export function AgentsPage({ id, tab }) {
 const AGENT_TABS = ['Profile', 'Appearance', 'Personality', 'Memory', 'Skills', 'Sessions', 'Goals', 'Usage'];
 
 function AgentProfile({ a, onSaved }) {
-  return html`<dl class="facts">
-      <dt>Role</dt>
-      <dd>${a.role || '—'}</dd>
-      <dt>Coding agent</dt>
-      <dd>${a.preferredCli}${a.preferredModel ? ` · ${a.preferredModel}` : ''}</dd>
-      <dt>Computer</dt>
-      <dd>${!a.host || a.host === 'local' ? 'This computer' : a.host}</dd>
-      <dt>Tier</dt>
-      <dd>${a.tier || '—'}</dd>
-    </dl>
+  return html`<section class="pg-box">
+      <dl class="facts">
+        <dt>Role</dt>
+        <dd>${a.role || '—'}</dd>
+        <dt>Coding agent</dt>
+        <dd>${a.preferredCli}${a.preferredModel ? ` · ${a.preferredModel}` : ''}</dd>
+        <dt>Computer</dt>
+        <dd>${!a.host || a.host === 'local' ? 'This computer' : a.host}</dd>
+        <dt>Tier</dt>
+        <dd>${a.tier || '—'}</dd>
+      </dl>
+    </section>
     <${RolePack} a=${a} onSaved=${onSaved} />
     <${AssistantSwitch} a=${a} onSaved=${onSaved} />`;
 }
@@ -559,21 +649,30 @@ function AgentProfile({ a, onSaved }) {
 /** Personal assistant: what the agent may read beyond its own workspace. The user's grant, off by default. */
 function AssistantSwitch({ a, onSaved }) {
   const [endpoints] = useApi('api/model-endpoints');
-  const [msg, setMsg] = useState('');
+  const action = usePageAction();
   const freeWorker = Array.isArray(endpoints) && isFreeTierAgent(a, endpoints);
-  const set = async (assistant) => {
-    const r = await api(`api/agents/${enc(a.id)}`, { method: 'PATCH', body: { permissions: { assistant } } });
-    setMsg(r.ok ? 'Saved.' : errorText(r, 'Not saved.'));
-    onSaved();
-  };
+  const set = (assistant) =>
+    action.run('Saving…', async () => {
+      await actionRequest(
+        `api/agents/${enc(a.id)}`,
+        { method: 'PATCH', body: { permissions: { assistant } } },
+        'Check this agent’s permissions and try again.'
+      );
+      await onSaved();
+      return 'Saved.';
+    });
   return html`<section class="pg-box">
     <h2>Personal assistant</h2>
     <label class="pg-switch">
       <input
         type="checkbox"
         checked=${!!a.permissions?.assistant}
-        disabled=${freeWorker}
-        onChange=${(e) => set(e.target.checked)}
+        disabled=${freeWorker || !!action.busy}
+        onChange=${(e) => {
+          const next = e.currentTarget.checked;
+          e.currentTarget.checked = !!a.permissions?.assistant;
+          set(next);
+        }}
       />
       <span class="grow"
         >Reads across workspaces and sets reminders<span class="meta block"
@@ -583,7 +682,7 @@ function AssistantSwitch({ a, onSaved }) {
         ></span
       >
     </label>
-    <p class="meta" role="status">${msg}</p>
+    <${ActionStatus} action=${action} />
   </section>`;
 }
 
@@ -591,22 +690,26 @@ function AssistantSwitch({ a, onSaved }) {
 function RolePack({ a, onSaved }) {
   const cat = useRoles();
   const [pick, setPick] = useState(null);
-  const [msg, setMsg] = useState('');
+  const action = usePageAction();
   const cur = pick ?? a.roleId ?? '';
   const role = cat.roles.find((r) => r.id === cur);
-  const apply = async () => {
-    const r = await api(`api/agents/${enc(a.id)}/role`, { method: 'POST', body: { roleId: cur } });
-    if (!r.ok) return setMsg(errorText(r, 'Not applied.'));
-    const { skills, soul, kept } = r.json.data;
-    setMsg(
-      `Added ${skills.length} skills${soul ? ' and a personality' : ''}.` +
+  const apply = () =>
+    action.run('Applying…', async () => {
+      const r = await actionRequest(
+        `api/agents/${enc(a.id)}/role`,
+        { method: 'POST', body: { roleId: cur } },
+        'Choose a starter role and try again.'
+      );
+      const { skills, soul, kept } = r.json.data;
+      const message =
+        `Added ${skills.length} skills${soul ? ' and a personality' : ''}.` +
         (kept.length ? ` Kept ${kept.length} skills already here.` : '') +
         (soul ? '' : ' Kept the personality.') +
-        ' New sessions use it.'
-    );
-    setPick(null);
-    onSaved();
-  };
+        ' New sessions use it.';
+      setPick(null);
+      await onSaved();
+      return message;
+    });
   return html`<section class="pg-box">
     <h2>Starter role</h2>
     <p class="meta">A role brings a personality and skills. Applying one adds what is missing and replaces nothing.</p>
@@ -631,8 +734,10 @@ function RolePack({ a, onSaved }) {
       <dd>${role.skills.join(', ')}</dd>
     </dl>`}
     <div class="pg-actions">
-      <button class="btn primary small" disabled=${!cur} onClick=${apply}>Apply role</button>
-      <span class="meta" role="status">${msg}</span>
+      <button class="btn primary small" disabled=${!cur || !!action.busy} onClick=${apply}>
+        ${action.busy || 'Apply role'}
+      </button>
+      <${ActionStatus} action=${action} />
     </div>
   </section>`;
 }
@@ -691,7 +796,7 @@ function AgentAppearance({ a, onSaved }) {
 function DiceBearAppearance({ a, onSaved }) {
   const [pick, setPick] = useState(null);
   const [more, setMore] = useState(0);
-  const [msg, setMsg] = useState('');
+  const action = usePageAction();
   const [style, ...seed] = (a.avatar || '').split(':');
   const style0 = AVATAR_STYLES.includes(style) ? style : AVATAR_STYLES[0];
   const seed0 = AVATAR_STYLES.includes(style) && seed.length ? seed.join(':') : a.name;
@@ -700,17 +805,20 @@ function DiceBearAppearance({ a, onSaved }) {
   const seeds = [seed0, a.name, a.id, ...Array.from({ length: 3 + more * 6 }, (_, i) => a.name + (i + 1))].filter(
     (x, i, all) => all.indexOf(x) === i
   );
-  const save = async () => {
-    const r = await api(`api/agents/${enc(a.id)}`, {
-      method: 'PATCH',
-      body: { avatar: `${cur.style}:${cur.seed}`, background: cur.bg },
-    });
-    setMsg(r.ok ? 'Saved.' : errorText(r, 'Not saved.'));
-    if (r.ok) {
+  const save = () =>
+    action.run('Saving…', async () => {
+      await actionRequest(
+        `api/agents/${enc(a.id)}`,
+        {
+          method: 'PATCH',
+          body: { avatar: `${cur.style}:${cur.seed}`, background: cur.bg },
+        },
+        'Check the avatar and background, then try again.'
+      );
+      await onSaved();
       setPick(null);
-      onSaved();
-    }
-  };
+      return 'Saved. This appearance is used in chat and meetings.';
+    });
   const pickBtn = (on, onClick, img, label, aria) =>
     html`<button
       type="button"
@@ -782,11 +890,15 @@ function DiceBearAppearance({ a, onSaved }) {
       </div>
       <p class="meta">The photo is dimmed so the name and status stay readable.</p>
       <div class="pg-actions">
-        <button class="btn primary" disabled=${!pick && !a.avatar?.startsWith('character:')} onClick=${save}>
-          Save
+        <button
+          class="btn primary"
+          disabled=${!!action.busy || (!pick && !a.avatar?.startsWith('character:'))}
+          onClick=${save}
+        >
+          ${action.busy || 'Save'}
         </button>
         <button class="btn" disabled=${!pick} onClick=${() => setPick(null)}>Undo changes</button>
-        ${msg && html`<span class="meta" role="status">${msg}</span>`}
+        <${ActionStatus} action=${action} />
       </div>
     </aside>
   </div>`;
@@ -795,32 +907,48 @@ function DiceBearAppearance({ a, onSaved }) {
 function AgentPersonality({ a }) {
   const [v] = useApi(`api/agents/${enc(a.id)}/soul`, [a.id]);
   const [text, setText] = useState(null);
-  const [msg, setMsg] = useState('');
+  const action = usePageAction();
   if (!v || v.error) return loading(v) || failed(v);
   const cur = text ?? (typeof v === 'string' ? v : (v.text ?? ''));
-  const save = async () => {
-    const r = await api(`api/agents/${enc(a.id)}/soul`, { method: 'PUT', body: { text: cur } });
-    setMsg(r.ok ? 'Saved.' : errorText(r, 'Not saved.'));
-  };
+  const save = () =>
+    action.run('Saving…', async () => {
+      await actionRequest(
+        `api/agents/${enc(a.id)}/soul`,
+        { method: 'PUT', body: { text: cur } },
+        'Check the personality text and try again.'
+      );
+      return 'Saved. New sessions use this personality.';
+    });
   return html`<div class="pg-box">
     <p class="meta">How ${a.name} talks and works. Read at the start of every session.</p>
     <textarea rows="12" aria-label="Personality" value=${cur} onInput=${(e) => setText(e.target.value)}></textarea>
     <div class="pg-actions">
-      <button class="btn primary small" onClick=${save}>Save</button><span class="meta">${msg}</span>
+      <button class="btn primary small" disabled=${!!action.busy} onClick=${save}>${action.busy || 'Save'}</button>
     </div>
+    <${ActionStatus} action=${action} />
   </div>`;
 }
 
 function AgentMemory({ a }) {
   const [v, reload] = useApi(`api/agents/${enc(a.id)}/memory?target=memory`, [a.id]);
+  const action = usePageAction();
   if (!v || v.error) return loading(v) || failed(v);
   const remove = (e) =>
     confirm('Remove this memory?') &&
-    api(`api/agents/${enc(a.id)}/memory`, {
-      method: 'POST',
-      body: { target: 'memory', op: 'remove', match: e.text },
-    }).then(reload);
+    action.run('Removing…', async () => {
+      await actionRequest(
+        `api/agents/${enc(a.id)}/memory`,
+        {
+          method: 'POST',
+          body: { target: 'memory', op: 'remove', match: e.text },
+        },
+        'Check the memory and try again.'
+      );
+      await reload();
+      return 'Memory removed.';
+    });
   return html`<div>
+    <${ActionStatus} action=${action} />
     <p class="meta">${v.used} of ${v.cap} characters</p>
     <span class="pg-meter wide" aria-hidden="true"
       ><span style=${{ width: Math.min(100, (v.used / v.cap) * 100) + '%' }}></span
@@ -840,7 +968,7 @@ function AgentMemory({ a }) {
                           .join(' · ')}</span
                   >`}</span
                 >
-                <button class="btn small" onClick=${() => remove(e)}>Remove</button>
+                <button class="btn small" disabled=${!!action.busy} onClick=${() => remove(e)}>Remove</button>
               </li>`
           )}
         </ul>`
@@ -881,21 +1009,20 @@ function AgentGoals({ a }) {
   const [goal, setGoal] = useState('');
   const [finish, setFinish] = useState('');
   const [ws, setWs] = useState('');
-  const [msg, setMsg] = useState('');
-  const start = async (withGoal) => {
-    const body = {
-      ...(ws ? { caseName: ws } : {}),
-      ...(withGoal ? { goal: goal.trim(), ...(finish.trim() ? { finishLine: finish.trim() } : {}) } : {}),
-    };
-    const r = await api(`api/agents/${enc(a.id)}/sessions`, { method: 'POST', body });
-    setMsg(
-      r.ok
-        ? withGoal
-          ? 'Started. It works until the finish line or the deadline.'
-          : 'Session started.'
-        : errorText(r, 'Did not start.')
-    );
-  };
+  const action = usePageAction();
+  const start = (withGoal) =>
+    action.run('Starting…', async () => {
+      const body = {
+        ...(ws ? { caseName: ws } : {}),
+        ...(withGoal ? { goal: goal.trim(), ...(finish.trim() ? { finishLine: finish.trim() } : {}) } : {}),
+      };
+      await actionRequest(
+        `api/agents/${enc(a.id)}/sessions`,
+        { method: 'POST', body },
+        'Check the coding agent and try again.'
+      );
+      return withGoal ? 'Started. It works until the finish line or the deadline.' : 'Session started.';
+    });
   return html`<div class="pg-box">
     <div class="field">
       <label for="g-ws">Workspace</label>
@@ -913,10 +1040,14 @@ function AgentGoals({ a }) {
       ><input id="g-fin" value=${finish} onInput=${(e) => setFinish(e.target.value)} />
     </div>
     <div class="pg-actions">
-      <button class="btn primary small" disabled=${!goal.trim()} onClick=${() => start(true)}>Give the goal</button>
-      <button class="btn small" onClick=${() => start(false)}>Start a session without a goal</button>
-      <span class="meta">${msg}</span>
+      <button class="btn primary small" disabled=${!!action.busy || !goal.trim()} onClick=${() => start(true)}>
+        Give the goal
+      </button>
+      <button class="btn small" disabled=${!!action.busy} onClick=${() => start(false)}>
+        Start a session without a goal
+      </button>
     </div>
+    <${ActionStatus} action=${action} />
   </div>`;
 }
 
@@ -958,7 +1089,7 @@ function AgentRoles({ a }) {
 function AgentDetail({ id, initialTab, onChanged }) {
   const [a, reload] = useApi(`api/agents/${enc(id)}`, [id]);
   const [tab, setTab] = useState(initialTab ?? 'Profile');
-  const [msg, setMsg] = useState('');
+  const action = usePageAction();
   if (!a || a.error) return html`${loading(a)}${failed(a)}`;
   const Body = {
     Profile: AgentProfile,
@@ -969,11 +1100,15 @@ function AgentDetail({ id, initialTab, onChanged }) {
     Goals: AgentGoals,
     Usage: AgentUsage,
   }[tab];
-  const start = async () => {
-    const r = await api(`api/agents/${enc(a.id)}/sessions`, { method: 'POST', body: {} });
-    if (r.ok) navigate('/sessions');
-    else setMsg(errorText(r, 'Did not start.'));
-  };
+  const start = () =>
+    action.run('Starting…', async () => {
+      await actionRequest(
+        `api/agents/${enc(a.id)}/sessions`,
+        { method: 'POST', body: {} },
+        'Check the coding agent and try again.'
+      );
+      navigate('/sessions');
+    });
   return html`<div class="pg-agent-head">
       <button
         class="pg-av-edit"
@@ -988,9 +1123,10 @@ function AgentDetail({ id, initialTab, onChanged }) {
         <${AgentRoles} a=${a} />
       </div>
       <button class="btn" onClick=${() => setTab('Goals')}>Give a goal</button>
-      <button class="btn primary" onClick=${start}>Start session</button>
+      <button class="btn primary" disabled=${!!action.busy} onClick=${start}>${action.busy || 'Start session'}</button>
     </div>
-    ${msg && html`<p class="error" role="alert">${msg}</p>`}
+    <p class="hint">Give a goal to assign work, or start a session to work with the agent directly.</p>
+    <${ActionStatus} action=${action} />
     <${Tabs} tabs=${AGENT_TABS} tab=${tab} setTab=${setTab} label=${a.name} />
     ${tab === 'Appearance'
       ? html`<${AgentAppearance}
@@ -1009,36 +1145,54 @@ function AgentDetail({ id, initialTab, onChanged }) {
 // ------------------------------------------------------------------------------------------- Skills
 
 /** Every skill of every agent (own + shared, shared ones once), with the agent it belongs to. */
-function useAllSkills(agents) {
+function useAllSkills(agents, directory) {
   const [all, setAll] = useState(null);
-  const load = () =>
-    Promise.all(
-      agents.map((a) =>
-        api(`api/agents/${enc(a.id)}/skills`).then((r) => (data(r) ?? []).map((s) => ({ ...s, agent: a })))
-      )
-    ).then((lists) => {
+  const [error, setError] = useState('');
+  const load = async () => {
+    try {
+      const lists = await Promise.all(
+        agents.map(async (a) => {
+          const r = await actionRequest(`api/agents/${enc(a.id)}/skills`, undefined, 'Reload the page to try again.');
+          return r.json.data.map((s) => ({ ...s, agent: a }));
+        })
+      );
       const seen = new Set();
       setAll(lists.flat().filter((s) => (s.shared ? !seen.has(s.name) && seen.add(s.name) : true)));
-    });
+      setError('');
+    } catch (err) {
+      setError(err.message);
+    }
+  };
   useEffect(() => {
-    if (agents.length) load();
-  }, [agents.length]);
-  return [all, load];
+    if (Array.isArray(directory)) void load();
+  }, [directory]);
+  return [all, load, error];
 }
 
-function skillActions(s, reload) {
+function skillActions(s, reload, action) {
+  const path = `api/agents/${enc(s.agent.id)}/skills/${enc(s.name)}`;
   const state = (body) =>
-    api(`api/agents/${enc(s.agent.id)}/skills/${enc(s.name)}/state`, { method: 'POST', body }).then(reload);
-  const revert = async () => {
-    const h = data(await api(`api/agents/${enc(s.agent.id)}/skills/${enc(s.name)}/history`)) ?? [];
-    const prev = h.find((x) => x.version < s.version);
-    if (!prev) return alert('There is no earlier version.');
-    if (confirm(`Go back to version ${prev.version}?`))
-      api(`api/agents/${enc(s.agent.id)}/skills/${enc(s.name)}/revert`, {
-        method: 'POST',
-        body: { version: prev.version },
-      }).then(reload);
-  };
+    action.run('Updating skill…', async () => {
+      await actionRequest(`${path}/state`, { method: 'POST', body }, 'Review the skill and try again.');
+      await reload();
+      if (body.status === 'active') return `${s.name} is active. Agents can use it now.`;
+      if (body.status === 'archived') return `${s.name} was archived. Find it under Archived.`;
+      return body.pinned ? `${s.name} was pinned.` : `${s.name} was unpinned.`;
+    });
+  const revert = () =>
+    action.run('Checking versions…', async () => {
+      const r = await actionRequest(`${path}/history`, undefined, 'Select Revert to try again.');
+      const prev = r.json.data.find((x) => x.version < s.version);
+      if (!prev) return 'There is no earlier version.';
+      if (!confirm(`Go back to version ${prev.version}?`)) return;
+      await actionRequest(
+        `${path}/revert`,
+        { method: 'POST', body: { version: prev.version } },
+        'Check the version and try again.'
+      );
+      await reload();
+      return `${s.name} was reverted to version ${prev.version}.`;
+    });
   return { state, revert };
 }
 
@@ -1058,8 +1212,13 @@ function SkillView({ s, onClose }) {
 
 function SkillList({ a }) {
   const [list, reload] = useApi(`api/agents/${enc(a.id)}/skills`, [a.id]);
+  const action = usePageAction();
   if (!list || list.error) return loading(list) || failed(list);
-  return html`<${SkillTable} skills=${list.map((s) => ({ ...s, agent: a }))} reload=${reload} />`;
+  return html`<${ActionStatus} action=${action} /><${SkillTable}
+      action=${action}
+      skills=${list.map((s) => ({ ...s, agent: a }))}
+      reload=${reload}
+    />`;
 }
 
 /** One support file of a skill, so a script can be read before it is approved. */
@@ -1072,17 +1231,21 @@ function SkillFile({ s, file }) {
 }
 
 /** A skill that waits for the user's OK: what it says, why the scan held it, and the three answers. */
-function WaitingCard({ s, reload }) {
+function WaitingCard({ s, reload, action }) {
   const [edit, setEdit] = useState(null); // { description, body } while editing
   const [v] = useApi(`api/agents/${enc(s.agent.id)}/skills/${enc(s.name)}`, [s.name]);
-  const { state } = skillActions(s, reload);
-  const saveEdit = async () => {
-    const r = await api(`api/agents/${enc(s.agent.id)}/skills/${enc(s.name)}`, { method: 'PATCH', body: edit });
-    if (r.ok) {
+  const { state } = skillActions(s, reload, action);
+  const saveEdit = () =>
+    action.run('Saving…', async () => {
+      await actionRequest(
+        `api/agents/${enc(s.agent.id)}/skills/${enc(s.name)}`,
+        { method: 'PATCH', body: edit },
+        'Check the description and skill text, then try again.'
+      );
       setEdit(null);
-      reload();
-    } else alert(errorText(r, 'Not saved.'));
-  };
+      await reload();
+      return `Saved ${s.name}. Review it before approving.`;
+    });
   return html`<li class="pg-card">
     <div class="pg-card-head">
       <strong>${s.name}</strong><span class="meta">${s.shared ? 'shared' : s.agent.name} · v${s.version}</span>
@@ -1106,7 +1269,7 @@ function WaitingCard({ s, reload }) {
             ></textarea>
           </div>
           <div class="pg-actions">
-            <button class="btn small primary" onClick=${saveEdit}>Save changes</button
+            <button class="btn small primary" disabled=${!!action.busy} onClick=${saveEdit}>Save changes</button
             ><button class="btn small" onClick=${() => setEdit(null)}>Cancel</button>
           </div>`
       : v &&
@@ -1118,22 +1281,24 @@ function WaitingCard({ s, reload }) {
           ${(v.files ?? []).map((f) => html`<${SkillFile} key=${f} s=${s} file=${f} />`)}`}
     ${!edit &&
     html`<div class="pg-actions">
-      <button class="btn small primary" onClick=${() => state({ status: 'active' })}>Approve</button>
+      <button class="btn small primary" disabled=${!!action.busy} onClick=${() => state({ status: 'active' })}>
+        Approve
+      </button>
       <button
         class="btn small"
-        disabled=${!v || v.error}
+        disabled=${!v || v.error || !!action.busy}
         onClick=${() => setEdit({ description: s.description, body: v.body })}
       >
         Edit
       </button>
-      <button class="btn small" onClick=${() => state({ status: 'archived' })}>Reject</button>
+      <button class="btn small" disabled=${!!action.busy} onClick=${() => state({ status: 'archived' })}>Reject</button>
     </div>`}
   </li>`;
 }
 
-function SkillTable({ skills, reload, uses = {} }) {
+function SkillTable({ skills, reload, action, uses = {}, emptyText = 'No skills here.' }) {
   const [open, setOpen] = useState(null);
-  if (!skills.length) return html`<p class="hint">No skills here.</p>`;
+  if (!skills.length) return html`<p class="hint">${emptyText}</p>`;
   return html`${open && html`<${SkillView} s=${open} onClose=${() => setOpen(null)} />`}
     <table class="pg-table">
       <thead>
@@ -1147,7 +1312,7 @@ function SkillTable({ skills, reload, uses = {} }) {
       </thead>
       <tbody>
         ${skills.map((s) => {
-          const { state, revert } = skillActions(s, reload);
+          const { state, revert } = skillActions(s, reload, action);
           return html`<tr key=${s.agent.id + s.name}>
             <td>
               <button class="linkish" onClick=${() => setOpen(s)}>${s.name}</button>
@@ -1160,16 +1325,29 @@ function SkillTable({ skills, reload, uses = {} }) {
             <td>v${s.version}</td>
             <td class="pg-actions">
               ${s.status === 'draft' &&
-              html`<button class="btn small primary" onClick=${() => state({ status: 'active' })}>Approve</button>`}
-              <button class="btn small" onClick=${() => state({ pinned: !s.pinned })}>
+              html`<button
+                class="btn small primary"
+                disabled=${!!action.busy}
+                onClick=${() => state({ status: 'active' })}
+              >
+                Approve
+              </button>`}
+              <button class="btn small" disabled=${!!action.busy} onClick=${() => state({ pinned: !s.pinned })}>
                 ${s.pinned ? 'Unpin' : 'Pin'}
               </button>
-              ${s.version > 1 && html`<button class="btn small" onClick=${revert}>Revert</button>`}
+              ${s.version > 1 &&
+              html`<button class="btn small" disabled=${!!action.busy} onClick=${revert}>Revert</button>`}
               ${s.status !== 'archived'
-                ? html`<button class="btn small" onClick=${() => state({ status: 'archived' })}>
+                ? html`<button
+                    class="btn small"
+                    disabled=${!!action.busy}
+                    onClick=${() => state({ status: 'archived' })}
+                  >
                     ${s.status === 'draft' ? 'Reject' : 'Archive'}
                   </button>`
-                : html`<button class="btn small" onClick=${() => state({ status: 'active' })}>Restore</button>`}
+                : html`<button class="btn small" disabled=${!!action.busy} onClick=${() => state({ status: 'active' })}>
+                    Restore
+                  </button>`}
             </td>
           </tr>`;
         })}
@@ -1188,17 +1366,18 @@ const SKILL_FILTERS = {
 function TeachSkill({ agents, onDone, onClose }) {
   const [agent, setAgent] = useState('');
   const [text, setText] = useState('');
-  const [msg, setMsg] = useState('');
-  const go = async () => {
-    const r = await api(`api/agents/${enc(agent || agents[0]?.id)}/learn`, { method: 'POST', body: { text } });
-    setMsg(
-      r.ok ? 'Learning in the background. The skill shows up under "Waiting for OK".' : errorText(r, 'Did not start.')
-    );
-    if (r.ok) {
+  const action = usePageAction();
+  const go = () =>
+    action.run('Starting…', async () => {
+      await actionRequest(
+        `api/agents/${enc(agent || agents[0]?.id)}/learn`,
+        { method: 'POST', body: { text } },
+        'Check the agent and try again.'
+      );
       setText('');
       setTimeout(onDone, 4000);
-    }
-  };
+      return 'Learning in the background. The skill shows up under "Waiting for OK".';
+    });
   return html`<section class="pg-box" aria-label="Teach a skill">
     <h2>Teach a skill</h2>
     <div class="field">
@@ -1212,15 +1391,18 @@ function TeachSkill({ agents, onDone, onClose }) {
       ><textarea id="ts-t" rows="5" value=${text} onInput=${(e) => setText(e.target.value)}></textarea>
     </div>
     <div class="pg-actions">
-      <button class="btn primary small" disabled=${!text.trim()} onClick=${go}>Teach</button
-      ><button class="btn small" onClick=${onClose}>Close</button><span class="meta">${msg}</span>
+      <button class="btn primary small" disabled=${!agents.length || !text.trim() || !!action.busy} onClick=${go}>
+        ${action.busy || 'Teach'}</button
+      ><button class="btn small" onClick=${onClose}>Close</button>
     </div>
+    <${ActionStatus} action=${action} />
   </section>`;
 }
 
 export function SkillsPage() {
-  const [agents] = useAgents();
-  const [all, reload] = useAllSkills(agents);
+  const [agents, , , directory] = useAgents();
+  const action = usePageAction();
+  const [all, reload, error] = useAllSkills(agents, directory);
   const [filter, setFilter] = useState('All');
   const [teach, setTeach] = useState(false);
   const [uses, setUses] = useState({});
@@ -1242,10 +1424,16 @@ export function SkillsPage() {
       title="Skills"
       lead="Procedures agents reuse. New ones an agent learns stay off until you approve them."
     >
-      <button class="btn" aria-expanded=${teach} onClick=${() => setTeach(!teach)}>Teach a skill (/learn)</button>
+      ${(all === null || skills.length > 0) &&
+      html`<button class="btn" aria-expanded=${teach} onClick=${() => setTeach(!teach)}>
+        Teach a skill (/learn)
+      </button>`}
     <//>
+    <${ActionStatus} action=${action} />
+    ${failed(directory)} ${error && html`<p class="error" role="alert">${error}</p>`}
     ${teach && html`<${TeachSkill} agents=${agents} onDone=${reload} onClose=${() => setTeach(false)} />`}
-    <div class="pg-chips" role="group" aria-label="Skill filter" hidden=${all !== null && !skills.length}>
+    ${(all === null || skills.length > 0) &&
+    html`<div class="pg-chips" role="group" aria-label="Skill filter">
       ${Object.entries(SKILL_FILTERS).map(
         ([k, test]) =>
           html`<button
@@ -1257,13 +1445,15 @@ export function SkillsPage() {
             ${k} <span class="n">${skills.filter(test).length}</span>
           </button>`
       )}
-    </div>
+    </div>`}
     ${all === null
-      ? html`<p class="hint">Loading…</p>`
+      ? !error && !directory?.error && html`<p class="hint">Loading…</p>`
       : !skills.length
         ? html`<${Empty}
             title="No skills yet"
-            action=${!teach && html`<button class="btn primary" onClick=${() => setTeach(true)}>Teach a skill</button>`}
+            action=${agents.length
+              ? !teach && html`<button class="btn primary" onClick=${() => setTeach(true)}>Teach a skill</button>`
+              : html`<a class="btn primary" href=${BASE + 'agents'} onClick=${link('/agents')}>Open Agents</a>`}
           >
             An agent writes a skill when it works out how to do something, and asks your OK before using it. You can
             also teach one yourself.
@@ -1273,14 +1463,26 @@ export function SkillsPage() {
             <h2 id="sk-wait">Waiting for your OK</h2>
             ${waiting.length
               ? html`<ul class="pg-cards grid">
-                  ${waiting.map((s) => html`<${WaitingCard} key=${s.agent.id + s.name} s=${s} reload=${reload} />`)}
+                  ${waiting.map(
+                    (s) => html`<${WaitingCard} key=${s.agent.id + s.name} s=${s} reload=${reload} action=${action} />`
+                  )}
                 </ul>`
-              : html`<p class="pg-none">Nothing waits for your OK.</p>`}
+              : html`<p class="pg-none">New skills that need approval will appear here.</p>`}
           </section>`}
           ${filter !== 'Waiting for OK' &&
           html`<section class="pg-sec" aria-labelledby="sk-lib">
             <h2 id="sk-lib">Library</h2>
-            <${SkillTable} skills=${library} reload=${reload} uses=${uses} />
+            <${SkillTable}
+              skills=${library}
+              reload=${reload}
+              uses=${uses}
+              action=${action}
+              emptyText=${{
+                Active: 'Approved skills appear here.',
+                Pinned: 'Pin a skill to keep it here.',
+                Archived: 'Archived and rejected skills appear here.',
+              }[filter]}
+            />
           </section>`}`}
   </main>`;
 }
@@ -1324,7 +1526,7 @@ function Graph({ agent }) {
 }
 
 export function LearningPage() {
-  const [agents, byId] = useAgents();
+  const [agents, byId, , agentData] = useAgents();
   const [pick, setPick] = useState('');
   const [period, setPeriod] = useState(7);
   const [learned] = useApi('api/agents/learned?limit=200');
@@ -1346,10 +1548,19 @@ export function LearningPage() {
           </div>
         </div>
       <//>
-      <section class="pg-graph-box" aria-label=${`Knowledge of ${agent?.name ?? 'the agent'}`}>
-        ${agent && html`<${Graph} agent=${agent} />`}
-        <p class="meta pg-legend">● skill · ○ memory · dashed line: shared words</p>
-      </section>
+      ${loading(agentData)}${failed(agentData)}
+      ${agent
+        ? html`<section class="pg-graph-box" aria-label=${`Knowledge of ${agent?.name ?? 'the agent'}`}>
+            <${Graph} agent=${agent} />
+            <p class="meta pg-legend">● skill · ○ memory · dashed line: shared words</p>
+          </section>`
+        : Array.isArray(agentData) &&
+          html`<${Empty}
+            title="No agents yet"
+            action=${html`<a class="btn primary" href=${BASE + 'agents'} onClick=${link('/agents')}>Open Agents</a>`}
+          >
+            Agents' skills and memories appear here as they learn.
+          <//>`}
     </main>
     <aside class="pg-side" aria-labelledby="lg-feed">
       <div class="pg-sec-head">
@@ -1362,7 +1573,8 @@ export function LearningPage() {
           <option value="0">All time</option>
         </select>
       </div>
-      ${loading(learned)}
+      <a href=${BASE + 'skills'} onClick=${link('/skills')}>Review waiting skills</a>
+      ${loading(learned)}${failed(learned)}
       ${Array.isArray(learned) &&
       (shown.length
         ? html`<ul class="pg-feed-cards">
@@ -1376,7 +1588,6 @@ export function LearningPage() {
             )}
           </ul>`
         : html`<p class="pg-none">Nothing learned in this period.</p>`)}
-      <a href=${BASE + 'skills'} onClick=${link('/skills')}>Review waiting skills</a>
     </aside>
   </div>`;
 }
@@ -1386,12 +1597,17 @@ export function LearningPage() {
 /** The floor under which the router stops sending work to a source, and the sources benched now. */
 function QuotaFloors({ usage }) {
   const [q, reload] = useApi('api/agents/quota');
-  const [msg, setMsg] = useState('');
+  const action = usePageAction();
   if (!q || q.error) return loading(q) || failed(q);
   const put = (body) =>
-    api('api/agents/quota', { method: 'PUT', body }).then((r) => {
-      setMsg(r.ok ? 'Saved.' : errorText(r, 'Not saved.'));
-      reload();
+    action.run('Saving…', async () => {
+      await actionRequest(
+        'api/agents/quota',
+        { method: 'PUT', body },
+        'Enter a percentage from 0 to 100 and try again.'
+      );
+      await reload();
+      return 'Saved. New work uses the updated quota rules.';
     });
   const setSource = (src, v) => {
     const sources = { ...q.sources };
@@ -1410,8 +1626,11 @@ function QuotaFloors({ usage }) {
         type="number"
         min="0"
         max="100"
+        step="any"
+        required
+        disabled=${!!action.busy}
         value=${q.minRemainingPct}
-        onChange=${(e) => put({ minRemainingPct: Number(e.target.value) })}
+        onChange=${(e) => e.currentTarget.reportValidity() && put({ minRemainingPct: e.currentTarget.valueAsNumber })}
       />%
     </div>
     ${usage.map(
@@ -1425,7 +1644,7 @@ function QuotaFloors({ usage }) {
             max="100"
             placeholder=${String(q.minRemainingPct)}
             value=${q.sources[u.source]?.minRemainingPct ?? ''}
-            onChange=${(e) => setSource(u.source, e.target.value)}
+            onChange=${(e) => e.currentTarget.reportValidity() && setSource(u.source, e.currentTarget.value)}
           />%
         </div>`
     )}
@@ -1438,11 +1657,13 @@ function QuotaFloors({ usage }) {
               <span class="grow"
                 >${k}<span class="meta block">until ${new Date(b.until).toLocaleString()} · ${b.reason}</span></span
               >
-              <button class="btn small" onClick=${() => put({ unbench: [k] })}>Let it run</button>
+              <button class="btn small" disabled=${!!action.busy} onClick=${() => put({ unbench: [k] })}>
+                Let it run
+              </button>
             </li>`
         )}
       </ul>`}
-    <span class="meta">${msg}</span>
+    <${ActionStatus} action=${action} />
   </section>`;
 }
 
@@ -1483,7 +1704,13 @@ export function UsagePage() {
     if (!agents.length) return;
     Promise.all(agents.map((a) => api(`api/agents/${enc(a.id)}/insights`).then((r) => [a, data(r)]))).then(setTok);
   }, [agents.length]);
-  const refresh = () => api('api/agents/usage/refresh', { method: 'POST', body: {} }).then(reload);
+  const action = usePageAction();
+  const refresh = () =>
+    action.run('Reading…', async () => {
+      await actionRequest('api/agents/usage/refresh', { method: 'POST', body: {} }, 'Select Read again to retry.');
+      if (!(await reload())) throw new Error('Could not read plan limits. Select Read again to retry.');
+      return 'Plan limits refreshed.';
+    });
   const max = Math.max(1, ...(tok ?? []).map(([, v]) => v?.weekTokens ?? 0));
   const reroutes = (Array.isArray(tasks) ? tasks : []).filter((t) => /reroute/i.test(t.reason ?? '')).slice(0, 15);
   return html`<main class="page wide">
@@ -1491,8 +1718,9 @@ export function UsagePage() {
       title="Usage"
       lead="Plan limits per coding agent, tokens per agent. When one drops below its floor, new work moves to the next in the agent's chain."
     >
-      <button class="btn" onClick=${refresh}>Read again</button>
+      <button class="btn" disabled=${!!action.busy} onClick=${refresh}>${action.busy || 'Read again'}</button>
     <//>
+    <${ActionStatus} action=${action} />
     <section class="pg-sec" aria-labelledby="us-lim">
       <h2 id="us-lim">Plan limits</h2>
       ${loading(usage)}${failed(usage)}
@@ -1547,11 +1775,16 @@ export function UsagePage() {
 function MemberDetails({ m, reload }) {
   const [jobs, reloadJobs] = useApi(`api/hub/members/${enc(m.id)}/jobs`, [m.id]);
   const [mac, setMac] = useState(m.wakeMac ?? '');
-  const [msg, setMsg] = useState('');
-  const saveMac = () =>
-    api(`api/hub/members/${enc(m.id)}`, { method: 'PATCH', body: { wakeMac: mac } }).then((r) => {
-      setMsg(r.ok ? 'Saved.' : errorText(r, 'Not saved.'));
-      if (r.ok) reload();
+  const action = usePageAction();
+  const save = () =>
+    action.run('Saving…', async () => {
+      await actionRequest(
+        `api/hub/members/${enc(m.id)}`,
+        { method: 'PATCH', body: { wakeMac: mac } },
+        'Check the MAC address and try again.'
+      );
+      await reload();
+      return mac.trim() ? 'Saved. Use Wake when this computer is offline.' : 'Wake address cleared.';
     });
   return html`<div class="pg-card-more">
     <dl class="facts">
@@ -1570,9 +1803,10 @@ function MemberDetails({ m, reload }) {
         value=${mac}
         onInput=${(e) => setMac(e.target.value)}
       />
-      <button class="btn small" onClick=${saveMac}>Save</button>
+      <button class="btn small" disabled=${!!action.busy} onClick=${save}>${action.busy || 'Save'}</button>
     </div>
-    <p class="meta">Wake works when this computer and that one share a local network. ${msg}</p>
+    <p class="meta">Wake works when this computer and that one share a local network.</p>
+    <${ActionStatus} action=${action} />
     <div class="pg-actions">
       <h3 class="grow">Log</h3>
       <button class="btn small" onClick=${reloadJobs}>Refresh</button>
@@ -1654,45 +1888,6 @@ function MemberCard({ m, wss, reload }) {
   <//>`;
 }
 
-/** A join token for a new member: shown once. */
-function AddComputer({ onDone }) {
-  const [name, setName] = useState('');
-  const [token, setToken] = useState(null);
-  const [err, setErr] = useState('');
-  const add = async (e) => {
-    e.preventDefault();
-    const r = await api('api/hub/members', { method: 'POST', body: { name: name.trim() } });
-    if (!r.ok) return setErr(errorText(r, 'Could not add the computer.'));
-    setToken({ name: r.json.data.name, token: r.json.data.token });
-    setName('');
-    onDone();
-  };
-  return html`<form class="pg-box" onSubmit=${add}>
-    <h2>Add a computer</h2>
-    <div class="field inline">
-      <label for="mc-name">Computer name</label>
-      <input
-        id="mc-name"
-        value=${name}
-        onInput=${(e) => setName(e.target.value)}
-        placeholder="e.g. office-pc"
-        required
-      />
-      <button class="btn primary small">Create its join token</button>
-    </div>
-    ${err && html`<p class="error" role="alert">${err}</p>`}
-    ${token &&
-    html`<div class="token" role="status">
-      <p>Token for <strong>${token.name}</strong>. It is shown <strong>only once</strong>: copy it now.</p>
-      <code class="secret">${token.token}</code>
-      <p class="hint">
-        On that computer, open Conclave's setup, choose "Extra computer (joins a hub)" and paste this hub's address and
-        the token.
-      </p>
-    </div>`}
-  </form>`;
-}
-
 export function ComputersPage() {
   const [member] = useApi('api/member');
   const [members, reload] = useApi('api/hub/members');
@@ -1711,6 +1906,10 @@ export function ComputersPage() {
     <//>
     ${member?.configured &&
     html`<p class="pg-note">This computer works for a hub: ${member.status?.state ?? 'unknown'}.</p>`}
+    <p class="pg-note">
+      A member keeps working when the hub is offline; its sessions rejoin the hub when it comes back. Members connect
+      only over Tailscale or your local network.
+    </p>
     ${adding && html`<${AddComputer} onDone=${reload} />`} ${loading(members)}${failed(members)}
     <ul class="pg-cards grid wide-cards">
       <${ComputerCard}
@@ -1727,10 +1926,6 @@ export function ComputersPage() {
         (m) => html`<${MemberCard} key=${m.id} m=${m} wss=${ws} reload=${reload} />`
       )}
     </ul>
-    <p class="pg-note">
-      A member keeps working when the hub is offline; its sessions rejoin the hub when it comes back. Members connect
-      only over Tailscale or your local network.
-    </p>
   </main>`;
 }
 
@@ -1767,11 +1962,12 @@ function MeetingSettings() {
   const [v, setV] = useState(meetingDefaults);
   const [msg, setMsg] = useState('');
   const num = (k, label, min, max, unit) =>
-    html`<div class="field inline">
+    html`<div class="field panel">
       <label for=${'md-' + k}>${label}</label>
       <input
         id=${'md-' + k}
         type="number"
+        required
         min=${min}
         max=${max}
         value=${v[k]}
@@ -1779,80 +1975,120 @@ function MeetingSettings() {
       />
       <span class="meta">${unit}</span>
     </div>`;
-  const save = () => {
+  const save = (e) => {
+    e.preventDefault();
     localStorage.setItem(MEETING_DEFAULTS_KEY, JSON.stringify(v));
-    setMsg('Saved on this device.');
+    setMsg('Saved on this device. The next meeting starts with these defaults.');
   };
   return html`<p class="meta">What a new meeting starts with. You can still change each meeting when you start it.</p>
-    ${num('maxRounds', 'Rounds', 1, 10, 'at most')} ${num('maxChars', 'Turn length', 200, 8000, 'characters')}
-    ${num('turnTimeoutSec', 'Skip a turn after', 30, 1800, 'seconds')}
-    ${num('maxMinutes', 'End the meeting after', 1, 240, 'minutes')}
-    <label class="radio"
-      ><input
-        type="checkbox"
-        checked=${v.leadModerates}
-        onChange=${(e) => setV({ ...v, leadModerates: e.target.checked })}
-      />
-      The workspace lead moderates when it takes part</label
-    >
-    <div class="pg-actions">
-      <button class="btn small primary" onClick=${save}>Save</button><span class="meta">${msg}</span>
-    </div>`;
+    <form class="stack" onSubmit=${save} onInput=${() => setMsg('')}>
+      <div class="grid2">
+        ${num('maxRounds', 'Rounds', 1, 10, 'at most')} ${num('maxChars', 'Turn length', 200, 8000, 'characters')}
+        ${num('turnTimeoutSec', 'Skip a turn after', 30, 1800, 'seconds')}
+        ${num('maxMinutes', 'End the meeting after', 1, 240, 'minutes')}
+      </div>
+      <label class="radio"
+        ><input
+          type="checkbox"
+          checked=${v.leadModerates}
+          onChange=${(e) => setV({ ...v, leadModerates: e.target.checked })}
+        />
+        The workspace lead moderates when it takes part</label
+      >
+      <div class="pg-actions">
+        <button class="btn small primary">Save</button><span class="meta" role="status">${msg}</span>
+      </div>
+    </form>`;
 }
 
 function Safety() {
   const [agents, reloadAgents] = useApi('api/agents');
   const [settings, reloadSettings] = useApi('api/settings');
   const [estop, reloadEstop] = useApi('api/agents/estop');
-  const [msg, setMsg] = useState('');
+  const action = usePageAction();
   const list = Array.isArray(agents) ? agents : [];
   const holdSkills = list.length > 0 && list.every((a) => a.permissions?.autoApproveSkills === false);
-  const setHold = async (on) => {
-    const bad = [];
-    for (const a of list) {
-      const r = await api(`api/agents/${enc(a.id)}`, {
-        method: 'PATCH',
-        body: { permissions: { ...a.permissions, autoApproveSkills: !on } },
-      });
-      if (!r.ok) bad.push(a.name);
-    }
-    setMsg(bad.length ? `Not saved for ${bad.join(', ')}.` : 'Saved.');
-    reloadAgents();
-  };
-  const setVoice = (on) =>
-    api('api/settings', { method: 'PUT', body: { claudeVoiceEnabled: on } }).then((r) => {
-      setMsg(r.ok ? 'Saved.' : errorText(r, 'Not saved.'));
-      reloadSettings();
+  const setHold = (on) =>
+    action.run('Saving…', async () => {
+      const bad = [];
+      for (const a of list) {
+        try {
+          await actionRequest(`api/agents/${enc(a.id)}`, {
+            method: 'PATCH',
+            body: { permissions: { ...a.permissions, autoApproveSkills: !on } },
+          });
+        } catch {
+          bad.push(a.name);
+        }
+      }
+      await reloadAgents();
+      if (bad.length) throw new Error(`Not saved for ${bad.join(', ')}. Try saving again.`);
+      return on
+        ? 'Saved. New skills will wait under Skills → Waiting for OK.'
+        : 'Saved. New skills can be used immediately.';
     });
-  const setStop = (on) =>
-    (!on || confirm('Stop every agent now? Meetings pause and no new work starts until you turn it off.')) &&
-    api('api/agents/estop', { method: 'POST', body: { on } }).then(reloadEstop);
+  const setVoice = (on) =>
+    action.run('Saving…', async () => {
+      await actionRequest('api/settings', { method: 'PUT', body: { claudeVoiceEnabled: on } }, 'Try saving again.');
+      await reloadSettings();
+      return on ? 'Saved. Voice dictation is on.' : 'Saved. Voice dictation is off.';
+    });
+  const setStop = (on) => {
+    if (on && !confirm('Stop every agent now? Meetings pause and no new work starts until you turn it off.')) return;
+    action.run(on ? 'Stopping…' : 'Resuming…', async () => {
+      await actionRequest('api/agents/estop', { method: 'POST', body: { on } }, 'Try again.');
+      await reloadEstop();
+      return on
+        ? 'Agents stopped. Turn off Emergency stop to allow work again.'
+        : 'Emergency stop is off. Agents can work again.';
+    });
+  };
   const row = (checked, onChange, label, note, disabled = false) =>
     html`<label class="pg-switch">
-      <input type="checkbox" checked=${checked} disabled=${disabled} onChange=${(e) => onChange(e.target.checked)} />
+      <input
+        type="checkbox"
+        checked=${checked}
+        disabled=${disabled || !!action.busy}
+        onChange=${(e) => {
+          const next = e.currentTarget.checked;
+          e.currentTarget.checked = checked;
+          onChange(next);
+        }}
+      />
       <span class="grow">${label}<span class="meta block">${note}</span></span>
     </label>`;
-  return html`${row(
-      holdSkills,
-      setHold,
-      'New skills stay off until I approve them',
-      'Every agent: a skill it writes waits under Skills → Waiting for OK. Set per agent on its page.'
-    )}
-    ${row(
-      true,
-      () => {},
-      'Agents may delegate only inside their org chart',
-      'Always on: the server refuses a hand-off to anyone the chart does not allow.',
-      true
-    )}
-    ${row(
-      !!settings?.claudeVoiceEnabled,
-      setVoice,
-      'Voice dictation through Claude',
-      'Off for security unless you need it. Self-update runs only when you press Update in the classic view.'
-    )}
-    ${row(!!estop?.active, setStop, 'Emergency stop', 'Stops every agent until you turn it off.')}
-    <span class="meta">${msg}</span>`;
+  return html`${loading(agents)}${failed(agents)}${failed(settings)}${failed(estop)}
+    <div class="grid2">
+      ${row(
+        holdSkills,
+        setHold,
+        'New skills stay off until I approve them',
+        'Every agent: a skill it writes waits under Skills → Waiting for OK. Set per agent on its page.',
+        !list.length
+      )}
+      ${row(
+        true,
+        () => {},
+        'Agents may delegate only inside their org chart',
+        'Always on: the server refuses a hand-off to anyone the chart does not allow.',
+        true
+      )}
+      ${row(
+        !!settings?.claudeVoiceEnabled,
+        setVoice,
+        'Voice dictation through Claude',
+        'Off for security unless you need it. Self-update runs only when you press Update in the classic view.',
+        !settings || !!settings.error
+      )}
+      ${row(
+        !!estop?.active,
+        setStop,
+        'Emergency stop',
+        'Stops every agent until you turn it off.',
+        !estop || !!estop.error
+      )}
+    </div>
+    <${ActionStatus} action=${action} />`;
 }
 
 /** Per device: text size and the face new agents get. */
@@ -1905,94 +2141,101 @@ applyAppearance();
 
 function Appearance() {
   const [v, setV] = useState(appearance);
+  const [saved, setSaved] = useState(false);
   const reduced = useReducedMotion();
   const set = (changes) => {
     const next = saveAppearance(changes);
     setV(next);
     applyAppearance(next);
+    setSaved(true);
   };
   const sound = v.meetingSound;
   const setMuted = (e) => set({ meetingSound: { muted: !e.currentTarget.checked } });
   const setVoice = (e) => set({ meetingSound: { voice: e.currentTarget.value } });
   const setVolume = (e) => set({ meetingSound: { volume: e.currentTarget.valueAsNumber } });
-  return html`<p class="meta">Kept on this device.</p>
-    <fieldset>
-      <legend>Text size</legend>
-      ${[
-        [0.9, 'Small'],
-        [1, 'Normal'],
-        [1.15, 'Large'],
-      ].map(
-        ([z, l]) =>
-          html`<label class="radio" key=${z}
-            ><input type="radio" name="zoom" checked=${v.zoom === z} onChange=${() => set({ zoom: z })} />${l}</label
-          >`
-      )}
-    </fieldset>
-    <fieldset>
-      <legend>Messages</legend>
-      ${[
-        ['conclave-link-previews', 'Show link previews', '0', true],
-        ['conclave-images-collapsed', 'Collapse image previews by default', '1', false],
-      ].map(
-        ([k, l, on, inverted]) =>
-          html`<label class="check" key=${k}
-            ><input
-              type="checkbox"
-              defaultChecked=${inverted ? localStorage.getItem(k) !== on : localStorage.getItem(k) === on}
-              onChange=${(e) =>
-                e.currentTarget.checked === inverted ? localStorage.removeItem(k) : localStorage.setItem(k, on)}
-            />${l}</label
-          >`
-      )}
-    </fieldset>
-    <fieldset disabled=${reduced}>
-      <legend>Character quality</legend>
-      ${[
-        ['ultra', 'Ultra (60 fps)'],
-        ['high', 'High (30 fps)'],
-        ['medium', 'Medium (15 fps)'],
-        ['low', 'Low (5 fps)'],
-        ['avatar', 'Avatar only'],
-      ].map(
-        ([quality, label]) =>
-          html` <label class="radio" key=${quality}>
-            <input
-              type="radio"
-              name="character-quality"
-              checked=${(reduced ? 'avatar' : v.characterQuality) === quality}
-              onChange=${() => set({ characterQuality: quality })}
-            />
-            ${label}
-          </label>`
-      )}
-    </fieldset>
-    ${reduced && html`<p class="meta">Reduced motion is on.</p>`}
-    <fieldset>
-      <legend>Meeting sound</legend>
-      <label class="check">
-        <input type="checkbox" checked=${!sound.muted} onChange=${setMuted} /> Play meeting sound
-      </label>
-      <div class="pick-row">
-        <label for="appearance-voice">Voice</label>
-        <select id="appearance-voice" value=${sound.voice} onChange=${setVoice}>
-          <option value="babble">Babble</option>
-          <option value="browser">Browser (local)</option>
-        </select>
-      </div>
-      <div class="pick-row">
-        <label for="appearance-volume">Volume</label>
-        <input
-          id="appearance-volume"
-          type="range"
-          min="0"
-          max="1"
-          step="0.05"
-          value=${sound.volume}
-          onInput=${setVolume}
-        />
-      </div>
-    </fieldset>
+  return html`<p class="meta" role="status">${saved ? 'Saved on this device.' : 'Kept on this device.'}</p>
+    <div class="grid2 preference-grid">
+      <fieldset class="panel">
+        <legend>Text size</legend>
+        ${[
+          [0.9, 'Small'],
+          [1, 'Normal'],
+          [1.15, 'Large'],
+        ].map(
+          ([z, l]) =>
+            html`<label class="radio" key=${z}
+              ><input type="radio" name="zoom" checked=${v.zoom === z} onChange=${() => set({ zoom: z })} />${l}</label
+            >`
+        )}
+      </fieldset>
+      <fieldset class="panel">
+        <legend>Messages</legend>
+        ${[
+          ['conclave-link-previews', 'Show link previews', '0', true],
+          ['conclave-images-collapsed', 'Collapse image previews by default', '1', false],
+        ].map(
+          ([k, l, on, inverted]) =>
+            html`<label class="check" key=${k}
+              ><input
+                type="checkbox"
+                defaultChecked=${inverted ? localStorage.getItem(k) !== on : localStorage.getItem(k) === on}
+                onChange=${(e) => {
+                  if (e.currentTarget.checked === inverted) localStorage.removeItem(k);
+                  else localStorage.setItem(k, on);
+                  setSaved(true);
+                }}
+              />${l}</label
+            >`
+        )}
+      </fieldset>
+      <fieldset class="panel" disabled=${reduced}>
+        <legend>Character quality</legend>
+        ${[
+          ['ultra', 'Ultra (60 fps)'],
+          ['high', 'High (30 fps)'],
+          ['medium', 'Medium (15 fps)'],
+          ['low', 'Low (5 fps)'],
+          ['avatar', 'Avatar only'],
+        ].map(
+          ([quality, label]) =>
+            html` <label class="radio" key=${quality}>
+              <input
+                type="radio"
+                name="character-quality"
+                checked=${(reduced ? 'avatar' : v.characterQuality) === quality}
+                onChange=${() => set({ characterQuality: quality })}
+              />
+              ${label}
+            </label>`
+        )}
+        ${reduced && html`<p class="meta">Reduced motion is on.</p>`}
+      </fieldset>
+      <fieldset class="panel">
+        <legend>Meeting sound</legend>
+        <label class="check">
+          <input type="checkbox" checked=${!sound.muted} onChange=${setMuted} /> Play meeting sound
+        </label>
+        <div class="pick-row">
+          <label for="appearance-voice">Voice</label>
+          <select id="appearance-voice" value=${sound.voice} onChange=${setVoice}>
+            <option value="babble">Babble</option>
+            <option value="browser">Browser (local)</option>
+          </select>
+        </div>
+        <div class="pick-row">
+          <label for="appearance-volume">Volume</label>
+          <input
+            id="appearance-volume"
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            value=${sound.volume}
+            onInput=${setVolume}
+          />
+        </div>
+      </fieldset>
+    </div>
     <h2>Face style for new agents</h2>
     <div class="pg-faces">
       ${AVATAR_STYLES.map(
@@ -2014,41 +2257,44 @@ function NotifySettings() {
   const [p] = useApi('api/me/prefs');
   const [v, setV] = useState(null);
   const [kw, setKw] = useState('');
-  const [msg, setMsg] = useState('');
+  const action = usePageAction();
   const [perm, setPerm] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'));
   if (!p || p.error) return loading(p) || failed(p);
   const n = v ?? { ...NOTIFY0, ...p.notify };
-  const save = async (next) => {
-    setV(next);
-    const r = await api('api/me/notify', { method: 'PUT', body: next });
-    setMsg(r.ok ? 'Saved.' : errorText(r, 'Could not save.'));
-    if (r.ok) refreshNotifyPrefs();
-  };
-  const addKw = (e) => {
+  const save = (next) =>
+    action.run('Saving…', async () => {
+      const saved = await actionRequest('api/me/notify', { method: 'PUT', body: next }, 'Try saving again.');
+      setV(saved.json.data);
+      void refreshNotifyPrefs();
+      return 'Saved. Your notification preferences apply on every device.';
+    });
+  const w = kw.trim();
+  const canAdd =
+    w.length >= 2 && n.keywords.length < 20 && !n.keywords.some((k) => k.toLowerCase() === w.toLowerCase());
+  const addKw = async (e) => {
     e.preventDefault();
-    const w = kw.trim();
-    if (w.length < 2 || n.keywords.includes(w)) return;
-    setKw('');
-    save({ ...n, keywords: [...n.keywords, w].slice(0, 20) });
+    if (canAdd && (await save({ ...n, keywords: [...n.keywords, w] }))) setKw('');
   };
   const levels = { all: 'Every new message', mentions: 'Mentions, direct messages and keywords', none: 'Nothing' };
   const own = Object.entries(n.channels);
   return html`<p class="meta">
       These follow you on every device. Do not disturb (your status menu) silences everything.
     </p>
-    <h2>Desktop notifications on this device</h2>
-    ${perm === 'granted'
-      ? html`<p>Allowed in this browser.</p>`
-      : perm === 'denied'
-        ? html`<p class="hint">
-            Blocked in this browser. Allow notifications for this site in the browser's site settings.
-          </p>`
-        : perm === 'unsupported'
-          ? html`<p class="hint">This browser cannot show notifications.</p>`
-          : html`<button class="btn primary" onClick=${async () => setPerm(await Notification.requestPermission())}>
-              Allow desktop notifications
-            </button>`}
-    <fieldset>
+    <section class="panel">
+      <h2>Desktop notifications on this device</h2>
+      ${perm === 'granted'
+        ? html`<p>Allowed in this browser.</p>`
+        : perm === 'denied'
+          ? html`<p class="hint">
+              Blocked in this browser. Allow notifications for this site in the browser's site settings.
+            </p>`
+          : perm === 'unsupported'
+            ? html`<p class="hint">This browser cannot show notifications.</p>`
+            : html`<button class="btn primary" onClick=${async () => setPerm(await Notification.requestPermission())}>
+                Allow desktop notifications
+              </button>`}
+    </section>
+    <fieldset class="panel stack" disabled=${!!action.busy}>
       <legend>Notify me about</legend>
       ${Object.entries(levels).map(
         ([k, l]) =>
@@ -2061,43 +2307,50 @@ function NotifySettings() {
             />${l}</label
           >`
       )}
+      <label class="check"
+        ><input
+          type="checkbox"
+          checked=${n.sound}
+          onChange=${(e) => save({ ...n, sound: e.currentTarget.checked })}
+        />Play a sound</label
+      >
     </fieldset>
-    <label class="check"
-      ><input
-        type="checkbox"
-        checked=${n.sound}
-        onChange=${(e) => save({ ...n, sound: e.currentTarget.checked })}
-      />Play a sound</label
-    >
-    <h2>Keywords</h2>
-    <p class="hint">A message with one of these words notifies you like a mention (any case, whole word).</p>
-    <form class="row-btns start" onSubmit=${addKw}>
-      <label class="sr-only" for="nt-kw">New keyword</label>
-      <input
-        id="nt-kw"
-        maxlength="40"
-        value=${kw}
-        placeholder="deploy"
-        onInput=${(e) => setKw(e.currentTarget.value)}
-      />
-      <button class="btn" disabled=${n.keywords.length >= 20}>Add</button>
-    </form>
-    <ul class="chips">
-      ${n.keywords.map(
-        (w) =>
-          html`<li key=${w}>
-            ${w}
-            <button
-              type="button"
-              class="linkish small"
-              aria-label=${'Remove ' + w}
-              onClick=${() => save({ ...n, keywords: n.keywords.filter((x) => x !== w) })}
-            >
-              ×
-            </button>
-          </li>`
-      )}
-    </ul>
+    <section class="panel">
+      <h2>Keywords</h2>
+      <p class="hint">
+        A message with one of these words notifies you like a mention (any case, whole word). Add 2–40 characters per
+        keyword, up to 20 keywords.
+      </p>
+      <form class="pg-actions field" onSubmit=${addKw}>
+        <label class="sr-only" for="nt-kw">New keyword</label>
+        <input
+          id="nt-kw"
+          maxlength="40"
+          disabled=${!!action.busy}
+          value=${kw}
+          placeholder="deploy"
+          onInput=${(e) => setKw(e.currentTarget.value)}
+        />
+        <button class="btn" disabled=${!!action.busy || !canAdd}>Add</button>
+      </form>
+      <ul class="chips">
+        ${n.keywords.map(
+          (w) =>
+            html`<li key=${w}>
+              ${w}
+              <button
+                type="button"
+                class="linkish small"
+                disabled=${!!action.busy}
+                aria-label=${'Remove ' + w}
+                onClick=${() => save({ ...n, keywords: n.keywords.filter((x) => x !== w) })}
+              >
+                ×
+              </button>
+            </li>`
+        )}
+      </ul>
+    </section>
     ${own.length > 0 &&
     html`<h2>Channels with their own setting</h2>
       <ul class="plain">
@@ -2108,6 +2361,7 @@ function NotifySettings() {
               <button
                 type="button"
                 class="linkish small"
+                disabled=${!!action.busy}
                 onClick=${() => {
                   const channels = { ...n.channels };
                   delete channels[k];
@@ -2119,54 +2373,74 @@ function NotifySettings() {
             </li>`
         )}
       </ul>`}
-    ${msg && html`<p class="meta" role="status">${msg}</p>`}`;
+    <${ActionStatus} action=${action} />`;
 }
 
 function RemoteAccess() {
   const [t] = useApi('api/tunnel/status');
   if (!t || t.error) return loading(t) || failed(t);
-  return html`<dl class="facts">
+  return html`<section class="panel">
+    <dl class="facts">
       <dt>Tunnel</dt>
       <dd>${t.running ? html`running · <a href=${t.url} target="_blank" rel="noopener">${t.url}</a>` : 'off'}</dd>
       <dt>Login</dt>
       <dd>${t.loginConfigured ? 'password set' : 'no password: anyone with the link gets in'}</dd>
     </dl>
-    <p class="meta">Turn the tunnel on or off in the classic Conclave settings (System → Remote access).</p>`;
+    <p class="meta">Turn the tunnel on or off in the classic Conclave settings (System → Remote access).</p>
+    <div class="pg-actions"><${ClassicLink} /></div>
+  </section>`;
 }
 
 function Backups() {
   const [b, reload] = useApi('api/config-backups');
-  const [msg, setMsg] = useState('');
+  const action = usePageAction();
   if (!b || b.error) return loading(b) || failed(b);
   const now = () =>
-    api('api/config-backups', { method: 'POST', body: {} }).then((r) => {
-      setMsg(r.ok ? 'Backed up.' : errorText(r, 'Not backed up.'));
-      reload();
+    action.run('Backing up…', async () => {
+      await actionRequest('api/config-backups', { method: 'POST', body: {} }, 'Try backing up again.');
+      await reload();
+      return 'Backed up. The new copy appears below.';
     });
-  const restore = (id) =>
-    confirm(`Restore the settings from ${id}? A copy of the current ones is taken first.`) &&
-    api(`api/config-backups/${enc(id)}/restore`, { method: 'POST', body: {} }).then((r) =>
-      setMsg(r.ok ? 'Restored.' : errorText(r, 'Not restored.'))
-    );
+  const restore = (id, date) =>
+    confirm(`Restore the settings from ${date}? A copy of the current ones is taken first.`) &&
+    action.run('Restoring…', async () => {
+      await actionRequest(
+        `api/config-backups/${enc(id)}/restore`,
+        { method: 'POST', body: {} },
+        'Review the backup and try again.'
+      );
+      await reload();
+      return `Restored the backup from ${date}. The previous settings were backed up first.`;
+    });
   return html`<p class="meta">
       Settings are copied to ${b.dir} when they change. Keeps ${b.settings.keepCount} copies, ${b.settings.keepDays}
       days.
     </p>
     <div class="pg-actions">
-      <button class="btn small primary" onClick=${now}>Back up now</button><span class="meta">${msg}</span>
+      <button class="btn small primary" disabled=${!!action.busy} onClick=${now}>Back up now</button>
     </div>
-    <ul class="list">
-      ${b.backups.slice(0, 20).map(
-        (x) =>
-          html`<li key=${x.id} class="row">
-            <span class="grow"
-              >${new Date(x.createdAt).toLocaleString()}<span class="meta block"
-                >${x.reason} · ${x.files.map((f) => f.name).join(', ')}</span
-              ></span
+    <${ActionStatus} action=${action} />
+    ${!b.backups.length &&
+    html`<p class="pg-none">No backups yet. Use Back up now to save a copy of your settings.</p>`}
+    <ul class="list grid2">
+      ${b.backups.slice(0, 20).map((x) => {
+        const date = new Date(x.createdAt).toLocaleString();
+        return html`<li key=${x.id} class="panel">
+          <span class="grow"
+            >${date}<span class="meta block">${x.reason} · ${x.files.map((f) => f.name).join(', ')}</span></span
+          >
+          <div class="pg-actions">
+            <button
+              class="btn small"
+              disabled=${!!action.busy}
+              aria-label=${'Restore ' + date}
+              onClick=${() => restore(x.id, date)}
             >
-            <button class="btn small" onClick=${() => restore(x.id)}>Restore</button>
-          </li>`
-      )}
+              Restore
+            </button>
+          </div>
+        </li>`;
+      })}
     </ul>`;
 }
 
@@ -2174,30 +2448,51 @@ function Backups() {
 function AnnouncementSettings({ me }) {
   const [cur, reload] = useApi('api/announcement');
   const [text, setText] = useState(null);
-  const [msg, setMsg] = useState('');
+  const action = usePageAction();
   const value = text ?? cur?.text ?? '';
-  const save = async (t) => {
-    const r = await api('api/announcement', { method: 'PUT', body: { text: t } });
-    setMsg(r.ok ? (t.trim() ? 'Shown to everyone. Reload a page to see it.' : 'Removed.') : errorText(r, 'Not saved.'));
-    if (r.ok) (setText(null), reload());
-  };
+  const save = (t) =>
+    action.run('Saving…', async () => {
+      await actionRequest('api/announcement', { method: 'PUT', body: { text: t } }, 'Try saving again.');
+      await reload();
+      setText(null);
+      return t.trim() ? 'Shown to everyone. Reload a page to see it.' : 'Removed.';
+    });
   if (me?.role && me.role !== 'admin') return html`<p class="hint">Only an admin can set the announcement.</p>`;
+  if (!cur || cur.error) return loading(cur) || failed(cur);
   return html`<form
-    class="pg-card"
+    class="panel"
     onSubmit=${(e) => {
       e.preventDefault();
       save(value);
     }}
   >
-    <label for="ann-text"><strong>Announcement banner</strong></label>
-    <p class="hint">One line under the header for everyone, for example planned downtime. Empty removes it.</p>
-    <input id="ann-text" maxlength="300" value=${value} onInput=${(e) => setText(e.currentTarget.value)} />
-    <div class="row-btns">
-      <button class="btn primary">Save</button>
-      ${cur?.text && html`<button type="button" class="btn" onClick=${() => save('')}>Remove</button>`}
-      ${msg && html`<span class="meta" role="status">${msg}</span>`}
+    <div class="field">
+      <label for="ann-text"><strong>Announcement banner</strong></label>
+      <p id="ann-hint" class="hint">
+        One line under the header for everyone, for example planned downtime. Empty removes it.
+      </p>
+      <input
+        id="ann-text"
+        aria-describedby="ann-hint"
+        maxlength="300"
+        disabled=${!!action.busy}
+        value=${value}
+        onInput=${(e) => setText(e.currentTarget.value)}
+      />
     </div>
+    <div class="pg-actions">
+      <button class="btn primary" disabled=${!!action.busy}>${action.busy || 'Save'}</button>
+      ${cur?.text &&
+      html`<button type="button" class="btn" disabled=${!!action.busy} onClick=${() => save('')}>Remove</button>`}
+    </div>
+    <${ActionStatus} action=${action} />
   </form>`;
+}
+
+function ClassicLink() {
+  return html`<a class="btn primary" href=${BASE + 'index.html'} target="_blank" rel="noopener"
+    >Open the classic view</a
+  >`;
 }
 
 export function SettingsPage({ me }) {
@@ -2220,22 +2515,27 @@ export function SettingsPage({ me }) {
       </ul>
     <//>
     <main class="pg-main pg-settings">
-      <h2 class="pg-settings-title">${tab}</h2>
+      <${PageHead}
+        title=${tab}
+        lead=${tab === 'Classic view'
+          ? 'Opens in your browser. Use terminal tabs, split panes, files, git, respawn and system settings.'
+          : tab === 'Setup'
+            ? 'Run the first-run setup again. Nothing is deleted; every step can be skipped.'
+            : null}
+      >
+        ${tab === 'Classic view' && html`<${ClassicLink} />`}
+        ${tab === 'Setup' &&
+        me.role === 'admin' &&
+        html`<a class="btn primary" href=${BASE + 'setup'} onClick=${link('/setup')}>Open setup</a>`}
+      <//>
       ${tab === 'Your profile' && html`<${ProfileStep} me=${me} onSaved=${() => {}} />`}
       ${tab === 'Coding agents' && html`<${AgentsStep} />`} ${tab === 'Models' && html`<${ModelsStep} />`}
       ${tab === 'Computers' && html`<${ComputersStep} />`} ${tab === 'Remote access' && html`<${RemoteAccess} />`}
       ${tab === 'Backups' && html`<${Backups} />`} ${tab === 'Meetings' && html`<${MeetingSettings} />`}
       ${tab === 'Safety' && html`<${Safety} />`} ${tab === 'Appearance' && html`<${Appearance} />`}
       ${tab === 'Announcement' && html`<${AnnouncementSettings} me=${me} />`}
-      ${tab === 'Classic view' &&
-      html`<p>
-          The classic Conclave view: one terminal per tab, split panes, files, git, respawn and every system setting.
-        </p>
-        <a class="btn primary" href=${BASE + 'index.html'} target="_blank" rel="noopener">Open the classic view</a>`}
       ${tab === 'Notifications' && html`<${NotifySettings} />`}
-      ${tab === 'Setup' &&
-      html`<p>Run the first-run setup again. Nothing is deleted; every step can be skipped.</p>
-        <a class="btn primary" href=${BASE + 'setup'} onClick=${link('/setup')}>Open setup</a>`}
+      ${tab === 'Setup' && me.role !== 'admin' && html`<p class="hint">Only an admin can open setup.</p>`}
     </main>
   </div>`;
 }
@@ -2247,14 +2547,19 @@ function NewSession({ onDone }) {
   const [cases] = useApi('api/cases');
   const [clis] = useApi('api/clis');
   const [c, setC] = useState('');
-  const [mode, setMode] = useState('claude');
-  const [msg, setMsg] = useState('');
-  const go = async () => {
-    const r = await api('api/quick-start', { method: 'POST', body: { ...(c ? { caseName: c } : {}), mode } });
-    const ok = r.ok && r.json?.success !== false; // quick-start answers a refusal with 200 + success:false
-    setMsg(ok ? '' : errorText(r, 'Did not start.'));
-    if (ok) onDone(r.json?.data?.sessionId ?? r.json?.data?.session?.id);
-  };
+  const [selected, setMode] = useState('');
+  const action = usePageAction();
+  const modes = (Array.isArray(clis) ? clis : []).filter((x) => x.kind === 'agent' && x.installed);
+  const mode = selected || modes[0]?.id || '';
+  const go = () =>
+    action.run('Starting…', async () => {
+      const r = await actionRequest(
+        'api/quick-start',
+        { method: 'POST', body: { ...(c ? { caseName: c } : {}), mode } },
+        'Check the folder and coding agent, then try again.'
+      );
+      onDone(r.json?.data?.sessionId ?? r.json?.data?.session?.id);
+    });
   return html`<section class="pg-box" aria-labelledby="ns-h">
     <h2 id="ns-h">New session</h2>
     <p class="meta">A plain session in a folder. Agent sessions start from Agents → Goals.</p>
@@ -2266,13 +2571,17 @@ function NewSession({ onDone }) {
         )}
       </select>
       <select aria-label="Coding agent" value=${mode} onChange=${(e) => setMode(e.target.value)}>
-        ${(Array.isArray(clis) ? clis : [])
-          .filter((x) => x.kind === 'agent' && x.installed)
-          .map((x) => html`<option key=${x.id} value=${x.id}>${x.name ?? x.id}</option>`)}
+        ${modes.map((x) => html`<option key=${x.id} value=${x.id}>${x.name ?? x.label ?? x.id}</option>`)}
       </select>
-      <button class="btn small primary" onClick=${go}>Start</button>
-      <span class="meta">${msg}</span>
+      <button class="btn small primary" disabled=${!!action.busy || !mode} onClick=${go}>
+        ${action.busy || 'Start'}
+      </button>
     </div>
+    ${failed(cases)}${loading(clis)}${failed(clis)}
+    ${Array.isArray(clis) &&
+    !modes.length &&
+    html`<p class="hint">Install a coding agent on this computer, then try again.</p>`}
+    <${ActionStatus} action=${action} />
   </section>`;
 }
 
@@ -2296,6 +2605,7 @@ const lastDir = (p) => (p || '').split('/').filter(Boolean).pop() || p;
 export function SessionsPage() {
   const [list, reload] = useApi('api/sessions');
   const [hist] = useApi('api/history/sessions');
+  const action = usePageAction();
   const [view, setView] = useState(null); // session id, 'new' or 'history'
   useEffect(() => {
     const t = setInterval(reload, 5000);
@@ -2305,18 +2615,42 @@ export function SessionsPage() {
   const open = view === 'new' || view === 'history' ? null : (sessions.find((x) => x.id === view) ?? sessions[0]);
   const close = (s) =>
     confirm(`Close ${s.name || s.id}? Its terminal ends.`) &&
-    api(`api/sessions/${enc(s.id)}`, { method: 'DELETE' }).then(() => {
+    action.run('Closing…', async () => {
+      await actionRequest(
+        `api/sessions/${enc(s.id)}`,
+        { method: 'DELETE' },
+        'Check that the session is still open and try again.'
+      );
       setView(null);
-      reload();
+      await reload();
+      return 'Session closed.';
     });
-  const interrupt = (s) => api(`api/sessions/${enc(s.id)}/input`, { method: 'POST', body: { input: '\x1b' } });
+  const interrupt = (s) =>
+    action.run('Interrupting…', async () => {
+      await actionRequest(
+        `api/sessions/${enc(s.id)}/input`,
+        { method: 'POST', body: { input: '\x1b' } },
+        'Check the terminal and try again.'
+      );
+      return 'Interrupt sent. Check the terminal.';
+    });
   const restart = (s) =>
-    api(`api/sessions/${enc(s.id)}/interactive`, { method: 'POST', body: { clearBreaker: true } }).then(reload);
+    action.run('Restarting…', async () => {
+      await actionRequest(
+        `api/sessions/${enc(s.id)}/interactive`,
+        { method: 'POST', body: { clearBreaker: true } },
+        'Check the terminal and try again.'
+      );
+      await reload();
+      return 'Restart requested. Check the terminal.';
+    });
   return html`<div class="pg-two">
     <${SideNav}
       label="Sessions"
       title="Sessions"
-      action=${html`<button class="btn small primary" onClick=${() => setView('new')}>New session</button>`}
+      action=${sessions.length || view
+        ? html`<button class="btn small primary" onClick=${() => setView('new')}>New session</button>`
+        : null}
     >
       ${loading(list)}${failed(list)}
       <ul class="pg-nav-list">
@@ -2337,12 +2671,14 @@ export function SessionsPage() {
             </li>`
         )}
       </ul>
-      <span class="pg-nav-fill"></span>
-      <button class=${'pg-nav-link' + (view === 'history' ? ' on' : '')} onClick=${() => setView('history')}>
-        History and resume (past sessions)
-      </button>
+      ${(sessions.length || view) &&
+      html`<span class="pg-nav-fill"></span>
+        <button class=${'pg-nav-link' + (view === 'history' ? ' on' : '')} onClick=${() => setView('history')}>
+          History and resume (past sessions)
+        </button>`}
     <//>
     <main class="pg-main pg-term-main">
+      <${ActionStatus} action=${action} />
       ${view === 'new' &&
       html`<${NewSession}
         onDone=${(id) => {
@@ -2381,10 +2717,10 @@ export function SessionsPage() {
           <h2>${open.name || open.id}</h2>
           <span class="meta">${open.mode} · ${open.workingDir} · ${sessionState(open)}</span>
           <span class="spacer"></span>
-          <button class="btn small" onClick=${() => interrupt(open)}>Interrupt</button>
+          <button class="btn small" disabled=${!!action.busy} onClick=${() => interrupt(open)}>Interrupt</button>
           ${sessionState(open) === 'stopped' &&
-          html`<button class="btn small" onClick=${() => restart(open)}>Restart</button>`}
-          <button class="btn small" onClick=${() => close(open)}>Close</button>
+          html`<button class="btn small" disabled=${!!action.busy} onClick=${() => restart(open)}>Restart</button>`}
+          <button class="btn small" disabled=${!!action.busy} onClick=${() => close(open)}>Close</button>
         </header>
         <div class="pg-term-box">
           <iframe
@@ -2405,10 +2741,12 @@ export function SessionsPage() {
       !list.error &&
       html`<${Empty}
         title="No session is running"
-        action=${html`<button class="btn primary" onClick=${() => setView('new')}>New session</button>`}
+        action=${html`<div class="pg-actions">
+          <button class="btn primary" onClick=${() => setView('new')}>New session</button>
+          <button class="btn" onClick=${() => setView('history')}>History and resume (past sessions)</button>
+        </div>`}
       >
-        Start a plain session in a folder, or give an agent a goal from Agents. Past conversations are under History and
-        resume.
+        Start a plain session in a folder, or give an agent a goal from Agents.
       <//>`}
     </main>
   </div>`;

@@ -8,16 +8,31 @@
  * workspace's org; everything else keeps the global org (`orgForCase`), so nothing that
  * existed before workspaces changes behaviour.
  *
- * Deleting a workspace removes its record only: never a folder, an agent or a case.
+ * Deleting a workspace removes its record and logo, keeping its folders, agents and case.
  */
 
+import { promises as fs } from 'node:fs';
 import { z } from 'zod';
 import { getDataDir } from '../config/instance.js';
 import { readCustomModelHosts } from '../custom-model-hosts.js';
-import { AGENT_ID_PATTERN, AgentStoreError, getAgent, serialized, slugifyAgentId } from './agent-store.js';
+import {
+  AGENT_ID_PATTERN,
+  AgentStoreError,
+  getAgent,
+  serialized,
+  slugifyAgentId,
+  writeFileAtomic,
+} from './agent-store.js';
 import { deleteDoc, listDocs, putDoc } from './conclave-db.js';
 import { isFreeTierAgent } from './free-mode.js';
 import { assertNoCycle, ORG_ROOT, OrgSchema, readOrg, type Org } from './org-store.js';
+import {
+  type WorkspaceLogo,
+  WorkspaceLogoSchema,
+  WorkspaceLogoInputSchema,
+  prepareWorkspaceLogo,
+  workspaceLogoPath,
+} from './workspace-logo.js';
 
 export const WORKSPACE_ID_PATTERN = AGENT_ID_PATTERN;
 const CASE_NAME = /^[a-zA-Z0-9_-]+$/;
@@ -58,6 +73,7 @@ export const WorkspaceSchema = z
     id: z.string().regex(WORKSPACE_ID_PATTERN),
     name: z.string().trim().min(1).max(60),
     description: z.string().max(500).default(''),
+    logo: WorkspaceLogoSchema.default({ kind: 'initials' }),
     /** The one computer the workspace and all its agents live on (K5). */
     host: z
       .string()
@@ -96,20 +112,39 @@ export const WorkspaceSchema = z
 export type Workspace = z.infer<typeof WorkspaceSchema>;
 
 export const WorkspaceCreateSchema = WorkspaceSchema.omit({ id: true, createdAt: true, updatedAt: true, org: true })
-  .extend({ id: z.string().regex(WORKSPACE_ID_PATTERN).optional() })
+  .extend({ id: z.string().regex(WORKSPACE_ID_PATTERN).optional(), logo: WorkspaceLogoInputSchema.optional() })
   .strict();
 /** `lead: null` clears the lead (JSON has no undefined). */
-export const WorkspaceUpdateSchema = WorkspaceSchema.omit({ id: true, createdAt: true, updatedAt: true })
+export const WorkspaceUpdateSchema = WorkspaceSchema.omit({ id: true, createdAt: true, updatedAt: true, logo: true })
   .partial()
   .extend({ lead: agentId.nullable().optional() })
   .strict();
 
 /** Every workspace, oldest first. */
 async function readAll(): Promise<Workspace[]> {
-  return listDocs<Workspace>('workspace').reverse();
+  return listDocs<Workspace>('workspace')
+    .reverse()
+    .map((ws) => ({ ...ws, logo: ws.logo ?? { kind: 'initials' } }));
 }
 
 const save = (ws: Workspace) => putDoc('workspace', ws.id, ws, ws.createdAt);
+
+async function removeLogoFile(id: string, logo: WorkspaceLogo): Promise<void> {
+  if (logo.kind === 'image') await fs.rm(workspaceLogoPath(id, logo.hash), { force: true }).catch(() => {});
+}
+
+async function saveWithLogo(ws: Workspace, bytes: Buffer | undefined, previous?: WorkspaceLogo) {
+  const logo = ws.logo;
+  const sameFile = logo.kind === 'image' && previous?.kind === 'image' && logo.hash === previous.hash;
+  if (logo.kind === 'image' && bytes) await writeFileAtomic(workspaceLogoPath(ws.id, logo.hash), bytes);
+  try {
+    save(ws);
+  } catch (err) {
+    if (!sameFile) await removeLogoFile(ws.id, logo);
+    throw err;
+  }
+  if (previous && !sameFile) await removeLogoFile(ws.id, previous);
+}
 
 /**
  * Lead in the agent list; org nodes only for members; reporting lines end at the human or a member.
@@ -176,6 +211,7 @@ async function assertLeadNotFreeTier(leadId: string | undefined): Promise<void> 
 
 export async function createWorkspace(input: unknown, now = Date.now()): Promise<Workspace> {
   const body = WorkspaceCreateSchema.parse(input);
+  const { logo, bytes } = prepareWorkspaceLogo(body.logo ?? { kind: 'initials' });
   return serialized(async () => {
     const list = await readAll();
     const base = body.id ?? slugifyAgentId(body.name);
@@ -187,6 +223,7 @@ export async function createWorkspace(input: unknown, now = Date.now()): Promise
     const agents = [...new Set(body.lead ? [body.lead, ...body.agents] : body.agents)];
     const ws = WorkspaceSchema.parse({
       ...body,
+      logo,
       id,
       agents,
       org: defaultOrg(body.lead, agents),
@@ -197,7 +234,7 @@ export async function createWorkspace(input: unknown, now = Date.now()): Promise
     assertFolderFree(list, ws);
     await assertAgentsExist(ws.agents);
     await assertLeadNotFreeTier(ws.lead);
-    save(ws);
+    await saveWithLogo(ws, bytes);
     return ws;
   });
 }
@@ -239,11 +276,23 @@ export async function updateWorkspace(id: string, patch: unknown, now = Date.now
   });
 }
 
+export function updateWorkspaceLogo(id: string, input: unknown): Promise<Workspace> {
+  const { logo, bytes } = prepareWorkspaceLogo(WorkspaceLogoInputSchema.parse(input));
+  return serialized(async () => {
+    const ws = await getWorkspace(id);
+    if (!ws) throw new AgentStoreError(`Workspace "${id}" not found`, 'not_found');
+    const next = { ...ws, logo, updatedAt: Date.now() };
+    await saveWithLogo(next, bytes, ws.logo);
+    return next;
+  });
+}
+
 export function deleteWorkspace(id: string): Promise<void> {
   return serialized(async () => {
-    const list = await readAll();
-    if (!list.some((w) => w.id === id)) throw new AgentStoreError(`Workspace "${id}" not found`, 'not_found');
+    const ws = await getWorkspace(id);
+    if (!ws) throw new AgentStoreError(`Workspace "${id}" not found`, 'not_found');
     deleteDoc('workspace', id);
+    await removeLogoFile(id, ws.logo);
   });
 }
 

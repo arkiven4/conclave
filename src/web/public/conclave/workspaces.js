@@ -4,9 +4,11 @@
  */
 import { html, useEffect, useState } from './vendor/htm-preact-standalone-3.1.1.js';
 import { api, errorText } from './api.js';
+import { Empty, PageHead } from './page-controls.js';
 import { BASE, link, navigate } from './router.js';
 import { agentAvatar, freeProviderForEndpoint, isFreeTierAgent } from './wizard.js';
 import { readMarks, useReadMarks } from './chat.js';
+import { LogoPicker, WorkspaceLogo } from './workspace-logo.js';
 
 export { agentAvatar } from './wizard.js';
 
@@ -152,6 +154,8 @@ function NewWorkspace({ agents, cases, org, endpoints, onCancel }) {
   });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [logo, setLogo] = useState();
+  const [readingLogo, setReadingLogo] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.currentTarget.value });
   const path = f.path.trim().replace(/\/+$/, '');
@@ -159,6 +163,7 @@ function NewWorkspace({ agents, cases, org, endpoints, onCancel }) {
 
   async function submit(e) {
     e.preventDefault();
+    if (busy || readingLogo) return;
     setBusy(true);
     setErr('');
     let caseName = known?.name;
@@ -186,7 +191,7 @@ function NewWorkspace({ agents, cases, org, endpoints, onCancel }) {
     const team = f.lead ? [...new Set([f.lead, ...f.picked])] : f.picked;
     const r = await api('api/workspaces', {
       method: 'POST',
-      body: { name: f.name.trim(), caseName, ...(f.lead ? { lead: f.lead } : {}), agents: team },
+      body: { name: f.name.trim(), caseName, ...(f.lead ? { lead: f.lead } : {}), agents: team, logo },
     });
     setBusy(false);
     if (!r.ok) return setErr(errorText(r, 'Could not create the workspace.'));
@@ -199,6 +204,12 @@ function NewWorkspace({ agents, cases, org, endpoints, onCancel }) {
       <label for="nw-name">Name</label>
       <input id="nw-name" value=${f.name} onInput=${set('name')} maxlength="60" required placeholder="e.g. Shop app" />
     </div>
+    <${LogoPicker}
+      ws=${{ name: f.name, logo }}
+      onChange=${setLogo}
+      busy=${busy || readingLogo}
+      onBusy=${setReadingLogo}
+    />
     <fieldset class="bare">
       <legend>Main folder</legend>
       <label class="check"
@@ -280,7 +291,7 @@ function NewWorkspace({ agents, cases, org, endpoints, onCancel }) {
     <div class="wz-foot">
       ${onCancel && html`<button type="button" class="btn" onClick=${onCancel}>Cancel</button>`}
       <span class="spacer"></span>
-      <button class="btn primary" disabled=${busy}>${busy ? 'Creating…' : 'Create workspace'}</button>
+      <button class="btn primary" disabled=${busy || readingLogo}>${busy ? 'Creating…' : 'Create workspace'}</button>
     </div>
   </form>`;
 }
@@ -332,28 +343,35 @@ export function Home() {
         <a href=${member.hubUrl}>the hub's page</a> to use them. Keep Conclave running here so the hub can send it work.
       </p>
     </main>`;
+  const create = html`<button class="btn primary create-ws" onClick=${() => setCreating(true)}>
+    + Create a new workspace
+  </button>`;
   return html`<main class="page">
-    <h1>Welcome back${me?.displayName ? `, ${me.displayName}` : ''}</h1>
-    <p class="lead">Open a workspace, or make a new one for another project.</p>
+    <${PageHead}
+      title=${`Welcome back${me?.displayName ? `, ${me.displayName}` : ''}`}
+      lead="Open a workspace, or make a new one for another project."
+      >${ready && list_?.length > 0 && !creating && create}<//
+    >
     ${err && html`<p class="error" role="alert">${err}</p>`}
     ${(list_ === null || !ready) && !err && html`<p class="lead">Loading…</p>`}
-    ${list_ &&
-    ready &&
-    (creating || list_.length === 0
+    ${ready &&
+    list_ &&
+    (creating
       ? html`<${NewWorkspace}
           agents=${agents}
           cases=${cases}
           org=${org}
           endpoints=${endpoints}
-          onCancel=${list_.length ? () => setCreating(false) : null}
+          onCancel=${() => setCreating(false)}
         />`
-      : html`<button class="btn primary create-ws" onClick=${() => setCreating(true)}>
-          + Create a new workspace
-        </button>`)}
+      : !list_.length &&
+        html`<${Empty} title="No workspaces yet" action=${create}>
+          A workspace brings a project folder, agents and chat together.
+        <//>`)}
     ${list_ &&
     list_.length > 0 &&
-    html`<h2 class="sub">or open an existing workspace</h2>
-      <ul class="list">
+    html`<h2 class="sub">Your workspaces</h2>
+      <ul class="list grid2">
         ${list_.map((w) => {
           const lead = byId.get(w.lead);
           return html`<li key=${w.id}>
@@ -362,27 +380,31 @@ export function Home() {
               href=${BASE + 'w/' + encodeURIComponent(w.id)}
               onClick=${link('/w/' + encodeURIComponent(w.id))}
             >
-              <span class="ws-icon" aria-hidden="true">${w.name.slice(0, 1).toUpperCase()}</span>
-              <span class="grow">
-                <span class="name">${w.name}</span>
-                <span class="meta block"
-                  >${w.agents.length} agent${w.agents.length === 1 ? '' : 's'}${lead ? ` · led by ${lead.name}` : ''} ·
-                  ${!w.host || w.host === 'local' ? 'this computer' : w.host}</span
-                ><span class="meta block mono ws-path">${pathOf(w.caseName) || w.caseName}</span>
+              <span class="workspace-card-info">
+                <${WorkspaceLogo} ws=${w} />
+                <span class="grow">
+                  <span class="name">${w.name}</span>
+                  <span class="meta block"
+                    >${w.agents.length} agent${w.agents.length === 1 ? '' : 's'}${lead ? ` · led by ${lead.name}` : ''}
+                    · ${!w.host || w.host === 'local' ? 'this computer' : w.host}</span
+                  ><span class="meta block mono ws-path">${pathOf(w.caseName) || w.caseName}</span>
+                </span>
               </span>
-              ${opened(w.id) && html`<span class="meta">opened ${opened(w.id)}</span>`}
-              ${live[w.id] && html`<span class="badge live-badge">Meeting live</span>`}
-              ${unreadCount[w.id] > 0 &&
-              html`<span class="badge unread-badge" aria-label=${unreadCount[w.id] + ' channels with unread messages'}
-                >${unreadCount[w.id]} unread</span
-              >`}
-              <span class="ws-faces">
-                ${w.agents.slice(0, 4).map((id) => {
-                  const a = byId.get(id);
-                  return a && html`<img key=${id} class="av" src=${agentAvatar(a)} alt="" width="28" height="28" />`;
-                })}
+              <span class="workspace-card-foot">
+                ${opened(w.id) && html`<span class="meta">opened ${opened(w.id)}</span>`}
+                ${live[w.id] && html`<span class="badge live-badge">Meeting live</span>`}
+                ${unreadCount[w.id] > 0 &&
+                html`<span class="badge unread-badge" aria-label=${unreadCount[w.id] + ' channels with unread messages'}
+                  >${unreadCount[w.id]} unread</span
+                >`}
+                <span class="ws-faces">
+                  ${w.agents.slice(0, 4).map((id) => {
+                    const a = byId.get(id);
+                    return a && html`<img key=${id} class="av" src=${agentAvatar(a)} alt="" width="28" height="28" />`;
+                  })}
+                </span>
+                <span aria-hidden="true">→</span>
               </span>
-              <span aria-hidden="true">→</span>
             </a>
           </li>`;
         })}
@@ -434,9 +456,11 @@ function OrgChart({ ws, byId }) {
   </ul>`;
 }
 
-export function WorkspacePage({ id }) {
+export function WorkspacePage({ id, onLogoChange }) {
   const { agents, cases, endpoints } = useData();
   const [ws, setWs] = useState(null);
+  const [logoDraft, setLogoDraft] = useState(null);
+  const [logoBusy, setLogoBusy] = useState(false);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const [folder, setFolder] = useState({ path: '', access: 'read' });
@@ -445,6 +469,7 @@ export function WorkspacePage({ id }) {
   const [addFolder, setAddFolder] = useState(false);
   useEffect(() => {
     setWs(null);
+    setLogoDraft(null);
     api('api/workspaces/' + encodeURIComponent(id)).then((r) =>
       r.ok ? setWs(r.json.data) : setErr(errorText(r, 'Workspace not found.'))
     );
@@ -461,6 +486,29 @@ export function WorkspacePage({ id }) {
     }
     setWs(r.json.data);
     setMsg(done);
+  }
+  async function saveLogo() {
+    if (!logoDraft || logoBusy) return;
+    setLogoBusy(true);
+    setErr('');
+    setMsg('');
+    try {
+      const r = await api(
+        `api/workspaces/${encodeURIComponent(id)}/logo`,
+        logoDraft.kind === 'initials' ? { method: 'DELETE' } : { method: 'PUT', body: logoDraft }
+      );
+      if (!r.ok) return setErr(errorText(r, 'Could not save the logo.'));
+      const saved = r.json.data;
+      setWs((current) => (current?.id === saved.id ? { ...current, logo: saved.logo } : current));
+      setLogoDraft(null);
+      setMsg('Logo saved.');
+      onLogoChange(saved.logo);
+      window.dispatchEvent(new CustomEvent('conclave:workspace-logo', { detail: saved }));
+    } catch {
+      setErr('Could not save the logo.');
+    } finally {
+      setLogoBusy(false);
+    }
   }
   async function remove() {
     const r = await api('api/workspaces/' + encodeURIComponent(id), { method: 'DELETE' });
@@ -487,6 +535,16 @@ export function WorkspacePage({ id }) {
       </div>
     </div>
     ${err && html`<p class="error" role="alert">${err}</p>`} ${msg && html`<p class="ok" role="status">${msg}</p>`}
+
+    <section class="panel stack">
+      <${LogoPicker}
+        ws=${{ ...ws, logo: logoDraft || ws.logo }}
+        onChange=${setLogoDraft}
+        busy=${logoBusy}
+        onBusy=${setLogoBusy}
+      />
+      <button type="button" class="btn" disabled=${!logoDraft || logoBusy} onClick=${saveLogo}>Save logo</button>
+    </section>
 
     <section class="pg-sec" aria-labelledby="ws-team">
       <div class="pg-sec-head">

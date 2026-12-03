@@ -3,7 +3,9 @@ package dev.conclave
 import java.time.Instant
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SetupSettingsTest {
@@ -39,5 +41,28 @@ class SetupSettingsTest {
         val message = "```txt\nhttps://example.org/in-fence\n```\n`https://example.org/in-code` [first](https://example.org/first) https://example.org/later"
         assertEquals("https://example.org/first", firstPreviewLink(message))
         assertNull(firstPreviewLink("`https://example.org/in-code`"))
+    }
+
+    @Test
+    fun freeProvidersTableAndTeamChoicesCoverCloudTiersAndLeadRule() {
+        assertEquals("groq", freeProviderForHost("https://api.groq.com/openai/v1")?.id)
+        assertFalse(freeProviderForHost("https://api.groq.com/openai/v1")!!.mayTrain)
+        assertEquals("gemini", freeProviderForHost("https://generativelanguage.googleapis.com/v1beta/openai")?.id)
+        assertTrue(freeProviderForHost("https://generativelanguage.googleapis.com/v1beta/openai")!!.mayTrain)
+        assertEquals("nvidia", freeProviderForHost("https://integrate.api.nvidia.com/v1")?.id)
+        assertNull(freeProviderForHost("http://127.0.0.1:8080"))
+
+        assertEquals(listOf("qwen:free"), freeEndpointModels("https://openrouter.ai/api", listOf("qwen:free", "paid-model")))
+        assertEquals(listOf("llama-3.3-70b-versatile"), freeEndpointModels("https://api.groq.com/openai/v1", listOf("llama-3.3-70b-versatile")))
+        assertEquals(listOf("gemini-2.5-flash"), freeEndpointModels("https://generativelanguage.googleapis.com/v1beta/openai", listOf("gemini-2.5-flash")))
+        assertEquals(listOf("meta/llama-3.1-8b-instruct"), freeEndpointModels("https://integrate.api.nvidia.com/v1", listOf("meta/llama-3.1-8b-instruct")))
+
+        assertTrue(isFreeCloudBaseUrl("opencode", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"))
+        assertTrue(isFreeCloudBaseUrl("opencode", null, "opencode/minimax-m2.5-free"))
+        assertFalse(isFreeCloudBaseUrl("claude", null, ""))
+        assertFalse(isFreeCloudBaseUrl("opencode", "http://127.0.0.1:8080", "local-model"))
+
+        val promoted = changeTeamRow(listOf(TeamRow(0, "Mira", "reviewer", "free")), TeamRow(0, "Mira", "lead", "free"))
+        assertEquals("subscription", promoted.first().tier)
     }
 }

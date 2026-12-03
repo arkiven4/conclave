@@ -116,12 +116,12 @@ private data class DropTarget(val group: String, val before: String?, val bounds
 
 @Composable
 internal fun ChatSidebar(
-    api: Api, ws: Workspace, agents: List<Agent>, channels: List<Channel>, meetings: List<Meeting>, current: String,
+    api: Api, ws: Workspace, agents: List<Agent>, channels: List<Channel>, meetings: List<Meeting>, current: String?,
     unread: Map<String, Int>, lastTs: Map<String, Long>, prefs: SidebarPrefs, drafts: Set<String>,
     status: JSONObject, mod: Modifier, onChannel: (String) -> Unit, onMeeting: (String) -> Unit, admin: Boolean,
     onNewMeeting: () -> Unit, onSettings: () -> Unit, onNewChannel: () -> Unit, onBrowse: () -> Unit,
     update: (SidebarPrefs) -> Unit, onAction: (Channel, ChannelAction) -> Unit, ask: (ChatInput) -> Unit,
-    save: suspend (SidebarPrefs) -> Unit, threadUnread: Int, saved: Int, openPanel: ((String) -> Unit)?,
+    save: suspend (SidebarPrefs) -> Unit, threadUnread: Int, saved: Int, openPanel: (String) -> Unit,
 ) {
     var query by remember(ws.id) { mutableStateOf("") }
     val search = query.trim()
@@ -160,8 +160,11 @@ internal fun ChatSidebar(
     Column(mod.background(Web.side)) {
         Row(Modifier.fillMaxWidth().height(60.dp).padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable(onClick = onSettings)) {
-                Text(ws.name + " ⌄", color = Color.White, style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    WorkspaceLogoTile(api, ws, size = 24.dp)
+                    Text(ws.name + " ⌄", color = Color.White, style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 val host = if (ws.host == "local") "This computer" else ws.host
                 Text(host + (ws.lead?.let { " · Lead: " + (agentById[it]?.name ?: it) }).orEmpty(),
                     color = Web.sideText, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -197,7 +200,7 @@ internal fun ChatSidebar(
         }
 
         LazyColumn(Modifier.weight(1f)) {
-            if (openPanel != null) items(listOf("Threads", "Workspace files", "Drafts", "Scheduled", "Saved")) { panel ->
+            items(listOf("Threads", "Workspace files", "Drafts", "Scheduled", "Saved")) { panel ->
                 QuietButton({ openPanel(panel) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp)) {
                     Text(if (panel == "Workspace files") "Files and links" else panel, Modifier.weight(1f), color = Web.sideText,
                         style = MaterialTheme.typography.bodyMedium)
