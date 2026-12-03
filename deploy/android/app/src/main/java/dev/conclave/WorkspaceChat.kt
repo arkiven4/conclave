@@ -399,6 +399,10 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
                 changeMessage(m, "delete")
             }
             MessageAction.Ack -> request { changeMessage(m, "ack") }
+            MessageAction.Profile -> if (m.authorKind == "agent") {
+                openPanel("Info", channels.find { it.agentId == m.authorId }
+                    ?: Channel("dm-" + m.authorId, m.authorName, "", m.authorId))
+            } else selected = SelectedMessage(m, action)
             else -> selected = SelectedMessage(m, action)
         }
     }
@@ -641,7 +645,7 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
                     TextButton({ jump(pin.channel, pin.id, pin.thread); pinIndex = (pinIndex + 1) % pins.size }, Modifier.weight(1f)) {
                         Text("📌 " + firstChatLine(pin.text), maxLines = 1)
                     }
-                    TextButton({ openPanel("Pins", ch) }) { Text("All pinned messages") }
+                    GlyphButton("☰", "All pinned messages (${pins.size})") { openPanel("Pins", ch) }
                 }
             }
             error?.let { ErrorBanner(it) }
@@ -674,8 +678,8 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
     val threadPane: @Composable (Modifier, String, Boolean) -> Unit = { mod, rootId, canWiden ->
         Column(mod) {
             Bar("Thread", ch.label, null) {
-                if (canWiden) TextButton({ threadWide = !threadWide }) { Text(if (threadWide) "Back to side panel" else "Open full width") }
-                ShellIcon("Close", CLOSE_ICON) { threadId = null }
+                if (canWiden) PanelWidthButton(threadWide) { threadWide = !threadWide }
+                ShellIcon("Close Thread", CLOSE_ICON) { threadId = null }
             }
             key(rootId) {
                 val root = messages.find { it.id == rootId } ?: replies.find { it.id == rootId }
@@ -712,12 +716,22 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
             val side = (sidebarWidth.takeIf { it > 0.dp } ?: 240.dp).coerceIn(180.dp, sidebarMax.coerceAtLeast(180.dp))
             val panelMax = minOf(maxWidth * .55f, maxWidth - side - 246.dp)
             val hasSidePanel = desktop && panelMax >= 280.dp
-            val panelWidth = (threadWidth.takeIf { it > 0.dp } ?: (maxWidth * .29f).coerceIn(320.dp, 640.dp))
+            val agentPanel = panel?.let { it.kind == "Info" && it.channel.agentId != null } == true
+            val defaultPanel = if (agentPanel) (maxWidth * .32f).coerceIn(360.dp, 560.dp) else (maxWidth * .29f).coerceIn(320.dp, 640.dp)
+            val panelWidth = (threadWidth.takeIf { it > 0.dp } ?: defaultPanel)
                 .coerceIn(280.dp, panelMax.coerceAtLeast(280.dp))
             val root = threadId
             val overlay = panel
             val showThreadFull = root != null && (!hasSidePanel || threadWide)
             val showPanelFull = overlay != null && (!hasSidePanel || (overlay.kind == "Threads" && threadWide))
+            val channelPane: @Composable (Modifier, ChatOverlay, (String) -> Unit) -> Unit = { mod, visible, link ->
+                ChannelPane(api, nav, ws, visible.kind, visible.channel, agents, status, ch.id, pins, messages, meetings,
+                        mod, { panel = null }, ::goSettings, { channelAction(visible.channel, it) },
+                        { kind -> openPanel(kind, visible.channel) },
+                        { agent -> channels.find { it.agentId == agent }?.let { openPanel("Info", it) } },
+                        { m -> jump(m.channel, m.id, m.thread) }, { nav.push(Screen.MeetingRoom(ws, it.id)) },
+                        ::openFile, link, visible.channel.id in sidebarPrefs.muted)
+            }
             val pane: @Composable (Modifier, ChatOverlay) -> Unit = { mod, visible ->
                 val uri = LocalUriHandler.current
                 val link: (String) -> Unit = { if (!openChatLink(it)) openWebUrl(uri, it) }
@@ -730,14 +744,14 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
                             { panel = null }, ::jump, ::openFile, link, { entries ->
                                 request { markThreads(entries.associate { it.root.id to it.root.repliesLastTs }) }
                             })
-                    else -> ChannelPane(api, nav, ws, visible.kind, visible.channel, agents, status, ch.id, pins, messages, meetings,
-                        mod, { panel = null }, ::goSettings, { channelAction(visible.channel, it) },
-                        { kind -> openPanel(kind, visible.channel) },
-                        { agent -> channels.find { it.agentId == agent }?.let { openPanel("Info", it) } },
-                        { m -> jump(m.channel, m.id, m.thread) }, { nav.push(Screen.MeetingRoom(ws, it.id)) },
-                        ::openFile, link, visible.channel.id in sidebarPrefs.muted)
+                    else -> {
+                        val agentId = visible.channel.agentId.takeIf { visible.kind == "Info" }
+                        if (agentId != null) AgentPanel(api, nav, live, ws, agentId, agents, mod) { panel = null }
+                        else channelPane(mod, visible, link)
+                    }
                 }
             }
+
             Row(Modifier.fillMaxSize()) {
                 if (desktop) {
                     sidebar(Modifier.width(side).fillMaxHeight())

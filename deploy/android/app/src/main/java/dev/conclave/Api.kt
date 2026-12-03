@@ -30,7 +30,10 @@ data class SessionInfo(
     val status: String,
     val isWorking: Boolean,
     val workingDir: String,
-)
+    val stopped: Boolean = false,
+) {
+    val state: String get() = if (stopped) "stopped" else if (status == "busy" || isWorking) "working" else "idle"
+}
 
 /** The stored device token was rejected (expired, revoked, or the password changed). */
 class Unauthorized : Exception("Signed out: the device token expired or was revoked")
@@ -121,6 +124,7 @@ class Api(private val prefs: SharedPreferences) {
                 status = s.optString("status"),
                 isWorking = s.optBoolean("isWorking"),
                 workingDir = s.optString("workingDir"),
+                stopped = s.optLong("pid") <= 0 || !s.isNull("paneExit"),
             )
         }
     }

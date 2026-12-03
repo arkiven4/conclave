@@ -296,7 +296,7 @@ internal fun WorkspaceListPane(
     fun go(m: Message) = jump(m.channel, m.id, m.thread)
     Column(modifier.background(Web.surface)) {
         Bar(if (kind == "Workspace files") "Files and links" else kind, ws.name, null) {
-            if (toggleWide != null) TextButton(toggleWide) { Text(if (wide) "Back to side panel" else "Open full width") }
+            if (toggleWide != null) PanelWidthButton(wide, toggleWide)
             ShellIcon("Close", CLOSE_ICON, onClick = close)
         }
         error?.let { ErrorBanner(it) }
@@ -390,4 +390,10 @@ internal fun FileLinks(rows: List<Message>?, empty: String, channels: List<Chann
             HorizontalDivider(color = Web.border)
         }
     }
+}
+
+
+@Composable
+internal fun PanelWidthButton(wide: Boolean, toggle: () -> Unit) {
+    GlyphButton(if (wide) "⇥" else "⤢", if (wide) "Back to side panel" else "Open full width", click = toggle)
 }

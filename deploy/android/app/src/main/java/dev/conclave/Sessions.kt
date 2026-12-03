@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package dev.conclave
 
 import android.os.Handler
@@ -6,10 +8,11 @@ import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -19,14 +22,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,7 +40,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -47,48 +47,131 @@ import okhttp3.WebSocketListener
 import org.json.JSONObject
 
 @Composable
-internal fun SessionsScreen(api: Api, onOpen: (SessionInfo) -> Unit, onBack: () -> Unit, onSignedOut: () -> Unit) {
-    var sessions by remember { mutableStateOf<List<SessionInfo>>(emptyList()) }
-    var error by remember { mutableStateOf<String?>(null) }
-    // shortcut: polls every 3 s instead of SSE (/api/events also streams every pane's output); switch to SSE when the meeting room needs push.
-    LaunchedEffect(Unit) {
-        while (true) {
-            runCatching { api.sessions() }
-                .onSuccess { sessions = it; error = null }
-                .onFailure { if (it is Unauthorized) { onSignedOut(); return@LaunchedEffect } else error = it.message }
-            delay(3000)
-        }
-    }
-    Column(Modifier.fillMaxSize()) {
-        Bar("Sessions", sub = null, onBack = onBack)
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
-        if (sessions.isEmpty() && error == null) {
-            Text("No session is running", modifier = Modifier.padding(16.dp))
-        }
-        LazyColumn {
-            items(sessions, key = { it.id }) { s ->
-                Row(Modifier.fillMaxWidth().clickable { onOpen(s) }.padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val dot = when {
-                        s.isWorking -> Color(0xFF4CAF50)
-                        s.status == "error" -> Color(0xFFF44336)
-                        else -> Color(0xFF9E9E9E)
-                    }
-                    Box(Modifier.size(10.dp).background(dot, CircleShape))
-                    Spacer(Modifier.size(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(s.name, style = MaterialTheme.typography.titleMedium)
-                        Text("${s.mode} · ${if (s.isWorking) "working" else s.status} · ${s.workingDir}",
-                            style = MaterialTheme.typography.bodySmall, maxLines = 1)
+internal fun SessionsScreen(api: Api, nav: Nav) {
+    val sessions = workData(nav, api, poll = 5000L) { api.sessions() }
+    var view by remember { mutableStateOf<String?>(null) }
+    var restart by remember { mutableStateOf(0) }
+    val rows = sessions.value.orEmpty()
+    val open = if (view == null) rows.firstOrNull() else rows.find { it.id == view }
+    Row(Modifier.fillMaxSize()) {
+        WorkNav("Sessions", "New session", { view = "new" }) {
+            sessions.error?.let { Meta(it, Web.sideText) }
+            if (sessions.value == null && sessions.error == null) Meta("Loading…", Web.sideText)
+            LazyColumn(Modifier.weight(1f)) {
+                items(rows, key = { it.id }) { s ->
+                    val folder = s.workingDir.trimEnd('/').substringAfterLast('/').ifEmpty { s.workingDir }
+                    WorkNavItem(s.name, "${s.mode} · $folder · ${s.state}", s.id == open?.id, { view = s.id }) {
+                        val color = when (s.state) { "working" -> Web.working; "stopped" -> Web.error; else -> Web.ok }
+                        Box(Modifier.size(8.dp).background(color, CircleShape))
                     }
                 }
-                HorizontalDivider()
+            }
+            WorkNavItem("History and resume (past sessions)", "", view == "history", { view = "history" })
+        }
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            if (open != null) key(open.id, restart) {
+                TerminalScreen(api, open, null, nav::signedOut, controls = {
+                    SessionActions(api, nav, open, closed = {
+                        sessions.value = sessions.value.orEmpty().filterNot { it.id == open.id }
+                        view = null
+                        sessions.reload()
+                    }, restarted = { restart++; sessions.reload() })
+                })
+            } else WorkColumn {
+                when (view) {
+                    "new" -> NewSession(api, nav) { view = it; sessions.reload() }
+                    "history" -> SessionHistory(api, nav) { view = it; sessions.reload() }
+                    else -> if (sessions.value != null && sessions.error == null) {
+                        Section("No session is running")
+                        Meta("Start a plain session in a folder, or give an agent a goal from Agents. Past conversations are under History and resume.")
+                        WorkButton("New session", true) { view = "new" }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-internal fun TerminalScreen(api: Api, session: SessionInfo, onBack: () -> Unit, onSignedOut: () -> Unit) {
+private fun NewSession(api: Api, nav: Nav, opened: (String) -> Unit) {
+    val cases = workData(nav, api) { api.get("api/cases").rows().map { it.optString("name") } }
+    val clis = installedClis(api, nav)
+    var folder by remember { mutableStateOf("") }
+    var cli by remember { mutableStateOf("") }
+    val mode = cli.ifEmpty { clis.value.orEmpty().firstOrNull()?.first.orEmpty() }
+    WorkBox {
+        Section("New session")
+        Meta("A plain session in a folder. Agent sessions start from Agents → Goals.")
+        WorkResult(cases) {
+            Choice("Folder", folder, listOf("" to "Default folder") + it.map { name -> name to name }) { folder = it }
+        }
+        WorkResult(clis) { Choice("Coding agent", mode, it) { cli = it } }
+        WithWorkActions(nav) { state, run ->
+            WorkButton("Start", true, mode.isNotEmpty() && !state.busy) {
+                run {
+                    val body = json("mode" to mode)
+                    if (folder.isNotEmpty()) body.put("caseName", folder)
+                    val result = JSONObject(api.post("api/quick-start", body))
+                    opened(result.str("sessionId") ?: result.getJSONObject("session").id())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionHistory(api: Api, nav: Nav, opened: (String) -> Unit) {
+    val history = workData(nav, api) { JSONObject(api.get("api/history/sessions")).rows("sessions").take(30) }
+    Section("History")
+    WorkResult(history) { list ->
+        if (list.isEmpty()) Meta("No earlier conversations.")
+        list.forEach { h -> key(h.optString("sessionId")) {
+            WithWorkActions(nav) { state, run ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Strong((h.str("lastPrompt") ?: h.str("firstPrompt") ?: h.optString("sessionId")).take(120))
+                        Meta(listOfNotNull(h.str("workingDir"), h.str("gitBranch")).joinToString(" · "))
+                        h.str("lastModified")?.let { stamp ->
+                            runCatching { java.time.Instant.parse(stamp).toEpochMilli() }.getOrNull()?.let { Meta(ago(it)) }
+                        }
+                    }
+                    WorkButton("Resume", enabled = !state.busy) {
+                        run {
+                            // History contains Claude transcripts and no runtime field.
+                            val created = JSONObject(api.post("api/sessions", json("workingDir" to h.optString("workingDir"),
+                                "mode" to "claude", "resumeSessionId" to h.optString("sessionId")))).getJSONObject("session").id()
+                            api.post("api/sessions/${enc(created)}/interactive")
+                            opened(created)
+                        }
+                    }
+                }
+            }
+            HorizontalDivider()
+        } }
+    }
+}
+
+@Composable
+internal fun SessionActions(api: Api, nav: Nav, session: SessionInfo, closed: () -> Unit, restarted: () -> Unit = {}) {
+    val base = "api/sessions/${enc(session.id)}"
+    var confirm by remember(session.id) { mutableStateOf(false) }
+    WithWorkActions(nav) { state, run ->
+        Actions {
+            WorkButton("Interrupt", enabled = !state.busy) { run { api.post("$base/input", json("input" to "\u001b")) } }
+            if (session.stopped) WorkButton("Restart", enabled = !state.busy) {
+                run { api.post("$base/interactive", json("clearBreaker" to true)); restarted() }
+            }
+            WorkButton("Close", enabled = !state.busy) { confirm = true }
+        }
+        if (confirm) ConfirmWork("Close ${session.name}? Its terminal ends.", "Close", { confirm = false }) {
+            run { api.delete(base); closed() }
+        }
+    }
+}
+
+@Composable
+internal fun TerminalScreen(api: Api, session: SessionInfo, onBack: (() -> Unit)?, onSignedOut: () -> Unit,
+                            controls: (@Composable () -> Unit)? = null, showHeader: Boolean = true) {
     val context = LocalContext.current
     val term = remember(session.id) { TermView(context) }
     var ctrl by remember { mutableStateOf(false) }
@@ -180,11 +263,17 @@ internal fun TerminalScreen(api: Api, session: SessionInfo, onBack: () -> Unit, 
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(8.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("‹ Back") }
-            Text(session.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Text(state, style = MaterialTheme.typography.bodySmall)
-        }
+        if (showHeader) {
+            Row(Modifier.fillMaxWidth().padding(8.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (onBack != null) TextButton(onClick = onBack) { Text("‹ Back") }
+                Column(Modifier.weight(1f)) {
+                    Section(session.name)
+                    Meta("${session.mode} · ${session.workingDir} · ${session.state}")
+                    if (state != "live") Meta(state)
+                }
+                controls?.let { Column { it() } }
+            }
+        } else if (state != "live") Meta(state)
         AndroidView(factory = { term }, modifier = Modifier.weight(1f).fillMaxWidth())
         KeyRow(term, ctrl)
     }
@@ -193,7 +282,7 @@ internal fun TerminalScreen(api: Api, session: SessionInfo, onBack: () -> Unit, 
 /** Keys a soft keyboard lacks. Ctrl is one-shot: it applies to the next typed character. */
 @Composable
 private fun KeyRow(term: TermView, ctrl: Boolean) {
-    Row(Modifier.fillMaxWidth().background(Color(0xFF1E1E1E)).padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+    FlowRow(Modifier.fillMaxWidth().background(Color(0xFF1E1E1E)).padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
         @Composable
         fun key(label: String, active: Boolean = false, onClick: () -> Unit) {
             Text(

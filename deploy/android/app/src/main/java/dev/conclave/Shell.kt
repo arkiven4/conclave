@@ -603,7 +603,8 @@ private fun WorkspaceRail(
             }
             items(Destination.entries) { destination ->
                 val count = globalBadges[destination] ?: 0
-                val selected = screen == Screen.Global(destination) || (destination == Destination.Sessions && screen is Screen.Terminal)
+                val selected = screen == Screen.Global(destination) || (destination == Destination.Sessions && screen is Screen.Terminal) ||
+                    (destination == Destination.Agents && screen is Screen.AgentDetail)
                 Box(
                     Modifier.size(48.dp).semantics {
                         contentDescription = destination.label + if (count > 0) ", $count waiting" else ""

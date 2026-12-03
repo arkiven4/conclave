@@ -26,6 +26,7 @@ sealed interface Screen {
     data class WorkspaceSettings(val ws: Workspace, val channel: String = "general") : Screen
     data class MeetingRoom(val ws: Workspace, val id: String) : Screen
     data class NewMeeting(val ws: Workspace, val channel: String) : Screen
+    data class AgentDetail(val id: String) : Screen
     data class Terminal(val session: SessionInfo) : Screen
 }
 

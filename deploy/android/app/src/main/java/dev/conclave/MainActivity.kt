@@ -121,18 +121,38 @@ private fun App(api: Api, focused: Boolean, destination: ChatDestination?, consu
                             refreshWorkspaces()
                             nav.push(Screen.Space(ws))
                         }
-                        is Screen.Global -> if (screen.destination == Destination.Sessions) {
-                            SessionsScreen(api, { nav.push(Screen.Terminal(it)) }, nav::pop, nav::signedOut)
-                        } else if (screen.destination == Destination.Settings) {
-                            NotificationSettings(api, nav, focused)
-                        } else Coming(screen.destination.title)
+                        is Screen.Global -> key(screen.destination) {
+                            when (screen.destination) {
+                                Destination.Activity -> ActivityPage(api, nav, live, workspaces.orEmpty())
+                                Destination.Tasks -> TaskBoard(api, nav, live, workspaces.orEmpty())
+                                Destination.Agents -> AgentsPage(api, nav, workspaces.orEmpty(), null)
+                                Destination.Skills -> SkillsPage(api, nav, live)
+                                Destination.Learning -> LearningPage(api, nav)
+                                Destination.Usage -> UsagePage(api, nav, live)
+                                Destination.Computers -> ComputersPage(api, nav, workspaces.orEmpty(), boot?.account?.admin == true)
+                                Destination.Sessions -> SessionsScreen(api, nav)
+                                Destination.Settings -> NotificationSettings(api, nav, focused)
+                            }
+                        }
+                        is Screen.AgentDetail -> AgentsPage(api, nav, workspaces.orEmpty(), screen.id)
                         is Screen.Space -> key(screen.ws.id) { WorkspaceScreen(api, live, screen, nav, desktop, requireNotNull(boot?.account), refreshWorkspaces) }
                         is Screen.WorkspaceSettings -> key(screen.ws.id) {
                             WorkspaceScreen(api, live, Screen.Space(screen.ws, screen.channel), nav, desktop, requireNotNull(boot?.account), refreshWorkspaces, settings = true)
                         }
                         is Screen.MeetingRoom -> key(screen.id) { MeetingScreen(api, live, screen.ws, screen.id, nav) }
                         is Screen.NewMeeting -> NewMeetingScreen(api, screen.ws, screen.channel, nav)
-                        is Screen.Terminal -> key(screen.session.id) { TerminalScreen(api, screen.session, nav::pop, nav::signedOut) }
+                        is Screen.Terminal -> key(screen.session.id) {
+                            val state = workData(nav, api, screen.session.id, poll = 5000L) {
+                                api.sessions().find { it.id == screen.session.id } ?: screen.session
+                            }
+                            val session = state.value ?: screen.session
+                            var restart by remember { mutableStateOf(0) }
+                            key(restart) {
+                                TerminalScreen(api, session, nav::pop, nav::signedOut, controls = {
+                                    SessionActions(api, nav, session, nav::pop) { restart++; state.reload() }
+                                })
+                            }
+                        }
                         Screen.Support -> Coming("Support")
                         Screen.NewWorkspace -> NewWorkspaceScreen(api, nav, { ws ->
                             refreshWorkspaces()

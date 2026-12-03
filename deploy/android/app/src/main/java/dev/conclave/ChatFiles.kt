@@ -176,24 +176,22 @@ internal fun FileViewer(api: Api, nav: Nav, ws: String, selection: FileSelection
                     Text(DateFormat.getDateTimeInstance().format(Date(message.ts)) + " · " + file.name, color = Web.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (selection.items.size > 1) Text("${index + 1} of ${selection.items.size}")
-                TextButton({ download(file) }) { Text("Download") }
-                TextButton({
+                GlyphButton("⤓", "Download") { download(file) }
+                GlyphButton("↗", "Open in new tab", enabled = !opening) {
                     opening = true
                     scope.launch {
                         try { apiAttempt(nav, { error = it }) { openExternal(context, api, ws, file) } }
                         finally { opening = false }
                     }
-                }, enabled = !opening) { Text("Open in new tab") }
+                }
                 ShellIcon("Close", CLOSE_ICON, onClick = close)
             }
             error?.let { ErrorBanner(it) }
             if (file.image) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    TextButton({ index-- }, enabled = index > 0) { Text("Previous image", color = if (index > 0) ink else Web.muted) }
+                    if (index > 0) GlyphButton("‹", "Previous image", color = ink) { index-- }
                     TextButton({ anchor = Offset(.5f, .5f); zoom = !zoom }, enabled = bitmap != null) { Text(if (zoom) "Fit" else "Zoom", color = ink) }
-                    TextButton({ index++ }, enabled = index < selection.items.lastIndex) {
-                        Text("Next image", color = if (index < selection.items.lastIndex) ink else Web.muted)
-                    }
+                    if (index < selection.items.lastIndex) GlyphButton("›", "Next image", color = ink) { index++ }
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     val image = bitmap

@@ -32,7 +32,7 @@ import kotlinx.coroutines.withContext
 import org.w3c.dom.Element
 import javax.xml.parsers.DocumentBuilderFactory
 
-private val avatarStyles = setOf("notionists", "lorelei", "open-peeps", "pixel-art", "thumbs", "voxel-bot")
+internal val avatarStyles = setOf("notionists", "lorelei", "open-peeps", "pixel-art", "thumbs", "voxel-bot")
 private val stillHash = Regex("[a-f0-9]{64}")
 private val avatarLoads = Semaphore(4)
 private val numberPattern = Regex("""[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?""")

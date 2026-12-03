@@ -183,7 +183,7 @@ private fun ChatMessageRow(api: Api, workspace: String, agents: List<Agent>, m: 
             }
             if (!grouped && !system) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val author = if (m.authorKind == "human") Modifier.clickable { action(MessageAction.Profile, null) } else Modifier
+                    val author = if (!system) Modifier.clickable { action(MessageAction.Profile, null) } else Modifier
                     Text(m.authorName, author, fontWeight = FontWeight.Bold)
                     if (m.authorKind == "agent") Text("AI", color = Web.muted, style = MaterialTheme.typography.labelSmall)
                     Text(time(m.ts), color = Web.muted, style = MaterialTheme.typography.labelSmall)
@@ -240,11 +240,11 @@ private fun ChatMessageRow(api: Api, workspace: String, agents: List<Agent>, m: 
                     val recent = remember { recentEmoji(context) }
                     Row(Modifier.padding(horizontal = 8.dp)) {
                         (recent + quickReactions).distinct().take(3).forEach { emoji ->
-                            TextButton({ run(MessageAction.React, emoji) }, Modifier.semantics { contentDescription = "React $emoji" }) { Text(emoji) }
+                            GlyphButton(emoji, "React $emoji") { run(MessageAction.React, emoji) }
                         }
+                        GlyphButton("☺", "Add reaction") { run(MessageAction.React) }
+                        if (onThread != null) GlyphButton("↩", "Reply in thread to " + m.authorName) { menu = false; onThread(m) }
                     }
-                    DropdownMenuItem({ Text("Add reaction") }, { run(MessageAction.React) })
-                    if (onThread != null) DropdownMenuItem({ Text("Reply in thread") }, { menu = false; onThread(m) })
                     if (m.thread == null) {
                         DropdownMenuItem({ Text(if (followed) "Unfollow thread" else "Follow thread") },
                             { run(MessageAction.Follow, (!followed).toString()) })

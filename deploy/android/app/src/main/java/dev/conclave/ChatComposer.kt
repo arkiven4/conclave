@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package dev.conclave
 
 import android.content.ContentResolver
@@ -306,9 +308,9 @@ internal fun ChatComposer(api: Api, nav: Nav, user: String, workspace: String, c
             }
         }
         if (formatting && !preview && enabled) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            FlowRow(Modifier.fillMaxWidth()) {
                 formats.forEach { format ->
-                    TextButton({
+                    GlyphButton(format.glyph, format.label, enabled = !busy) {
                         val start = value.selection.min
                         val end = value.selection.max
                         if (format.line) {
@@ -322,8 +324,7 @@ internal fun ChatComposer(api: Api, nav: Nav, user: String, workspace: String, c
                             val cursor = TextRange(start + format.prefix.length, end + format.prefix.length)
                             insert(start, end, marked, cursor)
                         }
-                    }, modifier = Modifier.width(44.dp).semantics { contentDescription = format.label }, enabled = !busy,
-                        contentPadding = PaddingValues(0.dp)) { Text(format.glyph) }
+                    }
                 }
             }
         }
@@ -363,26 +364,18 @@ internal fun ChatComposer(api: Api, nav: Nav, user: String, workspace: String, c
             }
         }
         if (enabled) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({
-                        formatting = !formatting
-                        api.saveDeviceInt("hideChatFormatting", if (formatting) 0 else 1)
-                    }) { Text(if (formatting) "Hide formatting" else "Show formatting") }
-                    TextButton({ picker.launch("*/*") }, enabled = !busy && attachments.size < 10) { Text("Attach files") }
-                    TextButton({ popup = "emoji" }, enabled = !busy) { Text("Emoji") }
-                    TextButton({ popup = "priority" }, enabled = !busy) { Text(priority.replaceFirstChar { it.uppercase() }.ifEmpty { "Message priority" }) }
-                    TextButton({ preview = !preview }) { Text(if (preview) "Back to editing" else "Preview") }
-                    TextButton({
-                        ctrlEnter = !ctrlEnter
-                        api.saveDeviceInt("chatCtrlEnter", if (ctrlEnter) 1 else 0)
-                    }) { Text(if (ctrlEnter) "Ctrl+Enter to send · Enter for a new line" else "Enter to send · Shift+Enter for a new line") }
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                GlyphButton("+", "Attach files", enabled = !busy && attachments.size < 10) { picker.launch("*/*") }
+                GlyphButton("Aa", if (formatting) "Hide formatting" else "Show formatting", active = formatting) {
+                    formatting = !formatting
+                    api.saveDeviceInt("hideChatFormatting", if (formatting) 0 else 1)
                 }
-                if (maxMessage - value.text.length <= 1000) Text((maxMessage - value.text.length).toString() + " left")
-                Button({ submit() }, enabled = canSend, shape = Web.control) { Text("Send") }
+                GlyphButton("🙂", "Emoji", enabled = !busy) { popup = "emoji" }
+                GlyphButton("!", "Message priority", enabled = !busy, active = priority.isNotEmpty() || ack) { popup = "priority" }
+                GlyphButton("👁", if (preview) "Back to editing" else "Preview", active = preview) { preview = !preview }
+                GlyphButton("➤", "Send", enabled = canSend, primary = true) { submit() }
                 Box {
-                    TextButton({ popup = "schedule" }, enabled = canSend,
-                        modifier = Modifier.semantics { contentDescription = "Schedule message" }) { Text("▾") }
+                    GlyphButton("▾", "Schedule message", enabled = canSend, primary = true) { popup = "schedule" }
                     DropdownMenu(popup == "schedule", { popup = "" }) {
                         scheduleChoices().forEach { (label, at) ->
                             DropdownMenuItem({ Text(label) }, { submit(at) })
@@ -393,7 +386,15 @@ internal fun ChatComposer(api: Api, nav: Nav, user: String, workspace: String, c
                         })
                     }
                 }
+                if (maxMessage - value.text.length <= 1000) Meta((maxMessage - value.text.length).toString() + " left")
             }
+        }
+        if (enabled) TextButton({
+            ctrlEnter = !ctrlEnter
+            api.saveDeviceInt("chatCtrlEnter", if (ctrlEnter) 1 else 0)
+        }, modifier = Modifier.semantics { contentDescription = "Change how a message is sent" }) {
+            Text(if (ctrlEnter) "Ctrl+Enter to send · Enter for a new line" else "Enter to send · Shift+Enter for a new line",
+                style = MaterialTheme.typography.bodySmall)
         }
         if (shortcut != null) shortcut()
         error?.let {
