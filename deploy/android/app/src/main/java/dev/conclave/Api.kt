@@ -219,10 +219,16 @@ class Api(private val prefs: SharedPreferences) {
      * output at all (the high-volume part); chat, meeting and task events still arrive.
      */
     fun openEvents(listener: SseListener): EventStream =
-        EventStream(http, authed(Request.Builder().url("$baseUrl/api/events?sessions=none")).build(), listener)
+        EventStream(http, authed(Request.Builder().url("$baseUrl/api/events?sessions=none&clientId=$clientId")).build(), listener)
 
     fun openTerminal(id: String, listener: WebSocketListener): WebSocket =
         http.newWebSocket(authed(Request.Builder().url("$baseUrl/ws/sessions/$id/terminal?cid=$clientId")).build(), listener)
+
+    internal fun openMeetingCameras(id: String, listener: WebSocketListener): WebSocket =
+        http.newWebSocket(authed(Request.Builder().url("$baseUrl/ws/meetings/${enc(id)}/cameras")).build(), listener)
+
+    internal suspend fun meetingActivity(id: String, open: Boolean): String =
+        post("api/meetings/${enc(id)}/activity", json("clientId" to clientId, "open" to open))
 
     private fun dataOf(body: String): String {
         if (body.trimStart().startsWith("[")) return body

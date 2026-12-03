@@ -48,8 +48,8 @@ internal fun avatarPath(id: String, name: String, choice: String): String {
 }
 
 @Composable
-internal fun ChatAvatar(api: Api, id: String, name: String, kind: String, avatar: String = "", size: Dp = 32.dp, shape: Shape = CircleShape) {
-    val path = if (kind == "agent") avatarPath(id, name, avatar) else null
+internal fun ChatAvatar(api: Api, id: String, name: String, kind: String, avatar: String = "", size: Dp = 32.dp, shape: Shape = CircleShape, imagePath: String? = null) {
+    val path = imagePath ?: if (kind == "agent") avatarPath(id, name, avatar) else null
     val key = api.baseUrl + "/" + path
     val pixel = path?.let { api.avatars.get(key) }
     var bitmap by remember(key) { mutableStateOf(pixel) }

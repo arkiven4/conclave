@@ -592,7 +592,7 @@ internal fun WorkspaceScreen(api: Api, live: Live, screen: Screen.Space, nav: Na
 
     val sidebar: @Composable (Modifier) -> Unit = { mod ->
         ChatSidebar(api, ws, agents, channels, meetings, channel, unread, lastTs, sidebarPrefs, drafts, status, mod,
-            onChannel = ::go, onMeeting = { drawer = false; nav.push(Screen.MeetingRoom(ws, it.id)) },
+            onChannel = ::go, onMeeting = { drawer = false; nav.push(Screen.MeetingRoom(ws, it)) }, admin = account.admin,
             onNewMeeting = { drawer = false; nav.push(Screen.NewMeeting(ws, channel)) }, onSettings = ::goSettings,
             onNewChannel = ::addChannel, onBrowse = { browse = true }, update = { next -> request { saveSidebar(next) } },
             onAction = ::channelAction, ask = { input = it }, save = ::saveSidebar,

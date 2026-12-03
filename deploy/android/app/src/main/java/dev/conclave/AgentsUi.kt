@@ -300,7 +300,7 @@ private fun CliChain(api: Api, nav: Nav, a: JSONObject) {
 internal fun defaultOffice(id: String) = "office-" + ((id.hashCode().toUInt() % 10u).toInt() + 1).toString().padStart(2, '0')
 
 @Composable
-private fun OfficeImage(api: Api, name: String, modifier: Modifier) {
+internal fun OfficeImage(api: Api, name: String, modifier: Modifier) {
     val key = "${api.baseUrl}/backgrounds/$name.webp"
     val image by produceState(api.avatars.get(key), key) {
         if (value == null) {

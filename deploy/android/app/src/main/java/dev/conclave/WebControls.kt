@@ -158,7 +158,7 @@ internal fun SelectBox(
     label: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
 ) {
     Column(modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(Web.fieldGap)) {
-        Text(label, style = webText(14))
+        if (label.isNotEmpty()) Text(label, style = webText(14))
         WebButton(onClick, Modifier.widthIn(min = 112.dp).fillMaxWidth(), enabled, Web.text, Web.surface, Web.borderStrong,
             Web.selectHeight, PaddingValues(horizontal = Web.fieldInset)) {
             Text(value, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = webText(15))

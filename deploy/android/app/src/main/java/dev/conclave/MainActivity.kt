@@ -154,7 +154,7 @@ private fun App(api: Api, focused: Boolean, destination: ChatDestination?, consu
                             is Screen.WorkspaceSettings -> key(screen.ws.id) {
                                 WorkspaceScreen(api, live, Screen.Space(screen.ws, screen.channel), nav, desktop, requireNotNull(boot?.account), refreshWorkspaces, settings = true)
                             }
-                            is Screen.MeetingRoom -> key(screen.id) { MeetingScreen(api, live, screen.ws, screen.id, nav) }
+                            is Screen.MeetingRoom -> key(screen.id) { MeetingScreen(api, live, screen.ws, screen.id, nav, focused) }
                             is Screen.NewMeeting -> NewMeetingScreen(api, screen.ws, screen.channel, nav)
                             is Screen.Terminal -> key(screen.session.id) {
                                 val state = workData(nav, api, screen.session.id, poll = 5000L) {

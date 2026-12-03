@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** Conclave's data, as the web UI reads it (the src/agents stores). Unknown fields are ignored. */
 
-data class Agent(val id: String, val name: String, val role: String, val cli: String, val sources: List<Pair<String, String>> = emptyList(), val avatar: String = "")
+data class Agent(val id: String, val name: String, val role: String, val cli: String, val sources: List<Pair<String, String>> = emptyList(), val avatar: String = "", val background: String? = null, val host: String? = null)
 
 data class Workspace(val id: String, val name: String, val lead: String?, val agents: List<String>, val freeMode: Boolean, val host: String = "local", val caseName: String = "")
 
@@ -41,7 +41,7 @@ data class Message(
     val replyPeople: List<ChatAuthor> = emptyList(),
 )
 
-data class Turn(val by: String, val round: Int, val text: String, val pass: Boolean, val skipped: String?)
+data class Turn(val by: String, val round: Int, val text: String, val pass: Boolean, val skipped: String?, val ts: Long = 0)
 
 data class Meeting(
     val id: String,
@@ -59,6 +59,14 @@ data class Meeting(
     val summary: String,
     val decisions: List<String>,
     val endedReason: String?,
+    val queue: List<String> = emptyList(),
+    val notes: List<String> = emptyList(),
+    val shared: String? = null,
+    val nextPick: String? = null,
+    val createdAt: Long = 0,
+    val startedAt: Long? = null,
+    val updatedAt: Long = 0,
+    val startAt: Long? = null,
 )
 
 val MEETING_MODES = listOf(
@@ -80,7 +88,7 @@ object Parse {
     fun agents(json: String) = JSONArray(json).objects {
         Agent(it.getString("id"), it.optString("name", it.getString("id")), it.optString("role"), it.optString("preferredCli"),
             it.optJSONArray("cliChain").objects { cli -> cli.optString("cli") to cli.optString("endpoint", cli.optString("cli")) }
-                .ifEmpty { listOf(it.optString("preferredCli") to it.optString("preferredCli")) }, it.optString("avatar"))
+                .ifEmpty { listOf(it.optString("preferredCli") to it.optString("preferredCli")) }, it.optString("avatar"), it.str("background"), it.str("host"))
     }
 
     fun workspace(o: JSONObject) =
@@ -138,11 +146,19 @@ object Parse {
         maxRounds = o.optJSONObject("limits")?.optInt("maxRounds") ?: 0,
         waiting = o.optJSONArray("waiting").strings(),
         turns = o.optJSONArray("turns").objects {
-            Turn(it.optString("by"), it.optInt("round"), it.optString("text"), it.optBoolean("pass"), it.str("skipped"))
+            Turn(it.optString("by"), it.optInt("round"), it.optString("text"), it.optBoolean("pass"), it.str("skipped"), it.optLong("ts"))
         },
         summary = o.optString("summary"),
         decisions = o.optJSONArray("decisions").strings(),
         endedReason = o.str("endedReason"),
+        queue = o.optJSONArray("queue").strings(),
+        notes = o.optJSONObject("notes")?.keys()?.asSequence()?.toList().orEmpty(),
+        shared = o.str("shared"),
+        nextPick = o.str("nextPick"),
+        createdAt = o.optLong("createdAt"),
+        startedAt = if (o.isNull("startedAt")) null else o.optLong("startedAt"),
+        updatedAt = o.optLong("updatedAt"),
+        startAt = if (o.isNull("startAt")) null else o.optLong("startAt"),
     )
 
     fun meetings(json: String) = JSONArray(json).objects(::meeting)

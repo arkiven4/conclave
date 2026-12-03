@@ -296,7 +296,7 @@ internal fun Shell(
                 if (shown[next].id != workspace?.id) nav.push(Screen.Space(shown[next]))
                 true
             }
-            ready && (screen is Screen.Space || screen is Screen.WorkspaceSettings) -> nav.workspaceKeys?.invoke(event) == true
+            ready && (screen is Screen.Space || screen is Screen.WorkspaceSettings || screen is Screen.MeetingRoom) -> nav.workspaceKeys?.invoke(event) == true
             else -> false
         }
     }

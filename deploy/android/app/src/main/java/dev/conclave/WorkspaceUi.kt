@@ -31,7 +31,7 @@ internal suspend fun <T> apiAttempt(nav: Nav, onError: (String) -> Unit, request
 internal fun Choice(label: String, value: String, options: List<Pair<String, String>>, enabled: Boolean = true,
                     optionEnabled: (String) -> Boolean = { true }, modifier: Modifier = Modifier, pick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box(modifier) {
+    Box(modifier, propagateMinConstraints = true) {
         SelectBox(label, options.firstOrNull { it.first == value }?.second ?: value, { open = true }, enabled = enabled)
         WebMenu(open, { open = false }) {
             options.forEach { (id, title) ->
