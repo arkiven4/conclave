@@ -4,15 +4,20 @@ import android.content.SharedPreferences
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.Credentials
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
+import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -34,6 +39,7 @@ class Unauthorized : Exception("Signed out: the device token expired or was revo
  * The token lives in app-private prefs; allowBackup=false keeps it out of backups.
  */
 class Api(private val prefs: SharedPreferences) {
+    private val draftWrites = Mutex()
     private val http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .pingInterval(25, TimeUnit.SECONDS) // server terminates sockets silent for 40 s
@@ -131,6 +137,41 @@ class Api(private val prefs: SharedPreferences) {
         dataOf(call(Request.Builder().url("$baseUrl/$path").put(body.toString().toRequestBody(JSON))))
     }
 
+    suspend fun patch(path: String, body: JSONObject): String = withContext(Dispatchers.IO) {
+        dataOf(call(Request.Builder().url("$baseUrl/$path").patch(body.toString().toRequestBody(JSON))))
+    }
+
+    suspend fun delete(path: String): String = withContext(Dispatchers.IO) {
+        dataOf(call(Request.Builder().url("$baseUrl/$path").delete()))
+    }
+
+    suspend fun download(path: String, open: () -> OutputStream) = withContext(Dispatchers.IO) {
+        val request = authed(Request.Builder().url("$baseUrl/$path")).build()
+        http.newCall(request).execute().use { response ->
+            if (response.code == 401) throw Unauthorized()
+            check(response.isSuccessful) { "HTTP " + response.code }
+            response.body.byteStream().use { source -> open().use { target -> source.copyTo(target) } }
+        }
+    }
+
+    suspend fun upload(path: String, name: String, body: RequestBody): String = withContext(Dispatchers.IO) {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file", name, body).build()
+        dataOf(call(Request.Builder().url("$baseUrl/$path").post(form)))
+    }
+
+    suspend fun syncDraft(localKey: String, serverKey: String, text: String) = draftWrites.withLock {
+        if (deviceText(localKey) == text) {
+            put("api/me/drafts", json("key" to serverKey, "text" to text))
+            if (deviceText(localKey) == text) saveDeviceText(localKey, null)
+        }
+    }
+
+    fun deviceText(key: String): String? = prefs.getString("$baseUrl:$key", null)
+    fun saveDeviceText(key: String, value: String?) { prefs.edit().putString("$baseUrl:$key", value).apply() }
+
+    fun deviceLong(key: String) = prefs.getLong("$baseUrl:$key", 0L)
+    fun saveDeviceLong(key: String, value: Long) { prefs.edit().putLong("$baseUrl:$key", value).apply() }
+
     fun deviceInt(key: String) = prefs.getInt(key, 0)
     fun saveDeviceInt(key: String, value: Int) { prefs.edit().putInt(key, value).apply() }
     fun dismissedAnnouncement() = prefs.getString("announcement:$baseUrl", "")
@@ -146,7 +187,12 @@ class Api(private val prefs: SharedPreferences) {
     fun openTerminal(id: String, listener: WebSocketListener): WebSocket =
         http.newWebSocket(authed(Request.Builder().url("$baseUrl/ws/sessions/$id/terminal?cid=$clientId")).build(), listener)
 
-    private fun dataOf(body: String): String = JSONObject(body).opt("data")?.toString() ?: "null"
+    private fun dataOf(body: String): String {
+        if (body.trimStart().startsWith("[")) return body
+        val envelope = JSONObject(body)
+        if (!envelope.optBoolean("success", true)) error(envelope.str("error") ?: "Request failed")
+        return envelope.opt("data")?.toString() ?: "null"
+    }
 
     private fun authed(b: Request.Builder) = b.header("Authorization", "Bearer ${token.orEmpty()}")
 

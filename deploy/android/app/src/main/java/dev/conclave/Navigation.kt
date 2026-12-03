@@ -24,7 +24,7 @@ sealed interface Screen {
     data object Jump : Screen
     data object NewWorkspace : Screen
     data class Global(val destination: Destination) : Screen
-    data class Space(val ws: Workspace, val channel: String = "general") : Screen
+    data class Space(val ws: Workspace, val channel: String = "general", val message: String? = null) : Screen
     data class WorkspaceSettings(val ws: Workspace, val channel: String = "general") : Screen
     data class MeetingRoom(val ws: Workspace, val id: String) : Screen
     data class NewMeeting(val ws: Workspace, val channel: String) : Screen
@@ -46,6 +46,8 @@ class Nav(private val onSignedOut: () -> Unit) {
     }
 
     fun replace(screen: Screen) { stack[stack.lastIndex] = screen }
+
+    fun allWorkspaces() { stack.subList(1, stack.size).clear() }
 
     fun signedOut() {
         stack.subList(1, stack.size).clear()

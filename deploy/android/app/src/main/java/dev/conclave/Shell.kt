@@ -28,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -119,12 +120,15 @@ internal fun Shell(
     nav: Nav,
     ready: Boolean,
     installKeys: (((KeyEvent) -> Boolean)?) -> Unit,
-    content: @Composable (Live, List<Workspace>?, String?, Boolean) -> Unit,
+    content: @Composable (Live, List<Workspace>?, String?, Boolean, Map<String, Int>, () -> Unit) -> Unit,
 ) {
     val live = remember { Live() }
     val scope = rememberCoroutineScope()
     var connection by remember { mutableStateOf(Connection.Connecting) }
     var workspaces by remember { mutableStateOf<List<Workspace>?>(null) }
+    var revision by remember { mutableStateOf(0) }
+    var marks by remember { mutableStateOf(JSONObject()) }
+    val timestamps = remember { androidx.compose.runtime.mutableStateMapOf<String, Map<String, Long>>() }
     var loadError by remember { mutableStateOf<String?>(null) }
     var actionError by remember { mutableStateOf<String?>(null) }
     var prefs by remember { mutableStateOf<JSONObject?>(null) }
@@ -138,7 +142,10 @@ internal fun Shell(
     DisposableEffect(Unit) {
         val events = api.openEvents(object : SseListener {
             override fun onEvent(name: String, data: String) = live.accept(name, data)
-            override fun onState(live: Boolean) { connection = if (live) Connection.Connected else Connection.Reconnecting }
+            override fun onState(liveNow: Boolean) {
+                connection = if (liveNow) Connection.Connected else Connection.Reconnecting
+                if (liveNow) live.connected()
+            }
             override fun onUnauthorized() = nav.signedOut()
         })
         onDispose { events.close() }
@@ -149,12 +156,52 @@ internal fun Shell(
             .onSuccess { announcement = it }
             .onFailure { if (it is Unauthorized) nav.signedOut() }
     }
-    LaunchedEffect(ready, connection) {
+    LaunchedEffect(ready, connection, revision) {
         if (connection == Connection.Reconnecting) return@LaunchedEffect
         runCatching { JSONObject(api.get("api/me/prefs")) }.onSuccess { prefs = it }.onFailure { if (it is Unauthorized) nav.signedOut() }
         if (ready) runCatching { Parse.workspaces(api.get("api/workspaces")) }
             .onSuccess { workspaces = it; loadError = null }
             .onFailure { if (it is Unauthorized) nav.signedOut() else loadError = it.message }
+    }
+
+    LaunchedEffect(workspaces, connection, ready) {
+        if (!ready || connection == Connection.Reconnecting) return@LaunchedEffect
+        apiAttempt(nav, {}) { JSONObject(api.get("api/reads")) }?.let { marks = it }
+        workspaces.orEmpty().forEach { ws ->
+            launch {
+                apiAttempt(nav, {}) {
+                    val times = JSONObject(api.get("api/workspaces/${enc(ws.id)}/channels")).optJSONObject("lastTs")
+                    if (times != null && timestamps[ws.id] == null) {
+                        timestamps[ws.id] = times.keys().asSequence().associateWith { times.optLong(it) }
+                    } else if (times != null) {
+                        val current = timestamps[ws.id].orEmpty()
+                        timestamps[ws.id] = times.keys().asSequence().associateWith { maxOf(times.optLong(it), current[it] ?: 0L) }
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(live) {
+        live.events.collect { (name, event) ->
+            val ws = event.optString("workspace")
+            if (name == "chat:read" && event.optString("user") == account.username) {
+                val next = JSONObject(marks.toString())
+                val wsMarks = next.optJSONObject(ws) ?: JSONObject().also { next.put(ws, it) }
+                wsMarks.put(event.optString("channel"), event.optLong("ts"))
+                marks = next
+            }
+            if (name == "chat:message") {
+                val m = event.optJSONObject("message") ?: return@collect
+                if (!m.isNull("thread")) return@collect
+                val ch = m.optString("channel")
+                val last = timestamps[ws].orEmpty()
+                if (m.optLong("ts") > (last[ch] ?: 0L)) timestamps[ws] = last + (ch to m.optLong("ts"))
+            }
+        }
+    }
+    val unread = workspaces.orEmpty().associate { ws ->
+        val read = marks.optJSONObject(ws.id)
+        ws.id to timestamps[ws.id].orEmpty().count { (ch, ts) -> ts > (read?.optLong(ch) ?: 0L) }
     }
 
     val teamOrder = savedOrder ?: prefs?.optJSONArray("teamOrder")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
@@ -247,10 +294,10 @@ internal fun Shell(
             }
             Row(Modifier.weight(1f)) {
                 if (ready && desktop) WorkspaceRail(
-                    api, connection, shown, workspace?.id, screen, prefs != null && !ordering,
+                    api, connection, shown, unread, workspace?.id, screen, prefs != null && !ordering,
                     nav, ::reorder, { actionError = it },
                 )
-                Box(Modifier.weight(1f).fillMaxHeight()) { content(live, workspaces, loadError, desktop) }
+                Box(Modifier.weight(1f).fillMaxHeight()) { content(live, workspaces, loadError, desktop, unread) { revision++ } }
             }
         }
     }
@@ -405,6 +452,7 @@ private fun WorkspaceRail(
     api: Api,
     connection: Connection,
     workspaces: List<Workspace>,
+    unread: Map<String, Int>,
     active: String?,
     screen: Screen,
     canReorder: Boolean,
@@ -437,6 +485,8 @@ private fun WorkspaceRail(
                                 style = webText(15, FontWeight.SemiBold))
                         }
                     }
+                    val count = unread[ws.id] ?: 0
+                    if (count > 0) Badge(Modifier.align(Alignment.TopEnd)) { Text(count.toString()) }
                     DropdownMenu(move, { move = false }) {
                         DropdownMenuItem({ Text("Move up") }, { move = false; reorder(index, index - 1) }, enabled = index > 0)
                         DropdownMenuItem({ Text("Move down") }, { move = false; reorder(index, index + 1) }, enabled = index < workspaces.lastIndex)
@@ -520,18 +570,53 @@ private fun EmergencyStop(api: Api, connection: Connection, nav: Nav, onError: (
 }
 
 @Composable
-internal fun HomeScreen(name: String, workspaces: List<Workspace>?, error: String?, nav: Nav) {
+internal fun HomeScreen(api: Api, name: String, workspaces: List<Workspace>?, error: String?, unread: Map<String, Int>,
+                        nav: Nav, onCreated: (Workspace) -> Unit) {
+    var hub by remember { mutableStateOf<String?>(null) }
+    var agents by remember { mutableStateOf<Map<String, Agent>>(emptyMap()) }
+    var cases by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val liveMeetings = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    LaunchedEffect(api, workspaces) {
+        apiAttempt(nav, {}) { JSONObject(api.get("api/member")) }?.let {
+            if (it.optBoolean("configured")) hub = it.str("hubUrl")
+        }
+        if (hub != null) return@LaunchedEffect
+        launch { apiAttempt(nav, {}) { Parse.agents(api.get("api/agents")).associateBy { it.id } }?.let { agents = it } }
+        launch {
+            apiAttempt(nav, {}) {
+                JSONArray(api.get("api/cases")).objects { it }.associate { it.optString("name") to it.optString("path") }
+            }?.let { cases = it }
+        }
+        workspaces.orEmpty().forEach { ws ->
+            launch {
+                apiAttempt(nav, {}) { Parse.meetings(api.get("api/workspaces/${enc(ws.id)}/meetings")) }?.let {
+                    liveMeetings[ws.id] = it.any { meeting -> meeting.state in setOf("running", "paused") }
+                }
+            }
+        }
+    }
+    val hubUrl = hub
+    if (hubUrl != null) {
+        Page("This computer works for a hub") {
+            Text("It is a member of the hub at $hubUrl. Your workspaces, agents and chat live there.")
+            TextButton({ openWebUrl(uri, hubUrl) }) { Text("Open the hub's page") }
+            Text("Keep Conclave running here so the hub can send it work.", color = Web.muted)
+        }
+        return
+    }
     Page("Welcome back" + if (name.isBlank()) "" else ", $name") {
         Text("Open a workspace, or make a new one for another project.", style = MaterialTheme.typography.bodyLarge, color = Web.muted)
         error?.let { ErrorBanner(it) }
         if (workspaces == null && error == null) Text("Loading…", color = Web.muted)
         if (workspaces != null) {
-            Button({ nav.push(Screen.NewWorkspace) }, shape = Web.control) { Text("+ Create a new workspace") }
+            if (workspaces.isEmpty()) NewWorkspaceScreen(api, nav, onCreated, inHome = true)
+            else Button({ nav.push(Screen.NewWorkspace) }, shape = Web.control) { Text("+ Create a new workspace") }
             if (workspaces.isNotEmpty()) {
                 Text("or open an existing workspace", style = MaterialTheme.typography.titleLarge)
                 Surface(shape = Web.panel, border = androidx.compose.foundation.BorderStroke(1.dp, Web.border)) {
                     Column {
-                        workspaces.forEachIndexed { index, ws ->
+                        workspaces.sortedByDescending { api.deviceLong("opened:${it.id}") }.forEachIndexed { index, ws ->
                             if (index > 0) HorizontalDivider(color = Web.border)
                             Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.Space(ws)) }.padding(12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -540,9 +625,27 @@ internal fun HomeScreen(name: String, workspaces: List<Workspace>?, error: Strin
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(ws.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${ws.agents.size} " + if (ws.agents.size == 1) "agent" else "agents", color = Web.muted,
-                                        style = MaterialTheme.typography.bodySmall)
+                                    val team = "${ws.agents.size} " + if (ws.agents.size == 1) "agent" else "agents"
+                                    val lead = ws.lead?.let(agents::get)?.name?.let { " · led by $it" }.orEmpty()
+                                    val host = if (ws.host == "local") "this computer" else ws.host
+                                    Text("$team$lead · $host", color = Web.muted, style = MaterialTheme.typography.bodySmall)
+                                    Text(cases[ws.caseName] ?: ws.caseName, color = Web.muted, style = MaterialTheme.typography.bodySmall)
                                 }
+                                val opened = api.deviceLong("opened:${ws.id}")
+                                if (opened > 0L) {
+                                    val seconds = (System.currentTimeMillis() - opened).coerceAtLeast(0L) / 1000
+                                    val whenOpened = when {
+                                        seconds < 60 -> "just now"
+                                        seconds < 3600 -> "${seconds / 60} min ago"
+                                        seconds < 86400 -> "${seconds / 3600} h ago"
+                                        else -> java.text.DateFormat.getDateInstance().format(java.util.Date(opened))
+                                    }
+                                    Text("opened $whenOpened", color = Web.muted, style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (liveMeetings[ws.id] == true) Text("Meeting live", color = Web.accent)
+                                val count = unread[ws.id] ?: 0
+                                if (count > 0) Text("$count unread", color = Web.accent)
+                                Text("→")
                             }
                         }
                     }

@@ -2,6 +2,8 @@ package dev.conclave
 
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
@@ -87,6 +89,11 @@ class EventStream(http: OkHttpClient, private val request: Request, private val 
 
 /** The app's one event stream, fanned out to whichever screen is open. Only Conclave events are kept. */
 class Live {
+    var generation by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+
+    fun connected() { generation++ }
+
     val events = kotlinx.coroutines.flow.MutableSharedFlow<Pair<String, org.json.JSONObject>>(extraBufferCapacity = 256)
 
     fun accept(name: String, data: String) {
@@ -94,6 +101,6 @@ class Live {
     }
 
     companion object {
-        val KEPT = setOf("chat:message", "agent:meeting", "agent:task")
+        val KEPT = setOf("chat:message", "chat:read", "agent:meeting", "agent:task")
     }
 }

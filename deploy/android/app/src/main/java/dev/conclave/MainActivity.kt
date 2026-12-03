@@ -78,7 +78,7 @@ private fun App(api: Api, installKeys: (((KeyEvent) -> Boolean)?) -> Unit) {
         }
         Gate.Setup, Gate.Profile, Gate.Ready -> {
             BackHandler(gate == Gate.Ready && nav.canGoBack, nav::pop)
-            Shell(api, requireNotNull(boot?.account), nav, gate == Gate.Ready, installKeys) { live, workspaces, loadError, desktop ->
+            Shell(api, requireNotNull(boot?.account), nav, gate == Gate.Ready, installKeys) { live, workspaces, loadError, desktop, unread, refreshWorkspaces ->
                 when (gate) {
                     Gate.Setup -> Coming("This computer")
                     Gate.Profile -> Page("Your profile") {
@@ -86,20 +86,26 @@ private fun App(api: Api, installKeys: (((KeyEvent) -> Boolean)?) -> Unit) {
                         Text("Coming in A4", color = Web.muted)
                     }
                     else -> when (val screen = nav.current) {
-                        Screen.Home -> HomeScreen(boot?.account?.displayName.orEmpty(), workspaces, loadError, nav)
+                        Screen.Home -> HomeScreen(api, boot?.account?.displayName.orEmpty(), workspaces, loadError, unread, nav) { ws ->
+                            refreshWorkspaces()
+                            nav.push(Screen.Space(ws))
+                        }
                         is Screen.Global -> if (screen.destination == Destination.Sessions) {
                             SessionsScreen(api, { nav.push(Screen.Terminal(it)) }, nav::pop, nav::signedOut)
                         } else Coming(screen.destination.title)
-                        is Screen.Space -> key(screen.ws.id) { WorkspaceScreen(api, live, screen, nav, desktop) }
+                        is Screen.Space -> key(screen.ws.id) { WorkspaceScreen(api, live, screen, nav, desktop, requireNotNull(boot?.account), refreshWorkspaces) }
                         is Screen.WorkspaceSettings -> key(screen.ws.id) {
-                            WorkspaceScreen(api, live, Screen.Space(screen.ws, screen.channel), nav, desktop, settings = true)
+                            WorkspaceScreen(api, live, Screen.Space(screen.ws, screen.channel), nav, desktop, requireNotNull(boot?.account), refreshWorkspaces, settings = true)
                         }
                         is Screen.MeetingRoom -> key(screen.id) { MeetingScreen(api, live, screen.ws, screen.id, nav) }
                         is Screen.NewMeeting -> NewMeetingScreen(api, screen.ws, screen.channel, nav)
                         is Screen.Terminal -> key(screen.session.id) { TerminalScreen(api, screen.session, nav::pop, nav::signedOut) }
                         Screen.Support -> Coming("Support")
                         Screen.Search -> Coming("Search this workspace", "A3")
-                        Screen.NewWorkspace -> Coming("New workspace", "A3")
+                        Screen.NewWorkspace -> NewWorkspaceScreen(api, nav, { ws ->
+                            refreshWorkspaces()
+                            nav.replace(Screen.Space(ws))
+                        })
                         Screen.Jump -> Coming("Jump to a channel or DM", "A3")
                     }
                 }
