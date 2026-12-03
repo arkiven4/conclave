@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { RawData, WebSocket } from 'ws';
 import { z } from 'zod';
-import { AGENT_ID_PATTERN } from '../agents/agent-store.js';
+import { AGENT_ID_PATTERN, getAgent } from '../agents/agent-store.js';
+import { CharacterRecipeSchema, saveCharacter, type CharacterRecipe } from '../agents/character-store.js';
 import type { Meeting } from '../agents/meeting-store.js';
 import type { Workspace } from '../agents/workspace-store.js';
 import { ApiErrorCode } from '../types/api.js';
@@ -45,6 +46,12 @@ const controls = z.union([
 
 type Replay = Extract<z.output<typeof controls>, { type: 'replay' }>;
 type Control = z.output<typeof controls>;
+const recipeControl = z.strictObject({
+  type: z.literal('recipe'),
+  revision: z.number().int().min(1).max(0xffffffff),
+  recipe: CharacterRecipeSchema,
+  fps,
+});
 
 interface Dependencies {
   launch: CameraLauncher;
@@ -71,24 +78,38 @@ interface Room {
   replay?: ReturnType<typeof buildReplay>;
 }
 
-interface Viewer {
-  key: number;
-  room: Room;
+interface CameraClient {
   socket: WebSocket;
   authorize(): Promise<boolean>;
+  controls: number[];
+  alive: boolean;
+}
+
+interface Viewer extends CameraClient {
+  key: number;
+  room: Room;
   visible: Map<string, CameraCharacter | null>;
   requestedFps: number;
   due: Map<string, number>;
   replay?: Replay & { time: number };
   pending: Promise<void>;
   queued: number;
-  controls: number[];
-  alive: boolean;
 }
 
-function cameraError(socket: WebSocket, errorCode: string, message: string, agentId?: string) {
-  if (socket.readyState === 1 && socket.bufferedAmount === 0) {
-    socket.send(JSON.stringify({ type: 'error', errorCode, message, agentId }));
+interface Maker extends CameraClient {
+  id: string;
+  username: string | undefined;
+  page?: Promise<CameraPage>;
+  recipe?: z.output<typeof recipeControl>;
+  due: number;
+  refreshAt: number;
+  operation?: Promise<void>;
+  saving: boolean;
+}
+
+function cameraError(socket: WebSocket, errorCode: string, message: string, agentId?: string, revision?: number) {
+  if (ready(socket)) {
+    socket.send(JSON.stringify({ type: 'error', errorCode, message, agentId, revision }));
   }
 }
 
@@ -100,13 +121,30 @@ function packet(id: string, revision: number, jpeg: Buffer) {
   return Buffer.concat([tag, jpeg]);
 }
 
+function ready(socket: WebSocket) {
+  return socket.readyState === 1 && socket.bufferedAmount === 0;
+}
+
+function sendFrame(socket: WebSocket, id: string, revision: number, jpeg: Buffer) {
+  if (
+    !ready(socket) ||
+    jpeg.length < 4 ||
+    jpeg.length > CAMERA_JPEG_BYTES ||
+    jpeg.readUInt16BE(0) !== 0xffd8 ||
+    jpeg.readUInt16BE(jpeg.length - 2) !== 0xffd9
+  )
+    return false;
+  socket.send(packet(id, revision, jpeg), { binary: true });
+  return true;
+}
+
 function rawBuffer(data: RawData): Buffer {
   return Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data);
 }
 
 export function createMeetingCameras(deps: Dependencies) {
   const rooms = new Map<string, Room>();
-  const viewers = new Set<Viewer>();
+  const viewers = new Set<Viewer | Maker>();
   let serial = 0;
   let browser: Promise<CameraBrowser> | undefined;
   let closing: Promise<void> | undefined;
@@ -179,12 +217,16 @@ export function createMeetingCameras(deps: Dependencies) {
     return closing;
   }
 
-  function detach(viewer: Viewer) {
+  function detach(viewer: Viewer | Maker) {
     if (!viewers.delete(viewer)) return;
-    const room = viewer.room;
-    room.viewers.delete(viewer);
-    sync(room);
-    if (!room.viewers.size) rooms.delete(room.meeting.id);
+    if ('room' in viewer) {
+      const room = viewer.room;
+      room.viewers.delete(viewer);
+      sync(room);
+      if (!room.viewers.size) rooms.delete(room.meeting.id);
+    } else {
+      void viewer.page?.then((page) => page.close()).catch(() => {});
+    }
     if (!viewers.size) {
       clearInterval(tick);
       clearInterval(heartbeat);
@@ -193,7 +235,7 @@ export function createMeetingCameras(deps: Dependencies) {
     }
   }
 
-  function end(viewer: Viewer, code: number, errorCode: string, message: string) {
+  function end(viewer: Viewer | Maker, code: number, errorCode: string, message: string) {
     cameraError(viewer.socket, errorCode, message);
     viewer.socket.close(code, message);
     detach(viewer);
@@ -241,7 +283,8 @@ export function createMeetingCameras(deps: Dependencies) {
   }
 
   function withinCanvasLimit() {
-    return [...rooms.values()].reduce((count, room) => count + demand(room).size, 0) <= MAX_CANVASES;
+    const makers = [...viewers].filter((viewer) => 'id' in viewer).length;
+    return [...rooms.values()].reduce((count, room) => count + demand(room).size, makers) <= MAX_CANVASES;
   }
 
   async function apply(viewer: Viewer, control: Control) {
@@ -317,9 +360,7 @@ export function createMeetingCameras(deps: Dependencies) {
     const now = Date.now();
     const deliveries = new Map<string, { viewer: Viewer; revision: number; visible: Viewer['visible'] }[]>();
     const tiles = [...wanted].map(([key, { agent, viewers: subscribers }]) => {
-      const eligible = subscribers.filter(
-        (v) => v.socket.readyState === 1 && v.socket.bufferedAmount === 0 && (v.due.get(agent.id) ?? 0) <= now
-      );
+      const eligible = subscribers.filter((v) => ready(v.socket) && (v.due.get(agent.id) ?? 0) <= now);
       if (eligible.length)
         deliveries.set(
           key,
@@ -394,8 +435,7 @@ export function createMeetingCameras(deps: Dependencies) {
             viewer.visible !== visible ||
             viewer.visible.get(id)?.avatar !== tile.agent.avatar ||
             (viewer.replay?.revision ?? 0) !== revision ||
-            ws.readyState !== 1 ||
-            ws.bufferedAmount ||
+            !ready(ws) ||
             (viewer.due.get(id) ?? 0) > sent
           )
             continue;
@@ -405,15 +445,7 @@ export function createMeetingCameras(deps: Dependencies) {
             sync(room);
             continue;
           }
-          if (
-            jpeg.length < 4 ||
-            jpeg.length > CAMERA_JPEG_BYTES ||
-            jpeg.readUInt16BE(0) !== 0xffd8 ||
-            jpeg.readUInt16BE(jpeg.length - 2) !== 0xffd9
-          )
-            continue;
-          ws.send(packet(id, revision, jpeg), { binary: true });
-          viewer.due.set(id, sent + 1000 / viewer.requestedFps);
+          if (sendFrame(ws, id, revision, jpeg)) viewer.due.set(id, sent + 1000 / viewer.requestedFps);
         }
       }
     } catch {
@@ -424,17 +456,141 @@ export function createMeetingCameras(deps: Dependencies) {
     }
   }
 
+  function connected(maker: Maker) {
+    return viewers.has(maker) && maker.socket.readyState === 1;
+  }
+
+  async function makerAllowed(maker: Maker) {
+    return connected(maker) && (await maker.authorize()) && !!(await getAgent(maker.id)) && connected(maker);
+  }
+
+  function makerPage(maker: Maker) {
+    maker.page ??= getBrowser()
+      .then((b) =>
+        b.page(`maker-${++serial}`, () => {
+          if (viewers.has(maker)) end(maker, 1011, ApiErrorCode.OPERATION_FAILED, 'Could not show the preview.');
+        })
+      )
+      .catch((error) => {
+        if (viewers.has(maker)) end(maker, 1011, ApiErrorCode.OPERATION_FAILED, 'Could not show the preview.');
+        throw error;
+      });
+    return maker.page;
+  }
+
+  async function renderMaker(maker: Maker) {
+    if (maker.refreshAt <= Date.now()) {
+      maker.refreshAt = Date.now() + REFRESH_MS;
+      if (!(await makerAllowed(maker))) {
+        if (viewers.has(maker)) end(maker, 1008, ApiErrorCode.FORBIDDEN, 'Character preview access ended');
+        return;
+      }
+    }
+    const control = maker.recipe;
+    if (!control || maker.due > Date.now() || !ready(maker.socket)) return;
+    maker.due = Date.now() + 1000 / control.fps;
+    const page = await makerPage(maker);
+    if (!viewers.has(maker) || maker.recipe !== control) return;
+    try {
+      const jpeg = await page.preview(control.recipe);
+      if (viewers.has(maker) && maker.recipe === control) {
+        sendFrame(maker.socket, maker.id, control.revision, jpeg);
+        maker.due = Date.now() + 1000 / control.fps;
+      }
+    } catch {
+      if (viewers.has(maker) && maker.recipe === control) {
+        maker.due = Infinity;
+        cameraError(
+          maker.socket,
+          ApiErrorCode.OPERATION_FAILED,
+          'Could not make the preview. Choose another part or undo.',
+          maker.id,
+          control.revision
+        );
+      }
+    }
+  }
+
+  function admit(socket: WebSocket) {
+    if (!stopped && viewers.size < CAMERA_VIEWERS) return true;
+    cameraError(socket, ApiErrorCode.RATE_LIMITED, 'Camera viewer limit reached');
+    socket.close(1008, 'Camera viewer limit reached');
+    return false;
+  }
+
+  function attach(viewer: Viewer | Maker, control: (value: unknown) => void) {
+    const { socket } = viewer;
+    clearTimeout(idle);
+    viewers.add(viewer);
+    socket.on('close', () => detach(viewer));
+    socket.on('error', () => detach(viewer));
+    socket.on('pong', () => {
+      viewer.alive = true;
+    });
+    socket.on('message', (data, binary) => {
+      if (!viewers.has(viewer)) return;
+      const buffer = rawBuffer(data);
+      if (buffer.length > CAMERA_CONTROL_BYTES)
+        return end(viewer, 1009, ApiErrorCode.INVALID_INPUT, 'Camera control is too large');
+      const now = Date.now();
+      viewer.controls = viewer.controls.filter((time) => now - time < 1000);
+      if (viewer.controls.length >= 10)
+        return end(viewer, 1008, ApiErrorCode.RATE_LIMITED, 'Camera control rate exceeded');
+      viewer.controls.push(now);
+      let input: unknown;
+      try {
+        if (!binary) input = JSON.parse(buffer.toString('utf8'));
+      } catch {
+        // The schema reports malformed JSON and invalid controls the same way.
+      }
+      control(input);
+    });
+    void getBrowser().catch(() => {
+      if (viewers.has(viewer))
+        end(viewer, 1011, ApiErrorCode.OPERATION_FAILED, 'Camera renderer unavailable. Try again in a minute.');
+    });
+    tick ??= setInterval(() => {
+      for (const room of rooms.values()) {
+        if (room.refreshAt <= Date.now() && !room.refreshing && !room.rendering) {
+          void refresh(room).catch(() => {
+            for (const viewer of room.viewers)
+              end(viewer, 1011, ApiErrorCode.OPERATION_FAILED, 'Could not verify meeting cameras');
+          });
+        }
+        if (!room.rendering && !room.refreshing) void render(room);
+      }
+      for (const maker of viewers) {
+        if ('room' in maker || maker.operation || maker.saving) continue;
+        if (maker.refreshAt > Date.now() && (!maker.recipe || maker.due > Date.now() || !ready(maker.socket))) continue;
+        maker.operation = renderMaker(maker)
+          .catch(() => {
+            if (viewers.has(maker)) end(maker, 1011, ApiErrorCode.OPERATION_FAILED, 'Could not show the preview.');
+          })
+          .finally(() => {
+            maker.operation = undefined;
+          });
+      }
+    }, 20).unref();
+    heartbeat ??= setInterval(() => {
+      for (const viewer of viewers) {
+        if (viewer.alive) {
+          viewer.alive = false;
+          viewer.socket.ping();
+        } else {
+          viewer.socket.terminate();
+          detach(viewer);
+        }
+      }
+    }, PING_MS).unref();
+  }
+
   return {
     get size() {
       return viewers.size;
     },
     meetingChanged,
     connect(socket: WebSocket, meeting: Meeting, workspace: Workspace, authorize: Viewer['authorize']) {
-      if (stopped || viewers.size >= CAMERA_VIEWERS) {
-        cameraError(socket, ApiErrorCode.RATE_LIMITED, 'Camera viewer limit reached');
-        socket.close(1008, 'Camera viewer limit reached');
-        return;
-      }
+      if (!admit(socket)) return;
       let room = rooms.get(meeting.id);
       if (!room) {
         room = {
@@ -464,32 +620,11 @@ export function createMeetingCameras(deps: Dependencies) {
         controls: [],
         alive: true,
       };
-      clearTimeout(idle);
       room.viewers.add(viewer);
-      viewers.add(viewer);
-      socket.on('close', () => detach(viewer));
-      socket.on('error', () => detach(viewer));
-      socket.on('pong', () => {
-        viewer.alive = true;
-      });
-      socket.on('message', (data, binary) => {
-        if (!viewers.has(viewer)) return;
-        const buffer = rawBuffer(data);
-        if (buffer.length > CAMERA_CONTROL_BYTES)
-          return end(viewer, 1009, ApiErrorCode.INVALID_INPUT, 'Camera control is too large');
-        const now = Date.now();
-        viewer.controls = viewer.controls.filter((time) => now - time < 1000);
-        if (viewer.controls.length >= 10 || viewer.queued >= 10)
-          return end(viewer, 1008, ApiErrorCode.RATE_LIMITED, 'Camera control rate exceeded');
-        viewer.controls.push(now);
-        let input: unknown;
-        try {
-          if (!binary) input = JSON.parse(buffer.toString('utf8'));
-        } catch {
-          // The schema reports malformed JSON and invalid controls the same way.
-        }
+      attach(viewer, (input) => {
         const parsed = controls.safeParse(input);
         if (!parsed.success) return end(viewer, 1008, ApiErrorCode.INVALID_INPUT, 'Invalid camera control');
+        if (viewer.queued >= 10) return end(viewer, 1008, ApiErrorCode.RATE_LIMITED, 'Camera control rate exceeded');
         viewer.queued++;
         viewer.pending = viewer.pending
           .then(() => apply(viewer, parsed.data))
@@ -500,32 +635,53 @@ export function createMeetingCameras(deps: Dependencies) {
             viewer.queued--;
           });
       });
-      void getBrowser().catch(() => {
-        if (viewers.has(viewer))
-          end(viewer, 1011, ApiErrorCode.OPERATION_FAILED, 'Camera renderer unavailable. Try again in a minute.');
+    },
+    connectMaker(socket: WebSocket, id: string, username: string | undefined, authorize: CameraClient['authorize']) {
+      if (!admit(socket)) return;
+      const maker: Maker = {
+        socket,
+        id,
+        username,
+        authorize,
+        controls: [],
+        alive: true,
+        due: 0,
+        refreshAt: 0,
+        saving: false,
+      };
+      attach(maker, (input) => {
+        const parsed = recipeControl.safeParse(input);
+        if (!parsed.success) return end(maker, 1008, ApiErrorCode.INVALID_INPUT, 'Invalid character recipe');
+        if (parsed.data.revision <= (maker.recipe?.revision ?? 0)) return;
+        maker.recipe = parsed.data;
+        maker.due = Date.now() + 150;
       });
-      tick ??= setInterval(() => {
-        for (const room of rooms.values()) {
-          if (room.refreshAt <= Date.now() && !room.refreshing && !room.rendering) {
-            void refresh(room).catch(() => {
-              for (const viewer of room.viewers)
-                end(viewer, 1011, ApiErrorCode.OPERATION_FAILED, 'Could not verify meeting cameras');
-            });
-          }
-          if (!room.rendering && !room.refreshing) void render(room);
-        }
-      }, 20).unref();
-      heartbeat ??= setInterval(() => {
-        for (const viewer of viewers) {
-          if (viewer.alive) {
-            viewer.alive = false;
-            viewer.socket.ping();
-          } else {
-            viewer.socket.terminate();
-            detach(viewer);
-          }
-        }
-      }, PING_MS).unref();
+      if (!withinCanvasLimit()) return end(maker, 1008, ApiErrorCode.RATE_LIMITED, 'Camera canvas limit reached');
+    },
+    async bake(
+      id: string,
+      username: string | undefined,
+      recipe: CharacterRecipe,
+      authorize: CameraClient['authorize']
+    ) {
+      const maker = [...viewers].find(
+        (client): client is Maker =>
+          'id' in client && client.id === id && client.username === username && connected(client)
+      );
+      if (!maker || maker.saving) return;
+      maker.saving = true;
+      try {
+        await maker.operation;
+        if (!(await makerAllowed(maker)) || !(await authorize())) return;
+        const result = await (await makerPage(maker)).bake(recipe);
+        if (!(await makerAllowed(maker)) || !(await authorize())) return;
+        return await saveCharacter(id, result);
+      } catch (error) {
+        if (connected(maker)) throw error;
+        return undefined;
+      } finally {
+        maker.saving = false;
+      }
     },
     async close() {
       stopped = true;

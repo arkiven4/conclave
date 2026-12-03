@@ -140,7 +140,7 @@ private fun App(api: Api, focused: Boolean, destination: ChatDestination?, consu
                                 when (screen.destination) {
                                     Destination.Activity -> ActivityPage(api, nav, live, workspaces.orEmpty())
                                     Destination.Tasks -> TaskBoard(api, nav, live, workspaces.orEmpty())
-                                    Destination.Agents -> AgentsPage(api, nav, workspaces.orEmpty(), null)
+                                    Destination.Agents -> AgentsPage(api, nav, workspaces.orEmpty(), null, focused)
                                     Destination.Skills -> SkillsPage(api, nav, live)
                                     Destination.Learning -> LearningPage(api, nav)
                                     Destination.Usage -> UsagePage(api, nav, live)
@@ -149,7 +149,7 @@ private fun App(api: Api, focused: Boolean, destination: ChatDestination?, consu
                                     Destination.Settings -> SettingsScreen(api, nav, account, focused) { profileChanged(it) }
                                 }
                             }
-                            is Screen.AgentDetail -> AgentsPage(api, nav, workspaces.orEmpty(), screen.id)
+                            is Screen.AgentDetail -> AgentsPage(api, nav, workspaces.orEmpty(), screen.id, focused)
                             is Screen.Space -> key(screen.ws.id) { WorkspaceScreen(api, live, screen, nav, desktop, requireNotNull(boot?.account), refreshWorkspaces) }
                             is Screen.WorkspaceSettings -> key(screen.ws.id) {
                                 WorkspaceScreen(api, live, Screen.Space(screen.ws, screen.channel), nav, desktop, requireNotNull(boot?.account), refreshWorkspaces, settings = true)

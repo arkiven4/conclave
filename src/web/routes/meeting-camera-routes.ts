@@ -1,24 +1,33 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { VerifyClientCallbackAsync } from 'ws';
+import type { VerifyClientCallbackAsync, WebSocket } from 'ws';
 import { z } from 'zod';
-import { AgentStoreError } from '../../agents/agent-store.js';
+import { AgentStoreError, getAgent } from '../../agents/agent-store.js';
+import { CharacterRecipeSchema } from '../../agents/character-store.js';
 import { MEETING_ID_PATTERN, type Meeting } from '../../agents/meeting-store.js';
 import type { Workspace } from '../../agents/workspace-store.js';
 import { ApiErrorCode, createErrorResponse } from '../../types/api.js';
 import { cameraRenderDocument } from '../meeting-camera-renderer.js';
 import { CAMERA_CONTROL_BYTES, CAMERA_VIEWERS, type createMeetingCameras } from '../meeting-cameras.js';
 import { isAllowedRequestHost, isAllowedRequestOrigin, type HostPolicy } from '../network-auth-policy.js';
-import { agentErrorReply, agentGate } from './agent-routes.js';
+import {
+  agentErrorReply,
+  agentGate,
+  characterParams,
+  guardCharacterWrite,
+  humanCharacterWrite,
+} from './agent-routes.js';
 import { humanOnly } from './agent-org-routes.js';
 
 const Params = z.object({ mid: z.string().regex(MEETING_ID_PATTERN) });
+const Bake = z.strictObject({ recipe: CharacterRecipeSchema });
 
 export function limitCameraControlPayload(app: FastifyInstance): VerifyClientCallbackAsync {
   return ({ req }, done) => {
     const options = app.websocketServer.options;
     const previous = options.maxPayload;
     // ws copies this limit into the receiver synchronously inside the upgrade callback.
-    if (/\/ws\/meetings\/[^/]+\/cameras\/?(?:\?|$)/.test(req.url ?? '')) options.maxPayload = CAMERA_CONTROL_BYTES;
+    if (/\/ws\/(?:meetings\/[^/]+\/cameras|agents\/[^/]+\/character\/preview)\/?(?:\?|$)/.test(req.url ?? ''))
+      options.maxPayload = CAMERA_CONTROL_BYTES;
     try {
       done(true);
     } finally {
@@ -37,15 +46,6 @@ interface Dependencies {
 }
 
 export function registerMeetingCameraRoutes(app: FastifyInstance, deps: Dependencies) {
-  const admitted = new WeakMap<
-    FastifyRequest,
-    {
-      meeting: Meeting;
-      workspace: Workspace;
-      authorize: () => Promise<boolean>;
-    }
-  >();
-
   async function scope(req: FastifyRequest, reply: FastifyReply) {
     if (!agentGate(req, reply)) return;
     humanOnly(req, 'views meeting cameras');
@@ -69,46 +69,97 @@ export function registerMeetingCameraRoutes(app: FastifyInstance, deps: Dependen
     }
   });
 
-  app.route({
-    method: 'GET',
-    url: '/ws/meetings/:mid/cameras',
-    preHandler(req, reply, done) {
-      const policy = deps.hostPolicy();
-      if (!isAllowedRequestHost(req.headers.host, policy) || !isAllowedRequestOrigin(req.headers.origin, policy)) {
-        reply.code(403).send(createErrorResponse(ApiErrorCode.FORBIDDEN, 'Camera Host or Origin is forbidden'));
-        return;
+  function stream<T>(
+    url: string,
+    admit: (req: FastifyRequest, reply: FastifyReply) => Promise<T | undefined>,
+    connect: (socket: WebSocket, scope: T, authorize: () => Promise<boolean>) => void
+  ) {
+    const admitted = new WeakMap<FastifyRequest, { scope: T; authorize: () => Promise<boolean> }>();
+    app.route({
+      method: 'GET',
+      url,
+      preHandler(req, reply, done) {
+        const policy = deps.hostPolicy();
+        if (!isAllowedRequestHost(req.headers.host, policy) || !isAllowedRequestOrigin(req.headers.origin, policy)) {
+          reply.code(403).send(createErrorResponse(ApiErrorCode.FORBIDDEN, 'Camera Host or Origin is forbidden'));
+          return;
+        }
+        void admit(req, reply)
+          .then((result) => {
+            if (result === undefined) return;
+            if (deps.cameras.size >= CAMERA_VIEWERS) {
+              reply
+                .code(429)
+                .header('Retry-After', '1')
+                .send(createErrorResponse(ApiErrorCode.RATE_LIMITED, 'Camera viewer limit reached'));
+              return;
+            }
+            admitted.set(req, { scope: result, authorize: deps.authorize(req, reply) });
+            done();
+          })
+          .catch((error: unknown) => {
+            try {
+              reply.send(agentErrorReply(reply, error));
+            } catch (unexpected) {
+              done(unexpected as Error);
+            }
+          });
+      },
+      handler(_req, reply) {
+        return reply.code(426).send(createErrorResponse(ApiErrorCode.INVALID_INPUT, 'WebSocket upgrade required'));
+      },
+      wsHandler(socket, req) {
+        const admission = admitted.get(req);
+        if (!admission) return socket.close(1008, 'Camera access denied');
+        admitted.delete(req);
+        connect(socket, admission.scope, admission.authorize);
+      },
+    });
+  }
+
+  stream('/ws/meetings/:mid/cameras', scope, (socket, { meeting, workspace }, authorize) =>
+    deps.cameras.connect(socket, meeting, workspace, authorize)
+  );
+
+  stream(
+    '/ws/agents/:id/character/preview',
+    async (req, reply) => {
+      if (!humanCharacterWrite(req, reply)) return;
+      const params = characterParams.safeParse(req.params);
+      if (!params.success || !(await getAgent(params.data.id)))
+        throw new AgentStoreError('Agent not found', 'not_found');
+      return { id: params.data.id, username: req.authUser?.username };
+    },
+    (socket, { id, username }, authorize) => deps.cameras.connectMaker(socket, id, username, authorize)
+  );
+
+  app.post(
+    '/api/agents/:id/character/bake',
+    { onRequest: guardCharacterWrite, bodyLimit: CAMERA_CONTROL_BYTES },
+    async (req, reply) => {
+      let id: string;
+      let body: z.infer<typeof Bake>;
+      try {
+        ({ id } = characterParams.parse(req.params));
+        body = Bake.parse(req.body);
+        if (!(await getAgent(id))) throw new AgentStoreError('Agent not found', 'not_found');
+      } catch (error) {
+        return agentErrorReply(reply, error);
       }
-      void scope(req, reply)
-        .then((result) => {
-          if (!result) return;
-          if (deps.cameras.size >= CAMERA_VIEWERS) {
-            reply
-              .code(429)
-              .header('Retry-After', '1')
-              .send(createErrorResponse(ApiErrorCode.RATE_LIMITED, 'Camera viewer limit reached'));
-            return;
-          }
-          admitted.set(req, { ...result, authorize: deps.authorize(req, reply) });
-          done();
-        })
-        .catch((error: unknown) => {
-          try {
-            reply.send(agentErrorReply(reply, error));
-          } catch (unexpected) {
-            done(unexpected as Error);
-          }
-        });
-    },
-    handler(_req, reply) {
-      return reply.code(426).send(createErrorResponse(ApiErrorCode.INVALID_INPUT, 'WebSocket upgrade required'));
-    },
-    wsHandler(socket, req) {
-      const admission = admitted.get(req);
-      if (!admission) return socket.close(1008, 'Camera access denied');
-      admitted.delete(req);
-      deps.cameras.connect(socket, admission.meeting, admission.workspace, admission.authorize);
-    },
-  });
+      try {
+        const data = await deps.cameras.bake(id, req.authUser?.username, body.recipe, deps.authorize(req, reply));
+        if (data) return { success: true, data };
+        return reply
+          .code(503)
+          .header('Retry-After', '1')
+          .send(createErrorResponse(ApiErrorCode.OPERATION_FAILED, 'Could not show the preview.'));
+      } catch {
+        return reply
+          .code(500)
+          .send(createErrorResponse(ApiErrorCode.OPERATION_FAILED, 'Could not update the character.'));
+      }
+    }
+  );
 
   app.addHook('preClose', () => deps.cameras.close());
 }

@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,7 +31,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 @Composable
-internal fun AgentsPage(api: Api, nav: Nav, workspaces: List<Workspace>, selected: String?) {
+internal fun AgentsPage(api: Api, nav: Nav, workspaces: List<Workspace>, selected: String?, foreground: Boolean) {
     val directory = workData(nav, api) { Parse.agents(api.get("api/agents")) }
     var query by remember { mutableStateOf("") }
     var adding by remember(selected) { mutableStateOf(false) }
@@ -57,7 +59,7 @@ internal fun AgentsPage(api: Api, nav: Nav, workspaces: List<Workspace>, selecte
                         nav.push(Screen.AgentDetail(it))
                     }
                 } else if (current != null) key(current) {
-                    AgentDetailPage(api, nav, workspaces, current, directory::reload)
+                    AgentDetailPage(api, nav, workspaces, current, foreground, directory::reload)
                 }
             }
         }
@@ -158,7 +160,7 @@ private fun NewAgent(api: Api, nav: Nav, cancel: () -> Unit, created: (String) -
 private val agentTabs = listOf("Profile", "Appearance", "Personality", "Memory", "Skills", "Sessions", "Goals", "Usage")
 
 @Composable
-private fun AgentDetailPage(api: Api, nav: Nav, workspaces: List<Workspace>, id: String, changed: () -> Unit) {
+private fun AgentDetailPage(api: Api, nav: Nav, workspaces: List<Workspace>, id: String, foreground: Boolean, changed: () -> Unit) {
     val base = "api/agents/${enc(id)}"
     val detail = workData(nav, api, id) { JSONObject(api.get(base)) }
     var tab by remember(id) { mutableStateOf("Profile") }
@@ -197,7 +199,7 @@ private fun AgentDetailPage(api: Api, nav: Nav, workspaces: List<Workspace>, id:
         }
         WorkTabs(agentTabs, tab) { tab = it }
         key(tab) {
-            if (tab == "Appearance") AgentAppearance(api, nav, base, agent) { detail.reload(); changed() }
+            if (tab == "Appearance") AgentAppearance(api, nav, base, agent, foreground) { detail.reload(); changed() }
             else BoxWithConstraints {
                 val body: @Composable () -> Unit = {
                     when (tab) {
@@ -317,7 +319,7 @@ internal fun OfficeImage(api: Api, name: String, modifier: Modifier) {
 }
 
 @Composable
-private fun AgentAppearance(api: Api, nav: Nav, base: String, a: JSONObject, saved: () -> Unit) {
+private fun AgentAppearance(api: Api, nav: Nav, base: String, a: JSONObject, foreground: Boolean, saved: () -> Unit) {
     val id = a.id()
     val name = a.optString("name")
     val avatar = a.optString("avatar")
@@ -331,9 +333,21 @@ private fun AgentAppearance(api: Api, nav: Nav, base: String, a: JSONObject, sav
     var background by remember(originalBg) { mutableStateOf(originalBg) }
     var more by remember { mutableIntStateOf(0) }
     val changed = style != originalStyle || seed != originalSeed || background != originalBg
-    Choice("Avatar type", kind, listOf("DiceBear" to "DiceBear", "Character" to "Character")) { kind = it }
+    Column(Modifier.selectableGroup()) {
+        Strong("Avatar type")
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            listOf("DiceBear", "Character").forEach { option ->
+                Row(Modifier.heightIn(min = Web.selectHeight)
+                    .selectable(kind == option, role = Role.RadioButton) { kind = option },
+                    verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(kind == option, onClick = null, modifier = Modifier.padding(end = 6.dp))
+                    Text(option)
+                }
+            }
+        }
+    }
     if (kind == "Character") {
-        Meta("Coming in A6")
+        CharacterMaker(api, nav, id, name, avatar, foreground, saved)
         return
     }
     val options: @Composable () -> Unit = {

@@ -224,8 +224,8 @@ class Api(private val prefs: SharedPreferences) {
     fun openTerminal(id: String, listener: WebSocketListener): WebSocket =
         http.newWebSocket(authed(Request.Builder().url("$baseUrl/ws/sessions/$id/terminal?cid=$clientId")).build(), listener)
 
-    internal fun openMeetingCameras(id: String, listener: WebSocketListener): WebSocket =
-        http.newWebSocket(authed(Request.Builder().url("$baseUrl/ws/meetings/${enc(id)}/cameras")).build(), listener)
+    internal fun openCameraStream(path: String, listener: WebSocketListener): WebSocket =
+        http.newWebSocket(authed(Request.Builder().url("$baseUrl/$path")).build(), listener)
 
     internal suspend fun meetingActivity(id: String, open: Boolean): String =
         post("api/meetings/${enc(id)}/activity", json("clientId" to clientId, "open" to open))

@@ -102,12 +102,21 @@ function sendAuthRateLimit(reply: FastifyReply, failures: StaleExpirationMap<str
   const remainingMs = failures.getRemainingTtl(key) ?? AUTH_FAILURE_WINDOW_MS;
   const retryAfterSeconds = Math.max(1, Math.ceil(remainingMs / 1000));
   reply.header('Retry-After', String(retryAfterSeconds));
-  reply.code(429).send('Too Many Requests — try again later');
+  reply
+    .code(429)
+    .send(
+      isMeetingCameraRoute(reply.request)
+        ? createErrorResponse(ApiErrorCode.RATE_LIMITED, 'Too Many Requests — try again later')
+        : 'Too Many Requests — try again later'
+    );
 }
 
 function isMeetingCameraRoute(req: FastifyRequest): boolean {
   return (
-    req.routeOptions.url === '/ws/meetings/:mid/cameras' || req.routeOptions.url === '/api/meetings/:mid/camera-render'
+    req.routeOptions.url === '/ws/meetings/:mid/cameras' ||
+    req.routeOptions.url === '/api/meetings/:mid/camera-render' ||
+    req.routeOptions.url === '/ws/agents/:id/character/preview' ||
+    req.routeOptions.url === '/api/agents/:id/character/bake'
   );
 }
 
@@ -986,7 +995,13 @@ export function registerHostGuard(app: FastifyInstance, getPolicy: () => HostPol
       !isAllowedRequestOrigin(req.headers.origin, policy) &&
       !hasValidWebviewCapability(req, basePath)
     ) {
-      reply.code(403).send('Forbidden: cross-site request blocked');
+      reply
+        .code(403)
+        .send(
+          isMeetingCameraRoute(req)
+            ? createErrorResponse(ApiErrorCode.FORBIDDEN, 'Cross-site request blocked')
+            : 'Forbidden: cross-site request blocked'
+        );
       return;
     }
     done();

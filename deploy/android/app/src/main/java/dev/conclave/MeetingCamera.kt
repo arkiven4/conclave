@@ -6,7 +6,9 @@ import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -50,9 +52,33 @@ internal data class ReplayControl(val positionMs: Long, val playing: Boolean, va
         "speed" to speed, "revision" to revision).toString()
 }
 
-private data class CameraSubscription(val ids: List<String>, val fps: Int, val replay: ReplayControl?) {
-    val revision get() = replay?.revision ?: 0L
-    fun message() = json("type" to "visible", "agentIds" to JSONArray(ids), "fps" to fps).toString()
+private data class CameraSubscription(
+    val ids: List<String>, val fps: Int, val replay: ReplayControl? = null,
+    val recipe: String? = null, val recipeRevision: Long = 0,
+) {
+    val revision get() = replay?.revision ?: recipeRevision
+    fun message() = if (recipe == null) {
+        json("type" to "visible", "agentIds" to JSONArray(ids), "fps" to fps).toString()
+    } else {
+        json("type" to "recipe", "revision" to revision, "recipe" to JSONObject(recipe), "fps" to fps).toString()
+    }
+}
+
+internal class MakerPreview(val image: State<CameraImage?>, val error: State<String?>) {
+    val ready = derivedStateOf { image.value != null }
+}
+
+@Composable
+internal fun characterPreview(
+    api: Api, id: String, enabled: Boolean, recipe: String, revision: Long, fps: Int, still: Boolean,
+): MakerPreview {
+    val path = "ws/agents/${enc(id)}/character/preview"
+    val error = remember(path, revision, enabled) { mutableStateOf<String?>(null) }
+    val frames = cameraStream(api, path, enabled, CameraSubscription(listOf(id), fps,
+        recipe = recipe, recipeRevision = revision), still = still, failure = { error.value = it })
+    return remember(frames, id, revision, enabled, error) {
+        MakerPreview(derivedStateOf { frames[id]?.takeIf { it.revision == revision } }, error)
+    }
 }
 
 private data class CameraPacket(val frame: CameraFrame, val bytes: ByteArray)
@@ -62,16 +88,30 @@ internal fun meetingCameras(
     api: Api, id: String, enabled: Boolean, ids: List<String>, fps: Int,
     replay: ReplayControl?, currentReplay: State<ReplayControl?>,
 ): Map<String, CameraImage> {
-    val frames = remember(id) { mutableStateMapOf<String, CameraImage>() }
-    val subscription = rememberUpdatedState(CameraSubscription(ids.take(6), fps, replay))
-    LaunchedEffect(api, id, enabled) {
+    return cameraStream(api, "ws/meetings/${enc(id)}/cameras", enabled,
+        CameraSubscription(ids.take(6), fps, replay), currentReplay)
+}
+
+@Composable
+private fun cameraStream(
+    api: Api, path: String, enabled: Boolean, desired: CameraSubscription,
+    currentReplay: State<ReplayControl?>? = null, still: Boolean = false,
+    failure: (String?) -> Unit = {},
+): Map<String, CameraImage> {
+    val frames = remember(path, still) { mutableStateMapOf<String, CameraImage>() }
+    val subscription = rememberUpdatedState(desired)
+    val report = rememberUpdatedState(failure)
+    LaunchedEffect(api, path, enabled, still) {
         if (!enabled) return@LaunchedEffect
         val retry = longArrayOf(1000, 2000, 5000, 10000)
         var attempt = 0
         try {
             while (true) {
-                val (code, stable) = cameraConnection(api, id, subscription, currentReplay, frames)
+                val (code, stable) = cameraConnection(api, path, subscription, currentReplay, frames, still) {
+                    report.value(it)
+                }
                 frames.clear()
+                report.value("Could not show the preview.")
                 if (code in setOf(401, 403, 404, 1008, 1009)) break
                 if (stable) attempt = 0
                 delay(retry[attempt])
@@ -85,17 +125,17 @@ internal fun meetingCameras(
 }
 
 private suspend fun cameraConnection(
-    api: Api, id: String, desired: State<CameraSubscription>, currentReplay: State<ReplayControl?>,
-    frames: MutableMap<String, CameraImage>,
+    api: Api, path: String, desired: State<CameraSubscription>, currentReplay: State<ReplayControl?>?,
+    frames: MutableMap<String, CameraImage>, still: Boolean, failure: (String?) -> Unit,
 ): Pair<Int, Boolean> = coroutineScope {
     val openedAt = AtomicLong(-1)
     val opened = CompletableDeferred<Unit>()
     val closed = CompletableDeferred<Int>()
     val wakeDecoder = Channel<Unit>(Channel.CONFLATED)
     val pending = mutableMapOf<String, CameraPacket>()
-    val failures = mutableSetOf<String>()
+    val failures = mutableMapOf<String, Pair<Long, String>>()
     val lock = Any()
-    val socket = api.openMeetingCameras(id, object : WebSocketListener() {
+    val socket = api.openCameraStream(path, object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
             openedAt.set(SystemClock.elapsedRealtime())
             opened.complete(Unit)
@@ -119,10 +159,13 @@ private suspend fun cameraConnection(
             val error = runCatching { JSONObject(text) }.getOrNull() ?: return
             if (error.optString("type") != "error") return
             synchronized(lock) {
-                val affected = error.str("agentId")?.let(::listOf) ?: desired.value.ids
-                affected.filter { it in desired.value.ids }.forEach {
+                val sub = desired.value
+                val revision = error.optLong("revision", sub.revision)
+                if (revision != sub.revision) return
+                val affected = error.str("agentId")?.let(::listOf) ?: sub.ids
+                affected.filter { it in sub.ids }.forEach {
                     pending.remove(it)
-                    failures.add(it)
+                    failures[it] = revision to error.optString("message")
                 }
             }
             wakeDecoder.trySend(Unit)
@@ -147,7 +190,7 @@ private suspend fun cameraConnection(
             frames.keys.toList().filter { it !in sub.ids }.forEach { frames.remove(it) }
             synchronized(lock) { pending.keys.retainAll(sub.ids.toSet()) }
             if (sent != null) delay(220)
-            val control = currentReplay.value
+            val control = currentReplay?.value
             if (sub.replay != null && sent?.revision != sub.revision) {
                 val message = if (sent == null && control != null && control.revision == sub.revision) control else sub.replay
                 socket.send(message.message())
@@ -162,11 +205,17 @@ private suspend fun cameraConnection(
             for (signal in wakeDecoder) {
                 while (true) {
                     val packet = synchronized(lock) {
-                        failures.forEach { frames.remove(it) }
+                        failures.forEach { (id, issue) ->
+                            if (issue.first == desired.value.revision) {
+                                frames.remove(id)
+                                failure(issue.second)
+                            }
+                        }
                         failures.clear()
                         pending.entries.firstOrNull()?.let { pending.remove(it.key) }
                     } ?: break
                     val frame = packet.frame
+                    if (still && frames[frame.agentId]?.revision == frame.revision) continue
                     val image = withContext(Dispatchers.Default) {
                         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         val length = packet.bytes.size - frame.jpegOffset
@@ -192,7 +241,10 @@ private suspend fun cameraConnection(
                         val sub = desired.value
                         if (!closed.isCompleted && frame.revision == sub.revision && frame.agentId in sub.ids &&
                             frame.agentId !in pending && frame.agentId !in failures) {
-                            if (image == null) frames.remove(frame.agentId) else frames[frame.agentId] = CameraImage(frame.revision, image)
+                            if (image == null) frames.remove(frame.agentId) else {
+                                frames[frame.agentId] = CameraImage(frame.revision, image)
+                                failure(null)
+                            }
                         } else image?.recycle()
                     }
                 }

@@ -252,6 +252,7 @@ they require an administrator. Only a human can save or remove a character.
 | --- | --- |
 | `GET /api/agents/:id/character` | `data: null` for an agent without a character, or metadata with `recipe`, `layout`, `hash` and `assets`. |
 | `PUT /api/agents/:id/character` | Replaces the character atomically. Returns its metadata and the agent's selected `avatar`, if set. The first save selects the character still as the avatar. |
+| `POST /api/agents/:id/character/bake` | Takes `{"recipe":{…}}` and uses the connected preview renderer to bake and save the same manifest and assets as PUT. Returns the same metadata and avatar. A failed bake leaves the previous character in place. If the preview renderer is disconnected or a Save is already pending, returns `503 OPERATION_FAILED` with `Retry-After: 1`. |
 | `DELETE /api/agents/:id/character` | Removes the character and clears the avatar selection if it used the character. |
 | `GET /api/agents/:id/character/:asset/:hash.webp` | Raw `image/webp` with `nosniff` and private immutable caching. `asset` is `sheet`, `room` or `still`. |
 
@@ -262,6 +263,17 @@ layout describes the sprite atlas with numeric rectangles. Limits are
 layout. The metadata's `hash` is stable for the same recipe. The `assets` map
 provides each image's SHA-256 hash for its download URL. Only current assets
 are served. Characters are included in agent backups.
+
+`GET /ws/agents/:id/character/preview` uses the meeting camera transport, credentials,
+Host and Origin checks, and shared socket and canvas limits. It requires a human
+with access to the agent. Send `{"type":"recipe","revision":7,"recipe":{…},"fps":12}`
+with the same preset keys and values as PUT, including distinct desk items.
+Revisions are unsigned 32-bit integers starting at 1. Increase the revision on each
+edit and resend the current recipe on reconnect. The server debounces edits and
+sends the newest revision in the usual binary frame header with the agent ID.
+The 270×270 preview is centered in the 360×270 JPEG. Preview errors can carry
+the recipe `revision` alongside `agentId`. Keep the preview connection open
+while saving.
 
 ## Long-polling (agent wait)
 

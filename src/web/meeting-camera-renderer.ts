@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Browser } from 'playwright';
-import { CharacterAsset, getCharacter, getCharacterImage } from '../agents/character-store.js';
+import { CharacterAsset, getCharacter, getCharacterImage, type CharacterRecipe } from '../agents/character-store.js';
 import type { Meeting } from '../agents/meeting-store.js';
 import { isValidBasePath } from '../config/base-path.js';
 
@@ -47,6 +47,8 @@ export interface CameraFrame {
 
 export interface CameraPage {
   render(scene: CameraScene): Promise<CameraFrame[]>;
+  preview(recipe: CharacterRecipe): Promise<Buffer>;
+  bake(recipe: CharacterRecipe): Promise<unknown>;
   close(): Promise<void>;
 }
 
@@ -76,7 +78,7 @@ async function openPage(browser: Browser, publicDir: string, mid: string, lost: 
             contentType: 'text/html',
             headers: {
               'Content-Security-Policy':
-                "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'self'",
+                "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'",
             },
             body: cameraRenderDocument(''),
           });
@@ -109,6 +111,15 @@ async function openPage(browser: Browser, publicDir: string, mid: string, lost: 
     await page.goto(ORIGIN + documentPath, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction('typeof window.renderMeetingCameras === "function"', undefined, { timeout: 5000 });
     type WireFrame = { key: string; base64?: string };
+    async function make<T>(recipe: CharacterRecipe, preview: boolean) {
+      return page.evaluate<T, { recipe: CharacterRecipe; preview: boolean }>(
+        (value) =>
+          (globalThis as unknown as { renderCharacterMaker(input: typeof value): Promise<T> }).renderCharacterMaker(
+            value
+          ),
+        { recipe, preview }
+      );
+    }
     return {
       async render(scene) {
         const { tiles, ...state } = scene;
@@ -126,6 +137,10 @@ async function openPage(browser: Browser, publicDir: string, mid: string, lost: 
         );
         return frames.map(({ key, base64 }) => ({ key, jpeg: base64 ? Buffer.from(base64, 'base64') : undefined }));
       },
+      async preview(recipe) {
+        return Buffer.from(await make<string>(recipe, true), 'base64');
+      },
+      bake: (recipe) => make<unknown>(recipe, false),
       close: () => context.close(),
     };
   } catch (error) {
@@ -138,7 +153,8 @@ export function launchMeetingCameras(publicDir: string): CameraLauncher {
   return async (lost) => {
     if (process.env.VITEST) throw new Error('Camera tests must supply a launcher');
     const { chromium } = await import('playwright');
-    const browser = await chromium.launch({ timeout: 15_000 });
+    // The isolated renderer needs WebGL for the maker on hosts without a GPU.
+    const browser = await chromium.launch({ timeout: 15_000, args: ['--enable-unsafe-swiftshader'] });
     browser.on('disconnected', lost);
     return { page: (mid, pageLost) => openPage(browser, publicDir, mid, pageLost), close: () => browser.close() };
   };

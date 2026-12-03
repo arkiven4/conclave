@@ -1,10 +1,13 @@
 import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
 import type { Socket } from 'node:net';
 import cookie from '@fastify/cookie';
 import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RawData, WebSocket } from 'ws';
+import { createAgent, getAgent } from '../src/agents/agent-store.js';
+import { getCharacter, type CharacterRecipe } from '../src/agents/character-store.js';
 import { LimitsSchema, type Meeting } from '../src/agents/meeting-store.js';
 import type { Workspace } from '../src/agents/workspace-store.js';
 import { mintDeviceToken, revokeDeviceToken } from '../src/device-tokens.js';
@@ -13,6 +16,7 @@ import type { CameraCharacter, CameraScene } from '../src/web/meeting-camera-ren
 import { createMeetingCameras } from '../src/web/meeting-cameras.js';
 import { meetingCameraAuthorization, registerAuthMiddleware, registerHostGuard } from '../src/web/middleware/auth.js';
 import { buildHostPolicy } from '../src/web/network-auth-policy.js';
+import { PRESETS, recipeForId } from '../src/web/public/conclave/character/presets.js';
 import { limitCameraControlPayload, registerMeetingCameraRoutes } from '../src/web/routes/meeting-camera-routes.js';
 
 const MID = 'mt-demo-123456';
@@ -53,7 +57,36 @@ async function fixture() {
   const render = vi.fn(async (scene: CameraScene) =>
     scene.tiles.filter((tile) => tile.capture).map(({ key }) => ({ key, jpeg }))
   );
-  const page = vi.fn(async () => ({ render, close: closePage }));
+  const preview = vi.fn(async (_recipe: CharacterRecipe) => jpeg);
+  const bake = vi.fn(async (recipe: CharacterRecipe) => {
+    const pixel = 'UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA';
+    const frames = (n: number) => Array.from({ length: n }, () => null);
+    const actions = (entries: Record<string, number>) =>
+      Object.fromEntries(Object.entries(entries).map(([key, length]) => [key, frames(length)]));
+    return {
+      recipe,
+      sheet: pixel,
+      room: pixel,
+      still: pixel,
+      layout: {
+        body: null,
+        desk: null,
+        lap: null,
+        heads: Array.from({ length: 16 }, () => ({
+          f: null,
+          k: null,
+          b: null,
+          e: { l: null, r: null, d: null, u: null, h: null, x: null, y: null },
+          m: frames(4),
+        })),
+        arm: [
+          actions({ rest: 1, type0: 8, type: 8, cheer0: 8, cheer: 10, chin0: 8, chin: 6 }),
+          actions({ rest: 1, talk0: 8, talk: 12, type0: 8, type: 8, up0: 8, up: 10, cheer0: 8, cheer: 10 }),
+        ],
+      },
+    };
+  });
+  const page = vi.fn(async () => ({ render, preview, bake, close: closePage }));
   const closePage = vi.fn(async () => {});
   const closeBrowser = vi.fn(async () => {});
   const launch = vi.fn(async () => ({ page, close: closeBrowser }));
@@ -94,6 +127,8 @@ async function fixture() {
     cameras,
     connect,
     render,
+    preview,
+    bake,
     launch,
     closePage,
     closeBrowser,
@@ -149,6 +184,129 @@ afterEach(async () => {
   app = undefined;
   vi.useRealTimers();
   vi.unstubAllEnvs();
+});
+
+describe('character maker transport', () => {
+  const makerId = 'maker-preview-test';
+  const previewPath = `/ws/agents/${makerId}/character/preview`;
+  const recipe = recipeForId(makerId);
+
+  it('keeps the native preset values and order aligned with the web maker', async () => {
+    const groups = JSON.parse(await readFile('deploy/android/app/src/main/assets/character-presets.json', 'utf8')) as {
+      fields: { key: string; options: { value: string; label: string }[] }[];
+    }[];
+    expect(
+      Object.fromEntries(
+        groups.flatMap(({ fields }) => fields.map(({ key, options }) => [key, options.map(({ value }) => value)]))
+      )
+    ).toEqual(PRESETS);
+    expect(groups.flatMap(({ fields }) => fields.flatMap(({ options }) => options)).every(({ label }) => label)).toBe(
+      true
+    );
+  });
+
+  it('requires device or browser auth, a human admin and an existing agent', async () => {
+    const id = 'maker-access-test';
+    const previewPath = `/ws/agents/${id}/character/preview`;
+    const bakePath = `/api/agents/${id}/character/bake`;
+    await createAgent({ id, name: 'Maker access' });
+    vi.stubEnv('CONCLAVE_MULTIUSER', '1');
+    await createUser({ username: 'maker-admin', role: 'admin', password: 'maker-admin-test' });
+    await createUser({ username: 'maker-member', role: 'user', password: 'maker-member-test' });
+    const f = await fixture();
+    const admin = mintDeviceToken({ label: 'maker tablet', username: 'maker-admin' });
+    const member = mintDeviceToken({ label: 'member tablet', username: 'maker-member' });
+    const headers = { host: 'localhost', authorization: `Bearer ${admin.token}` };
+    const get = (url: string, extra = {}) => f.app.inject({ url, headers: { ...headers, ...extra } });
+    expect((await get(previewPath, { authorization: 'Bearer invalid' })).json()).toMatchObject({
+      errorCode: 'UNAUTHORIZED',
+    });
+    expect((await get(previewPath, { authorization: `Bearer ${member.token}` })).statusCode).toBe(403);
+    expect((await get(previewPath, { 'x-conclave-parent-session': '' })).statusCode).toBe(403);
+    expect((await get(previewPath, { origin: 'https://unrelated.invalid' })).statusCode).toBe(403);
+    expect((await get('/ws/agents/missing/character/preview')).statusCode).toBe(404);
+    const browser = await get('/test-login', { authorization: login('maker-admin', 'maker-admin-test') });
+    const cookie = String(browser.headers['set-cookie']).split(';')[0];
+    expect((await f.app.inject({ url: previewPath, headers: { host: 'localhost', cookie } })).statusCode).toBe(426);
+    expect(
+      (
+        await f.app.inject({
+          method: 'POST',
+          url: bakePath,
+          headers: { ...headers, authorization: `Bearer ${member.token}` },
+          payload: { recipe },
+        })
+      ).statusCode
+    ).toBe(403);
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'] });
+    const socket = await f.connect(headers, previewPath);
+    const closed = once(socket, 'close');
+    await flush(50);
+    revokeDeviceToken(admin.info.id, 'maker-admin');
+    await flush(2600);
+    expect((await closed)[0]).toBe(1008);
+  });
+
+  it('debounces newer recipes, drops results for stale revisions, and shares the meeting renderer', async () => {
+    await createAgent({ id: makerId, name: 'Maker preview' });
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'] });
+    const f = await fixture();
+    const meeting = await f.connect();
+    visible(meeting, [ann]);
+    const socket = await f.connect({}, previewPath);
+    const { frames } = listen(socket);
+    const pending = Promise.withResolvers<Buffer>();
+    f.preview.mockReturnValueOnce(pending.promise);
+    const send = (revision: number, value = recipe) =>
+      control(socket, { type: 'recipe', revision, recipe: value, fps: 12 });
+    send(1);
+    send(2);
+    await flush(100);
+    expect(f.preview).not.toHaveBeenCalled();
+    await flush(100);
+    expect(f.preview).toHaveBeenCalledTimes(1);
+    const second = { ...recipe, shape: recipe.shape === 'hati' ? 'bulat' : 'hati' };
+    send(3, second);
+    await flush(20);
+    pending.resolve(jpeg);
+    await flush(200);
+    expect(f.preview).toHaveBeenLastCalledWith(second);
+    expect(frames).toEqual([{ id: makerId, revision: 3, jpeg }]);
+    send(2);
+    await flush(200);
+    expect(frames.every(({ revision }) => revision === 3)).toBe(true);
+    expect(f.launch).toHaveBeenCalledTimes(1);
+    expect(f.page).toHaveBeenCalledTimes(2);
+    await policyClose(socket, () => send(4, { ...recipe, d1: recipe.d2 }));
+  });
+
+  it('validates Save, uses the viewer page and preserves the last character after a failed bake', async () => {
+    const makerId = 'maker-save-test';
+    const previewPath = `/ws/agents/${makerId}/character/preview`;
+    const bakePath = `/api/agents/${makerId}/character/bake`;
+    await createAgent({ id: makerId, name: 'Maker save' });
+    const f = await fixture();
+    const post = (value: unknown) =>
+      f.app.inject({ method: 'POST', url: bakePath, headers: { host: 'localhost' }, payload: { recipe: value } });
+    const waiting = await post(recipe);
+    expect(waiting.statusCode).toBe(503);
+    expect(waiting.headers['retry-after']).toBe('1');
+    expect((await post({ ...recipe, hair: 'invalid' })).json()).toMatchObject({ errorCode: 'INVALID_INPUT' });
+    expect(f.launch).not.toHaveBeenCalled();
+    const socket = await f.connect({}, previewPath);
+    const before = (await post(recipe)).json();
+    expect(before).toMatchObject({ success: true, data: { recipe } });
+    expect((await getAgent(makerId))?.avatar).toBe(`character:${before.data.assets.still}`);
+    const different = { ...recipe, shape: recipe.shape === 'bulat' ? 'hati' : 'bulat' };
+    f.bake.mockRejectedValueOnce(new Error('failed to bake'));
+    expect((await post(different)).statusCode).toBe(500);
+    expect(await getCharacter(makerId)).toMatchObject({ recipe, assets: before.data.assets });
+    expect((await getAgent(makerId))?.avatar).toBe(before.data.avatar);
+    expect(f.page).toHaveBeenCalledTimes(1);
+    await policyClose(socket, () => socket.send('x'.repeat(8193)), 1009);
+    expect((await post(different)).statusCode).toBe(503);
+    expect(f.closePage).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('meeting camera transport', () => {

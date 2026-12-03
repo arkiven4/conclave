@@ -1,0 +1,387 @@
+[
+  {
+    "group": "Face",
+    "fields": [
+      {
+        "key": "base",
+        "label": "Base",
+        "options": [
+          { "value": "cewek", "label": "Feminine" },
+          { "value": "cowok", "label": "Masculine" }
+        ]
+      },
+      {
+        "key": "shape",
+        "label": "Face shape",
+        "options": [
+          { "value": "bulat", "label": "Round" },
+          { "value": "lonjong", "label": "Oval" },
+          { "value": "tajam", "label": "Angular" },
+          { "value": "kotak", "label": "Square" },
+          { "value": "hati", "label": "Heart" }
+        ]
+      },
+      {
+        "key": "skin",
+        "label": "Skin",
+        "options": [
+          { "value": "Terang", "label": "Fair", "colors": ["#ffe0cc"] },
+          { "value": "Persik", "label": "Peach", "colors": ["#fbd3b4"] },
+          { "value": "Madu", "label": "Honey", "colors": ["#f0bd92"] },
+          { "value": "Sawo", "label": "Tan", "colors": ["#d49a6c"] },
+          { "value": "Cokelat", "label": "Brown", "colors": ["#a8714c"] },
+          { "value": "Gelap", "label": "Deep brown", "colors": ["#7a4f38"] }
+        ]
+      },
+      {
+        "key": "eyes",
+        "label": "Eyes",
+        "options": [
+          { "value": "Bulat", "label": "Round" },
+          { "value": "Besar", "label": "Big" },
+          { "value": "Kecil", "label": "Small" },
+          { "value": "Titik", "label": "Dot" },
+          { "value": "Tajam", "label": "Sharp" },
+          { "value": "Elang", "label": "Hawk" },
+          { "value": "Sayu", "label": "Soft" },
+          { "value": "Mengantuk", "label": "Sleepy" },
+          { "value": "Turun", "label": "Downturned" },
+          { "value": "Kucing", "label": "Cat" },
+          { "value": "Ular", "label": "Snake" },
+          { "value": "Naga", "label": "Dragon" },
+          { "value": "Bintang", "label": "Star" },
+          { "value": "Hati", "label": "Heart" },
+          { "value": "Plus", "label": "Plus" },
+          { "value": "Cincin", "label": "Ring" },
+          { "value": "Robot", "label": "Robot" },
+          { "value": "Kosong", "label": "Blank" },
+          { "value": "Tinggi", "label": "Tall" },
+          { "value": "Lebar", "label": "Wide" },
+          { "value": "Lentik", "label": "Curled lashes" },
+          { "value": "Tebal", "label": "Thick lashes" },
+          { "value": "Polos", "label": "Plain" },
+          { "value": "Tegas", "label": "Stern" },
+          { "value": "Lembut", "label": "Gentle" },
+          { "value": "Licik", "label": "Sly" },
+          { "value": "Kagum", "label": "Amazed" },
+          { "value": "Galak", "label": "Fierce" },
+          { "value": "Cemas", "label": "Worried" },
+          { "value": "Tenang", "label": "Calm" }
+        ]
+      }
+    ]
+  },
+  {
+    "group": "Hair",
+    "fields": [
+      {
+        "key": "hair",
+        "label": "Hairstyle",
+        "options": [
+          { "value": "Panjang lurus", "label": "Long straight", "style": "f" },
+          { "value": "Panjang gelombang", "label": "Long waves", "style": "f" },
+          { "value": "Hime", "label": "Hime", "style": "f" },
+          { "value": "Bob", "label": "Bob", "style": "f" },
+          { "value": "Bob samping", "label": "Side bob", "style": "f" },
+          { "value": "Twintail tinggi", "label": "High pigtails", "style": "f" },
+          { "value": "Twintail rendah", "label": "Low pigtails", "style": "f" },
+          { "value": "Kuncir kuda", "label": "Ponytail", "style": "f" },
+          { "value": "Kuncir samping", "label": "Side ponytail", "style": "f" },
+          { "value": "Kuncir rendah", "label": "Low ponytail" },
+          { "value": "Cepol satu", "label": "Bun", "style": "f" },
+          { "value": "Cepol dua", "label": "Double buns", "style": "f" },
+          { "value": "Kepang satu", "label": "Single braid", "style": "f" },
+          { "value": "Kepang dua", "label": "Double braids", "style": "f" },
+          { "value": "Ikal bor", "label": "Ringlets", "style": "f" },
+          { "value": "Satu mata", "label": "Side fringe" },
+          { "value": "Satu mata panjang", "label": "Long side fringe", "style": "f" },
+          { "value": "Wolf cut", "label": "Wolf cut" },
+          { "value": "Mullet", "label": "Mullet", "style": "m" },
+          { "value": "Pendek rapi", "label": "Short sweep", "style": "m" },
+          { "value": "Pendek belah", "label": "Short part", "style": "m" },
+          { "value": "Cepak", "label": "Buzz cut", "style": "m" },
+          { "value": "Jambul", "label": "Quiff", "style": "m" },
+          { "value": "Jabrik", "label": "Spiky", "style": "m" },
+          { "value": "Jabrik besar", "label": "Tall spikes", "style": "m" },
+          { "value": "Undercut", "label": "Undercut", "style": "m" },
+          { "value": "Keriting", "label": "Curly" },
+          { "value": "Afro", "label": "Afro" },
+          { "value": "Samurai", "label": "Samurai", "style": "m" },
+          { "value": "Ekor ikal", "label": "Curly ponytail", "style": "f" }
+        ]
+      }
+    ]
+  },
+  {
+    "group": "Clothes",
+    "fields": [
+      {
+        "key": "outfit",
+        "label": "Outfit",
+        "options": [
+          { "value": "Hoodie", "label": "Hoodie" },
+          { "value": "Sailor", "label": "Sailor" },
+          { "value": "Jas", "label": "Suit" },
+          { "value": "Kimono", "label": "Kimono" },
+          { "value": "Yukata", "label": "Yukata" },
+          { "value": "Kebaya", "label": "Kebaya" },
+          { "value": "Batik", "label": "Batik" },
+          { "value": "Kaos", "label": "T-shirt" },
+          { "value": "Polo", "label": "Polo" },
+          { "value": "Kemeja", "label": "Dress shirt" },
+          { "value": "Sweter", "label": "Sweater" },
+          { "value": "Kardigan", "label": "Cardigan" },
+          { "value": "Jaket kulit", "label": "Leather jacket" },
+          { "value": "Bomber", "label": "Bomber" },
+          { "value": "Varsity", "label": "Varsity" },
+          { "value": "Jas lab", "label": "Lab coat" },
+          { "value": "Perawat", "label": "Nurse" },
+          { "value": "Koki", "label": "Chef" },
+          { "value": "Barista", "label": "Barista" },
+          { "value": "Maid", "label": "Maid" },
+          { "value": "Pelayan", "label": "Waiter" },
+          { "value": "Overall", "label": "Overalls" },
+          { "value": "Ninja", "label": "Ninja" },
+          { "value": "Ksatria", "label": "Knight" },
+          { "value": "Penyihir", "label": "Wizard" },
+          { "value": "Pangeran", "label": "Prince" },
+          { "value": "Idol", "label": "Idol" },
+          { "value": "Astronot", "label": "Astronaut" },
+          { "value": "Siber", "label": "Cyber" },
+          { "value": "Silat", "label": "Silat" }
+        ]
+      },
+      {
+        "key": "pal",
+        "label": "Color palette",
+        "options": [
+          { "value": "Teh", "label": "Tea", "colors": ["#8a4a34", "#35536b", "#e9c27a"] },
+          { "value": "Laut", "label": "Sea", "colors": ["#2f7f8f", "#e9dfe9", "#e07a94"] },
+          { "value": "Sakura", "label": "Sakura", "colors": ["#f2a7bd", "#4f5f9e", "#f7d6e4"] },
+          { "value": "Senja", "label": "Sunset", "colors": ["#7c2f5c", "#3b2a4f", "#f2a13a"] },
+          { "value": "Hutan", "label": "Forest", "colors": ["#6f9f4f", "#3f6a56", "#f0e2b0"] },
+          { "value": "Malam", "label": "Night", "colors": ["#2b3350", "#2c2f45", "#d8433f"] },
+          { "value": "Arang", "label": "Charcoal", "colors": ["#2a2730", "#8f3f4a", "#f0dcc0"] },
+          { "value": "Pirang", "label": "Blond", "colors": ["#e6bd62", "#4f7fb8", "#fff0d0"] },
+          { "value": "Perak", "label": "Silver", "colors": ["#cfd3de", "#4a4f78", "#b0d0f0"] },
+          { "value": "Merah", "label": "Red", "colors": ["#b8403a", "#2f3a4c", "#f2d08a"] },
+          { "value": "Anggur", "label": "Grape", "colors": ["#5f3f8f", "#e6c34a", "#5a3f8f"] },
+          { "value": "Mint", "label": "Mint", "colors": ["#8fd0b8", "#f2b0a0", "#fff0e0"] }
+        ]
+      }
+    ]
+  },
+  {
+    "group": "Accessories",
+    "fields": [
+      {
+        "key": "ears",
+        "label": "Ears",
+        "options": [
+          { "value": "tidak ada", "label": "None" },
+          { "value": "kucing", "label": "Cat" },
+          { "value": "rubah", "label": "Fox" },
+          { "value": "serigala", "label": "Wolf" },
+          { "value": "kelinci", "label": "Rabbit" },
+          { "value": "anjing", "label": "Dog" },
+          { "value": "tikus", "label": "Mouse" },
+          { "value": "beruang", "label": "Bear" },
+          { "value": "iblis", "label": "Devil" },
+          { "value": "oni", "label": "Oni" },
+          { "value": "naga", "label": "Dragon" },
+          { "value": "domba", "label": "Ram" },
+          { "value": "elf", "label": "Elf" },
+          { "value": "unicorn", "label": "Unicorn" },
+          { "value": "axolotl", "label": "Axolotl" }
+        ]
+      },
+      {
+        "key": "head",
+        "label": "Headwear",
+        "options": [
+          { "value": "tidak ada", "label": "None" },
+          { "value": "pita", "label": "Bow" },
+          { "value": "bando", "label": "Headband" },
+          { "value": "bunga", "label": "Flower" },
+          { "value": "mahkota", "label": "Crown" },
+          { "value": "halo", "label": "Halo" },
+          { "value": "headphone", "label": "Headphones" },
+          { "value": "goggles", "label": "Goggles" },
+          { "value": "baret", "label": "Beret" },
+          { "value": "kupluk", "label": "Beanie" },
+          { "value": "topi", "label": "Cap" },
+          { "value": "topi koki", "label": "Chef hat" },
+          { "value": "topi penyihir", "label": "Witch hat" },
+          { "value": "topi bajak laut", "label": "Pirate hat" },
+          { "value": "topi perawat", "label": "Nurse cap" }
+        ]
+      },
+      {
+        "key": "face",
+        "label": "Face accessory",
+        "options": [
+          { "value": "tidak ada", "label": "None" },
+          { "value": "kacamata bulat", "label": "Round glasses" },
+          { "value": "kacamata kotak", "label": "Square glasses" },
+          { "value": "kacamata hitam", "label": "Sunglasses" },
+          { "value": "monokel", "label": "Monocle" },
+          { "value": "masker", "label": "Mask" },
+          { "value": "penutup mata", "label": "Eye patch" },
+          { "value": "plester", "label": "Bandage" },
+          { "value": "bintik", "label": "Freckles" },
+          { "value": "visor", "label": "Visor" },
+          { "value": "kumis", "label": "Mustache" },
+          { "value": "janggut", "label": "Beard" }
+        ]
+      },
+      {
+        "key": "back",
+        "label": "Back accessory",
+        "options": [
+          { "value": "tidak ada", "label": "None" },
+          { "value": "sayap malaikat", "label": "Angel wings" },
+          { "value": "sayap kelelawar", "label": "Bat wings" },
+          { "value": "sayap peri", "label": "Fairy wings" },
+          { "value": "pedang", "label": "Sword" },
+          { "value": "jubah", "label": "Cape" },
+          { "value": "ransel", "label": "Backpack" }
+        ]
+      }
+    ]
+  },
+  {
+    "group": "Room",
+    "fields": [
+      {
+        "key": "room",
+        "label": "Background",
+        "options": [
+          { "value": "Kamar", "label": "Bedroom" },
+          { "value": "Kamar biru", "label": "Blue bedroom" },
+          { "value": "Kantor", "label": "Office" },
+          { "value": "Kantor malam", "label": "Night office" },
+          { "value": "Ruang rapat", "label": "Meeting room" },
+          { "value": "Perpustakaan", "label": "Library" },
+          { "value": "Kafe", "label": "Café" },
+          { "value": "Toko roti", "label": "Bakery" },
+          { "value": "Ruang game", "label": "Game room" },
+          { "value": "Studio siar", "label": "Streaming studio" },
+          { "value": "Studio musik", "label": "Music studio" },
+          { "value": "Rumah kaca", "label": "Greenhouse" },
+          { "value": "Balkon kota", "label": "City balcony" },
+          { "value": "Pantai", "label": "Beach" },
+          { "value": "Gunung", "label": "Mountains" },
+          { "value": "Kabin kayu", "label": "Log cabin" },
+          { "value": "Musim salju", "label": "Winter" },
+          { "value": "Sakura", "label": "Sakura" },
+          { "value": "Dojo", "label": "Dojo" },
+          { "value": "Kuil", "label": "Temple" },
+          { "value": "Kastil", "label": "Castle" },
+          { "value": "Menara sihir", "label": "Wizard tower" },
+          { "value": "Luar angkasa", "label": "Outer space" },
+          { "value": "Lab", "label": "Lab" },
+          { "value": "Server", "label": "Server room" },
+          { "value": "Kelas", "label": "Classroom" },
+          { "value": "Galeri", "label": "Gallery" },
+          { "value": "Akuarium", "label": "Aquarium" },
+          { "value": "Ruang tamu", "label": "Living room" },
+          { "value": "Dapur", "label": "Kitchen" }
+        ]
+      }
+    ]
+  },
+  {
+    "group": "Desk",
+    "fields": [
+      {
+        "key": "d1",
+        "label": "Left side",
+        "options": [
+          { "value": "tanaman", "label": "Plant" },
+          { "value": "monstera", "label": "Monstera" },
+          { "value": "kaktus", "label": "Cactus" },
+          { "value": "mug", "label": "Mug" },
+          { "value": "buku", "label": "Books" },
+          { "value": "lampu", "label": "Lamp" },
+          { "value": "pigura", "label": "Photo frame" },
+          { "value": "pensil", "label": "Pencils" },
+          { "value": "jam", "label": "Clock" },
+          { "value": "bebek", "label": "Rubber duck" },
+          { "value": "speaker", "label": "Speaker" },
+          { "value": "kue", "label": "Cupcake" },
+          { "value": "rubik", "label": "Puzzle cube" },
+          { "value": "globe", "label": "Globe" },
+          { "value": "catatan", "label": "Notebook" },
+          { "value": "kucing", "label": "Cat" },
+          { "value": "donat", "label": "Donut" },
+          { "value": "boba", "label": "Bubble tea" },
+          { "value": "dadu", "label": "Dice" },
+          { "value": "lilin", "label": "Candle" },
+          { "value": "dino", "label": "Dinosaur" },
+          { "value": "termos", "label": "Thermos" },
+          { "value": "botol", "label": "Bottle" },
+          { "value": "kamera", "label": "Camera" },
+          { "value": "radio", "label": "Radio" },
+          { "value": "kristal", "label": "Crystal" },
+          { "value": "robot", "label": "Robot" },
+          { "value": "ramen", "label": "Ramen" },
+          { "value": "piala", "label": "Trophy" },
+          { "value": "roket", "label": "Rocket" }
+        ]
+      },
+      {
+        "key": "d2",
+        "label": "Right side",
+        "options": [
+          { "value": "tanaman", "label": "Plant" },
+          { "value": "monstera", "label": "Monstera" },
+          { "value": "kaktus", "label": "Cactus" },
+          { "value": "mug", "label": "Mug" },
+          { "value": "buku", "label": "Books" },
+          { "value": "lampu", "label": "Lamp" },
+          { "value": "pigura", "label": "Photo frame" },
+          { "value": "pensil", "label": "Pencils" },
+          { "value": "jam", "label": "Clock" },
+          { "value": "bebek", "label": "Rubber duck" },
+          { "value": "speaker", "label": "Speaker" },
+          { "value": "kue", "label": "Cupcake" },
+          { "value": "rubik", "label": "Puzzle cube" },
+          { "value": "globe", "label": "Globe" },
+          { "value": "catatan", "label": "Notebook" },
+          { "value": "kucing", "label": "Cat" },
+          { "value": "donat", "label": "Donut" },
+          { "value": "boba", "label": "Bubble tea" },
+          { "value": "dadu", "label": "Dice" },
+          { "value": "lilin", "label": "Candle" },
+          { "value": "dino", "label": "Dinosaur" },
+          { "value": "termos", "label": "Thermos" },
+          { "value": "botol", "label": "Bottle" },
+          { "value": "kamera", "label": "Camera" },
+          { "value": "radio", "label": "Radio" },
+          { "value": "kristal", "label": "Crystal" },
+          { "value": "robot", "label": "Robot" },
+          { "value": "ramen", "label": "Ramen" },
+          { "value": "piala", "label": "Trophy" },
+          { "value": "roket", "label": "Rocket" }
+        ]
+      },
+      {
+        "key": "d3",
+        "label": "Front",
+        "options": [
+          { "value": "mug", "label": "Mug" },
+          { "value": "bebek", "label": "Rubber duck" },
+          { "value": "rubik", "label": "Puzzle cube" },
+          { "value": "kue", "label": "Cupcake" },
+          { "value": "catatan", "label": "Notebook" },
+          { "value": "kaktus", "label": "Cactus" },
+          { "value": "donat", "label": "Donut" },
+          { "value": "boba", "label": "Bubble tea" },
+          { "value": "dadu", "label": "Dice" },
+          { "value": "lilin", "label": "Candle" },
+          { "value": "dino", "label": "Dinosaur" }
+        ]
+      }
+    ]
+  }
+]

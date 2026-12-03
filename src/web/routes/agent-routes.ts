@@ -156,6 +156,21 @@ export function agentGate(req: FastifyRequest, reply: FastifyReply): boolean {
   return !isMultiUserMode() || requireAdmin(req, reply);
 }
 
+export const characterParams = z.object({ id: z.string().regex(AGENT_ID_PATTERN) }).strict();
+
+export function humanCharacterWrite(req: FastifyRequest, reply: FastifyReply): boolean {
+  if (!agentGate(req, reply)) return false;
+  if (req.headers[AGENT_TOKEN_HEADER] !== undefined || req.headers['x-conclave-parent-session'] !== undefined) {
+    reply.code(403).send(createErrorResponse(ApiErrorCode.FORBIDDEN, 'Only the user changes an agent character'));
+    return false;
+  }
+  return true;
+}
+
+export async function guardCharacterWrite(req: FastifyRequest, reply: FastifyReply) {
+  if (!humanCharacterWrite(req, reply)) return reply;
+}
+
 export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & RespawnPort): void {
   if (!process.env.VITEST) {
     const t = setInterval(() => void goalTick(ctx).catch(() => {}), GOAL_TICK_MS);
@@ -255,7 +270,6 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & Res
     }
   });
 
-  const characterParams = z.object({ id: z.string().regex(AGENT_ID_PATTERN) }).strict();
   const imageParams = characterParams.extend({ asset: CharacterAsset, hash: z.string().regex(/^[a-f0-9]{64}$/) });
   app.get('/api/agents/:id/character', async (req, reply) => {
     if (!agentGate(req, reply)) return;
@@ -282,15 +296,9 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & Res
     }
   });
 
-  const humanCharacterWrite = async (req: FastifyRequest, reply: FastifyReply) => {
-    if (!agentGate(req, reply)) return;
-    if (req.headers[AGENT_TOKEN_HEADER] !== undefined || req.headers['x-conclave-parent-session'] !== undefined) {
-      reply.code(403).send(createErrorResponse(ApiErrorCode.FORBIDDEN, 'Only the user changes an agent character'));
-    }
-  };
   app.put(
     '/api/agents/:id/character',
-    { onRequest: humanCharacterWrite, bodyLimit: CHARACTER_BODY_LIMIT },
+    { onRequest: guardCharacterWrite, bodyLimit: CHARACTER_BODY_LIMIT },
     async (req, reply) => {
       try {
         const { id } = characterParams.parse(req.params);
@@ -301,7 +309,7 @@ export function registerAgentRoutes(app: FastifyInstance, ctx: SessionPort & Res
     }
   );
 
-  app.delete('/api/agents/:id/character', { onRequest: humanCharacterWrite }, async (req, reply) => {
+  app.delete('/api/agents/:id/character', { onRequest: guardCharacterWrite }, async (req, reply) => {
     try {
       const { id } = characterParams.parse(req.params);
       await deleteCharacter(id);

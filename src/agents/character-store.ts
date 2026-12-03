@@ -21,10 +21,11 @@ const limits = { sheet: 2 * KIB * KIB, room: 100 * KIB, still: 100 * KIB };
 export const CHARACTER_BODY_LIMIT = 3 * KIB * KIB + 128 * KIB;
 const dimensions = { sheet: [2048, 4096], room: [400, 400], still: [256, 256] };
 
-const recipe = z
+export const CharacterRecipeSchema = z
   .object(Object.fromEntries(Object.entries(PRESETS).map(([part, values]) => [part, z.enum(values)])))
   .strict()
   .refine(({ d1, d2, d3 }) => new Set([d1, d2, d3]).size === 3, 'Desk items must be different');
+export type CharacterRecipe = z.infer<typeof CharacterRecipeSchema>;
 
 const positive = z.number().int().min(1).max(400);
 const offset = z.number().int().min(-400).max(400);
@@ -148,7 +149,7 @@ function webp(asset: Asset) {
 
 export const CharacterSchema = z
   .object({
-    recipe,
+    recipe: CharacterRecipeSchema,
     layout,
     sheet: webp('sheet'),
     room: webp('room'),
