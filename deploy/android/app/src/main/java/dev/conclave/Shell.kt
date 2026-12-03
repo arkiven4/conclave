@@ -1,0 +1,553 @@
+package dev.conclave
+
+import android.view.KeyEvent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+private enum class Connection(val label: String) { Connecting("Connecting"), Connected("Connected"), Reconnecting("Reconnecting") }
+
+internal const val CLOSE_ICON = "M6 6l12 12M18 6L6 18"
+private const val HELP_ICON = "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"
+private const val MENU_ICON = "M3 6h18M3 12h18M3 18h18"
+private const val SEARCH_ICON = "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16M21 21l-4.3-4.3"
+private const val ADD_ICON = "M5 12h14M12 5v14"
+
+@Composable
+internal fun WebIcon(path: String, color: Color, modifier: Modifier = Modifier.size(20.dp)) {
+    val outline = remember(path) { PathParser().parsePathString(path).toPath() }
+    Canvas(modifier) {
+        scale(size.width / 24f, size.height / 24f, pivot = androidx.compose.ui.geometry.Offset.Zero) {
+            drawPath(outline, color, style = Stroke(1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
+}
+
+@Composable
+internal fun Brand(header: Boolean = false, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.conclave_logo), null, Modifier.size(if (header) 22.dp else 32.dp))
+        Spacer(Modifier.width(if (header) 8.dp else 10.dp))
+        Text(
+            buildAnnotatedString {
+                append("Con")
+                withStyle(SpanStyle(color = if (header) Web.brand else Web.brandInk)) { append("clave") }
+            },
+            color = if (header) Color.White else Web.text,
+            style = if (header) webText(16, FontWeight.Bold) else webText(28, FontWeight.SemiBold),
+        )
+    }
+}
+
+@Composable
+internal fun Shell(
+    api: Api,
+    account: Account,
+    nav: Nav,
+    ready: Boolean,
+    installKeys: (((KeyEvent) -> Boolean)?) -> Unit,
+    content: @Composable (Live, List<Workspace>?, String?, Boolean) -> Unit,
+) {
+    val live = remember { Live() }
+    val scope = rememberCoroutineScope()
+    var connection by remember { mutableStateOf(Connection.Connecting) }
+    var workspaces by remember { mutableStateOf<List<Workspace>?>(null) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var actionError by remember { mutableStateOf<String?>(null) }
+    var prefs by remember { mutableStateOf<JSONObject?>(null) }
+    var savedOrder by remember { mutableStateOf<List<String>?>(null) }
+    var ordering by remember { mutableStateOf(false) }
+    var announcement by remember { mutableStateOf<JSONObject?>(null) }
+    var dismissed by remember { mutableStateOf(api.dismissedAnnouncement()) }
+    var shortcuts by remember { mutableStateOf(false) }
+    var signingOut by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        val events = api.openEvents(object : SseListener {
+            override fun onEvent(name: String, data: String) = live.accept(name, data)
+            override fun onState(live: Boolean) { connection = if (live) Connection.Connected else Connection.Reconnecting }
+            override fun onUnauthorized() = nav.signedOut()
+        })
+        onDispose { events.close() }
+    }
+    LaunchedEffect(connection) {
+        if (connection == Connection.Reconnecting) return@LaunchedEffect
+        runCatching { api.get("api/announcement").takeUnless { it == "null" }?.let(::JSONObject) }
+            .onSuccess { announcement = it }
+            .onFailure { if (it is Unauthorized) nav.signedOut() }
+    }
+    LaunchedEffect(ready, connection) {
+        if (connection == Connection.Reconnecting) return@LaunchedEffect
+        runCatching { JSONObject(api.get("api/me/prefs")) }.onSuccess { prefs = it }.onFailure { if (it is Unauthorized) nav.signedOut() }
+        if (ready) runCatching { Parse.workspaces(api.get("api/workspaces")) }
+            .onSuccess { workspaces = it; loadError = null }
+            .onFailure { if (it is Unauthorized) nav.signedOut() else loadError = it.message }
+    }
+
+    val teamOrder = savedOrder ?: prefs?.optJSONArray("teamOrder")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
+    val ranks = teamOrder.withIndex().associate { (index, id) -> id to index }
+    val shown = workspaces.orEmpty().sortedBy { ranks[it.id] ?: Int.MAX_VALUE }
+    val screen = nav.current
+    val workspace = when (screen) {
+        is Screen.Space -> screen.ws
+        is Screen.WorkspaceSettings -> screen.ws
+        is Screen.MeetingRoom -> screen.ws
+        is Screen.NewMeeting -> screen.ws
+        else -> null
+    }
+    val handleKey by rememberUpdatedState<(KeyEvent) -> Boolean> { event ->
+        val key = event.keyCode
+        val direction = if (key == KeyEvent.KEYCODE_DPAD_UP) -1 else if (key == KeyEvent.KEYCODE_DPAD_DOWN) 1 else 0
+        when {
+            key == KeyEvent.KEYCODE_SLASH && (event.isCtrlPressed || event.isMetaPressed) -> {
+                if (event.repeatCount == 0) shortcuts = !shortcuts
+                true
+            }
+            shortcuts -> false
+            ready && event.isCtrlPressed && event.isAltPressed && direction != 0 && shown.isNotEmpty() -> {
+                val index = shown.indexOfFirst { it.id == workspace?.id }
+                val next = if (index < 0) if (direction < 0) shown.lastIndex else 0
+                    else Math.floorMod(index + direction, shown.size)
+                if (shown[next].id != workspace?.id) nav.push(Screen.Space(shown[next]))
+                true
+            }
+            ready && (screen is Screen.Space || screen is Screen.WorkspaceSettings) -> nav.workspaceKeys?.invoke(event) == true
+            else -> false
+        }
+    }
+    DisposableEffect(Unit) {
+        installKeys { handleKey(it) }
+        onDispose { installKeys(null) }
+    }
+
+    fun reorder(index: Int, to: Int) {
+        if (ordering) return
+        val newOrder = shown.map { it.id }.toMutableList()
+        newOrder.add(to, newOrder.removeAt(index))
+        ordering = true
+        scope.launch {
+            runCatching { api.put("api/me/team-order", JSONObject().put("order", JSONArray(newOrder))) }
+                .onSuccess { savedOrder = newOrder }
+                .onFailure { if (it is Unauthorized) nav.signedOut() else actionError = it.message }
+            ordering = false
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val desktop = maxWidth >= Web.desktop
+        Column(Modifier.fillMaxSize()) {
+            GlobalHeader(
+                account, connection, prefs?.optJSONObject("status"),
+                showMenu = ready && !desktop,
+                search = if (ready && (screen is Screen.Space || screen is Screen.WorkspaceSettings)) workspace?.name else null,
+                onSearch = { nav.push(Screen.Search) },
+                onJump = { nav.push(Screen.Jump) },
+                onHome = { nav.push(Screen.Home) },
+                onDestination = { nav.push(Screen.Global(it)) },
+                onShortcuts = { shortcuts = true },
+                onSupport = { if (ready) nav.push(Screen.Support) },
+                onLogout = {
+                    if (!signingOut) {
+                        signingOut = true
+                        scope.launch { api.logout(); nav.signedOut() }
+                    }
+                },
+            )
+            val banner = announcement
+            val at = banner?.optString("at").orEmpty()
+            if (banner != null && at != dismissed) {
+                Row(
+                    Modifier.fillMaxWidth().background(Color(0xFF1C58D9)).padding(start = 16.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(banner.optString("text"), Modifier.weight(1f), color = Color.White,
+                        style = MaterialTheme.typography.labelLarge)
+                    ShellIcon("Close the announcement", CLOSE_ICON, Color.White) {
+                        dismissed = at
+                        api.dismissAnnouncement(at)
+                    }
+                }
+            }
+            actionError?.let { message ->
+                AlertDialog(onDismissRequest = { actionError = null }, text = { Text(message) },
+                    confirmButton = { TextButton({ actionError = null }) { Text("Close") } })
+            }
+            Row(Modifier.weight(1f)) {
+                if (ready && desktop) WorkspaceRail(
+                    api, connection, shown, workspace?.id, screen, prefs != null && !ordering,
+                    nav, ::reorder, { actionError = it },
+                )
+                Box(Modifier.weight(1f).fillMaxHeight()) { content(live, workspaces, loadError, desktop) }
+            }
+        }
+    }
+    if (shortcuts) ShortcutsDialog { shortcuts = false }
+}
+
+@Composable
+private fun GlobalHeader(
+    account: Account,
+    live: Connection,
+    status: JSONObject?,
+    showMenu: Boolean,
+    search: String?,
+    onSearch: () -> Unit,
+    onJump: () -> Unit,
+    onHome: () -> Unit,
+    onDestination: (Destination) -> Unit,
+    onShortcuts: () -> Unit,
+    onSupport: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    var help by remember { mutableStateOf(false) }
+    var me by remember { mutableStateOf(false) }
+    val name = account.displayName?.ifBlank { account.username } ?: account.username
+    val presence = if ((status?.optLong("until") ?: 0) in 1..System.currentTimeMillis()) "online" else status?.optString("state")
+    val (presenceLabel, presenceColor) = when (presence) {
+        "away" -> "Away" to Color(0xFFF5AB00)
+        "dnd" -> "Do not disturb" to Web.error
+        "offline" -> "Offline" to Web.muted
+        else -> "Online" to Color(0xFF3DB887)
+    }
+    val connectionColor = if (live == Connection.Connected) presenceColor else Web.brand
+    Row(
+        Modifier.fillMaxWidth().height(Web.headerHeight).background(Web.chrome).padding(start = if (showMenu) 8.dp else 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showMenu) Box {
+            ShellIcon("Menu", MENU_ICON, Web.sideText) { menu = true }
+            DropdownMenu(menu, { menu = false }) {
+                DropdownMenuItem({ Text("Home") }, { menu = false; onHome() })
+                Destination.entries.forEach { entry ->
+                    DropdownMenuItem({ Text(entry.label) }, { menu = false; onDestination(entry) })
+                }
+                if (search != null) DropdownMenuItem({ Text("Jump to") }, { menu = false; onJump() })
+            }
+        }
+        Brand(header = true, modifier = Modifier.height(Web.headerHeight).clickable(role = Role.Button, onClick = onHome))
+        if (search != null) {
+            Box(Modifier.weight(1f).padding(horizontal = 12.dp).height(Web.headerHeight).clickable(onClick = onSearch),
+                contentAlignment = Alignment.Center) {
+                Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().height(28.dp)
+                    .background(Color.White.copy(alpha = .08f), Web.control)
+                    .border(1.dp, Color.White.copy(alpha = .16f), Web.control).padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    WebIcon(SEARCH_ICON, Web.sideText, Modifier.size(16.dp))
+                    Text("Search $search…", color = Web.sideText, style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        } else Spacer(Modifier.weight(1f))
+        if (live != Connection.Connected && !showMenu) Text(live.label, color = Web.sideText, style = MaterialTheme.typography.bodySmall)
+        Box {
+            ShellIcon("Help", HELP_ICON, Web.sideText) { help = true }
+            DropdownMenu(help, { help = false }) {
+                DropdownMenuItem({ Text("Keyboard shortcuts") }, { help = false; onShortcuts() })
+                if (search != null && !showMenu) DropdownMenuItem({ Text("Jump to") }, { help = false; onJump() })
+                if (account.admin) DropdownMenuItem({ Text("Ask Support to change Conclave") }, { help = false; onSupport() })
+            }
+        }
+        Box {
+            Box(
+                Modifier.size(48.dp, Web.headerHeight).semantics {
+                    contentDescription = "$name, ${if (live == Connection.Connected) presenceLabel else live.label}"
+                }.clickable(role = Role.Button) { me = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(28.dp).background(Color.White.copy(alpha = .16f), CircleShape), contentAlignment = Alignment.Center) {
+                    Text(name.take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    Box(Modifier.align(Alignment.BottomEnd).size(10.dp).background(connectionColor, CircleShape)
+                        .border(2.dp, Web.chrome, CircleShape))
+                }
+            }
+            DropdownMenu(me, { me = false }) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(name, style = MaterialTheme.typography.labelLarge)
+                    Text(listOfNotNull(account.username, "admin".takeIf { account.admin }, live.label).joinToString(" · "),
+                        color = Web.muted, style = MaterialTheme.typography.bodySmall)
+                }
+                HorizontalDivider()
+                DropdownMenuItem({ Text("Sign out") }, { me = false; onLogout() })
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ShellIcon(label: String, path: String, color: Color = Web.text, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp, Web.headerHeight).semantics { contentDescription = label }.clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { WebIcon(path, color, Modifier.size(18.dp)) }
+}
+
+private val shortcuts = listOf(
+    "Ctrl K" to "Jump to a channel or DM",
+    "Ctrl Shift F" to "Search this workspace",
+    "Alt ↑ / ↓" to "Previous / next channel",
+    "Alt Shift ↑ / ↓" to "Previous / next unread channel",
+    "Ctrl /" to "Show keyboard shortcuts",
+    "Ctrl Alt ↑ / ↓" to "Previous / next workspace",
+    "Enter" to "Send the message",
+    "Shift Enter" to "New line in the message",
+    "↑ / ↓, Enter, Esc" to "Move, pick and close in the @mention list",
+    "Esc" to "Cancel an edit, close a viewer",
+)
+
+@Composable
+private fun ShortcutsDialog(close: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    AlertDialog(
+        modifier = Modifier.onPreviewKeyEvent { event ->
+            if (event.type == KeyEventType.KeyDown &&
+                (event.key == Key.Escape || (event.key == Key.Slash && (event.isCtrlPressed || event.isMetaPressed)))) {
+                close()
+                true
+            } else false
+        }.focusRequester(focus).focusable(),
+        onDismissRequest = close,
+        title = { Text("Keyboard shortcuts", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                shortcuts.forEach { (keys, action) ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(action, Modifier.weight(1f))
+                        Text(keys, Modifier.background(Web.surface2, Web.control).border(1.dp, Web.borderStrong, Web.control)
+                            .padding(horizontal = 6.dp, vertical = 2.dp), fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.labelMedium)
+                    }
+                    HorizontalDivider(color = Web.border)
+                }
+            }
+        },
+        confirmButton = { TextButton(close) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun WorkspaceRail(
+    api: Api,
+    connection: Connection,
+    workspaces: List<Workspace>,
+    active: String?,
+    screen: Screen,
+    canReorder: Boolean,
+    nav: Nav,
+    reorder: (Int, Int) -> Unit,
+    onError: (String) -> Unit,
+) {
+    Column(
+        Modifier.width(Web.railWidth).fillMaxHeight().background(Web.chrome).padding(top = 4.dp, bottom = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        LazyColumn(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            items(workspaces, key = { it.id }) { ws ->
+                val index = workspaces.indexOf(ws)
+                var move by remember { mutableStateOf(false) }
+                val selected = ws.id == active
+                Box(
+                    Modifier.size(52.dp).semantics { contentDescription = ws.name; this.selected = selected }
+                        .combinedClickable(role = Role.Button, onLongClickLabel = "Reorder workspace",
+                            onLongClick = if (canReorder && workspaces.size > 1) ({ move = true }) else null,
+                            onClick = { if (!selected || screen !is Screen.Space) nav.push(Screen.Space(ws)) }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(48.dp).then(if (selected) Modifier.border(2.dp, Web.sideText, Web.panel) else Modifier),
+                        contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(40.dp).background(Color.White.copy(alpha = if (selected) .16f else .10f), Web.panel),
+                            contentAlignment = Alignment.Center) {
+                            val tile = ws.name.trim()
+                            Text(tile.take(1).uppercase() + tile.drop(1).take(1).lowercase(), color = if (selected) Color.White else Web.sideText,
+                                style = webText(15, FontWeight.SemiBold))
+                        }
+                    }
+                    DropdownMenu(move, { move = false }) {
+                        DropdownMenuItem({ Text("Move up") }, { move = false; reorder(index, index - 1) }, enabled = index > 0)
+                        DropdownMenuItem({ Text("Move down") }, { move = false; reorder(index, index + 1) }, enabled = index < workspaces.lastIndex)
+                    }
+                }
+            }
+            item {
+                Box(Modifier.size(52.dp).semantics { contentDescription = "All workspaces" }
+                    .clickable(role = Role.Button) { nav.push(Screen.Home) }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(40.dp).border(1.dp, Color.White.copy(alpha = .32f), Web.panel), contentAlignment = Alignment.Center) {
+                        WebIcon(ADD_ICON, Web.sideText)
+                    }
+                }
+            }
+            item {
+                HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 6.dp).width(40.dp),
+                    color = Color.White.copy(alpha = .16f))
+            }
+            items(Destination.entries) { destination ->
+                val selected = screen == Screen.Global(destination) || (destination == Destination.Sessions && screen is Screen.Terminal)
+                Box(
+                    Modifier.size(48.dp).semantics { contentDescription = destination.label; this.selected = selected }
+                        .clickable(role = Role.Button) { nav.push(Screen.Global(destination)) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(40.dp, 36.dp).background(if (selected) Color.White.copy(alpha = .16f) else Color.Transparent, Web.control),
+                        contentAlignment = Alignment.Center) {
+                        WebIcon(destination.icon, if (selected) Color.White else Web.sideText)
+                    }
+                }
+            }
+        }
+        EmergencyStop(api, connection, nav, onError)
+    }
+}
+
+@Composable
+private fun EmergencyStop(api: Api, connection: Connection, nav: Nav, onError: (String) -> Unit) {
+    var stopped by remember { mutableStateOf<Boolean?>(null) }
+    var confirm by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(connection) {
+        if (connection != Connection.Connected || busy) return@LaunchedEffect
+        runCatching { JSONObject(api.get("api/agents/estop")).getBoolean("active") }
+            .onSuccess { stopped = it }
+            .onFailure { if (it is Unauthorized) nav.signedOut() }
+    }
+    val active = stopped ?: return
+    fun set(on: Boolean) {
+        busy = true
+        scope.launch {
+            runCatching { JSONObject(api.post("api/agents/estop", JSONObject().put("on", on))).getBoolean("active") }
+                .onSuccess { stopped = it }
+                .onFailure { if (it is Unauthorized) nav.signedOut() else onError(it.message ?: "The emergency stop did not change.") }
+            busy = false
+        }
+    }
+    Box(
+        Modifier.height(48.dp).fillMaxWidth().semantics {
+            contentDescription = if (active) "Agents are stopped. Let them run again." else "Emergency stop: stop every agent"
+        }.clickable(enabled = !busy, role = Role.Button) { if (active) set(false) else confirm = true },
+        contentAlignment = Alignment.Center,
+    ) {
+        val red = Color(0xFFE5484D)
+        Box(Modifier.size(48.dp, 36.dp).background(if (active) red else red.copy(alpha = .16f), Web.control)
+            .border(1.dp, if (active) Color.Transparent else red.copy(alpha = .6f), Web.control),
+            contentAlignment = Alignment.Center) {
+            Text(if (active) "Resume" else "STOP", color = if (active) Color.White else Color(0xFFFFB4B6),
+                style = webText(11, FontWeight.Bold))
+        }
+    }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("Emergency stop") },
+        text = { Text("Stop every agent now? Loops pause, reviews end, and no agent session can start.") },
+        dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } },
+        confirmButton = { Button({ confirm = false; set(true) }) { Text("STOP") } },
+    )
+}
+
+@Composable
+internal fun HomeScreen(name: String, workspaces: List<Workspace>?, error: String?, nav: Nav) {
+    Page("Welcome back" + if (name.isBlank()) "" else ", $name") {
+        Text("Open a workspace, or make a new one for another project.", style = MaterialTheme.typography.bodyLarge, color = Web.muted)
+        error?.let { ErrorBanner(it) }
+        if (workspaces == null && error == null) Text("Loading…", color = Web.muted)
+        if (workspaces != null) {
+            Button({ nav.push(Screen.NewWorkspace) }, shape = Web.control) { Text("+ Create a new workspace") }
+            if (workspaces.isNotEmpty()) {
+                Text("or open an existing workspace", style = MaterialTheme.typography.titleLarge)
+                Surface(shape = Web.panel, border = androidx.compose.foundation.BorderStroke(1.dp, Web.border)) {
+                    Column {
+                        workspaces.forEachIndexed { index, ws ->
+                            if (index > 0) HorizontalDivider(color = Web.border)
+                            Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.Space(ws)) }.padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(40.dp).background(Web.accent, Web.panel), contentAlignment = Alignment.Center) {
+                                    Text(ws.name.take(1).uppercase(), color = Web.accentInk, style = MaterialTheme.typography.titleMedium)
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(ws.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${ws.agents.size} " + if (ws.agents.size == 1) "agent" else "agents", color = Web.muted,
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

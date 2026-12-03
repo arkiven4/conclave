@@ -58,7 +58,7 @@ class EventStream(http: OkHttpClient, private val request: Request, private val 
 
             override fun onResponse(call: Call, response: Response) {
                 response.use { res ->
-                    if (res.code == 401) return main.post { listener.onUnauthorized() }.let { }
+                    if (res.code == 401) return main.post { if (!closed) listener.onUnauthorized() }.let { }
                     if (!res.isSuccessful) return retry()
                     main.post { if (!closed) listener.onState(true) }
                     val parser = SseParser { n, d -> main.post { if (!closed) listener.onEvent(n, d) } }

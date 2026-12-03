@@ -8,7 +8,7 @@
     <application
         android:allowBackup="false"
         android:label="Conclave"
-        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"

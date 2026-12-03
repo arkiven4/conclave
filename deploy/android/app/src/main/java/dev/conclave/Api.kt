@@ -5,6 +5,7 @@ import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -47,23 +48,40 @@ class Api(private val prefs: SharedPreferences) {
         prefs.getString("cid", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("cid", it).apply() }
     }
 
-    suspend fun login(url: String, user: String, password: String) = withContext(Dispatchers.IO) {
-        val base = url.trim().trimEnd('/')
-        require(base.startsWith("http://") || base.startsWith("https://")) { "URL must start with http:// or https://" }
+    fun serverUrl(input: String): String {
+        val url = input.trim().toHttpUrlOrNull()
+        require(url != null && url.username.isEmpty() && url.password.isEmpty() &&
+            url.query == null && url.fragment == null) { "Enter an HTTP or HTTPS server URL." }
+        return url.toString().trimEnd('/')
+    }
+
+    suspend fun serverState(base: String) = withContext(Dispatchers.IO) {
+        JSONObject(dataOf(request(Request.Builder().url("$base/api/conclave/state").build())))
+    }
+
+    suspend fun createAdmin(base: String, code: String, user: String, password: String): String =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("code", code).put("username", user).put("password", password)
+            val req = Request.Builder().url("$base/api/conclave/setup-admin")
+                .post(body.toString().toRequestBody(JSON)).build()
+            JSONObject(dataOf(request(req))).getString("username")
+        }
+
+    suspend fun login(base: String, user: String, password: String) = withContext(Dispatchers.IO) {
         val body = JSONObject().put("label", "android-${Build.MODEL}").toString().toRequestBody(JSON)
         val req = Request.Builder().url("$base/api/auth/device-tokens")
-            .header("Authorization", Credentials.basic(user, password))
+            .header("Authorization", Credentials.basic(user, password, Charsets.UTF_8))
             .post(body).build()
-        http.newCall(req).execute().use { res ->
-            if (res.code == 401) error("Wrong username or password")
-            if (!res.isSuccessful) error("Login failed: HTTP ${res.code}")
-            val data = JSONObject(res.body.string()).getJSONObject("data")
+        try {
+            val data = JSONObject(request(req)).getJSONObject("data")
             prefs.edit()
                 .putString("url", base)
                 .putString("token", data.getString("token"))
                 .putString("tokenId", data.getString("id"))
                 .putLong("expiresAt", data.getLong("expiresAt"))
                 .apply()
+        } catch (_: Unauthorized) {
+            error("Wrong username or password.")
         }
     }
 
@@ -109,6 +127,15 @@ class Api(private val prefs: SharedPreferences) {
         dataOf(call(Request.Builder().url("$baseUrl/$path").post(body.toString().toRequestBody(JSON))))
     }
 
+    suspend fun put(path: String, body: JSONObject): String = withContext(Dispatchers.IO) {
+        dataOf(call(Request.Builder().url("$baseUrl/$path").put(body.toString().toRequestBody(JSON))))
+    }
+
+    fun deviceInt(key: String) = prefs.getInt(key, 0)
+    fun saveDeviceInt(key: String, value: Int) { prefs.edit().putInt(key, value).apply() }
+    fun dismissedAnnouncement() = prefs.getString("announcement:$baseUrl", "")
+    fun dismissAnnouncement(at: String) { prefs.edit().putString("announcement:$baseUrl", at).apply() }
+
     /**
      * Live events. `sessions=` names a session that does not exist, so the server sends no terminal
      * output at all (the high-volume part); chat, meeting and task events still arrive.
@@ -123,12 +150,19 @@ class Api(private val prefs: SharedPreferences) {
 
     private fun authed(b: Request.Builder) = b.header("Authorization", "Bearer ${token.orEmpty()}")
 
-    private fun call(b: Request.Builder): String =
-        http.newCall(authed(b).build()).execute().use { res ->
-            if (res.code == 401) {
-                forget()
-                throw Unauthorized()
-            }
+    private fun call(b: Request.Builder): String {
+        val req = authed(b).build()
+        try {
+            return request(req)
+        } catch (err: Unauthorized) {
+            if (req.header("Authorization") == "Bearer ${token.orEmpty()}") forget()
+            throw err
+        }
+    }
+
+    private fun request(req: Request): String =
+        http.newCall(req).execute().use { res ->
+            if (res.code == 401) throw Unauthorized()
             val text = res.body.string()
             if (!res.isSuccessful) {
                 // The server's own sentence ("Free mode: …", "Not found") beats a bare status code.

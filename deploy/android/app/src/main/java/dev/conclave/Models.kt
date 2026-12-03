@@ -7,7 +7,7 @@ import org.json.JSONObject
 
 data class Agent(val id: String, val name: String, val role: String, val cli: String)
 
-data class Workspace(val id: String, val name: String, val lead: String?, val agents: List<String>, val freeMode: Boolean)
+data class Workspace(val id: String, val name: String, val lead: String?, val agents: List<String>, val freeMode: Boolean, val host: String = "local")
 
 /** A channel or a DM (`dm-<agentId>`). */
 data class Channel(val id: String, val label: String, val topic: String, val agentId: String?)
@@ -65,13 +65,13 @@ object Parse {
     }
 
     fun workspace(o: JSONObject) =
-        Workspace(o.getString("id"), o.optString("name"), o.str("lead"), o.optJSONArray("agents").strings(), o.optBoolean("freeMode"))
+        Workspace(o.getString("id"), o.optString("name"), o.str("lead"), o.optJSONArray("agents").strings(), o.optBoolean("freeMode"), o.optString("host", "local"))
 
     fun workspaces(json: String) = JSONArray(json).objects(::workspace)
 
     fun channels(json: String): List<Channel> {
         val o = JSONObject(json)
-        return o.optJSONArray("channels").objects { Channel(it.getString("id"), "# " + it.getString("id"), it.optString("topic"), null) } +
+        return o.optJSONArray("channels").objects { Channel(it.getString("id"), "#" + it.getString("id"), it.optString("topic"), null) } +
             o.optJSONArray("dms").objects { Channel(it.getString("id"), it.optString("name"), "", it.optString("agentId")) }
     }
 
