@@ -29,10 +29,7 @@ describe('payload-crypto middleware', () => {
 
     const authEnv = encryptPayloadEnvelope('Bearer cmdt_secret_token_123', keyInfo);
     const authHeader = Buffer.from(JSON.stringify(authEnv), 'utf8').toString('base64url');
-    const bodyEnv = encryptPayloadEnvelope(
-      JSON.stringify({ username: 'admin', apiKey: 'sk-super-secret' }),
-      keyInfo
-    );
+    const bodyEnv = encryptPayloadEnvelope(JSON.stringify({ username: 'admin', apiKey: 'sk-super-secret' }), keyInfo);
 
     const res = await app.inject({
       method: 'POST',

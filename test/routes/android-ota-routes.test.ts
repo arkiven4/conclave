@@ -13,7 +13,11 @@ import { AndroidUpdate } from '../../src/web/sse-events.js';
 import { installRouteErrorHandler } from '../../src/web/route-error-handler.js';
 import { httpStatusForErrorCode, type ApiErrorCode } from '../../src/types.js';
 
-function buildMultipart(fields: Record<string, string>, fileName: string, fileContent: Buffer): {
+function buildMultipart(
+  fields: Record<string, string>,
+  fileName: string,
+  fileContent: Buffer
+): {
   body: Buffer;
   contentType: string;
 } {
@@ -21,10 +25,7 @@ function buildMultipart(fields: Record<string, string>, fileName: string, fileCo
   const chunks: Buffer[] = [];
   for (const [key, value] of Object.entries(fields)) {
     chunks.push(
-      Buffer.from(
-        `--${boundary}\r\nContent-Disposition: form-data; name="${key}"\r\n\r\n${value}\r\n`,
-        'utf8'
-      )
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${key}"\r\n\r\n${value}\r\n`, 'utf8')
     );
   }
   chunks.push(
