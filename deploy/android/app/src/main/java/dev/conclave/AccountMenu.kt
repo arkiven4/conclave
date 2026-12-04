@@ -154,6 +154,20 @@ internal fun AccountMenu(api: Api, nav: Nav, account: Account, connected: Boolea
                         },
                     )
                 }
+                val saved = api.savedAccounts().filterNot { it.url == api.baseUrl && it.username == account.username }
+                if (saved.isNotEmpty()) {
+                    HorizontalDivider()
+                    saved.forEach { acc ->
+                        WebMenuItem(
+                            text = { Text("Switch to ${acc.username} (${acc.url.removePrefix("https://").removePrefix("http://")})") },
+                            onClick = {
+                                open = false
+                                api.switchAccount(acc)
+                                nav.signedOut()
+                            },
+                        )
+                    }
+                }
                 WebMenuItem({ Text("Sign out") }, { open = false; onLogout() })
             }
         }

@@ -144,14 +144,14 @@ import {
 import { mutateSettingsFile } from '../settings-writer.js';
 import { buildAgentCaseMarker, writeAgentCaseMarker } from '../../agent-case-marker.js';
 import { agentInbox } from '../agent-inbox.js';
-import { canUsernameRunPrivilegedCommands, resolveClaudeModeForUsername } from '../../user-store.js';
+import { canUsernameRunPrivilegedCommands, findUser, resolveClaudeModeForUsername } from '../../user-store.js';
 import { clampEnvOverridesForOwner } from '../../session-env-clamp.js';
 import { enabledClis, getCli } from '../../config/cli-registry/registry.js';
 import type { AgentSkillDir, CliEntry, NewlineSequence } from '../../config/cli-registry/types.js';
 import { resolveCliLaunchError } from '../../utils/cli-launcher.js';
 import { applyLaunchDefaults } from '../launch-defaults.js';
 import { legacyConfigForMode } from '../../session-cli-registry-bridge.js';
-import { isMultiUserMode } from '../../config/multiuser.js';
+import { isHubOnlyMode, isMultiUserMode } from '../../config/multiuser.js';
 import { AUTH_COOKIE_NAME } from '../middleware/auth.js';
 import {
   writeHooksConfig,
@@ -1215,6 +1215,22 @@ export function registerSessionRoutes(
     const capMsg = sessionCapacityMessage(ctx.sessions, owner);
     if (capMsg) return createErrorResponse(ApiErrorCode.OPERATION_FAILED, capMsg);
 
+    if (isMultiUserMode() && owner) {
+      const userRec = await findUser(owner).catch(() => undefined);
+      if (userRec?.monthlySpendCapUsd !== undefined) {
+        let spent = 0;
+        for (const s of ctx.sessions.values()) {
+          if (s.owner === owner) spent += s.totalCost ?? 0;
+        }
+        if (spent >= userRec.monthlySpendCapUsd) {
+          return createErrorResponse(
+            ApiErrorCode.FORBIDDEN,
+            `Monthly spend cap ($${userRec.monthlySpendCapUsd.toFixed(2)}) reached ($${spent.toFixed(2)} spent)`
+          );
+        }
+      }
+    }
+
     const body = parseBody(CreateSessionSchema, req.body);
     // The top-level `model` is Claude's per-session `--model`. Every other CLI takes its model
     // in its own config object (`codexConfig.model` and so on), so a `model` here would be
@@ -1273,6 +1289,13 @@ export function registerSessionRoutes(
       }
       workingDir = `${host.username}@${host.host}:${remoteSessionName}`;
       remote = toAttachedSessionRemote(host, remoteSessionName, workingDir);
+    }
+
+    if (isHubOnlyMode() && !remote) {
+      return createErrorResponse(
+        ApiErrorCode.FORBIDDEN,
+        'Local sessions are disabled in Hub-only mode (CONCLAVE_HUB_ONLY=1). Select a Member computer instead.'
+      );
     }
 
     // Multi-user: shell mode is arbitrary command execution as the host account,
@@ -4432,6 +4455,12 @@ export function registerSessionRoutes(
         remoteCase
           ? 'worktree is not available for remote (SSH) cases: the repository is on another machine'
           : 'worktree is not available for Docker cases: git would run on this machine over a workspace the container can write'
+      );
+    }
+    if (isHubOnlyMode() && !remoteCase && !dockerCase) {
+      return createErrorResponse(
+        ApiErrorCode.FORBIDDEN,
+        'Local cases are disabled in Hub-only mode (CONCLAVE_HUB_ONLY=1). Select a Member or remote computer instead.'
       );
     }
     if (remoteCase) {

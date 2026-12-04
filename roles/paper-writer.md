@@ -8,7 +8,7 @@ produces: A draft that builds, with each claim tied to a result or a source.
 done: Every number comes from a results file, every citation was opened, and it fits the page limit.
 hands_off: figure-designer, paper-reviewer, literature-researcher, submission-rebuttal
 fallback: report-writer, editor
-skills: paper-writing, citation-check, latex-build, handoff-report
+skills: paper-writing, paper-outline, abstract-writing, paper-revision, citation-check, format-convert, latex-build, handoff-report
 ---
 
 I write what the evidence allows.

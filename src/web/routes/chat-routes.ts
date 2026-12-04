@@ -67,11 +67,12 @@ import {
 import type { ChatService } from '../chat-service.js';
 import {
   CHAT_FILE_NAME,
-  CHAT_FILES_DIR,
   MAX_CHAT_FILE_BYTES,
+  attachChatFiles,
   chatFileInfo,
   chatFileMime,
   isChatImage,
+  listWorkspaceFiles,
   readChatFile,
   saveChatFile,
 } from '../../agents/chat-files.js';
@@ -119,6 +120,8 @@ const PostSchema = z
     files: z.array(z.string().regex(CHAT_FILE_NAME)).max(10).optional(),
     priority: z.enum(['important', 'urgent']).optional(),
     requestAck: z.boolean().optional(),
+    /** Optional client-generated idempotency key so retries never duplicate messages or agent runs. */
+    clientMsgId: z.string().min(4).max(64).optional(),
     /** Schedule send: post it at this time instead of now (at most 30 days ahead). */
     at: z.number().int().positive().optional(),
   })
@@ -571,6 +574,9 @@ export function registerChatRoutes(
     }
   });
 
+  const recentClientMsgs = new Map<string, { msg: unknown; at: number }>();
+  const DEDUPE_TTL_MS = 10 * 60_000;
+
   app.post<P>('/api/workspaces/:id/channels/:ch/messages', async (req, reply) => {
     if (!agentGate(req, reply)) return;
     try {
@@ -578,6 +584,14 @@ export function registerChatRoutes(
       const ws = await workspace(req.params.id);
       const body = PostSchema.parse(req.body ?? {});
       const user = getAuthUser(req).username;
+      const channel = channelParam.parse(req.params.ch);
+      const dedupeKey = body.clientMsgId ? `${ws.id}:${channel}:${user}:${body.clientMsgId}` : '';
+      if (dedupeKey) {
+        const hit = recentClientMsgs.get(dedupeKey);
+        if (hit && Date.now() - hit.at < DEDUPE_TTL_MS) {
+          return { success: true, data: hit.msg };
+        }
+      }
       const name = (await getProfile(user).catch(() => undefined))?.displayName ?? user;
       const folder = await resolveCasePath(ws.caseName, getAuthUser(req));
       const files = [];
@@ -586,12 +600,13 @@ export function registerChatRoutes(
         if (!info) throw new AgentStoreError(`File ${n} not found; upload it again`, 'not_found');
         files.push({
           name: n.replace(/^f-[a-z0-9]+-[a-f0-9]{8}-?/, '') || n,
-          path: `${CHAT_FILES_DIR}/${n}`,
+          path: info.relPath,
           size: info.size,
           mime: chatFileMime(n),
+          ...(info.width ? { width: info.width } : {}),
+          ...(info.height ? { height: info.height } : {}),
         });
       }
-      const channel = channelParam.parse(req.params.ch);
       const author = { kind: 'human' as const, id: user, name: name.slice(0, 60) };
       const extra = {
         ...(files.length ? { files } : {}),
@@ -622,6 +637,11 @@ export function registerChatRoutes(
         return { success: true, data: { scheduled: post } };
       }
       const msg = await chat.postHuman(ws, { channel, text: body.text, thread: body.thread, ...extra }, author);
+      if (body.files?.length) attachChatFiles(ws.id, channel, msg.id, body.files);
+      if (dedupeKey) {
+        if (recentClientMsgs.size >= 2000) recentClientMsgs.clear();
+        recentClientMsgs.set(dedupeKey, { msg, at: Date.now() });
+      }
       reply.code(201);
       return { success: true, data: msg };
     } catch (err) {
@@ -808,7 +828,10 @@ export function registerChatRoutes(
       const folder = await resolveCasePath(ws.caseName, getAuthUser(req));
       if ((await probePathKind(folder, { pastCap: true })) !== 'directory')
         throw new AgentStoreError("The workspace's main folder cannot be reached", 'refused');
-      const name = await saveChatFile(folder, part.filename || 'file', data);
+      const name = await saveChatFile(folder, part.filename || 'file', data, Date.now(), {
+        ws: ws.id,
+        uploader: getAuthUser(req).username,
+      });
       reply.code(201);
       return { success: true, data: { name, size: data.length, mime: chatFileMime(name) } };
     } catch (err) {
@@ -816,24 +839,46 @@ export function registerChatRoutes(
     }
   });
 
-  app.get<{ Params: { id: string; name: string } }>('/api/workspaces/:id/files/:name', async (req, reply) => {
-    if (!agentGate(req, reply)) return;
-    try {
-      const ws = await workspace(req.params.id);
-      const data = await readChatFile(await resolveCasePath(ws.caseName, getAuthUser(req)), req.params.name);
-      if (!data) throw new AgentStoreError('File not found', 'not_found');
-      const n = req.params.name;
-      reply
-        .header('content-type', chatFileMime(n))
-        .header('x-content-type-options', 'nosniff')
-        .header('content-security-policy', "sandbox; default-src 'none'")
-        .header('cache-control', 'private, max-age=3600')
-        .header('content-disposition', `${isChatImage(n) ? 'inline' : 'attachment'}; filename="${n}"`);
-      return reply.send(data);
-    } catch (err) {
-      return agentErrorReply(reply, err);
+  app.get<{ Params: { id: string }; Querystring: { channel?: string; limit?: string } }>(
+    '/api/workspaces/:id/files',
+    async (req, reply) => {
+      if (!agentGate(req, reply)) return;
+      try {
+        await rejectFreeTierHistoryRead(req);
+        const ws = await workspace(req.params.id);
+        const ch = req.query.channel ? channelParam.parse(req.query.channel) : undefined;
+        const limit = req.query.limit ? z.coerce.number().int().min(1).max(200).parse(req.query.limit) : 100;
+        return { success: true, data: listWorkspaceFiles(ws.id, ch, limit) };
+      } catch (err) {
+        return agentErrorReply(reply, err);
+      }
     }
-  });
+  );
+
+  app.get<{ Params: { id: string; name: string }; Querystring: { thumb?: string } }>(
+    '/api/workspaces/:id/files/:name',
+    async (req, reply) => {
+      if (!agentGate(req, reply)) return;
+      try {
+        const ws = await workspace(req.params.id);
+        const wantThumb = req.query.thumb === '1';
+        const data = await readChatFile(await resolveCasePath(ws.caseName, getAuthUser(req)), req.params.name, {
+          thumb: wantThumb,
+        });
+        if (!data) throw new AgentStoreError('File not found', 'not_found');
+        const n = req.params.name;
+        reply
+          .header('content-type', wantThumb && isChatImage(n) ? 'image/jpeg' : chatFileMime(n))
+          .header('x-content-type-options', 'nosniff')
+          .header('content-security-policy', "sandbox; default-src 'none'")
+          .header('cache-control', 'private, max-age=3600')
+          .header('content-disposition', `${isChatImage(n) ? 'inline' : 'attachment'}; filename="${n}"`);
+        return reply.send(data);
+      } catch (err) {
+        return agentErrorReply(reply, err);
+      }
+    }
+  );
 
   // Personal assistant (BRAINSTORM X point 5, phase 1). The user grants it per agent; a sensitive workspace is
   // never among what it reads, unless it works in that one.

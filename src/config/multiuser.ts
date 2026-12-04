@@ -14,6 +14,7 @@
 
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { getLicenseStatus, isLicenseEnforced } from './license.js';
 import { MAX_CONCURRENT_SESSIONS } from './map-limits.js';
 
 /**
@@ -23,6 +24,16 @@ import { MAX_CONCURRENT_SESSIONS } from './map-limits.js';
  */
 export function isMultiUserMode(): boolean {
   const v = process.env.CONCLAVE_MULTIUSER;
+  return v === '1' || v === 'true';
+}
+
+/**
+ * Whether this instance runs as a Hub-only coordinator (`CONCLAVE_HUB_ONLY=1` or `true`).
+ * Blocks `host: 'local'` workspaces and non-remote `/api/sessions` creation so agents
+ * only run on Member machines.
+ */
+export function isHubOnlyMode(): boolean {
+  const v = process.env.CONCLAVE_HUB_ONLY;
   return v === '1' || v === 'true';
 }
 
@@ -45,10 +56,23 @@ export function userCasesDir(username: string): string {
   return join(getUserSpacesDir(), username, 'cases');
 }
 
-/** Maximum number of user accounts (default 25, env `CONCLAVE_MAX_USERS`). */
+/**
+ * Maximum number of user accounts.
+ * - Active Pro/Team/Cloud license sets the user cap (unless `CONCLAVE_MAX_USERS` is lower).
+ * - With `CONCLAVE_LICENSE_ENFORCE=1` and no active license, capped at 1 (Free tier).
+ * - Otherwise defaults to 25 (or `CONCLAVE_MAX_USERS`).
+ */
 export function maxUsers(): number {
-  const n = Number(process.env.CONCLAVE_MAX_USERS);
-  return Number.isInteger(n) && n > 0 ? n : 25;
+  const lic = getLicenseStatus();
+  const envN = Number(process.env.CONCLAVE_MAX_USERS);
+  const hasEnv = Number.isInteger(envN) && envN > 0;
+  if (isLicenseEnforced()) {
+    const licCap = lic.active ? lic.maxUsers : 1;
+    return hasEnv ? Math.min(envN, licCap) : licCap;
+  }
+  if (hasEnv) return envN;
+  if (lic.active) return lic.maxUsers;
+  return 25;
 }
 
 /**

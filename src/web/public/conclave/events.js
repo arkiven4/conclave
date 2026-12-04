@@ -1,4 +1,4 @@
-/** @fileoverview Conclave live events: one EventSource for the page, named-event subscriptions. */
+/** @fileoverview Conclave live events: one EventSource with Last-Event-ID replay, exponential backoff, and online wakeup. */
 
 const listeners = new Map(); // name -> Set<fn>
 const handlers = new Map(); // name -> the one EventSource listener for it
@@ -17,11 +17,15 @@ export function onEventConnection(fn) {
 
 let es = null;
 let retry = null;
+let lastEventId = '';
+let backoffMs = 1000;
+let closed = false;
 let onState = () => {};
 
 function handler(name) {
   if (!handlers.has(name))
     handlers.set(name, (e) => {
+      if (e.lastEventId) lastEventId = e.lastEventId;
       let data;
       try {
         data = JSON.parse(e.data);
@@ -33,13 +37,21 @@ function handler(name) {
   return handlers.get(name);
 }
 
-/** Opens the stream (reconnecting every 3 s) and reports 'live' / 'offline'. Returns a closer. */
+/** Opens the stream with exponential backoff + jitter (1s–30s) and reports 'live' / 'offline'. Returns a closer. */
 export function connectEvents(stateFn) {
   onState = stateFn;
+  closed = false;
+  backoffMs = 1000;
+
   const open = () => {
-    es = new EventSource('api/events?clientId=' + eventClientId);
+    if (closed) return;
+    clearTimeout(retry);
+    retry = null;
+    const qs = `clientId=${eventClientId}${lastEventId ? `&lastEventId=${encodeURIComponent(lastEventId)}` : ''}`;
+    es = new EventSource(`api/events?${qs}`);
     for (const name of listeners.keys()) es.addEventListener(name, handler(name));
     es.onopen = () => {
+      backoffMs = 1000;
       onState('live');
       for (const fn of connectionListeners) fn(true);
     };
@@ -47,12 +59,30 @@ export function connectEvents(stateFn) {
       onState('offline');
       for (const fn of connectionListeners) fn(false);
       es.close();
-      retry = setTimeout(open, 3000);
+      es = null;
+      if (closed) return;
+      const jitter = Math.round(Math.random() * 500);
+      retry = setTimeout(open, backoffMs + jitter);
+      backoffMs = Math.min(backoffMs * 2, 30_000);
     };
   };
+
+  const wake = () => {
+    if (closed || es?.readyState === EventSource.OPEN) return;
+    if (document.visibilityState === 'hidden') return;
+    backoffMs = 1000;
+    open();
+  };
+
+  window.addEventListener('online', wake);
+  document.addEventListener('visibilitychange', wake);
   open();
   return () => {
+    closed = true;
     clearTimeout(retry);
+    retry = null;
+    window.removeEventListener('online', wake);
+    document.removeEventListener('visibilitychange', wake);
     es && es.close();
     es = null;
   };

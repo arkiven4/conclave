@@ -13,6 +13,7 @@ import { BASE, currentPath, link, navigate, onNavigate } from './router.js';
 import { Home } from './workspaces.js';
 import { ChatPage, GlobalHeader, TeamBar } from './chat.js';
 import { MeetingPage } from './meeting.js';
+import { AssistantPage } from './assistant.js';
 import { SupportPage } from './support.js';
 import { connectEvents } from './events.js';
 import { startNotifications } from './notify.js';
@@ -65,25 +66,29 @@ function SetupAdmin({ onDone }) {
     }
     const login = await api('api/me', { headers: { Authorization: basic(r.json.data.username, form.password) } });
     setBusy(false);
-    if (!login.ok) return navigate('/login', true);
+    if (!login.ok) return navigate('/login?created=1', true);
     onDone(login.json.data);
   }
 
   return html`<div class="center">
-    <form class="card" onSubmit=${submit} aria-labelledby="sa-h">
-      <${Brand} />
-      <h1 id="sa-h" class="lead" style="color:var(--text);font-size:20px;font-weight:600">Create the admin account</h1>
-      <p class="lead">First run. The setup code is printed in the terminal where the Conclave server started.</p>
+    <form class="card auth-card" onSubmit=${submit} aria-labelledby="sa-h">
+      <div class="auth-head">
+        <${Brand} />
+        <h1 id="sa-h" class="auth-title">Create the admin account</h1>
+        <p class="lead">First run. The setup code is printed in the terminal where the Conclave server started.</p>
+      </div>
       ${err && html`<p class="error" role="alert">${err}</p>`}
-      <label class="field"
-        >Setup code
+      <div class="field">
+        <label for="sa-code">Setup code</label>
         <input
+          id="sa-code"
           value=${form.code}
           onInput=${set('code')}
           autocomplete="one-time-code"
           autocapitalize="characters"
           required
-      /></label>
+        />
+      </div>
       <div class="field">
         <label for="sa-user">Username</label>
         <input
@@ -111,11 +116,18 @@ function SetupAdmin({ onDone }) {
         />
         <span id="sa-pass-hint" class="hint">At least 10 characters.</span>
       </div>
-      <label class="field"
-        >Password again
-        <input type="password" value=${form.confirm} onInput=${set('confirm')} autocomplete="new-password" required
-      /></label>
-      <button class="btn primary" disabled=${busy}>${busy ? 'Creating…' : 'Create admin'}</button>
+      <div class="field">
+        <label for="sa-confirm">Password again</label>
+        <input
+          id="sa-confirm"
+          type="password"
+          value=${form.confirm}
+          onInput=${set('confirm')}
+          autocomplete="new-password"
+          required
+        />
+      </div>
+      <button class="btn primary auth-submit" disabled=${busy}>${busy ? 'Creating…' : 'Create admin'}</button>
     </form>
   </div>`;
 }
@@ -125,6 +137,14 @@ function Login({ onDone }) {
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sso, setSso] = useState(null);
+  const created = new URLSearchParams(location.search).get('created') === '1';
+
+  useEffect(() => {
+    api('api/auth/sso/status').then((r) => {
+      if (r.ok && r.json?.data) setSso(r.json.data);
+    });
+  }, []);
 
   async function submit(e) {
     e.preventDefault();
@@ -137,9 +157,13 @@ function Login({ onDone }) {
   }
 
   return html`<div class="center">
-    <form class="card" onSubmit=${submit} aria-labelledby="li-h">
-      <${Brand} />
-      <h1 id="li-h" class="lead" style="color:var(--text);font-size:20px;font-weight:600">Sign in</h1>
+    <form class="card auth-card" onSubmit=${submit} aria-labelledby="li-h">
+      <div class="auth-head">
+        <${Brand} />
+        <h1 id="li-h" class="auth-title">Sign in</h1>
+        <p class="lead">Your distributed multi-agent workspace.</p>
+      </div>
+      ${created && html`<p class="ok" role="status">Admin account created. Sign in with your new credentials.</p>`}
       ${err && html`<p class="error" role="alert">${err}</p>`}
       <label class="field"
         >Username
@@ -159,7 +183,10 @@ function Login({ onDone }) {
           autocomplete="current-password"
           required
       /></label>
-      <button class="btn primary" disabled=${busy}>${busy ? 'Signing in…' : 'Sign in'}</button>
+      <button class="btn primary auth-submit" disabled=${busy}>${busy ? 'Signing in…' : 'Sign in'}</button>
+      ${sso?.enabled &&
+      html`<a class="btn auth-submit" href="api/auth/sso/login">Sign in with ${sso.providerName || 'SSO'}</a>`}
+      <p class="auth-foot">Self-hosted · Private instance</p>
     </form>
   </div>`;
 }
@@ -215,13 +242,14 @@ function App() {
   const signedIn = async (me) => {
     const st = await api('api/conclave/state');
     const prof = await api('api/conclave/profile');
-    setBoot({
+    const nextBoot = {
       needsAdmin: false,
       setupDone: !!st.json?.data?.setupDone,
       me,
       profile: prof.ok ? prof.json.data.profile : null,
-    });
-    navigate('/home', true);
+    };
+    setBoot(nextBoot);
+    navigate(routeFor('/home', nextBoot) || '/home', true);
   };
   if (path === '/setup/admin') return html`<${SetupAdmin} onDone=${signedIn} />`;
   if (path === '/login') return html`<${Login} onDone=${signedIn} />`;
@@ -279,6 +307,7 @@ function App() {
         }}
       />
     </main>`;
+  else if (path === '/assistant') page = html`<${AssistantPage} />`;
   else if (path === '/support') page = html`<${SupportPage} />`;
   else if (path === '/activity') page = html`<${ActivityPage} />`;
   else if (path === '/tasks') page = html`<${TaskBoardPage} />`;

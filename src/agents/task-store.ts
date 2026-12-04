@@ -8,7 +8,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AGENT_ID_PATTERN, AgentStoreError, serialized } from './agent-store.js';
-import { getDoc, listDocs, putDoc } from './conclave-db.js';
+import { db } from './conclave-db.js';
 
 export const TASK_STATES = ['queued', 'running', 'review', 'done', 'failed', 'cancelled'] as const;
 export type TaskState = (typeof TASK_STATES)[number];
@@ -51,6 +51,8 @@ export interface Task {
   /** Sources (endpoint id, else CLI id) tried and benched for this task (auto-router). */
   triedClis?: string[];
   result?: TaskResult;
+  /** Deterministic verify-gate failure output fed to the next worker attempt. */
+  verifyFeedback?: string;
   attempts: number;
   dedupeKey: string;
   createdAt: number;
@@ -77,7 +79,7 @@ export type TaskEvent =
   | { type: 'fail'; reason: string; now: number }
   | { type: 'cancel'; reason: string; now: number }
   | { type: 'hold'; reason: string; now: number }
-  | { type: 'requeue'; reason: string; benchCli?: string; now: number }
+  | { type: 'requeue'; reason: string; benchCli?: string; verifyFeedback?: string; now: number }
   | { type: 'retry'; now: number };
 
 const ALLOWED: Record<TaskEvent['type'], readonly TaskState[]> = {
@@ -114,7 +116,14 @@ export function reduceTask(t: Task, e: TaskEvent): Task {
       };
     case 'result': {
       if (e.result.status === 'failed') {
-        return { ...base, state: 'failed', reason: 'worker reported failure', result: e.result, endedAt: e.now };
+        return {
+          ...base,
+          state: 'failed',
+          reason: 'worker reported failure',
+          result: e.result,
+          verifyFeedback: undefined,
+          endedAt: e.now,
+        };
       }
       if (e.needsReview) {
         return {
@@ -122,9 +131,10 @@ export function reduceTask(t: Task, e: TaskEvent): Task {
           state: 'review',
           reason: 'waiting for lead to check result',
           result: e.result,
+          verifyFeedback: undefined,
         };
       }
-      return { ...base, state: 'done', reason: undefined, result: e.result, endedAt: e.now };
+      return { ...base, state: 'done', reason: undefined, result: e.result, verifyFeedback: undefined, endedAt: e.now };
     }
     case 'accept':
       return { ...base, state: 'done', reason: e.note, endedAt: e.now };
@@ -142,10 +152,19 @@ export function reduceTask(t: Task, e: TaskEvent): Task {
         state: 'queued',
         reason: e.reason,
         workerSessionId: undefined,
+        verifyFeedback: e.verifyFeedback,
         triedClis: e.benchCli ? [...new Set([...(t.triedClis ?? []), e.benchCli])] : t.triedClis,
       };
     case 'retry':
-      return { ...base, state: 'queued', reason: undefined, result: undefined, endedAt: undefined, triedClis: [] };
+      return {
+        ...base,
+        state: 'queued',
+        reason: undefined,
+        result: undefined,
+        verifyFeedback: undefined,
+        endedAt: undefined,
+        triedClis: [],
+      };
   }
 }
 
@@ -154,20 +173,43 @@ const checkId = (id: string) => {
   if (!TASK_ID_RE.test(id)) throw new AgentStoreError('Invalid task id', 'invalid');
   return id;
 };
-const saveTask = (t: Task) => putDoc('task', t.id, t, t.createdAt);
+const saveTask = (t: Task) => {
+  db()
+    .prepare(
+      `INSERT OR REPLACE INTO tasks
+        (id, case_name, state, from_agent, to_agent, dedupe_key, worker_session_id, created_at, updated_at, doc)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      t.id,
+      t.caseName ?? '',
+      t.state,
+      t.from,
+      t.to,
+      t.dedupeKey,
+      t.workerSessionId ?? null,
+      t.createdAt,
+      t.updatedAt,
+      JSON.stringify(t)
+    );
+};
 
 export function dedupeKey(from: string, to: string, brief: string): string {
   return createHash('sha256').update(`${from}\0${to}\0${brief.trim()}`).digest('hex').slice(0, 32);
 }
 
 export async function getTask(id: string): Promise<Task | undefined> {
-  return getDoc<Task>('task', checkId(id));
+  const row = db().prepare('SELECT doc FROM tasks WHERE id = ?').get(checkId(id));
+  return row ? (JSON.parse(row.doc as string) as Task) : undefined;
 }
 
 const MAX_LIST = 2000;
 /** The newest MAX_LIST tasks, newest first. */
 export async function listTasks(): Promise<Task[]> {
-  return listDocs<Task>('task', MAX_LIST);
+  return db()
+    .prepare('SELECT doc FROM tasks ORDER BY created_at DESC, id LIMIT ?')
+    .all(MAX_LIST)
+    .map((r) => JSON.parse(r.doc as string) as Task);
 }
 
 export interface NewTask {
@@ -189,8 +231,10 @@ export async function createTask(input: NewTask, now = Date.now()): Promise<{ ta
   if (!AGENT_ID_PATTERN.test(input.to)) throw new AgentStoreError('Invalid agent id', 'invalid');
   return serialized(async () => {
     const key = dedupeKey(input.from, input.to, input.brief);
-    const open = (await listTasks()).find((t) => t.dedupeKey === key && !TERMINAL.has(t.state));
-    if (open) return { task: open, duplicate: true };
+    const openRow = db()
+      .prepare("SELECT doc FROM tasks WHERE dedupe_key = ? AND state NOT IN ('done', 'failed', 'cancelled') LIMIT 1")
+      .get(key);
+    if (openRow) return { task: JSON.parse(openRow.doc as string) as Task, duplicate: true };
     const task: Task = {
       ...input,
       id: `t-${randomUUID().slice(0, 18)}`,
@@ -236,18 +280,31 @@ async function recordTaskHistory(t: Task): Promise<void> {
 export async function taskCounts(
   agentId: string
 ): Promise<{ given: number; done: number; failed: number; cancelled: number; open: number }> {
-  const all = await listTasks();
-  const mine = all.filter((t) => t.to === agentId);
+  const d = db();
+  const givenRow = d.prepare('SELECT COUNT(*) AS n FROM tasks WHERE from_agent = ?').get(agentId);
+  const toRow = d
+    .prepare(
+      `SELECT
+        SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END) AS done,
+        SUM(CASE WHEN state = 'failed' THEN 1 ELSE 0 END) AS failed,
+        SUM(CASE WHEN state = 'cancelled' THEN 1 ELSE 0 END) AS cancelled,
+        SUM(CASE WHEN state NOT IN ('done', 'failed', 'cancelled') THEN 1 ELSE 0 END) AS open
+       FROM tasks WHERE to_agent = ?`
+    )
+    .get(agentId);
   return {
-    given: all.filter((t) => t.from === agentId).length,
-    done: mine.filter((t) => t.state === 'done').length,
-    failed: mine.filter((t) => t.state === 'failed').length,
-    cancelled: mine.filter((t) => t.state === 'cancelled').length,
-    open: mine.filter((t) => !TERMINAL.has(t.state)).length,
+    given: Number(givenRow?.n ?? 0),
+    done: Number(toRow?.done ?? 0),
+    failed: Number(toRow?.failed ?? 0),
+    cancelled: Number(toRow?.cancelled ?? 0),
+    open: Number(toRow?.open ?? 0),
   };
 }
 
 /** The running task a worker session is working on. */
 export async function taskForWorker(sessionId: string): Promise<Task | undefined> {
-  return (await listTasks()).find((t) => t.workerSessionId === sessionId && t.state === 'running');
+  const row = db()
+    .prepare("SELECT doc FROM tasks WHERE worker_session_id = ? AND state = 'running' LIMIT 1")
+    .get(sessionId);
+  return row ? (JSON.parse(row.doc as string) as Task) : undefined;
 }

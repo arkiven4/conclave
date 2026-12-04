@@ -16,11 +16,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 private val settingsTabs = listOf(
     "Your profile", "Coding agents", "Models", "Computers", "Meetings", "Safety", "Remote access",
-    "Backups", "Appearance", "Announcement", "Notifications", "Classic view", "Setup",
+    "Backups", "Appearance", "Announcement", "Notifications", "App updates", "Classic view", "Setup",
 )
 
 @Composable
@@ -55,6 +56,7 @@ internal fun SettingsScreen(api: Api, nav: Nav, account: Account, focused: Boole
                     "Appearance" -> AppearanceSettings(api, focused)
                     "Announcement" -> AnnouncementSettings(api, nav, account.admin)
                     "Notifications" -> NotificationSettings(api, nav, focused)
+                    "App updates" -> AppUpdatesSettings(api)
                     "Setup" -> if (!account.admin) Meta("Only an admin can open setup.")
                 }
             }
@@ -161,6 +163,17 @@ private fun SafetySettings(api: Api, nav: Nav, admin: Boolean) {
             }
         }
         if (state.busy) Meta(busyLabel)
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val prefs = remember { context.getSharedPreferences("conclave", android.content.Context.MODE_PRIVATE) }
+        var appLock by remember { mutableStateOf(isAppLockEnabled(prefs)) }
+        val deviceLockReady = remember { canUseDeviceLock(context) }
+        WorkBox(Modifier.fillMaxWidth()) {
+            CheckLabel("Require biometric or device PIN on launch", appLock, enabled = deviceLockReady) { enabled ->
+                appLock = enabled
+                setAppLockEnabled(prefs, enabled)
+            }
+            Meta(if (deviceLockReady) "Locks Conclave with your phone's fingerprint, face, or PIN." else "Set a screen lock in Android Settings to enable.")
+        }
         WorkGrid(listOf("skills", "delegation", "voice", "stop")) { control, modifier ->
             WorkBox(modifier) {
                 when (control) {
@@ -395,6 +408,57 @@ private fun AnnouncementSettings(api: Api, nav: Nav, admin: Boolean) {
                 Actions {
                     WorkButton(if (state.busy) "Saving…" else "Save", primary = true, enabled = !state.busy) { save(draft) }
                     if (current.str("text") != null) WorkButton("Remove", enabled = !state.busy) { save("") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppUpdatesSettings(api: Api) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val current = remember { OtaUpdater.currentVersion(context) }
+    val st = OtaUpdater.state
+
+    WorkBox {
+        Strong("Installed version")
+        Meta("${current.versionName} (build ${current.versionCode})")
+        when (st) {
+            is OtaState.Idle -> Meta("Tap Check for updates to see if a newer APK is hosted on this server.")
+            is OtaState.Checking -> Meta("Checking for updates…")
+            is OtaState.UpToDate -> Meta("You are on the latest version.")
+            is OtaState.Available -> {
+                Strong("Update available: ${st.release.versionName} (build ${st.release.versionCode})")
+                if (st.release.releaseNotes.isNotBlank()) Meta(st.release.releaseNotes)
+                val mb = "%.1f MB".format(st.release.sizeBytes / (1024.0 * 1024.0))
+                Meta("Size: $mb")
+            }
+            is OtaState.NeedsPermission -> {
+                Meta("Allow Conclave to install unknown apps in Android Settings, then tap Download & install again.")
+            }
+            is OtaState.Downloading -> {
+                val pct = if (st.total > 0) " (${(st.bytes * 100 / st.total).coerceIn(0, 100)}%)" else ""
+                Meta("Downloading ${st.release.versionName}$pct…")
+            }
+            is OtaState.Installing -> Meta("Opening system installer…")
+            is OtaState.Installed -> Meta("Update installed.")
+            is OtaState.Failed -> ErrorBanner(st.message)
+        }
+        Actions {
+            val busy = st is OtaState.Checking || st is OtaState.Downloading || st is OtaState.Installing
+            WorkButton(if (st is OtaState.Checking) "Checking…" else "Check for updates", enabled = !busy) {
+                scope.launch { OtaUpdater.check(api, context, silent = false) }
+            }
+            val actionable = when (st) {
+                is OtaState.Available -> st.release
+                is OtaState.NeedsPermission -> st.release
+                is OtaState.Failed -> st.release
+                else -> null
+            }
+            if (actionable != null) {
+                WorkButton("Download & install", primary = true, enabled = !busy) {
+                    scope.launch { OtaUpdater.downloadAndInstall(api, context, actionable) }
                 }
             }
         }

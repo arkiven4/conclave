@@ -150,6 +150,26 @@ export function appendMessage(ws: Workspace, input: AppendInput, now = Date.now(
     db()
       .prepare('INSERT INTO messages (id, ws, channel, thread, ts, text, doc) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(msg.id, ws.id, msg.channel, msg.thread ?? null, msg.ts, msg.text, JSON.stringify(msg));
+    if (msg.thread) {
+      const d = db();
+      const row = d
+        .prepare('SELECT reply_count, last_reply_at, participants FROM threads WHERE root_id = ?')
+        .get(msg.thread);
+      const authors: ChatAuthor[] = row ? (JSON.parse(row.participants as string) as ChatAuthor[]) : [];
+      if (authors.length < 5 && !authors.some((a) => a.kind === msg.author.kind && a.id === msg.author.id)) {
+        authors.push(msg.author);
+      }
+      const count = Number(row?.reply_count ?? 0) + 1;
+      const lastTs = Math.max(Number(row?.last_reply_at ?? 0), msg.ts);
+      d.prepare(
+        `INSERT INTO threads (root_id, ws, channel, reply_count, last_reply_at, participants)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(root_id) DO UPDATE SET
+           reply_count = excluded.reply_count,
+           last_reply_at = excluded.last_reply_at,
+           participants = excluded.participants`
+      ).run(msg.thread, ws.id, msg.channel, count, lastTs, JSON.stringify(authors));
+    }
     return msg;
   });
 }
@@ -173,14 +193,30 @@ export async function readChannel(
   ).reverse();
   const more = top.length > limit;
   const page = more ? top.slice(1) : top;
-  const replyOf = db().prepare('SELECT doc FROM messages WHERE ws = ? AND channel = ? AND thread = ? ORDER BY ts, seq');
+  const threadMeta = new Map<string, { count: number; lastTs: number; authors: ChatAuthor[] }>();
+  if (page.length > 0) {
+    const placeholders = page.map(() => '?').join(',');
+    const tRows = db()
+      .prepare(
+        `SELECT root_id, reply_count, last_reply_at, participants FROM threads WHERE root_id IN (${placeholders})`
+      )
+      .all(...page.map((m) => m.id)) as Array<{
+      root_id: string;
+      reply_count: number;
+      last_reply_at: number;
+      participants: string;
+    }>;
+    for (const r of tRows) {
+      threadMeta.set(r.root_id, {
+        count: Number(r.reply_count),
+        lastTs: Number(r.last_reply_at),
+        authors: JSON.parse(r.participants) as ChatAuthor[],
+      });
+    }
+  }
   const items = page.map((m): ChannelItem => {
-    const r = rowsToMessages(replyOf.all(wsId, channel, m.id));
-    if (r.length === 0) return m;
-    const authors: ChatAuthor[] = [];
-    for (const x of r)
-      if (!authors.some((a) => a.kind === x.author.kind && a.id === x.author.id)) authors.push(x.author);
-    return { ...m, replies: { count: r.length, lastTs: r[r.length - 1].ts, authors: authors.slice(0, 5) } };
+    const replies = threadMeta.get(m.id);
+    return replies && replies.count > 0 ? { ...m, replies } : m;
   });
   return { messages: items, more };
 }

@@ -9,7 +9,7 @@
  * one code path. See `src/user-store.ts` and `docs/multi-user-plan.md`.
  */
 
-export type UserRole = 'admin' | 'user';
+export type UserRole = 'admin' | 'user' | 'viewer';
 
 /** Per-record scrypt parameters + salt/hash (all hex). */
 export interface PasswordHash {
@@ -36,6 +36,8 @@ export interface UserRecord {
    * and cron `launchCommand` are refused, and other CLIs' bypass flags are dropped.
    */
   canBypassPermissions?: boolean;
+  /** Optional monthly spend cap in USD (Phase 2 Pro). */
+  monthlySpendCapUsd?: number;
   createdAt: number;
   lastLoginAt?: number;
 }
@@ -59,6 +61,7 @@ export interface PublicUser {
   disabled: boolean;
   mustChangePassword: boolean;
   canBypassPermissions: boolean;
+  monthlySpendCapUsd?: number;
   createdAt: number;
   lastLoginAt?: number;
 }

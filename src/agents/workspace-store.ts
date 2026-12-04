@@ -14,6 +14,7 @@
 import { promises as fs } from 'node:fs';
 import { z } from 'zod';
 import { getDataDir } from '../config/instance.js';
+import { isHubOnlyMode } from '../config/multiuser.js';
 import { readCustomModelHosts } from '../custom-model-hosts.js';
 import {
   AGENT_ID_PATTERN,
@@ -23,7 +24,7 @@ import {
   slugifyAgentId,
   writeFileAtomic,
 } from './agent-store.js';
-import { deleteDoc, listDocs, putDoc } from './conclave-db.js';
+import { db } from './conclave-db.js';
 import { isFreeTierAgent } from './free-mode.js';
 import { assertNoCycle, ORG_ROOT, OrgSchema, readOrg, type Org } from './org-store.js';
 import {
@@ -122,12 +123,33 @@ export const WorkspaceUpdateSchema = WorkspaceSchema.omit({ id: true, createdAt:
 
 /** Every workspace, oldest first. */
 async function readAll(): Promise<Workspace[]> {
-  return listDocs<Workspace>('workspace')
-    .reverse()
-    .map((ws) => ({ ...ws, logo: ws.logo ?? { kind: 'initials' } }));
+  return (
+    db().prepare('SELECT doc FROM workspaces ORDER BY created_at ASC, id ASC').all() as Array<{ doc: string }>
+  ).map((r) => {
+    const ws = JSON.parse(r.doc) as Workspace;
+    return { ...ws, logo: ws.logo ?? { kind: 'initials' } };
+  });
 }
 
-const save = (ws: Workspace) => putDoc('workspace', ws.id, ws, ws.createdAt);
+const save = (ws: Workspace) => {
+  db()
+    .prepare(
+      `INSERT OR REPLACE INTO workspaces
+        (id, name, case_name, host, lead_agent, sensitive, created_at, updated_at, doc)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      ws.id,
+      ws.name,
+      ws.caseName,
+      ws.host ?? 'local',
+      ws.lead ?? null,
+      ws.sensitive ? 1 : 0,
+      ws.createdAt,
+      ws.updatedAt,
+      JSON.stringify(ws)
+    );
+};
 
 async function removeLogoFile(id: string, logo: WorkspaceLogo): Promise<void> {
   if (logo.kind === 'image') await fs.rm(workspaceLogoPath(id, logo.hash), { force: true }).catch(() => {});
@@ -190,7 +212,10 @@ export async function listWorkspaces(): Promise<Workspace[]> {
 }
 
 export async function getWorkspace(id: string): Promise<Workspace | undefined> {
-  return (await readAll()).find((w) => w.id === id);
+  const row = db().prepare('SELECT doc FROM workspaces WHERE id = ?').get(id);
+  if (!row) return undefined;
+  const ws = JSON.parse(row.doc as string) as Workspace;
+  return { ...ws, logo: ws.logo ?? { kind: 'initials' } };
 }
 
 /** A session finds its workspace by main folder, so two workspaces may not share one. */
@@ -211,6 +236,12 @@ async function assertLeadNotFreeTier(leadId: string | undefined): Promise<void> 
 
 export async function createWorkspace(input: unknown, now = Date.now()): Promise<Workspace> {
   const body = WorkspaceCreateSchema.parse(input);
+  if (isHubOnlyMode() && body.host === 'local') {
+    throw new AgentStoreError(
+      'Local workspaces are disabled in Hub-only mode (CONCLAVE_HUB_ONLY=1). Select a Member computer instead.',
+      'invalid'
+    );
+  }
   const { logo, bytes } = prepareWorkspaceLogo(body.logo ?? { kind: 'initials' });
   return serialized(async () => {
     const list = await readAll();
@@ -251,6 +282,12 @@ export async function updateWorkspace(id: string, patch: unknown, now = Date.now
     const merged: Record<string, unknown> = { ...list[at], ...body, updatedAt: now };
     if (merged.lead === null) delete merged.lead;
     const next = WorkspaceSchema.parse(merged);
+    if (isHubOnlyMode() && next.host === 'local') {
+      throw new AgentStoreError(
+        'Local workspaces are disabled in Hub-only mode (CONCLAVE_HUB_ONLY=1). Select a Member computer instead.',
+        'invalid'
+      );
+    }
     if (body.agents && !body.org) {
       // Agents removed from the workspace leave its org too; new ones report to the lead.
       const keep = new Set(next.agents);
@@ -291,7 +328,7 @@ export function deleteWorkspace(id: string): Promise<void> {
   return serialized(async () => {
     const ws = await getWorkspace(id);
     if (!ws) throw new AgentStoreError(`Workspace "${id}" not found`, 'not_found');
-    deleteDoc('workspace', id);
+    db().prepare('DELETE FROM workspaces WHERE id = ?').run(id);
     await removeLogoFile(id, ws.logo);
   });
 }
@@ -299,7 +336,10 @@ export function deleteWorkspace(id: string): Promise<void> {
 /** The workspace whose main folder is this case, if any. */
 export async function workspaceForCase(caseName: string | undefined): Promise<Workspace | undefined> {
   if (!caseName) return undefined;
-  return (await readAll().catch(() => [])).find((w) => w.caseName === caseName);
+  const row = db().prepare('SELECT doc FROM workspaces WHERE case_name = ? LIMIT 1').get(caseName);
+  if (!row) return undefined;
+  const ws = JSON.parse(row.doc as string) as Workspace;
+  return { ...ws, logo: ws.logo ?? { kind: 'initials' } };
 }
 
 /** Org that governs a session in this case: its workspace's, else the global one. */

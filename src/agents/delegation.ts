@@ -13,6 +13,7 @@ import { canDelegate, readOrg, ORG_ROOT } from './org-store.js';
 import { orgForCase, workspaceForCase } from './workspace-store.js';
 import { benchKey, type LimitVerdict } from './limit-rules.js';
 import { isFreeCloudChoice } from './free-mode.js';
+import { verifyTaskResult, type VerifyRunResult } from './verify-gate.js';
 import { getDataDir } from '../config/instance.js';
 import { readCustomModelHosts } from '../custom-model-hosts.js';
 import {
@@ -59,6 +60,10 @@ export interface DelegationDeps {
   bench?(key: string, until: number | undefined, reason: string): Promise<unknown>;
   /** A task on these keys succeeded: drop their bench and backoff level. */
   unbench?(keys: string[]): Promise<unknown>;
+  /** Optional deterministic verify gate override (defaults to verifyTaskResult). */
+  verifyResult?(task: Task, result: TaskResult): Promise<VerifyRunResult | null>;
+  /** Max auto-requeues when deterministic verify fails (default 2). */
+  maxVerifyRetries?: number;
   now?: () => number;
 }
 
@@ -246,6 +251,40 @@ export async function reportResult(workerSessionId: string, raw: unknown, deps: 
   const result: TaskResult = TaskResultSchema.parse(raw);
   const t = (await listTasks()).find((x) => x.workerSessionId === workerSessionId && x.state === 'running');
   if (!t) throw new AgentStoreError('This session is not working on a task', 'forbidden');
+
+  if (result.status === 'done') {
+    const verify = await (deps.verifyResult ? deps.verifyResult(t, result) : verifyTaskResult(t)).catch(() => null);
+    if (verify) {
+      if (!verify.ok) {
+        const maxRetries = deps.maxVerifyRetries ?? 2;
+        if (t.attempts <= maxRetries) {
+          const next = await applyTaskEvent(t.id, {
+            type: 'requeue',
+            reason: `verify failed (${verify.command}, exit ${verify.exitCode})`,
+            verifyFeedback: `Verification failed (${verify.command}, exit ${verify.exitCode}):\n${verify.outputTail}`,
+            now: now(deps),
+          });
+          await deps.stopSession(workerSessionId).catch(() => {});
+          deps.notify(next, 'rerouted');
+          await pump(deps);
+          return next;
+        }
+        const failed = await applyTaskEvent(t.id, {
+          type: 'fail',
+          reason: `verify failed after ${t.attempts} attempts (${verify.command}): ${verify.outputTail.slice(0, 300)}`,
+          now: now(deps),
+        });
+        await deps.stopSession(workerSessionId).catch(() => {});
+        deps.notify(failed, 'failed');
+        await pump(deps);
+        return failed;
+      }
+      if (result.evidence.length < 50) {
+        result.evidence.push(`[verify] ${verify.command} passed (${verify.durationMs}ms)`.slice(0, 1000));
+      }
+    }
+  }
+
   const endpoints = await readCustomModelHosts(getDataDir()).catch(() => []);
   const needsReview =
     result.status !== 'failed' &&
@@ -319,6 +358,7 @@ export function workerPrompt(t: Task, senderName: string): string {
     `Conclave task ${t.id} from ${senderName}: ${t.title}`,
     '',
     t.brief,
+    t.verifyFeedback ? `\nPREVIOUS ATTEMPT FAILED VERIFICATION — FIX THESE ERRORS:\n${t.verifyFeedback}` : '',
     '',
     'When finished (or blocked), call the `report_result` tool of the conclave MCP server exactly once with',
     '{status: done|partial|blocked|failed, summary (what you did and found, short), files (paths you changed or',

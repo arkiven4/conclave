@@ -11,8 +11,8 @@
 import { html, useEffect, useLayoutEffect, useRef, useState } from './vendor/htm-preact-standalone-3.1.1.js';
 import { api, errorText } from './api.js';
 import { NAV } from './pages.js';
-import { subscribe } from './events.js';
-import { BASE, link, navigate } from './router.js';
+import { onEventConnection, subscribe } from './events.js';
+import { BASE, currentPath, link, navigate } from './router.js';
 import { WorkspacePage, agentAvatar, noteOpened } from './workspaces.js';
 import { WorkspaceLogo } from './workspace-logo.js';
 import { AgentPanel } from './agent-panel.js';
@@ -1144,6 +1144,7 @@ function Composer({
   const [custom, setCustom] = useState('');
   const picker = useRef(null);
   const box = useRef(null);
+  const formRef = useRef(null);
   const ready = files.filter((f) => f.name && !f.error);
   const uploading = files.some((f) => f.progress !== undefined && !f.name && !f.error);
 
@@ -1253,9 +1254,20 @@ function Composer({
       xhr.send(form);
     }
   }
+  const clientMsgIdRef = useRef('');
   async function send(opts = {}) {
     const t = replaceShortcodes(text.trim());
+    if (files.some((f) => f.error)) {
+      setErr('Remove failed attachments before sending.');
+      return;
+    }
     if ((!t && !ready.length) || busy || uploading) return;
+    if (!clientMsgIdRef.current) {
+      clientMsgIdRef.current =
+        typeof crypto?.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    }
     setBusy(true);
     setErr('');
     setNote('');
@@ -1263,8 +1275,9 @@ function Composer({
     const r = await onSend(
       t,
       ready.map((f) => f.name),
-      { ...prio, ...opts }
+      { ...prio, ...opts, clientMsgId: clientMsgIdRef.current }
     );
+    if (r?.ok !== false) clientMsgIdRef.current = '';
     setBusy(false);
     if (r.ok) {
       setText('');
@@ -1282,12 +1295,21 @@ function Composer({
     el.style.height = 'auto';
     el.style.height = Math.min(el.scrollHeight, 220) + 'px';
   }, [text, preview]);
+  useEffect(() => {
+    if (!pop) return;
+    const onDown = (e) => {
+      if (formRef.current && !formRef.current.contains(e.target)) setPop('');
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [pop]);
   const listId = id + '-ac';
   const left = MAX_CHARS - text.length;
   const empty = !text.trim() && !ready.length;
   const prioLabel = prio.priority === 'urgent' ? 'Urgent' : prio.priority === 'important' ? 'Important' : '';
   const closePop = (e) => e.key === 'Escape' && pop && (e.preventDefault(), e.stopPropagation(), setPop(''));
   return html`<form
+    ref=${formRef}
     class="composer"
     onSubmit=${(e) => {
       e.preventDefault();
@@ -1595,12 +1617,35 @@ const URL_RE = /https?:\/\/[^\s<>()]+/g;
 const draftPrefix = (wsId) => `${wsId}:`;
 
 /** Files and links of a list of messages: each file opens, each link opens in a new tab, the message jumps. */
-function FileLinks({ items, c, lists, empty }) {
+function FileLinks({ items, c, lists, channel, empty }) {
+  const [indexed, setIndexed] = useState(null);
+  useEffect(() => {
+    if (!channel) return setIndexed(null);
+    api(`api/workspaces/${enc(c.wsId)}/files?channel=${enc(channel)}&limit=100`).then((r) =>
+      setIndexed(r.ok ? (r.json?.data ?? []) : [])
+    );
+  }, [c.wsId, channel]);
   if (!items) return html`<p class="empty">Loading…</p>`;
   const rows = items.filter((m) => m.files?.length || URL_RE.test(((URL_RE.lastIndex = 0), m.text)));
-  if (!rows.length) return html`<p class="empty">${empty}</p>`;
+  const seenFiles = new Set(rows.flatMap((m) => (m.files ?? []).map((f) => f.path)));
+  const extraFiles = (indexed ?? []).filter((f) => !seenFiles.has(f.relPath));
+  if (!rows.length && !extraFiles.length) return html`<p class="empty">${empty}</p>`;
   const where = (ch) => (ch.startsWith('dm-') ? (lists.dms.find((d) => d.id === ch)?.name ?? ch) : '#' + ch);
   return html`<ol class="results">
+    ${extraFiles.map(
+      (f) =>
+        html`<li key=${f.name} class="fl-row">
+          <span class="result-where">${where(f.channel)} · ${f.uploader || 'user'} · ${day(f.createdAt)}</span>
+          <a
+            class="fl-item"
+            href=${fileUrl(c.wsId, { path: f.relPath, name: f.originalName })}
+            target="_blank"
+            rel="noopener"
+          >
+            📎 ${f.originalName}
+          </a>
+        </li>`
+    )}
     ${rows.map(
       (m) =>
         html`<li key=${m.id} class="fl-row">
@@ -2117,15 +2162,23 @@ function PinBar({ pins, onJump, onList }) {
 /** Phones hide the workspace bar; this menu carries its global entries instead. */
 function PhoneNav() {
   const [open, setOpen] = useState(false);
-  return html`<div class="g-phone">
+  const ref = useDismiss(open, () => setOpen(false));
+  const cur = currentPath();
+  return html`<div class="g-phone" ref=${ref}>
     <button class="g-phone-btn" aria-expanded=${open} aria-label="Menu" onClick=${() => setOpen(!open)}>☰</button>
     ${open &&
     html`<nav class="g-phone-menu" aria-label="Menu">
-      ${[['/home', 'Home'], ...NAV].map(
+      ${[
+        ['/home', 'Home'],
+        ...NAV.filter(([p]) => p !== '/settings'),
+        ['/support', 'Support'],
+        ['/settings', 'Settings'],
+      ].map(
         ([p, label]) =>
           html`<a
             key=${p}
             href=${BASE + p.slice(1)}
+            aria-current=${cur === p || (p !== '/home' && cur.startsWith(p + '/')) ? 'page' : undefined}
             onClick=${(e) => {
               setOpen(false);
               link(p)(e);
@@ -2236,6 +2289,12 @@ function HelpMenu({ me }) {
     </button>
     ${open &&
     html`<div class="pop menu-pop me-menu" role="menu">
+      <div class="help-cheat" role="presentation">
+        <strong>Quick basics</strong>
+        <span><code>#general</code> — talk to team</span>
+        <span><code>@name</code> — ask one agent</span>
+        <span><code>/help</code> — list slash commands</span>
+      </div>
       <button role="menuitem" onClick=${() => (setOpen(false), setKeys(true))}>Keyboard shortcuts</button>
       ${me?.role === 'admin' &&
       html`<a role="menuitem" href=${BASE + 'support'} onClick=${(e) => (setOpen(false), link('/support')(e))}
@@ -2333,26 +2392,36 @@ export function hasUnread(lastTs, marks) {
 function StopButton() {
   const [on, setOn] = useState(null); // null = unknown or not allowed (no admin): no button
   const [busy, setBusy] = useState(false);
+  const [armed, setArmed] = useState(false);
   useEffect(() => {
     api('api/agents/estop').then((r) => r.ok && setOn(!!r.json.data.active));
   }, []);
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(t);
+  }, [armed]);
   if (on === null) return null;
   const toggle = async () => {
-    if (!on && !confirm('Stop every agent now? Loops pause, reviews end, and no agent session can start.')) return;
+    if (!on && !armed) return setArmed(true);
+    setArmed(false);
     setBusy(true);
     const r = await api('api/agents/estop', { method: 'POST', body: { on: !on } });
     setBusy(false);
     if (r.ok) setOn(!!r.json.data.active);
-    else alert(errorText(r, 'The emergency stop did not change.'));
   };
   return html`<button
-    class=${'team-stop' + (on ? ' on' : '')}
+    class=${'team-stop' + (on ? ' on' : armed ? ' armed' : '')}
     disabled=${busy}
     aria-pressed=${on}
     onClick=${toggle}
-    title=${on ? 'Agents are stopped. Click to let them run again.' : 'Emergency stop: stop every agent'}
+    title=${on
+      ? 'Agents are stopped. Click to let them run again.'
+      : armed
+        ? 'Click again to stop every agent now'
+        : 'Emergency stop: stop every agent'}
   >
-    ${on ? 'Resume' : 'STOP'}
+    ${on ? 'Resume' : armed ? 'Confirm?' : 'STOP'}
   </button>`;
 }
 
@@ -2360,11 +2429,36 @@ function StopButton() {
  * The workspace bar (after Mattermost's team sidebar): one tile per workspace, the open one marked, a red
  * dot on any other with unread messages, and the emergency stop at the bottom.
  */
+const RAIL_PRIMARY = new Set(['/activity', '/tasks', '/agents', '/sessions']);
+const RAIL_SHORT = { '/activity': 'Activity', '/tasks': 'Tasks', '/agents': 'Agents', '/sessions': 'Terminal' };
+
+function RailLink({ p, label, d, badges, path, short }) {
+  const n = badges[p] ?? 0;
+  const on = path === p || path.startsWith(p + '/');
+  return html`<li key=${p}>
+    <a
+      class=${'team-nav-item' + (on ? ' on' : '')}
+      href=${BASE + p.slice(1)}
+      onClick=${link(p)}
+      aria-current=${on ? 'page' : undefined}
+      aria-label=${label + (n ? `, ${n} waiting` : '')}
+      title=${label}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d=${d} /></svg>
+      <span class="team-nav-label">${short || label}</span>
+      ${n > 0 && html`<span class="team-count" aria-hidden="true">${n > 99 ? '99+' : n}</span>`}
+    </a>
+  </li>`;
+}
+
 export function TeamBar({ id, path = '' }) {
   useReadMarks();
   const badges = useNavBadges();
   const prefs = usePrefs();
   const [list, setList] = useState(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [morePos, setMorePos] = useState({ top: 120, left: 72 });
+  const moreRef = useDismiss(moreOpen, () => setMoreOpen(false));
   const [mentions, setMentions] = useState({}); // workspace -> mentions of me since my read marks
   const [drag, setDrag] = useState(null);
   const [last, setLast] = useState({}); // workspace -> { channel -> newest message ts }
@@ -2488,25 +2582,80 @@ export function TeamBar({ id, path = '' }) {
       >+</a
     >
     <ul class="team-nav" aria-label="Conclave">
-      ${NAV.map(([p, label, d]) => {
-        const n = badges[p] ?? 0;
-        const on = path === p || path.startsWith(p + '/');
-        return html`<li key=${p}>
-          <a
-            class=${'team-nav-item' + (on ? ' on' : '')}
-            href=${BASE + p.slice(1)}
-            onClick=${link(p)}
-            aria-current=${on ? 'page' : undefined}
-            aria-label=${label + (n ? `, ${n} waiting` : '')}
-            title=${label}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d=${d} /></svg>
-            ${n > 0 && html`<span class="team-count" aria-hidden="true">${n > 99 ? '99+' : n}</span>`}
-          </a>
-        </li>`;
-      })}
+      ${NAV.filter(([p]) => RAIL_PRIMARY.has(p)).map(
+        ([p, label, d]) =>
+          html`<${RailLink}
+            key=${p}
+            p=${p}
+            label=${label}
+            short=${RAIL_SHORT[p]}
+            d=${d}
+            badges=${badges}
+            path=${path}
+          />`
+      )}
+      <li class="team-more-wrap" ref=${moreRef}>
+        <button
+          type="button"
+          class=${'team-nav-item' +
+          (moreOpen ||
+          NAV.some(([p]) => !RAIL_PRIMARY.has(p) && p !== '/settings' && (path === p || path.startsWith(p + '/')))
+            ? ' on'
+            : '')}
+          aria-haspopup="menu"
+          aria-expanded=${moreOpen}
+          aria-label="More tools"
+          title="More tools"
+          onClick=${(e) => {
+            if (!moreOpen) {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMorePos({ top: Math.min(r.top, window.innerHeight - 240), left: r.right + 8 });
+            }
+            setMoreOpen(!moreOpen);
+          }}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.5" />
+            <circle cx="12" cy="12" r="1.5" />
+            <circle cx="19" cy="12" r="1.5" />
+          </svg>
+          <span class="team-nav-label">More</span>
+        </button>
+        ${moreOpen &&
+        html`<div
+          class="pop team-more-pop"
+          role="menu"
+          aria-label="More tools"
+          style=${{ position: 'fixed', top: `${morePos.top}px`, left: `${morePos.left}px` }}
+        >
+          ${NAV.filter(([p]) => !RAIL_PRIMARY.has(p) && p !== '/settings').map(
+            ([p, label, d]) =>
+              html`<a
+                key=${p}
+                role="menuitem"
+                class=${path === p || path.startsWith(p + '/') ? 'on' : ''}
+                href=${BASE + p.slice(1)}
+                onClick=${(e) => {
+                  setMoreOpen(false);
+                  link(p)(e);
+                }}
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d=${d} /></svg>
+                <span>${label}</span>
+              </a>`
+          )}
+        </div>`}
+      </li>
     </ul>
     <span class="spacer"></span>
+    ${(() => {
+      const s = NAV.find(([p]) => p === '/settings');
+      return s
+        ? html`<ul class="team-nav team-nav-bottom" aria-label="Settings">
+            <${RailLink} p=${s[0]} label=${s[1]} short="Settings" d=${s[2]} badges=${badges} path=${path} />
+          </ul>`
+        : null;
+    })()}
     <${StopButton} />
   </nav>`;
 }
@@ -2668,7 +2817,18 @@ function MeMenu({ me, shell }) {
               <button role="menuitemradio" aria-checked=${st.state === 'offline'} onClick=${() => setState('offline')}>
                 <span class="st-dot st-offline" aria-hidden="true"></span>Offline
               </button>
-              <button role="menuitem" onClick=${() => shell?.onLogout?.()}>Sign out</button>`}
+              <hr class="g-me-sep" />
+              <a
+                role="menuitem"
+                href=${BASE + 'settings'}
+                onClick=${(e) => {
+                  close();
+                  link('/settings')(e);
+                }}
+              >
+                Profile & settings
+              </a>
+              <button role="menuitem" class="danger-item" onClick=${() => shell?.onLogout?.()}>Sign out</button>`}
     </div>`}
   </div>`;
 }
@@ -3119,6 +3279,30 @@ export function ChatPage({ id, channel, me, shell, view }) {
     return () => clearInterval(t);
   }, [id]);
 
+  // Catch up missed messages whenever SSE recovers from an offline gap.
+  useEffect(() => {
+    let wasOffline = false;
+    return onEventConnection((connected) => {
+      if (!connected) {
+        wasOffline = true;
+        return;
+      }
+      if (!wasOffline) return;
+      wasOffline = false;
+      const ch = chRef.current;
+      api(`${base}/channels/${enc(ch)}/messages?limit=50`).then((r) => {
+        if (!r.ok || chRef.current !== ch) return;
+        const incoming = r.json?.data?.messages ?? [];
+        if (!incoming.length) return;
+        setMsgs((cur) => {
+          const seen = new Set(cur.messages.map((m) => m.id));
+          const added = incoming.filter((m) => !seen.has(m.id));
+          return added.length ? { ...cur, messages: [...cur.messages, ...added] } : cur;
+        });
+      });
+    });
+  }, [id]);
+
   const replyTo = {
     me: meName,
     agents: [...agents.values()],
@@ -3141,6 +3325,7 @@ export function ChatPage({ id, channel, me, shell, view }) {
   }, [id]);
 
   useEffect(() => {
+    setErr('');
     setMsgs({ messages: [], more: false, loaded: false });
     // A thread opened by a jump into this channel stays (`keep`); other threads and pins belong to the old one.
     setSide((s) => (s?.keep ? { ...s, keep: false } : s?.kind === 'thread' || s?.kind === 'pins' ? null : s));
@@ -3780,6 +3965,8 @@ export function ChatPage({ id, channel, me, shell, view }) {
     setLists((l) => ({ ...l, channels: r.json.data }));
     toast(on ? `#${x} is archived` : `#${x} is back`);
   }
+  const [wsMenu, setWsMenu] = useState(false);
+  const wsMenuRef = useDismiss(wsMenu, () => setWsMenu(false));
   const isFav = favs.includes(channel);
   return html`<div class="ws-shell">
     <${GlobalHeader} me=${me} shell=${shell}>
@@ -3849,24 +4036,74 @@ export function ChatPage({ id, channel, me, shell, view }) {
       >
         <nav class="chat-side" aria-label="Channels and direct messages">
           <div class="side-head">
-            <a
-              class="side-ws"
-              href=${`${BASE}w/${enc(id)}/settings`}
-              onClick=${link(`/w/${enc(id)}/settings`)}
-              title="Workspace settings"
-            >
-              <${WorkspaceLogo} ws=${ws} variant="side" />
-              <strong>${ws.name}</strong><span class="side-ws-caret" aria-hidden="true">⌄</span>
-            </a>
-            <span class="side-head-btns">
-              <a
-                class="icon-btn"
-                href=${`${BASE}w/${enc(id)}/settings`}
-                onClick=${link(`/w/${enc(id)}/settings`)}
-                title="Workspace settings"
-                aria-label="Workspace settings"
-                >⚙</a
+            <div class="ws-menu-wrap" ref=${wsMenuRef}>
+              <button
+                type="button"
+                class="side-ws"
+                aria-haspopup="menu"
+                aria-expanded=${wsMenu}
+                onClick=${() => setWsMenu(!wsMenu)}
+                title="Workspace menu"
               >
+                <${WorkspaceLogo} ws=${ws} variant="side" />
+                <strong>${ws.name}</strong><span class="side-ws-caret" aria-hidden="true">⌄</span>
+              </button>
+              ${wsMenu &&
+              html`<div class="pop menu-pop ws-menu-pop" role="menu" aria-label="Workspace menu">
+                <a
+                  role="menuitem"
+                  href=${`${BASE}w/${enc(id)}/settings`}
+                  onClick=${(e) => {
+                    setWsMenu(false);
+                    link(`/w/${enc(id)}/settings`)(e);
+                  }}
+                >
+                  Workspace settings
+                </a>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick=${() => {
+                    setWsMenu(false);
+                    setAdding(true);
+                  }}
+                >
+                  New channel
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick=${() => {
+                    setWsMenu(false);
+                    setBrowse(true);
+                  }}
+                >
+                  Browse channels
+                </button>
+                ${ws.agents.length > 0 &&
+                html`<button
+                  type="button"
+                  role="menuitem"
+                  onClick=${() => {
+                    setWsMenu(false);
+                    setMeetOpen(true);
+                  }}
+                >
+                  Start meeting
+                </button>`}
+                <a
+                  role="menuitem"
+                  href=${BASE + 'home'}
+                  onClick=${(e) => {
+                    setWsMenu(false);
+                    link('/home')(e);
+                  }}
+                >
+                  All workspaces
+                </a>
+              </div>`}
+            </div>
+            <span class="side-head-btns">
               <span class="new-wrap">
                 <button
                   class="icon-btn new-msg"
@@ -3927,7 +4164,7 @@ export function ChatPage({ id, channel, me, shell, view }) {
             <input
               id="side-find"
               type="search"
-              placeholder="Find a channel or agent"
+              placeholder="Filter channels or DMs"
               value=${find}
               onInput=${(e) => setFind(e.currentTarget.value)}
             />
@@ -3944,7 +4181,7 @@ export function ChatPage({ id, channel, me, shell, view }) {
           <ul class="side-list side-quick" aria-label="Quick links">
             ${[
               ['threads', 'Threads', () => openWide('threads')],
-              ['wsfiles', 'Files and links', () => openWide('wsfiles')],
+              ['wsfiles', 'All files', () => openWide('wsfiles')],
               ['drafts', 'Drafts', openDrafts],
               ['scheduled', 'Scheduled', openScheduled],
               ['saved', 'Saved', () => (setMenu(false), setSide({ kind: 'saved' }))],
@@ -4026,9 +4263,13 @@ export function ChatPage({ id, channel, me, shell, view }) {
                   </button>`}
               <//>`
           )}
-          ${(meetings.length > 0 || me?.role === 'admin') &&
+          ${(meetings.length > 0 || ws.agents.length > 0 || me?.role === 'admin') &&
           !unreadsOnly &&
-          html`<${Section} label="Meetings">
+          html`<${Section}
+            label="Meetings"
+            newLabel=${ws.agents.length > 0 ? 'Start meeting' : undefined}
+            onNew=${ws.agents.length > 0 ? () => setMeetOpen(true) : undefined}
+          >
             <ul class="side-list">
               ${me?.role === 'admin' &&
               shown('Demo meeting') &&
@@ -4053,6 +4294,10 @@ export function ChatPage({ id, channel, me, shell, view }) {
                     </li>`
                 )}
             </ul>
+            ${ws.agents.length > 0 &&
+            html`<button type="button" class="side-btn" onClick=${() => setMeetOpen(true)}>
+              <span class="hash" aria-hidden="true">+</span>Start meeting
+            </button>`}
           <//>`}
         </nav>
         <${Resizer}
@@ -4169,17 +4414,15 @@ export function ChatPage({ id, channel, me, shell, view }) {
                   aria-label=${`${ws.agents.length} agents in this workspace`}
                   ><${Icon} d=${ICON.team} size=${16} />${ws.agents.length}</a
                 >`}
-                ${dm
-                  ? html`<button class="btn small" onClick=${() => setSide({ kind: 'agent', id: dm.agentId })}>
-                      About ${dm.name}
-                    </button>`
-                  : ws.agents.length > 0 &&
-                    html`<button class="btn small" onClick=${() => setMeetOpen(true)}>Start meeting</button>`}
+                ${dm &&
+                html`<button class="btn small" onClick=${() => setSide({ kind: 'agent', id: dm.agentId })}>
+                  About ${dm.name}
+                </button>`}
               </header>
               <div class="ch-tabs" role="toolbar" aria-label="Channel views">
                 ${[
                   ['', 'Messages', () => setSide(null)],
-                  ['files', 'Files and links', () => setSide({ kind: 'files' })],
+                  ['files', 'Files', () => setSide({ kind: 'files' })],
                   ['pins', `Pins${pins.length ? ` (${pins.length})` : ''}`, openPins],
                   ...(dm ? [] : [['notes', 'Meeting notes', () => setSide({ kind: 'notes' })]]),
                 ].map(
@@ -4218,51 +4461,88 @@ export function ChatPage({ id, channel, me, shell, view }) {
                     </div>`
                 )}
               <${PinBar} key=${channel} pins=${pins} onJump=${c.jump} onList=${openPins} />
-              ${err && html`<p class="error" role="alert">${err}</p>`}
-              ${msgs.loaded && msgs.messages.length === 0
-                ? html`<div class="ch-intro">
-                    <h2>${dm ? dm.name : `Beginning of ${title}`}</h2>
-                    <p>
-                      ${dm
-                        ? `This is your direct message with ${dm.name}. Anything you write here goes to them.`
-                        : channel === 'tasks'
-                          ? 'Work agents hand to each other shows up here, one thread per task.'
-                          : `Write here to talk to the team. ${ws.lead ? 'Messages without a mention go to the lead; ' : ''}@mention an agent to ask them directly.`}
-                    </p>
-                    ${!dm &&
-                    !ch?.archived &&
-                    html`<div class="row-btns start">
-                      <a
+              ${err &&
+              html`<div class="error chat-err" role="alert">
+                <span>${err}</span>
+                <button type="button" class="icon-btn" aria-label="Dismiss error" onClick=${() => setErr('')}>×</button>
+              </div>`}
+              ${!msgs.loaded && !err
+                ? html`<p class="hint chat-loading">Loading messages…</p>`
+                : msgs.loaded && msgs.messages.length === 0
+                  ? html`<div class="ch-intro">
+                      <h2>${dm ? dm.name : `Beginning of ${title}`}</h2>
+                      <p>
+                        ${dm
+                          ? `This is your direct message with ${dm.name}. Anything you write here goes to them.`
+                          : channel === 'tasks'
+                            ? 'Work agents hand to each other shows up here, one thread per task.'
+                            : `Write here to talk to the team. ${ws.lead ? 'Messages without a mention go to the lead; ' : ''}@mention an agent to ask them directly.`}
+                      </p>
+                      ${!dm &&
+                      !ch?.archived &&
+                      html`<div class="row-btns start">
+                        <a
+                          class="btn small"
+                          href=${`${BASE}w/${enc(id)}/settings`}
+                          onClick=${link(`/w/${enc(id)}/settings`)}
+                          >Add agents</a
+                        >
+                        <button type="button" class="btn small" onClick=${() => editTopic(channel)}>
+                          ${ch?.topic ? 'Edit topic' : 'Set a topic'}
+                        </button>
+                      </div>`}
+                      ${!dm &&
+                      !ch?.archived &&
+                      channel !== 'tasks' &&
+                      ws.agents.length > 0 &&
+                      html`<div class="starter-prompts" aria-label="Suggested prompts">
+                        ${[
+                          'Summarize this workspace and recent files',
+                          'List open tasks and suggest next steps',
+                          'Run a quick status check with the team',
+                        ].map(
+                          (prompt) =>
+                            html`<button
+                              key=${prompt}
+                              type="button"
+                              class="starter-chip"
+                              onClick=${() => send({ text: prompt })}
+                            >
+                              ${prompt}
+                            </button>`
+                        )}
+                      </div>`}
+                      ${dm &&
+                      html`<button
+                        type="button"
                         class="btn small"
-                        href=${`${BASE}w/${enc(id)}/settings`}
-                        onClick=${link(`/w/${enc(id)}/settings`)}
-                        >Add agents</a
+                        onClick=${() => setSide({ kind: 'agent', id: dm.agentId })}
                       >
-                      <button type="button" class="btn small" onClick=${() => editTopic(channel)}>
-                        ${ch?.topic ? 'Edit topic' : 'Set a topic'}
-                      </button>
-                    </div>`}
-                    ${dm &&
-                    html`<button
-                      type="button"
-                      class="btn small"
-                      onClick=${() => setSide({ kind: 'agent', id: dm.agentId })}
-                    >
-                      About ${dm.name}
-                    </button>`}
-                  </div>`
-                : html`<${MessageList}
-                    messages=${msgs.messages}
-                    c=${{ ...c, flash, active: thread }}
-                    label=${'Messages in ' + title}
-                    newIndex=${newIndex}
-                    follow=${!jumpTo}
-                    more=${msgs.more}
-                    onTop=${older}
-                  />`}
+                        About ${dm.name}
+                      </button>`}
+                    </div>`
+                  : html`<${MessageList}
+                      messages=${msgs.messages}
+                      c=${{ ...c, flash, active: thread }}
+                      label=${'Messages in ' + title}
+                      newIndex=${newIndex}
+                      follow=${!jumpTo}
+                      more=${msgs.more}
+                      onTop=${older}
+                    />`}
               ${typing.length > 0 &&
-              html`<p class="typing" aria-live="polite">
-                ${typing.map((a) => agents.get(a)?.name ?? a).join(', ')} ${typing.length === 1 ? 'is' : 'are'} typing…
+              html`<p class="typing typing-live" aria-live="polite">
+                <span class="typing-dot" aria-hidden="true"></span>
+                <span>
+                  ${typing
+                    .map((a) => {
+                      const ag = agents.get(a);
+                      const cli = status[a]?.cli || ag?.preferredCli;
+                      return (ag?.name ?? a) + (cli ? ` (${cli})` : '');
+                    })
+                    .join(', ')}
+                  ${typing.length === 1 ? ' is working on your request…' : ' are working on your request…'}
+                </span>
               </p>`}
               ${ch?.archived
                 ? html`<p class="archived-note" role="status">
@@ -4459,7 +4739,8 @@ export function ChatPage({ id, channel, me, shell, view }) {
             items=${[...msgs.messages].reverse()}
             c=${c}
             lists=${lists}
-            empty="No files or links in the loaded messages. Load older messages to look further back."
+            channel=${channel}
+            empty="No files or links in this channel yet."
           />
         <//>`}
         ${side?.kind === 'notes' &&

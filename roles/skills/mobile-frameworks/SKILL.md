@@ -5,11 +5,16 @@ description: Traps and checks for Flutter, Kotlin, Swift and React Native.
 
 # Mobile frameworks
 
-All: do network and disk work off the main thread; save state across rotation and process death; ask permission at the moment of use and handle "no"; secrets stay on the server; keys in Keychain/Keystore; test smallest screen, dark mode, large text, no network.
+**All platforms:**
+- Run network, DB, and heavy parsing off the main/UI thread.
+- Survive rotation, backgrounding, and process death cleanly.
+- Request runtime permissions only at point of use and handle denial gracefully.
+- Keep secrets on the server; store local tokens in Keychain/Keystore, never `SharedPreferences`/`UserDefaults`.
+- Verify on small screens, dark mode, system large text, and offline/flaky network.
 
-**Flutter:** small widgets with `const`; no work in `build`; dispose controllers; check `mounted` after `await`; use the project's state library. Check: `flutter analyze`, `flutter test`, a build per platform.
-**Kotlin (Android):** coroutines in `viewModelScope`; collect flows with lifecycle; Compose state hoisted, stable keys in lazy lists; no Context leaks; respect minSdk. Check: `./gradlew lint test assembleDebug`.
-**Swift:** `@MainActor` for UI state; `[weak self]` in escaping closures; structured concurrency; SwiftUI `@State` local, `@Observable` or `ObservableObject` shared; check availability. Needs macOS and Xcode: no Mac, say "not built".
-**React Native:** use the installed version's architecture; FlatList with keyExtractor; native module changes need a rebuild (pods, gradle); keep per-platform files small. Check: type check, tests, a build per platform.
+**Flutter:** small `const` widgets; no I/O or heavy work inside `build()`; dispose controllers; check `mounted` after every `await`. Check: `flutter analyze`, `flutter test`, platform build.
+**Kotlin (Android):** launch coroutines in `viewModelScope`/`lifecycleScope`; collect flows lifecycle-aware (`repeatOnLifecycle`); hoist Compose state and use stable `key` in lazy lists; never hold `Activity`/`Context` in singletons; respect `minSdk`. Check: `./gradlew lint test assembleDebug`.
+**Swift:** mark UI state `@MainActor`; use `[weak self]` in escaping closures; prefer structured concurrency (`async/await`); use `@State` for local state and `@Observable`/`ObservableObject` for shared state; guard `#available`. Without macOS/Xcode, state "not built".
+**React Native:** match the project's architecture (Old vs New); provide `keyExtractor` on `FlatList`; rebuild native targets (pods/gradle) after native module edits. Check: typecheck, tests, platform build.
 
-Store rules (privacy labels, permissions text) belong to the task when you add a permission or SDK.
+Store compliance: update privacy labels and permission purpose strings whenever adding a permission or SDK.

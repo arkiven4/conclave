@@ -90,34 +90,44 @@ function AgentPicker({ agents, picked, lead, onChange, idPrefix }) {
 function FolderPicker({ start, onPick, onClose }) {
   const [at, setAt] = useState(null);
   const [err, setErr] = useState('');
+  const [loading, setLoading] = useState(false);
   const open = async (path) => {
+    setLoading(true);
     const r = await api('api/filesystem/browse' + (path ? '?path=' + encodeURIComponent(path) : ''));
+    setLoading(false);
     if (!r.ok) return setErr(errorText(r, 'Could not open that folder.'));
     setErr('');
     setAt(r.json.data);
   };
-  useEffect(() => void open(start), []);
+  useEffect(() => {
+    void open(start);
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const dirs = at ? at.entries.filter((e) => e.type === 'directory') : [];
   return html`<div class="picker" role="group" aria-label="Choose a folder">
     <div class="picker-head">
       <button
         type="button"
         class="icon-btn"
-        disabled=${!at?.parent}
+        disabled=${loading || !at?.parent}
         onClick=${() => open(at.parent)}
         aria-label="Up one folder"
         title="Up"
       >
         ↑
       </button>
-      <code class="picker-path">${at ? at.path : 'Loading…'}</code>
+      <code class="picker-path">${loading && !at ? 'Loading…' : at ? at.path : 'Loading…'}</code>
     </div>
     ${err && html`<p class="error" role="alert">${err}</p>`}
     <ul class="picker-list">
       ${dirs.map(
         (d) =>
           html`<li key=${d.path}>
-            <button type="button" onClick=${() => open(d.path)}><span aria-hidden="true">📁</span> ${d.name}</button>
+            <button type="button" disabled=${loading} onClick=${() => open(d.path)}>
+              <span aria-hidden="true">📁</span> ${d.name}
+            </button>
           </li>`
       )}
       ${at && dirs.length === 0 && html`<li class="hint">No folders inside.</li>`}
@@ -125,7 +135,7 @@ function FolderPicker({ start, onPick, onClose }) {
     <div class="picker-foot">
       <button type="button" class="btn" onClick=${onClose}>Cancel</button>
       <span class="spacer"></span>
-      <button type="button" class="btn primary" disabled=${!at} onClick=${() => onPick(at.path)}>
+      <button type="button" class="btn primary" disabled=${loading || !at} onClick=${() => onPick(at.path)}>
         Use this folder
       </button>
     </div>
@@ -164,6 +174,8 @@ function NewWorkspace({ agents, cases, org, endpoints, onCancel }) {
   async function submit(e) {
     e.preventDefault();
     if (busy || readingLogo) return;
+    const name = f.name.trim();
+    if (!name) return setErr('Workspace name is required.');
     setBusy(true);
     setErr('');
     let caseName = known?.name;
@@ -173,25 +185,27 @@ function NewWorkspace({ agents, cases, org, endpoints, onCancel }) {
         return setErr('Choose a folder, or pick "A new folder".');
       }
       // A folder outside the cases folder becomes a linked case named after the workspace.
-      caseName = caseSlug(f.name.trim() || path.split('/').pop());
+      caseName = caseSlug(name || path.split('/').pop());
       const c = await api('api/cases/link', { method: 'POST', body: { name: caseName, path } });
-      if (!c.ok) {
+      if (!c.ok && c.status !== 409) {
         setBusy(false);
         return setErr(errorText(c, 'Could not use that folder.'));
       }
     }
     if (f.folder === 'new') {
-      caseName = caseSlug(f.name.trim());
-      const c = await api('api/cases', { method: 'POST', body: { name: caseName } });
-      if (!c.ok) {
-        setBusy(false);
-        return setErr(errorText(c, 'Could not create the folder.'));
+      caseName = caseSlug(name);
+      if (!cases.some((x) => x.name === caseName)) {
+        const c = await api('api/cases', { method: 'POST', body: { name: caseName } });
+        if (!c.ok && c.status !== 409) {
+          setBusy(false);
+          return setErr(errorText(c, 'Could not create the folder.'));
+        }
       }
     }
     const team = f.lead ? [...new Set([f.lead, ...f.picked])] : f.picked;
     const r = await api('api/workspaces', {
       method: 'POST',
-      body: { name: f.name.trim(), caseName, ...(f.lead ? { lead: f.lead } : {}), agents: team, logo },
+      body: { name, caseName, ...(f.lead ? { lead: f.lead } : {}), agents: team, logo },
     });
     setBusy(false);
     if (!r.ok) return setErr(errorText(r, 'Could not create the workspace.'));
@@ -269,7 +283,15 @@ function NewWorkspace({ agents, cases, org, endpoints, onCancel }) {
     </fieldset>
     <div class="field">
       <label for="nw-lead">Workspace lead</label>
-      <select id="nw-lead" value=${f.lead} onChange=${set('lead')} aria-describedby="nw-lead-hint">
+      <select
+        id="nw-lead"
+        value=${f.lead}
+        onChange=${(e) => {
+          const lead = e.currentTarget.value;
+          setF({ ...f, lead, picked: lead ? [...new Set([lead, ...f.picked])] : f.picked });
+        }}
+        aria-describedby="nw-lead-hint"
+      >
         <option value="">No lead yet</option>
         ${agents.map((a) => {
           const free = isFreeTierAgent(a, endpoints);
@@ -346,12 +368,68 @@ export function Home() {
   const create = html`<button class="btn primary create-ws" onClick=${() => setCreating(true)}>
     + Create a new workspace
   </button>`;
-  return html`<main class="page">
+  const liveCount = Object.values(live).filter(Boolean).length;
+  const totalUnread = Object.values(unreadCount).reduce((sum, n) => sum + (n || 0), 0);
+  const [hideGuide, setHideGuide] = useState(() => localStorage.getItem('conclave-hide-guide') === '1');
+  const dismissGuide = () => {
+    localStorage.setItem('conclave-hide-guide', '1');
+    setHideGuide(true);
+  };
+  return html`<main class="page home-page">
     <${PageHead}
       title=${`Welcome back${me?.displayName ? `, ${me.displayName}` : ''}`}
       lead="Open a workspace, or make a new one for another project."
       >${ready && list_?.length > 0 && !creating && create}<//
     >
+    ${ready &&
+    list_ &&
+    !creating &&
+    html`<section class="home-stats" aria-label="Workspace overview">
+      <div class="stat-card">
+        <span class="stat-label">Workspaces</span>
+        <strong class="stat-value">${list_.length}</strong>
+        <span class="stat-meta">${totalUnread > 0 ? `${totalUnread} unread` : 'All caught up'}</span>
+      </div>
+      <a class="stat-card stat-link" href=${BASE + 'agents'} onClick=${link('/agents')}>
+        <span class="stat-label">Agents</span>
+        <strong class="stat-value">${agents.length}</strong>
+        <span class="stat-meta">Manage team →</span>
+      </a>
+      <div class=${`stat-card${liveCount > 0 ? ' is-live' : ''}`}>
+        <span class="stat-label">Live meetings</span>
+        <strong class="stat-value">${liveCount}</strong>
+        <span class="stat-meta">${liveCount > 0 ? 'Active now' : 'None running'}</span>
+      </div>
+      <a class="stat-card stat-link" href=${BASE + 'tasks'} onClick=${link('/tasks')}>
+        <span class="stat-label">Quick tools</span>
+        <strong class="stat-value">Tasks</strong>
+        <span class="stat-meta">Open task board →</span>
+      </a>
+    </section>`}
+    ${ready &&
+    list_ &&
+    !creating &&
+    !hideGuide &&
+    html`<section class="quick-guide" aria-label="Quick start guide">
+      <div class="quick-guide-head">
+        <strong>New to Conclave? Start here in 3 steps</strong>
+        <button type="button" class="linkish small" onClick=${dismissGuide}>Got it, hide</button>
+      </div>
+      <ol class="quick-guide-steps">
+        <li>
+          <strong>1. Open a workspace:</strong> Each workspace connects to a project folder and its own
+          <code>#general</code> chat.
+        </li>
+        <li>
+          <strong>2. Talk to your AI team:</strong> Message <code>#general</code> normally, or type
+          <code>@name</code> to ask a specific agent.
+        </li>
+        <li>
+          <strong>3. Run tasks & meetings:</strong> Click <strong>+ Start meeting</strong> under Meetings for a standup,
+          or assign tasks in <strong>Agents</strong>.
+        </li>
+      </ol>
+    </section>`}
     ${err && html`<p class="error" role="alert">${err}</p>`}
     ${(list_ === null || !ready) && !err && html`<p class="lead">Loading…</p>`}
     ${ready &&
@@ -465,14 +543,20 @@ export function WorkspacePage({ id, onLogoChange }) {
   const [msg, setMsg] = useState('');
   const [folder, setFolder] = useState({ path: '', access: 'read' });
   const [asking, setAsking] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [editTeam, setEditTeam] = useState(false);
   const [addFolder, setAddFolder] = useState(false);
+  const [browsingFolder, setBrowsingFolder] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
   useEffect(() => {
     setWs(null);
     setLogoDraft(null);
-    api('api/workspaces/' + encodeURIComponent(id)).then((r) =>
-      r.ok ? setWs(r.json.data) : setErr(errorText(r, 'Workspace not found.'))
-    );
+    api('api/workspaces/' + encodeURIComponent(id)).then((r) => {
+      if (r.ok) {
+        setWs(r.json.data);
+        setNameDraft(r.json.data.name || '');
+      } else setErr(errorText(r, 'Workspace not found.'));
+    });
   }, [id]);
 
   async function save(patch, done) {
@@ -511,7 +595,10 @@ export function WorkspacePage({ id, onLogoChange }) {
     }
   }
   async function remove() {
+    if (deleting) return;
+    setDeleting(true);
     const r = await api('api/workspaces/' + encodeURIComponent(id), { method: 'DELETE' });
+    setDeleting(false);
     if (!r.ok) return setErr(errorText(r, 'Could not delete the workspace.'));
     navigate('/home', true);
   }
@@ -537,13 +624,35 @@ export function WorkspacePage({ id, onLogoChange }) {
     ${err && html`<p class="error" role="alert">${err}</p>`} ${msg && html`<p class="ok" role="status">${msg}</p>`}
 
     <section class="panel stack">
+      <form
+        class="folder-add"
+        onSubmit=${(e) => {
+          e.preventDefault();
+          const n = nameDraft.trim();
+          if (n && n !== ws.name) save({ name: n }, 'Name saved.');
+        }}
+      >
+        <div class="field grow">
+          <label for="ws-rename">Workspace name</label>
+          <input
+            id="ws-rename"
+            value=${nameDraft}
+            maxlength="60"
+            onInput=${(e) => setNameDraft(e.currentTarget.value)}
+            required
+          />
+        </div>
+        <button class="btn" disabled=${!nameDraft.trim() || nameDraft.trim() === ws.name}>Save name</button>
+      </form>
       <${LogoPicker}
         ws=${{ ...ws, logo: logoDraft || ws.logo }}
         onChange=${setLogoDraft}
         busy=${logoBusy}
         onBusy=${setLogoBusy}
       />
-      <button type="button" class="btn" disabled=${!logoDraft || logoBusy} onClick=${saveLogo}>Save logo</button>
+      <div class="row-btns">
+        <button type="button" class="btn" disabled=${!logoDraft || logoBusy} onClick=${saveLogo}>Save logo</button>
+      </div>
     </section>
 
     <section class="pg-sec" aria-labelledby="ws-team">
@@ -551,7 +660,7 @@ export function WorkspacePage({ id, onLogoChange }) {
         <h2 id="ws-team">Team and org chart</h2>
         <span class="meta grow">Who reports to whom. Agents hand work along this chart.</span>
         <button class="btn" aria-expanded=${editTeam} onClick=${() => setEditTeam(!editTeam)}>
-          ${editTeam ? 'Done' : 'Add agent'}
+          ${editTeam ? 'Done' : 'Edit team'}
         </button>
       </div>
       ${editTeam &&
@@ -607,13 +716,25 @@ export function WorkspacePage({ id, onLogoChange }) {
       >
         <div class="field grow">
           <label for="wf-path">Folder path</label>
-          <input
-            id="wf-path"
-            value=${folder.path}
-            onInput=${(e) => setFolder({ ...folder, path: e.currentTarget.value })}
-            placeholder="/home/you/data"
-            required
-          />
+          <div class="name-row">
+            <input
+              id="wf-path"
+              value=${folder.path}
+              onInput=${(e) => setFolder({ ...folder, path: e.currentTarget.value })}
+              placeholder="/home/you/data"
+              required
+            />
+            <button type="button" class="btn" onClick=${() => setBrowsingFolder(!browsingFolder)}>Browse…</button>
+          </div>
+          ${browsingFolder &&
+          html`<${FolderPicker}
+            start=${folder.path.trim() || undefined}
+            onPick=${(p) => {
+              setFolder({ ...folder, path: p });
+              setBrowsingFolder(false);
+            }}
+            onClose=${() => setBrowsingFolder(false)}
+          />`}
         </div>
         <div class="field">
           <label for="wf-access">Access</label>
@@ -815,70 +936,15 @@ export function WorkspacePage({ id, onLogoChange }) {
       })()}
     </section>
 
-    <section class="panel" aria-labelledby="ws-folders">
-      <h2 id="ws-folders">More folders</h2>
-      <p class="hint">
-        Agents of this workspace may also read these. "Read only" is enforced where the coding agent supports a deny
-        rule; elsewhere it is a request in the agent's instructions, not a sandbox.
-      </p>
-      ${ws.folders.length > 0 &&
-      html`<ul class="list">
-        ${ws.folders.map(
-          (f, i) =>
-            html`<li key=${f.path} class="row">
-              <code class="grow">${f.path}</code>
-              <span class="badge">${f.access === 'edit' ? 'Editable' : 'Read only'}</span>
-              <button
-                class="btn"
-                aria-label=${'Remove ' + f.path}
-                onClick=${() => save({ folders: ws.folders.filter((_, j) => j !== i) }, 'Folder removed.')}
-              >
-                Remove
-              </button>
-            </li>`
-        )}
-      </ul>`}
-      <form
-        class="folder-add"
-        onSubmit=${(e) => {
-          e.preventDefault();
-          save({ folders: [...ws.folders, { path: folder.path.trim(), access: folder.access }] }, 'Folder added.').then(
-            () => setFolder({ path: '', access: 'read' })
-          );
-        }}
-      >
-        <div class="field grow">
-          <label for="wf-path">Folder path</label>
-          <input
-            id="wf-path"
-            value=${folder.path}
-            onInput=${(e) => setFolder({ ...folder, path: e.currentTarget.value })}
-            placeholder="/home/you/data"
-            required
-          />
-        </div>
-        <div class="field">
-          <label for="wf-access">Access</label>
-          <select
-            id="wf-access"
-            value=${folder.access}
-            onChange=${(e) => setFolder({ ...folder, access: e.currentTarget.value })}
-          >
-            <option value="read">Read only</option>
-            <option value="edit">Editable</option>
-          </select>
-        </div>
-        <button class="btn">Add folder</button>
-      </form>
-    </section>
-
     <section class="panel danger" aria-labelledby="ws-del">
       <h2 id="ws-del">Delete workspace</h2>
       <p class="hint">Removes the workspace only. Its folders, files and agents stay.</p>
       ${asking
         ? html`<div class="wz-foot">
-            <button class="btn" onClick=${() => setAsking(false)}>Cancel</button>
-            <button class="btn danger-btn" onClick=${remove}>Delete ${ws.name}</button>
+            <button class="btn" disabled=${deleting} onClick=${() => setAsking(false)}>Cancel</button>
+            <button class="btn danger-btn" disabled=${deleting} onClick=${remove}>
+              ${deleting ? 'Deleting…' : `Delete ${ws.name}`}
+            </button>
           </div>`
         : html`<button class="btn" style="align-self:flex-start" onClick=${() => setAsking(true)}>
             Delete workspace…

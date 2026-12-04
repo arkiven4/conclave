@@ -43,6 +43,8 @@ services:
       # defaults to empty rather than requiring a line in every .env.
       CONCLAVE_ALLOWED_HOSTS: ${CONCLAVE_ALLOWED_HOSTS:-}
       CONCLAVE_HOST: ${CONCLAVE_HOST}
+      CONCLAVE_IDLE_SESSION_TTL_MIN: ${CONCLAVE_IDLE_SESSION_TTL_MIN:-30}
+      CONCLAVE_MAX_SESSIONS: ${CONCLAVE_MAX_SESSIONS:-20}
       CONCLAVE_PASSWORD: ${CONCLAVE_PASSWORD}
       CONCLAVE_PORT: ${CONCLAVE_PORT}
       CONCLAVE_USERNAME: ${CONCLAVE_USERNAME}
@@ -95,6 +97,8 @@ services:
       - type: volume
         source: conclave-dist
         target: /opt/conclave/dist
+    mem_limit: ${CONCLAVE_MEM_LIMIT:-4g}
+    cpus: ${CONCLAVE_CPUS:-2.0}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     security_opt:

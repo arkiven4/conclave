@@ -1125,4 +1125,63 @@ export function registerCustomModelRoutes(app: FastifyInstance): void {
       return { success: true, data: { isLlamaSwap: status.isLlamaSwap, running, logLine } };
     }
   );
+
+  // Unified Token Gateway balance check for configured `conclave-credits` endpoints.
+  // Reads the stored `conclave-credits` endpoint key server-side and never returns the secret to the browser.
+  app.get('/api/credits/balance', async (req, reply) => {
+    const denied = adminOnly(req, reply);
+    if (denied) return denied;
+    const hosts = await readCustomModelHosts(CONCLAVE_CONFIG_DIR);
+    const host = hosts.find((item) => item.id === 'conclave-credits');
+    if (!host || !host.apiKey) {
+      return { success: true, data: { configured: false } };
+    }
+    if (isBlockedWebviewUrl(host.baseUrl)) {
+      return createErrorResponse(ApiErrorCode.INVALID_INPUT, 'Endpoint base URL is not allowed');
+    }
+    const base = host.baseUrl.replace(/\/+$/, '');
+    try {
+      const res = await fetch(`${base}/credits/balance`, {
+        headers: { Authorization: `Bearer ${host.apiKey}`, Accept: 'application/json' },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) {
+        return {
+          success: true,
+          data: {
+            configured: true,
+            reachable: false,
+            label: host.label,
+            baseUrl: host.baseUrl,
+            error: `Gateway returned ${res.status}`,
+          },
+        };
+      }
+      const body = (await res.json()) as Record<string, unknown>;
+      return {
+        success: true,
+        data: {
+          configured: true,
+          reachable: true,
+          label: host.label,
+          baseUrl: host.baseUrl,
+          balanceUsd: typeof body.balanceUsd === 'number' ? body.balanceUsd : null,
+          limitUsd: typeof body.limitUsd === 'number' ? body.limitUsd : null,
+          plan: typeof body.plan === 'string' ? body.plan : undefined,
+          topUpUrl: typeof body.topUpUrl === 'string' ? body.topUpUrl : undefined,
+        },
+      };
+    } catch (err) {
+      return {
+        success: true,
+        data: {
+          configured: true,
+          reachable: false,
+          label: host.label,
+          baseUrl: host.baseUrl,
+          error: describeFetchError(err),
+        },
+      };
+    }
+  });
 }

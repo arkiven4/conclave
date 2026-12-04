@@ -30,6 +30,7 @@ import {
 import { getTask, type Task } from '../agents/task-store.js';
 import { workspaceForCase, type Workspace } from '../agents/workspace-store.js';
 import { ORG_ROOT } from '../agents/org-store.js';
+import { getDoc, putDoc } from '../agents/conclave-db.js';
 import { isSensitiveFreeTierFile, sanitizeTextForFreeTier } from '../agents/free-providers.js';
 
 export interface ChatDeps {
@@ -46,6 +47,8 @@ export interface ChatDeps {
   sleep?(ms: number): Promise<void>;
   /** How long a queued message waits for a busy agent before it is sent anyway. */
   maxWaitMs?: number;
+  /** Persist `(ws, agent) -> sessionId` in conclave.db across restarts (default true). */
+  persistSessions?: boolean;
 }
 
 const ONE_LINE = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -79,39 +82,95 @@ export function createChatService(deps: ChatDeps) {
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
   const maxWait = deps.maxWaitMs ?? 10 * 60_000;
+  const persist = deps.persistSessions !== false;
   const sessions = new Map<string, { id: string; startedAt: number; sawWork: boolean }>();
   const queues = new Map<string, Promise<void>>();
+  const idleWaiters = new Map<string, Set<() => void>>();
+
+  function getSession(key: string): { id: string; startedAt: number; sawWork: boolean } | undefined {
+    const cached = sessions.get(key);
+    if (cached) return cached;
+    if (!persist) return undefined;
+    try {
+      const saved = getDoc<{ id: string; startedAt: number }>('chat-session', key);
+      if (saved?.id && deps.alive(saved.id)) {
+        const entry = { id: saved.id, startedAt: saved.startedAt || now(), sawWork: true };
+        sessions.set(key, entry);
+        return entry;
+      }
+    } catch {
+      /* DB unavailable in isolated unit tests */
+    }
+    return undefined;
+  }
+
+  function setSession(key: string, entry: { id: string; startedAt: number; sawWork: boolean }): void {
+    sessions.set(key, entry);
+    if (!persist) return;
+    try {
+      putDoc('chat-session', key, { id: entry.id, startedAt: entry.startedAt }, entry.startedAt);
+    } catch {
+      /* DB unavailable in isolated unit tests */
+    }
+  }
+
+  function waitForIdleSignal(sessionId: string, timeoutMs: number): Promise<void> {
+    return new Promise((resolve) => {
+      let set = idleWaiters.get(sessionId);
+      if (!set) {
+        set = new Set();
+        idleWaiters.set(sessionId, set);
+      }
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        set?.delete(finish);
+        if (set && set.size === 0) idleWaiters.delete(sessionId);
+        resolve();
+      };
+      set.add(finish);
+      void sleep(timeoutMs).then(finish);
+    });
+  }
+
+  function notifyIdle(sessionId: string): void {
+    const set = idleWaiters.get(sessionId);
+    if (!set) return;
+    for (const fn of [...set]) fn();
+  }
 
   async function waitIdle(key: string): Promise<void> {
     const end = now() + maxWait;
     for (;;) {
-      const s = sessions.get(key);
+      const s = getSession(key);
       if (!s || !deps.alive(s.id)) return;
       const busy = deps.working(s.id);
       if (busy) s.sawWork = true;
       // A fresh session is idle before it picks up its first prompt; wait until it worked once (or 90 s).
       const settled = s.sawWork || now() - s.startedAt > 90_000;
       if ((!busy && settled) || now() > end) return;
-      await sleep(1000);
+      await waitForIdleSignal(s.id, deps.sleep ? 1000 : 5000);
     }
   }
 
   async function deliverOne(ws: Workspace, agentId: string, prompt: string): Promise<void> {
     const key = `${ws.id}:${agentId}`;
     await waitIdle(key);
-    const s = sessions.get(key);
+    const s = getSession(key);
     if (s && deps.alive(s.id)) {
       const safePrompt = (await deps.isFreeTier?.(ws, agentId, s.id)) ? sanitizeTextForFreeTier(prompt) : prompt;
       await deps.send(s.id, safePrompt);
       s.sawWork = false;
       s.startedAt = now();
+      setSession(key, s);
       return;
     }
     const agent = await getAgent(agentId);
     if (!agent) return;
     const safePrompt = (await deps.isFreeTier?.(ws, agentId)) ? sanitizeTextForFreeTier(prompt) : prompt;
     const id = await deps.start(ws, agent, safePrompt);
-    sessions.set(key, { id, startedAt: now(), sawWork: false });
+    setSession(key, { id, startedAt: now(), sawWork: false });
   }
 
   /** Serialized per agent (chat and meetings share one queue); rejects when delivery fails. */
@@ -250,10 +309,13 @@ export function createChatService(deps: ChatDeps) {
     /** A stored message changed (reaction, pin, edit): the page replaces it by id. */
     changed: (ws: Workspace, msg: ChatMessage) => deps.broadcast(ws, msg),
 
+    /** Wake any `waitIdle` waiter for `sessionId` immediately when it becomes idle. */
+    notifyIdle,
+
     /** For tests and the agent panel: the chat session of an agent in a workspace. */
-    sessionOf: (wsId: string, agentId: string) => sessions.get(`${wsId}:${agentId}`)?.id,
+    sessionOf: (wsId: string, agentId: string) => getSession(`${wsId}:${agentId}`)?.id,
     sessionState(wsId: string, agentId: string): { sessionId?: string; alive: boolean; working: boolean } {
-      const id = sessions.get(`${wsId}:${agentId}`)?.id;
+      const id = getSession(`${wsId}:${agentId}`)?.id;
       const alive = !!id && deps.alive(id);
       return { sessionId: alive ? id : undefined, alive, working: alive && deps.working(id!) };
     },

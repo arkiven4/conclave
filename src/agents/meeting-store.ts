@@ -12,7 +12,7 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { AGENT_ID_PATTERN, AgentStoreError, serialized } from './agent-store.js';
-import { db, getDoc, listDocs, putDoc } from './conclave-db.js';
+import { db } from './conclave-db.js';
 import { WORKSPACE_ID_PATTERN } from './workspace-store.js';
 
 export const MEETING_MODES = ['standup', 'brainstorm', 'debate', 'review', 'research', 'planning', 'free'] as const;
@@ -85,7 +85,7 @@ const checkId = (id: string) => {
 
 /** Removes every stored meeting (tests). */
 export function clearMeetings(): void {
-  db().prepare("DELETE FROM docs WHERE kind = 'meeting'").run();
+  db().prepare('DELETE FROM meetings').run();
 }
 
 export function newMeetingId(now = Date.now()): string {
@@ -156,15 +156,29 @@ export function roundAllPassed(m: Pick<Meeting, 'turns' | 'round'>): boolean {
 }
 
 export async function saveMeeting(m: Meeting): Promise<void> {
-  await serialized(async () => putDoc('meeting', checkId(m.id), m, m.createdAt));
+  await serialized(async () => {
+    checkId(m.id);
+    db()
+      .prepare(
+        `INSERT OR REPLACE INTO meetings (id, ws, channel, state, created_at, updated_at, doc)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(m.id, m.workspace, m.channel, m.state, m.createdAt, m.updatedAt, JSON.stringify(m));
+  });
 }
 
 export async function getMeeting(id: string): Promise<Meeting | undefined> {
-  return getDoc<Meeting>('meeting', checkId(id));
+  const row = db().prepare('SELECT doc FROM meetings WHERE id = ?').get(checkId(id));
+  return row ? (JSON.parse(row.doc as string) as Meeting) : undefined;
 }
 
 export async function listMeetings(workspace?: string): Promise<Meeting[]> {
-  return listDocs<Meeting>('meeting').filter((m) => !workspace || m.workspace === workspace);
+  const rows = (
+    workspace
+      ? db().prepare('SELECT doc FROM meetings WHERE ws = ? ORDER BY created_at DESC, id LIMIT 500').all(workspace)
+      : db().prepare('SELECT doc FROM meetings ORDER BY created_at DESC, id LIMIT 500').all()
+  ) as Array<{ doc: string }>;
+  return rows.map((r) => JSON.parse(r.doc) as Meeting);
 }
 
 export const isLive = (m: Meeting) => m.state === 'running' || m.state === 'paused' || m.state === 'closing';

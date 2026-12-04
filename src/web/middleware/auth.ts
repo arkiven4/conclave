@@ -395,6 +395,10 @@ export const CONCLAVE_PUBLIC_ROUTES: ReadonlySet<string> = new Set([
   'GET /conclave/*',
   'GET /api/conclave/state',
   'POST /api/conclave/setup-admin',
+  'GET /api/crypto/public-key',
+  'GET /api/auth/sso/status',
+  'GET /api/auth/sso/login',
+  'GET /api/auth/sso/callback',
 ]);
 
 export function isConclavePublic(req: FastifyRequest): boolean {
@@ -701,6 +705,17 @@ function registerMultiUserAuthHook(
     return false;
   };
 
+  const VIEWER_ALLOWED_PATHS = new Set(['/api/auth/logout', '/api/me/password', '/api/me/logout']);
+  const enforceViewerReadOnly = (req: FastifyRequest, reply: FastifyReply): boolean => {
+    if (req.authUser?.role !== 'viewer') return false;
+    const method = req.method.toUpperCase();
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return false;
+    const path = req.url.split('?')[0];
+    if (VIEWER_ALLOWED_PATHS.has(path)) return false;
+    reply.code(403).send(createErrorResponse(ApiErrorCode.FORBIDDEN, 'Viewer role is read-only'));
+    return true;
+  };
+
   // Basic verifies in flight, by verifyFlightKey(). A request whose identical
   // credentials from the same IP are already being verified awaits that verify
   // instead of starting its own. Each entry is removed when its verify settles, so the
@@ -759,7 +774,7 @@ function registerMultiUserAuthHook(
       });
       req.authUser = { username: user.username, role: user.role };
       setSessionCookie(reply, token);
-      enforcePasswordChange(req, reply, !!user.mustChangePassword);
+      if (!enforcePasswordChange(req, reply, !!user.mustChangePassword)) enforceViewerReadOnly(req, reply);
       return;
     }
     if (outcome.limited) {
@@ -837,7 +852,7 @@ function registerMultiUserAuthHook(
         // corrupt store still fails all WRITES loudly at the mutator/bootstrap layer.
         req.authUser = { username: record.username, role: record.role ?? 'user' };
         setSessionCookie(reply, sessionToken!);
-        enforcePasswordChange(req, reply, !!record.mustChangePassword);
+        if (!enforcePasswordChange(req, reply, !!record.mustChangePassword)) enforceViewerReadOnly(req, reply);
         return;
       }
       if (!live || live.disabled) {
@@ -850,7 +865,7 @@ function registerMultiUserAuthHook(
       // (also defends #9/#13: a CLI demotion is reflected without a revoke).
       req.authUser = { username: live.username, role: live.role };
       setSessionCookie(reply, sessionToken!); // sliding re-issue
-      enforcePasswordChange(req, reply, !!live.mustChangePassword);
+      if (!enforcePasswordChange(req, reply, !!live.mustChangePassword)) enforceViewerReadOnly(req, reply);
       return;
     }
 
@@ -867,7 +882,7 @@ function registerMultiUserAuthHook(
       }
       req.authUser = { username: owner.username, role: owner.role };
       req.authViaDeviceToken = true;
-      enforcePasswordChange(req, reply, !!owner.mustChangePassword);
+      if (!enforcePasswordChange(req, reply, !!owner.mustChangePassword)) enforceViewerReadOnly(req, reply);
       return;
     }
 

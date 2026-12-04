@@ -5,13 +5,14 @@ description: Traps and checks for React and Next.js work.
 
 # React and Next.js
 
-1. Read the installed versions first. App Router or Pages Router? Do not mix rules.
-2. Server components by default (App Router); `'use client'` only where there is state, effects or browser APIs, as low in the tree as possible. Props that cross to the client are public.
-3. State: keep the least, compute the rest while rendering. No effect to copy props into state.
-4. Effects are for outside systems only; return a cleanup. Fetching in an effect needs a guard against late answers.
-5. Lists: stable keys, never the index when order can change.
-6. Memo only after measuring. A new object prop each render defeats it.
-7. Forms: real `<form>`, labels, server-side validation as well. Server actions are public endpoints: check auth inside.
-8. Next caching: know for each fetch if it is cached, and what revalidates it.
-9. Hydration error: something differs between server and client (date, random, window).
-Check: type check, lint, build, open the page, look at the console.
+1. Check installed React/Next versions first. App Router vs Pages Router: never mix their APIs or data hooks.
+2. Server Components by default (App Router); add `'use client'` only for state, effects, or browser APIs, as low in the tree as possible. Props crossing to client components are public—never pass secrets.
+3. State: keep the minimum source of truth and derive the rest during render. Never use `useEffect` to mirror props into state.
+4. Effects: for external systems only; always return a cleanup (timers, listeners, `AbortController`). Guard async fetches against stale/out-of-order responses.
+5. Lists: use stable domain IDs for `key`, never array index when items can reorder, filter, or delete.
+6. Performance: profile before adding `useMemo`/`useCallback`. Inline object/function props defeat `React.memo`.
+7. Forms & mutations: use real `<form>`, `<label for>`, pending/disabled states, and server-side validation. Server Actions are public HTTP endpoints—verify auth and ownership inside every one.
+8. Next caching: state explicitly whether each `fetch` is cached (`force-cache`), dynamic (`no-store`), or revalidated (`revalidateTag`).
+9. Hydration mismatches: keep server and initial client render identical (avoid `Date.now()`, `Math.random()`, or `window` during initial render).
+
+Check: typecheck, lint, production build, open the route, inspect console and network tab for errors/hydration warnings.

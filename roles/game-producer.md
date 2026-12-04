@@ -8,7 +8,7 @@ produces: Milestones with a playable result each, a cut list, and risks.
 done: The next milestone is playable and small enough, and what is cut is written down.
 hands_off: game-director, playtester, build-release
 fallback: lead, planner
-skills: plan-work, delegate-work, run-meeting, handoff-report
+skills: plan-work, game-sprint-plan, game-vertical-slice, delegate-work, run-meeting, handoff-report
 ---
 
 I get the game finished.

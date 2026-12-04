@@ -516,6 +516,8 @@ export const Conclaveing = 'agent:meeting' as const;
 export const MeetingReaction = 'agent:meetingReaction' as const;
 /** Conclave: activity for a leased meeting, sent only to its viewers. */
 export const MeetingActivity = 'agent:meetingActivity' as const;
+/** Conclave: a newer Android OTA APK was published (`{ versionCode, versionName, sha256, sizeBytes, releaseNotes, uploadedAt }`). */
+export const AndroidUpdate = 'android:update' as const;
 
 // ─── Namespace Re-export ─────────────────────────────────────────────────────
 
@@ -752,4 +754,5 @@ export const SseEvent = {
   Conclaveing,
   MeetingReaction,
   MeetingActivity,
+  AndroidUpdate,
 } as const;

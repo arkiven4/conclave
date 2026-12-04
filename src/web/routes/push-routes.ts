@@ -5,10 +5,19 @@
 
 import { FastifyInstance } from 'fastify';
 import { v4 as uuidv4 } from 'uuid';
+import { z } from 'zod';
 import { ApiErrorCode, createErrorResponse } from '../../types.js';
+import { hasProFeature, isLicenseEnforced } from '../../config/license.js';
+import { listMobilePushTokens, registerMobilePushToken, unregisterMobilePushToken } from '../../push-relay.js';
 import { PushSubscribeSchema, PushPreferencesUpdateSchema } from '../schemas.js';
-import { parseBody } from '../route-helpers.js';
+import { ownerFor, parseBody } from '../route-helpers.js';
 import type { InfraPort } from '../ports/index.js';
+
+const MobilePushRegisterSchema = z.object({
+  token: z.string().min(8).max(4096),
+  platform: z.enum(['android-fcm', 'android-unifiedpush']).default('android-fcm'),
+  deviceName: z.string().max(80).optional(),
+});
 
 export function registerPushRoutes(app: FastifyInstance, ctx: InfraPort): void {
   app.get('/api/push/vapid-key', async () => {
@@ -49,5 +58,30 @@ export function registerPushRoutes(app: FastifyInstance, ctx: InfraPort): void {
       return createErrorResponse(ApiErrorCode.NOT_FOUND, 'Subscription not found');
     }
     return {};
+  });
+
+  app.get('/api/push/mobile/tokens', async (req) => {
+    const owner = ownerFor(req) ?? 'admin';
+    return { success: true, data: listMobilePushTokens(owner) };
+  });
+
+  app.post('/api/push/mobile/register', async (req, reply) => {
+    if (isLicenseEnforced() && !hasProFeature('push-relay')) {
+      return reply
+        .code(403)
+        .send(createErrorResponse(ApiErrorCode.FORBIDDEN, 'Mobile push relay requires a Pro license'));
+    }
+    const body = parseBody(MobilePushRegisterSchema, req.body);
+    const owner = ownerFor(req) ?? 'admin';
+    const record = await registerMobilePushToken(owner, body);
+    return { success: true, data: record };
+  });
+
+  app.delete('/api/push/mobile/register', async (req) => {
+    const body = (req.body ?? {}) as { token?: string };
+    const token = typeof body.token === 'string' ? body.token.trim() : '';
+    const owner = ownerFor(req) ?? 'admin';
+    const removed = token ? await unregisterMobilePushToken(owner, token) : false;
+    return { success: true, data: { removed } };
   });
 }

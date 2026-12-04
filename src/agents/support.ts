@@ -49,6 +49,10 @@ export interface Ticket {
   request: string;
   state: TicketState;
   branch: string;
+  /** Coding agent CLI mode (e.g. 'claude', 'codex', 'agy', 'opencode'). */
+  mode?: string;
+  /** Display label of the selected agent or CLI. */
+  agentName?: string;
   /** Live branch the ticket started from and must merge back into. */
   liveBranch: string;
   base: string;
@@ -66,11 +70,17 @@ export interface Ticket {
   updatedAt: number;
 }
 
+export interface SupportCreateOptions {
+  mode?: string;
+  model?: string;
+  agentName?: string;
+}
+
 export interface SupportDeps {
   /** The live checkout (the folder holding package.json and .git). */
   repo: string;
   /** Start the agent session in `dir` with the first prompt; returns its session id. */
-  startSession(dir: string, prompt: string, name: string): Promise<string>;
+  startSession(dir: string, prompt: string, name: string, opts?: SupportCreateOptions): Promise<string>;
   send(sessionId: string, text: string): Promise<void>;
   stopSession(sessionId: string): Promise<void>;
   /** Commands run in the worktree; each must exit 0. Injected by tests. */
@@ -253,7 +263,7 @@ export function createSupportService(deps: SupportDeps) {
     list: async () => (await readAll()).sort((a, b) => b.createdAt - a.createdAt),
     get,
 
-    async create(request: string): Promise<Ticket> {
+    async create(request: string, opts?: SupportCreateOptions): Promise<Ticket> {
       const text = request.trim();
       if (!text) throw new AgentStoreError('Say what you need', 'invalid');
       if (text.length > 8000) throw new AgentStoreError('Request too long (8000 characters max)', 'invalid');
@@ -261,11 +271,15 @@ export function createSupportService(deps: SupportDeps) {
       if (!liveBranch) throw new AgentStoreError('The Conclave checkout is not on a branch', 'refused');
       const base = await git(deps.repo, ['rev-parse', 'HEAD']);
       const id = `sp-${now().toString(36)}`;
+      const mode = opts?.mode?.trim() || 'claude';
+      const agentName = opts?.agentName?.trim() || undefined;
       const t: Ticket = {
         id,
         request: text,
         state: 'working',
         branch: `support/${id}`,
+        mode,
+        ...(agentName ? { agentName } : {}),
         liveBranch,
         base,
         createdAt: now(),
@@ -281,7 +295,8 @@ export function createSupportService(deps: SupportDeps) {
         t.sessionId = await deps.startSession(
           dir,
           supportPrompt(text, dir, t.branch),
-          `Support · ${text.slice(0, 40)}`
+          `Support · ${text.slice(0, 40)}`,
+          { mode, model: opts?.model, agentName }
         );
         return await update(id, { sessionId: t.sessionId });
       } catch (err) {

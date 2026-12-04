@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { dataPath, getDataDir } from '../config/instance.js';
 import { readCustomModelHosts } from '../custom-model-hosts.js';
-import { db, getDoc, listDocs, putDoc, tx } from './conclave-db.js';
+import { db, tx } from './conclave-db.js';
 import { isFreeTierAgent } from './free-mode.js';
 
 export const AGENT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -214,24 +214,42 @@ export function serialized<T>(fn: () => Promise<T>): Promise<T> {
 
 export async function getAgent(id: string): Promise<AgentProfile | undefined> {
   agentDir(id); // validates the id
-  const raw = getDoc('agent', id);
-  if (raw === undefined) return undefined;
+  const row = db().prepare('SELECT doc FROM agents WHERE id = ?').get(id);
+  if (!row) return undefined;
+  const raw = JSON.parse(row.doc as string) as unknown;
   const parsed = AgentProfileSchema.safeParse(raw);
   if (!parsed.success)
     throw new AgentStoreError(`Agent "${id}" is invalid: ${parsed.error.issues[0]?.message}`, 'refused');
   return parsed.data;
 }
 
-export const saveAgent = (p: AgentProfile) => putDoc('agent', p.id, p, p.createdAt);
+export const saveAgent = (p: AgentProfile) => {
+  db()
+    .prepare(
+      `INSERT OR REPLACE INTO agents
+        (id, name, role_id, preferred_cli, assistant, created_at, updated_at, doc)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      p.id,
+      p.name,
+      p.roleId ?? null,
+      p.preferredCli ?? '',
+      p.permissions?.assistant ? 1 : 0,
+      p.createdAt,
+      p.updatedAt,
+      JSON.stringify(p)
+    );
+};
 
 export async function listAgents(): Promise<AgentProfile[]> {
   const out: AgentProfile[] = [];
-  for (const raw of listDocs('agent')) {
+  for (const row of db().prepare('SELECT doc FROM agents ORDER BY id ASC').all() as Array<{ doc: string }>) {
     // One broken profile must not hide every other agent.
-    const parsed = AgentProfileSchema.safeParse(raw);
+    const parsed = AgentProfileSchema.safeParse(JSON.parse(row.doc));
     if (parsed.success) out.push(parsed.data);
   }
-  return out.sort((a, b) => a.id.localeCompare(b.id));
+  return out;
 }
 
 async function assertWorkerOnlyRules(profile: AgentProfile): Promise<void> {
@@ -240,10 +258,10 @@ async function assertWorkerOnlyRules(profile: AgentProfile): Promise<void> {
   if (profile.permissions.assistant) {
     throw new AgentStoreError('Free-tier agents are workers only and cannot be a Personal assistant', 'forbidden');
   }
-  const led = listDocs<{ id: string; name?: string; lead?: string }>('workspace').find((w) => w.lead === profile.id);
-  if (led) {
+  const ledRow = db().prepare('SELECT id, name FROM workspaces WHERE lead_agent = ? LIMIT 1').get(profile.id);
+  if (ledRow) {
     throw new AgentStoreError(
-      `"${profile.name}" leads workspace "${led.name ?? led.id}" and cannot switch to free cloud tiers only`,
+      `"${profile.name}" leads workspace "${(ledRow.name as string) ?? (ledRow.id as string)}" and cannot switch to free cloud tiers only`,
       'forbidden'
     );
   }
@@ -308,8 +326,8 @@ export function deleteAgent(id: string): Promise<void> {
     });
     await writeFileAtomic(join(dest, 'profile.json'), JSON.stringify(profile, null, 2));
     tx((d) => {
-      d.prepare("DELETE FROM docs WHERE kind = 'agent' AND id = ?").run(id);
-      d.prepare("DELETE FROM docs WHERE kind = 'session' AND json_extract(doc, '$.agentId') = ?").run(id);
+      d.prepare('DELETE FROM agents WHERE id = ?').run(id);
+      d.prepare('DELETE FROM agent_sessions WHERE agent_id = ?').run(id);
     });
   });
 }
@@ -330,7 +348,14 @@ export interface AgentSessionEntry {
   usage?: { inputTokens: number; outputTokens: number; totalCost: number; endedAt: number };
   goal?: { text: string; finishLine: string; deadlineAt?: number; stoppedAt?: number; stopReason?: string };
 }
-const saveSession = (sessionId: string, e: AgentSessionEntry) => putDoc('session', sessionId, e, e.startedAt);
+const saveSession = (sessionId: string, e: AgentSessionEntry) => {
+  db()
+    .prepare(
+      `INSERT OR REPLACE INTO agent_sessions (id, agent_id, mode, case_name, started_at, doc)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .run(sessionId, e.agentId, e.mode ?? '', e.caseName ?? null, e.startedAt ?? 0, JSON.stringify(e));
+};
 
 export function recordAgentSession(sessionId: string, entry: AgentSessionEntry): Promise<void> {
   return serialized(async () => saveSession(sessionId, entry));
@@ -339,8 +364,11 @@ export function recordAgentSession(sessionId: string, entry: AgentSessionEntry):
 /** Merge `patch` into an existing entry (no-op when the session is not in the map). */
 export function updateAgentSession(sessionId: string, patch: Partial<AgentSessionEntry>): Promise<void> {
   return serialized(async () => {
-    const current = getDoc<AgentSessionEntry>('session', sessionId);
-    if (current) saveSession(sessionId, { ...current, ...patch });
+    const row = db().prepare('SELECT doc FROM agent_sessions WHERE id = ?').get(sessionId);
+    if (row) {
+      const current = JSON.parse(row.doc as string) as AgentSessionEntry;
+      saveSession(sessionId, { ...current, ...patch });
+    }
   });
 }
 
@@ -350,20 +378,17 @@ function sessionRows(rows: Array<Record<string, unknown>>): Array<AgentSessionEn
 
 /** Every session → agent entry (goal watcher, e-stop). */
 export async function allAgentSessions(): Promise<Array<AgentSessionEntry & { sessionId: string }>> {
-  return sessionRows(db().prepare("SELECT id, doc FROM docs WHERE kind = 'session' ORDER BY sort").all());
+  return sessionRows(db().prepare('SELECT id, doc FROM agent_sessions ORDER BY started_at ASC').all());
 }
 
 export async function agentForSession(sessionId: string): Promise<AgentSessionEntry | undefined> {
-  return getDoc<AgentSessionEntry>('session', sessionId);
+  const row = db().prepare('SELECT doc FROM agent_sessions WHERE id = ?').get(sessionId);
+  return row ? (JSON.parse(row.doc as string) as AgentSessionEntry) : undefined;
 }
 
 /** Session ids (with entries) that ran as `agentId`, newest first. */
 export async function sessionsOfAgent(agentId: string): Promise<Array<AgentSessionEntry & { sessionId: string }>> {
   return sessionRows(
-    db()
-      .prepare(
-        "SELECT id, doc FROM docs WHERE kind = 'session' AND json_extract(doc, '$.agentId') = ? ORDER BY sort DESC"
-      )
-      .all(agentId)
+    db().prepare('SELECT id, doc FROM agent_sessions WHERE agent_id = ? ORDER BY started_at DESC').all(agentId)
   );
 }

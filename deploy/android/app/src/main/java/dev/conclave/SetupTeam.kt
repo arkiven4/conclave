@@ -14,6 +14,7 @@ private val teamPresets = linkedMapOf(
     "Software" to listOf("lead", "backend", "frontend", "reviewer"),
     "Research" to listOf("lead", "research-methodologist", "training-engineer", "statistician", "paper-writer"),
     "Game" to listOf("lead", "game-director", "gameplay-programmer", "technical-artist", "playtester"),
+    "Game Studio" to listOf("game-director", "game-producer", "system-designer", "gameplay-programmer", "qa-lead"),
     "General" to listOf("lead", "scout", "report-writer", "reviewer"),
 )
 private val teamNames = listOf("Mira", "Arun", "Lena", "Theo", "Nia")

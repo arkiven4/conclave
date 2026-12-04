@@ -5,11 +5,16 @@ description: Find where something lives in a repo or on the web and report place
 
 # Scout
 
-1. Write the question as one line. Two questions: two runs.
-2. Code: search the exact words first (error text, route, label), then the symbol, then synonyms. Follow definition -> callers -> tests.
-3. Read the lines around each hit before you report it.
-4. History: `git log -S'text' --oneline`, `git blame -L`, when "why" is asked.
-5. Web: official docs, then source or release notes, then others. Note version and date read. Two sources for anything that matters.
-6. Stop after three searches bring nothing new.
+1. Write the question as one line. Two independent questions: two searches or parallel runs.
+2. Start at the map: check `package.json`, entry points, router/routes, and test config before diving deep.
+3. Search exact text first (error string, route path, UI label), then symbol names, then synonyms.
+4. Follow the chain: definition -> callers -> tests -> docs. Never report a grep hit without reading the surrounding 20 lines.
+5. History: use `git log -S'text' --oneline` or `git blame -L` when "why" or "when did this break" is asked.
+6. Web: official docs first, then source or release notes. Note version and date read; verify critical claims with two sources.
+7. Stop after three searches bring nothing new and report the gap.
 
-Report: answer in one line; places as `path:line - what is there`; what was searched and not found; how sure (read it / inferred).
+Report format:
+- **Answer:** one-line direct answer
+- **Places:** `path:line` — what the code there actually does
+- **Confidence:** `verified` (read file/output) vs `inferred`
+- **Not found / gaps:** exact queries tried that returned nothing

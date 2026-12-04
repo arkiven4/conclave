@@ -183,7 +183,12 @@ describe('chat routes', () => {
     });
     expect(post.statusCode).toBe(201);
     expect(post.json().data.files).toEqual([
-      { name: 'My-Shot.png', path: `.conclave-files/${name}`, size: png.length, mime: 'image/png' },
+      {
+        name: 'My-Shot.png',
+        path: expect.stringMatching(new RegExp(`^\\.conclave-files/\\d{4}/\\d{2}/${name}$`)),
+        size: png.length,
+        mime: 'image/png',
+      },
     ]);
     const missing = await app.inject({
       method: 'POST',

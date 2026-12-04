@@ -12,7 +12,7 @@ import { getMemoryProvider, setMemoryProvider } from '../src/agents/memory-provi
 import { createRouteTestHarness } from './routes/_route-test-utils.js';
 import { registerAgentRoutes } from '../src/web/routes/agent-routes.js';
 import { registerAgentKnowledgeRoutes } from '../src/web/routes/agent-knowledge-routes.js';
-import { deleteDoc } from '../src/agents/conclave-db.js';
+import { db } from '../src/agents/conclave-db.js';
 
 const w = { writer: 'human' as const, autoApprove: true };
 
@@ -143,7 +143,7 @@ describe('backup and seed', () => {
     expect(Object.keys(b.files).some((f) => f.startsWith('_snapshots/'))).toBe(false);
 
     await fs.writeFile(join(agentDir('bk'), 'MEMORY.md'), 'current');
-    deleteDoc('agent', 'bk');
+    db().prepare('DELETE FROM agents WHERE id = ?').run('bk');
     const r = await restoreAgents(b);
     expect(r.written).toContain('bk/profile.json');
     expect(r.skipped).toContain('bk/MEMORY.md');

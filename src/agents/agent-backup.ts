@@ -22,7 +22,7 @@ import {
   writeFileAtomic,
 } from './agent-store.js';
 import { CHARACTER_FILE, CharacterSchema } from './character-store.js';
-import { db, getDoc, putDoc, tx } from './conclave-db.js';
+import { db, tx } from './conclave-db.js';
 
 const PROFILE_PATH = /^([a-z0-9][a-z0-9-]{0,39})\/profile\.json$/;
 const SESSIONS_PATH = '_sessions.json';
@@ -43,17 +43,37 @@ async function databaseFiles(): Promise<Record<string, string>> {
 function restoreDatabaseFile(rel: string, text: string): boolean {
   const profile = PROFILE_PATH.exec(rel);
   if (profile) {
-    if (getDoc('agent', profile[1])) return false;
+    if (db().prepare('SELECT 1 FROM agents WHERE id = ?').get(profile[1])) return false;
     const p: AgentProfile = AgentProfileSchema.parse(JSON.parse(text));
     if (p.id !== profile[1]) throw new AgentStoreError(`${rel} names agent "${p.id}"`, 'invalid');
-    putDoc('agent', p.id, p, p.createdAt);
+    db()
+      .prepare(
+        `INSERT OR REPLACE INTO agents
+          (id, name, role_id, preferred_cli, assistant, created_at, updated_at, doc)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        p.id,
+        p.name,
+        p.roleId ?? null,
+        p.preferredCli ?? '',
+        p.permissions?.assistant ? 1 : 0,
+        p.createdAt,
+        p.updatedAt,
+        JSON.stringify(p)
+      );
     return true;
   }
   if (rel === SESSIONS_PATH) {
     let added = false;
+    const exists = db().prepare('SELECT 1 FROM agent_sessions WHERE id = ?');
+    const ins = db().prepare(
+      `INSERT OR REPLACE INTO agent_sessions (id, agent_id, mode, case_name, started_at, doc)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    );
     for (const [sid, e] of Object.entries(JSON.parse(text) as Record<string, AgentSessionEntry>)) {
-      if (getDoc('session', sid) || !AGENT_ID_PATTERN.test(e?.agentId ?? '')) continue;
-      putDoc('session', sid, e, e.startedAt ?? 0);
+      if (exists.get(sid) || !AGENT_ID_PATTERN.test(e?.agentId ?? '')) continue;
+      ins.run(sid, e.agentId, e.mode ?? '', e.caseName ?? null, e.startedAt ?? 0, JSON.stringify(e));
       added = true;
     }
     return added;

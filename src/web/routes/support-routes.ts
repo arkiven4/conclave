@@ -19,6 +19,18 @@ import { agentErrorReply, agentGate } from './agent-routes.js';
 import { humanOnly } from './agent-org-routes.js';
 
 const TextSchema = z.object({ text: z.string().trim().min(1).max(8000) }).strict();
+const CreateSchema = z
+  .object({
+    text: z.string().trim().min(1).max(8000),
+    mode: z
+      .string()
+      .trim()
+      .regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+      .optional(),
+    model: z.string().trim().max(100).optional(),
+    agentName: z.string().trim().max(80).optional(),
+  })
+  .strict();
 
 export function registerSupportRoutes(app: FastifyInstance, support: SupportService | null, reason: string): void {
   type P = { Params: { id: string; action?: string } };
@@ -44,7 +56,10 @@ export function registerSupportRoutes(app: FastifyInstance, support: SupportServ
   });
   app.post(
     '/api/support',
-    handle((req) => support!.create(TextSchema.parse(req.body).text))
+    handle((req) => {
+      const body = CreateSchema.parse(req.body);
+      return support!.create(body.text, { mode: body.mode, model: body.model, agentName: body.agentName });
+    })
   );
   app.post(
     '/api/support/:id/message',

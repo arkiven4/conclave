@@ -5,13 +5,13 @@ description: Write short, testable requirements from a wish.
 
 # Write requirements
 
-1. Say the goal in one sentence: who, does what, to get what.
-2. Read the product: what exists that is close? Link it.
-3. Write requirements as numbered lines "When X, the system does Y". Each gets a check.
-4. Cover: normal case, empty, wrong input, no permission, slow or offline, many items, undo.
-5. Limits: platforms, languages, data kept and for how long, numbers (how many, how fast).
-6. Out of scope: at least two lines.
-7. Open questions: each with your suggested answer. Ask at most three; take sensible defaults for the rest and mark them "assumed".
+1. State the goal in one sentence: who does what, to achieve what outcome.
+2. Inspect the existing product first: list nearby features, reuse candidates, and constraints.
+3. Write numbered, testable requirements: `"When <trigger/state>, the system <behavior>."` Pair each with a check.
+4. Cover edge cases systematically: empty state, invalid input, missing permission, offline/timeout, large list, and undo/cancel.
+5. Define limits and targets: supported platforms, retention, max sizes, and latency/resource bounds.
+6. List at least two explicit non-goals (out of scope) to prevent scope creep.
+7. Surface at most three open questions, each with a recommended default; mark remaining assumptions `"assumed"`.
 
-Good: "When the file is over 10 MB, the form shows 'Too large (max 10 MB)' and keeps the other fields. Check: upload 11 MB."
+Good: "When upload > 10 MB, show `'Too large (max 10 MB)'` and preserve form inputs. Check: upload 11 MB file."
 Bad: "Upload should be user friendly."

@@ -37,7 +37,8 @@ import {
 import { getAuthUser, requireAdmin, revokeUserSessions } from '../route-helpers.js';
 import { webviewCapabilities } from '../../webview-capabilities.js';
 import { htmlViewCapabilities } from '../../html-view-capabilities.js';
-import { appendAdminAudit } from '../admin-audit.js';
+import { appendAdminAudit, readAdminAudit } from '../admin-audit.js';
+import { hasProFeature, isLicenseEnforced } from '../../config/license.js';
 import { SseEvent } from '../sse-events.js';
 import type { AuthPort } from '../ports/auth-port.js';
 import type { SessionPort } from '../ports/session-port.js';
@@ -47,14 +48,16 @@ import { ownerLayoutKey } from '../../tab-layout-persistence.js';
 
 const CreateUserSchema = z.object({
   username: z.string().min(1).max(64),
-  role: z.enum(['admin', 'user']).default('user'),
+  role: z.enum(['admin', 'user', 'viewer']).default('user'),
   password: z.string().min(8).max(1024).optional(),
   canBypassPermissions: z.boolean().optional(),
+  monthlySpendCapUsd: z.number().min(0).max(100_000).optional(),
 });
 const UpdateUserSchema = z.object({
-  role: z.enum(['admin', 'user']).optional(),
+  role: z.enum(['admin', 'user', 'viewer']).optional(),
   disabled: z.boolean().optional(),
   canBypassPermissions: z.boolean().optional(),
+  monthlySpendCapUsd: z.number().min(0).max(100_000).nullable().optional(),
 });
 const DeleteUserSchema = z.object({ deleteSpace: z.boolean().optional() });
 
@@ -114,6 +117,24 @@ export function registerAdminRoutes(
     };
   });
 
+  app.get('/api/admin/audit', async (req, reply) => {
+    if (!gate(req, reply)) return;
+    if (isLicenseEnforced() && !hasProFeature('audit-export')) {
+      reply.code(403);
+      return createErrorResponse(ApiErrorCode.FORBIDDEN, 'Audit log export requires a Pro license');
+    }
+    const q = (req.query ?? {}) as { limit?: string; format?: string };
+    const limit = Math.max(1, Math.min(5000, Number(q.limit) || 200));
+    const entries = await readAdminAudit(limit);
+    if (q.format === 'jsonl') {
+      return reply
+        .header('Content-Type', 'application/x-ndjson; charset=utf-8')
+        .header('Content-Disposition', 'attachment; filename="conclave-admin-audit.jsonl"')
+        .send(entries.map((e) => JSON.stringify(e)).join('\n') + (entries.length ? '\n' : ''));
+    }
+    return { success: true, data: entries };
+  });
+
   app.post('/api/admin/users', async (req, reply) => {
     if (!gate(req, reply)) return;
     const parsed = CreateUserSchema.safeParse(req.body);
@@ -130,6 +151,7 @@ export function registerAdminRoutes(
         password: parsed.data.password ?? oneTime!,
         canBypassPermissions: parsed.data.canBypassPermissions,
         mustChangePassword: !parsed.data.password,
+        monthlySpendCapUsd: parsed.data.monthlySpendCapUsd,
       });
       audit(req, 'user.create', user.username, { role: user.role });
       ctx.broadcast(SseEvent.AdminUsersChanged, {});

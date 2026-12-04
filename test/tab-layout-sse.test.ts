@@ -10,7 +10,9 @@ function client() {
   const writes: string[] = [];
   return {
     writes,
-    reply: { raw: { write: (chunk: string) => (writes.push(chunk), true) } } as unknown as FastifyReply,
+    reply: {
+      raw: { write: (chunk: string) => (writes.push(chunk.replace(/^id: \d+\n/, '')), true) },
+    } as unknown as FastifyReply,
   };
 }
 
@@ -21,7 +23,7 @@ function backpressuredClient(options: { throwAfterBackpressure?: boolean } = {})
   const raw = {
     write(chunk: string) {
       if (!firstWrite && options.throwAfterBackpressure) throw new Error('client disconnected');
-      writes.push(chunk);
+      writes.push(chunk.replace(/^id: \d+\n/, ''));
       if (firstWrite) {
         firstWrite = false;
         return false;
@@ -51,7 +53,7 @@ function scriptedBackpressuredClient(outcomes: Array<boolean | Error>) {
     write(chunk: string) {
       const outcome = outcomes.shift() ?? true;
       if (outcome instanceof Error) throw outcome;
-      writes.push(chunk);
+      writes.push(chunk.replace(/^id: \d+\n/, ''));
       return outcome;
     },
     once(event: string, callback: () => void) {

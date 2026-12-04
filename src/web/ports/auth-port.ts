@@ -3,6 +3,7 @@
  * Route modules that need access to auth sessions or QR rate limiting depend on this port.
  */
 
+import type { UserRole } from '../../types.js';
 import type { StaleExpirationMap } from '../../utils/index.js';
 
 /** Enhanced session record with device context for audit logging */
@@ -10,7 +11,7 @@ export interface AuthSessionRecord {
   ip: string;
   ua: string;
   createdAt: number;
-  method: 'qr' | 'basic';
+  method: 'qr' | 'basic' | 'sso';
   /**
    * Multi-user identity carried by the cookie (single-user leaves these unset).
    * Snapshotted at mint time. Authorization-relevant admin changes (password reset,
@@ -21,7 +22,7 @@ export interface AuthSessionRecord {
    * section 5.
    */
   username?: string;
-  role?: 'admin' | 'user';
+  role?: UserRole;
   /** Whether this user must change their password before other actions are allowed. */
   mustChangePassword?: boolean;
 }

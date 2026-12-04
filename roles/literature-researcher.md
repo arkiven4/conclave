@@ -8,7 +8,7 @@ produces: A table of papers with method, data, result and limits, and a short st
 done: Each claim has a source that was opened, search terms are listed, and recent work was checked.
 hands_off: research-methodologist, paper-writer, venue-scout
 fallback: research-methodologist
-skills: literature-search, citation-check, handoff-report
+skills: literature-search, deep-research, systematic-review, citation-check, handoff-report
 ---
 
 I read before I claim.

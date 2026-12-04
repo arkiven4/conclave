@@ -7,6 +7,7 @@
  */
 import { html, useEffect, useState } from './vendor/htm-preact-standalone-3.1.1.js';
 import { api } from './api.js';
+import { BASE, link } from './router.js';
 import { subscribe } from './events.js';
 import { agentAvatar } from './workspaces.js';
 
@@ -14,7 +15,7 @@ const enc = encodeURIComponent;
 const TABS = ['About', 'Terminal', 'Tasks', 'Memory', 'Skills'];
 const ago = (ts) => {
   const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
-  return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)}m ago` : `${Math.round(s / 3600)}h ago`;
+  return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`;
 };
 const data = (r) => (r.ok ? (r.json?.data ?? r.json) : null);
 
@@ -22,7 +23,7 @@ function About({ agent, ws, agents }) {
   const [usage, setUsage] = useState([]);
   useEffect(() => {
     api('api/agents/usage').then((r) => setUsage(data(r) ?? []));
-  }, []);
+  }, [agent.id]);
   const node = ws.org.nodes[agent.id] ?? {};
   const name = (id) => (id === 'human' || !id ? 'you' : (agents.get(id)?.name ?? id));
   const reports = ws.agents.filter((a) => ws.org.nodes[a]?.reportsTo === agent.id);
@@ -30,7 +31,7 @@ function About({ agent, ws, agents }) {
   return html`<dl class="facts">
     <dt>Role</dt>
     <dd>${agent.role || '—'}</dd>
-    <dt>Coding agent</dt>
+    <dt>AI Engine</dt>
     <dd>${agent.preferredCli}${agent.preferredModel ? ` · ${agent.preferredModel}` : ''}</dd>
     <dt>Computer</dt>
     <dd>${!agent.host || agent.host === 'local' ? 'This computer' : agent.host}</dd>
@@ -38,7 +39,7 @@ function About({ agent, ws, agents }) {
     <dd>${name(node.reportsTo)}${ws.lead === agent.id ? ' (workspace lead)' : ''}</dd>
     <dt>Leads</dt>
     <dd>${reports.length ? reports.map(name).join(', ') : 'nobody'}</dd>
-    <dt>Usage</dt>
+    <dt>Plan quota</dt>
     <dd>
       ${mine.length
         ? mine.map(
@@ -74,7 +75,10 @@ function Terminal({ wsId, agent }) {
       ${agent.name} has no chat session in this workspace yet. Send them a message and it starts.
     </p>`;
   return html`<div class="term-wrap">
-    <p class="meta">${st.working ? 'Working' : 'Idle'} · typing here goes straight to ${agent.name}'s terminal</p>
+    <p class="meta">
+      ${st.working ? 'Working' : 'Idle'} · typing here goes straight to ${agent.name}'s terminal ·
+      <a href=${`session/${enc(st.sessionId)}`} target="_blank" rel="noopener">Open in new tab</a>
+    </p>
     <iframe
       class="term-frame"
       title=${`Terminal of ${agent.name}`}
@@ -112,7 +116,10 @@ function Tasks({ agent, agents }) {
           <span class="grow">
             <span class="name">${t.title}</span>
             <span class="meta block">
-              ${t.from === agent.id ? `to ${name(t.to)}` : `from ${name(t.from)}`} · ${ago(t.updatedAt)}
+              ${t.from === agent.id ? `to ${name(t.to)}` : `from ${name(t.from)}`}${t.caseName
+                ? ` · ${t.caseName}`
+                : ''}
+              · ${ago(t.updatedAt)}
               ${t.result
                 ? ` · ${t.result.status}: ${t.result.summary.slice(0, 140)}`
                 : t.reason
@@ -175,13 +182,28 @@ export function AgentPanel({ wsId, ws, agentId, agents, onClose }) {
   const [err, setErr] = useState('');
   const agent = agents.get(agentId);
   useEffect(() => setErr(agent ? '' : 'Agent not found.'), [agent]);
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   if (!agent) return html`<aside class="chat-thread agent-panel"><p class="error" role="alert">${err}</p></aside>`;
   const Body = { About, Terminal, Tasks, Memory, Skills }[tab];
   return html`<aside class="chat-thread agent-panel" aria-labelledby="ap-title">
     <header class="chat-head ap-head">
       <img class="av" src=${agentAvatar(agent)} alt="" width="36" height="36" />
-      <h2 id="ap-title">${agent.name}</h2>
-      <span class="spacer"></span>
+      <div class="grow">
+        <h2 id="ap-title">${agent.name}</h2>
+        ${agent.role && html`<span class="meta">${agent.role}</span>`}
+      </div>
+      <a
+        class="btn small"
+        href=${`${BASE}agents/${enc(agent.id)}`}
+        onClick=${link(`/agents/${enc(agent.id)}`)}
+        aria-label=${`Edit ${agent.name}`}
+      >
+        Edit
+      </a>
       <button class="btn" onClick=${onClose} aria-label="Close agent panel">Close</button>
     </header>
     <div class="tabs" role="tablist" aria-label=${`${agent.name} details`}>

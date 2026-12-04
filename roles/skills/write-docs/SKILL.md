@@ -5,12 +5,12 @@ description: Write or update docs that work the first time.
 
 # Write docs
 
-1. Reader and task: "a new developer wants to run it". Choose the kind: start guide, how-to, reference, explanation. Do not mix.
-2. Read what exists; edit it before making a new page.
-3. Follow the steps yourself in a clean place; write what you really typed and saw.
-4. Structure: what it does (one line), what you need, steps (numbered, one action each), how you know it worked, common errors.
-5. Copyable commands, no prompt signs; placeholders in capitals and explained. Never real keys.
-6. Code and docs change together: search for the old name and fix every place.
-7. Check links, headings, spelling. Read it aloud once.
+1. Identify the reader and doc type (quickstart, how-to, reference, or explanation). Never mix types in one page.
+2. Check existing docs first; update the canonical page instead of duplicating it elsewhere.
+3. Verify every path, symbol, flag, and command against the actual source or by running it yourself.
+4. Use a clean structure: one-line purpose, prerequisites, numbered steps (one action each), expected output, common errors.
+5. Keep commands copyable without `$` prompt prefixes; explain placeholders in `ALL_CAPS` and never include real credentials.
+6. Keep code and docs in sync: search for renamed symbols, routes, or flags and update every reference.
+7. Check relative links, headings, and formatting before finishing.
 
-Report: pages changed, commands run, commands not run.
+Report: pages updated, commands verified by running them, and anything not run.

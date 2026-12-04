@@ -3,7 +3,7 @@
  * Route modules that read or modify configuration depend on this port.
  */
 
-import type { ClaudeMode, NiceConfig } from '../../types.js';
+import type { ClaudeMode, NiceConfig, UserRole } from '../../types.js';
 import type { StateStore } from '../../state-store.js';
 import type { TerminalHistoryConfig } from '../../config/terminal-history.js';
 
@@ -24,7 +24,7 @@ export interface ConfigPort {
   /** Synced `claudeVoiceEnabled` app setting (default OFF); gates the Claude voice dictation relay. */
   getClaudeVoiceEnabled(): Promise<boolean>;
   getDefaultClaudeMdPath(): Promise<string | undefined>;
-  getLightState(identity?: { username: string; role: 'admin' | 'user' }): unknown;
+  getLightState(identity?: { username: string; role: UserRole }): unknown;
   getLightSessionsState(): unknown[];
   startTranscriptWatcher(sessionId: string, transcriptPath: string): void;
   stopTranscriptWatcher(sessionId: string): void;

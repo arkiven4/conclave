@@ -893,9 +893,19 @@ export function MeetingPage({ id, mid, language = 'en' }) {
       return { ok: false };
     }
   };
+  const [armedEnd, setArmedEnd] = useState(false);
+  const [armedStop, setArmedStop] = useState(false);
+  useEffect(() => {
+    if (!armedEnd && !armedStop) return;
+    const t = setTimeout(() => {
+      setArmedEnd(false);
+      setArmedStop(false);
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [armedEnd, armedStop]);
   const select = (a) => {
     if (document.activeElement?.closest('.tile, .meet-agents')) pinControl.current = document.activeElement;
-    setPin(replaying && pinned === a ? null : { id: a });
+    setPin(pinned === a ? null : { id: a });
   };
   const openDetail = (a) => {
     setDetail(a);
@@ -1016,6 +1026,10 @@ export function MeetingPage({ id, mid, language = 'en' }) {
   if (!m)
     return html`<main class="page">
       ${err ? html`<p class="error" role="alert">${err}</p>` : html`<p class="lead">Loading…</p>`}
+      ${err &&
+      html`<a class="btn" style="align-self:flex-start" href=${`${BASE}w/${enc(id)}`} onClick=${link(`/w/${enc(id)}`)}>
+        Back to workspace
+      </a>`}
     </main>`;
 
   const liveStage = !ended && m.shared && live[m.shared]?.sessionId;
@@ -1105,7 +1119,11 @@ export function MeetingPage({ id, mid, language = 'en' }) {
       >
     </header>
     ${needs && html`<p class="error meet-note meet-needs" role="status"><strong>Needs you</strong> · ${needs}</p>`}
-    ${err && html`<p class="error meet-note" role="alert">${err}</p>`}
+    ${err &&
+    html`<div class="error meet-note meet-err" role="alert">
+      <span>${err}</span>
+      <button type="button" class="icon-btn" aria-label="Dismiss error" onClick=${() => setErr('')}>×</button>
+    </div>`}
     ${replaying
       ? html`<p class="meta meet-note">${REPLAY_SOURCE}</p>`
       : ended && m.endedReason && html`<p class="meta meet-note">Ended: ${m.endedReason}.</p>`}
@@ -1551,18 +1569,29 @@ export function MeetingPage({ id, mid, language = 'en' }) {
       ${!ended &&
       html`<div class="meet-bar-end">
         <button
-          class="mbtn warn"
+          class=${'mbtn warn' + (armedStop ? ' armed' : '')}
           title="Stop every agent now"
-          onClick=${() =>
-            confirm('Emergency stop: stop every agent now?') &&
+          onClick=${() => {
+            if (!armedStop) return setArmedStop(true);
+            setArmedStop(false);
             api('api/agents/estop', { method: 'POST', body: { on: true, reason: 'meeting: ' + m.topic } }).then((r) =>
               !r.ok ? setErr(errorText(r, 'The emergency stop did not turn on.')) : act('pause')
-            )}
+            );
+          }}
         >
-          <span class="mbtn-ic"><${Icon} d=${ICON.stop} /></span><span class="mbtn-l">Emergency stop</span>
+          <span class="mbtn-ic"><${Icon} d=${ICON.stop} /></span
+          ><span class="mbtn-l">${armedStop ? 'Confirm stop?' : 'Emergency stop'}</span>
         </button>
-        <button class="mbtn end" onClick=${() => confirm('End the meeting for everyone?') && act('end')}>
-          <span class="mbtn-ic"><${Icon} d=${ICON.end} /></span><span class="mbtn-l">End meeting</span>
+        <button
+          class=${'mbtn end' + (armedEnd ? ' armed' : '')}
+          onClick=${() => {
+            if (!armedEnd) return setArmedEnd(true);
+            setArmedEnd(false);
+            act('end');
+          }}
+        >
+          <span class="mbtn-ic"><${Icon} d=${ICON.end} /></span
+          ><span class="mbtn-l">${armedEnd ? 'Confirm end?' : 'End meeting'}</span>
         </button>
       </div>`}
     </footer>

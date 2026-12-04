@@ -15,6 +15,7 @@
     "build:gesture": "node scripts/build-gesture-bundle.mjs",
     "generate:cli-catalog": "tsx scripts/generate-cli-catalog.mts",
     "start": "NODE_COMPILE_CACHE=${HOME}/.conclave/compile-cache node dist/index.js",
+    "setup": "node scripts/setup.mjs",
     "dev": "tsx src/index.ts web",
     "web": "node dist/index.js web",
     "clean": "rm -rf dist",

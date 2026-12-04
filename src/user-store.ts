@@ -129,6 +129,7 @@ export function toPublicUser(u: UserRecord): PublicUser {
     disabled: !!u.disabled,
     mustChangePassword: !!u.mustChangePassword,
     canBypassPermissions: !!u.canBypassPermissions,
+    monthlySpendCapUsd: u.monthlySpendCapUsd,
     createdAt: u.createdAt,
     lastLoginAt: u.lastLoginAt,
   };
@@ -278,6 +279,7 @@ export interface CreateUserOptions {
   password: string;
   mustChangePassword?: boolean;
   canBypassPermissions?: boolean;
+  monthlySpendCapUsd?: number;
 }
 
 export async function createUser(opts: CreateUserOptions): Promise<UserRecord> {
@@ -288,8 +290,14 @@ export async function createUser(opts: CreateUserOptions): Promise<UserRecord> {
       'INVALID_INPUT'
     );
   }
-  if (opts.role !== 'admin' && opts.role !== 'user') {
-    throw new UserStoreError('Role must be "admin" or "user"', 'INVALID_INPUT');
+  if (opts.role !== 'admin' && opts.role !== 'user' && opts.role !== 'viewer') {
+    throw new UserStoreError('Role must be "admin", "user", or "viewer"', 'INVALID_INPUT');
+  }
+  if (
+    opts.monthlySpendCapUsd !== undefined &&
+    (!Number.isFinite(opts.monthlySpendCapUsd) || opts.monthlySpendCapUsd < 0)
+  ) {
+    throw new UserStoreError('monthlySpendCapUsd must be a non-negative number', 'INVALID_INPUT');
   }
   if (!opts.password || opts.password.length < 8) {
     throw new UserStoreError('Password must be at least 8 characters', 'INVALID_INPUT');
@@ -309,6 +317,7 @@ export async function createUser(opts: CreateUserOptions): Promise<UserRecord> {
       disabled: false,
       mustChangePassword: !!opts.mustChangePassword,
       canBypassPermissions: !!opts.canBypassPermissions,
+      ...(opts.monthlySpendCapUsd !== undefined ? { monthlySpendCapUsd: opts.monthlySpendCapUsd } : {}),
       createdAt: Date.now(),
     };
     users.push(record);
@@ -343,6 +352,7 @@ export interface UpdateUserPatch {
   disabled?: boolean;
   canBypassPermissions?: boolean;
   mustChangePassword?: boolean;
+  monthlySpendCapUsd?: number | null;
 }
 
 export async function updateUser(username: string, patch: UpdateUserPatch): Promise<UserRecord> {
@@ -368,6 +378,14 @@ export async function updateUser(username: string, patch: UpdateUserPatch): Prom
     if (patch.disabled !== undefined) record.disabled = patch.disabled;
     if (patch.canBypassPermissions !== undefined) record.canBypassPermissions = patch.canBypassPermissions;
     if (patch.mustChangePassword !== undefined) record.mustChangePassword = patch.mustChangePassword;
+    if (patch.monthlySpendCapUsd !== undefined) {
+      if (patch.monthlySpendCapUsd === null) delete record.monthlySpendCapUsd;
+      else if (Number.isFinite(patch.monthlySpendCapUsd) && patch.monthlySpendCapUsd >= 0) {
+        record.monthlySpendCapUsd = patch.monthlySpendCapUsd;
+      } else {
+        throw new UserStoreError('monthlySpendCapUsd must be a non-negative number', 'INVALID_INPUT');
+      }
+    }
     await writeUsers(users);
     return record;
   });

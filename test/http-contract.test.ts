@@ -144,7 +144,7 @@ describe('Stable HTTP contract (live server)', () => {
       expect(layoutEvent).toHaveBeenCalledTimes(1);
       expect(layoutEvent).toHaveBeenCalledWith(SseEvent.TabLayoutChanged, { owner: '@single', version: 1 }, undefined);
       expect(orderEvent).not.toHaveBeenCalled();
-      expect(recipientWrites).toEqual(['event: tab:layoutChanged\ndata: {"owner":"@single","version":1}\n\n']);
+      expect(recipientWrites).toEqual(['id: 1\nevent: tab:layoutChanged\ndata: {"owner":"@single","version":1}\n\n']);
       recipientWrites.length = 0;
 
       const layoutBeforeConflict = internals.store.getTabLayout('@single');

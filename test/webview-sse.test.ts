@@ -28,7 +28,9 @@ function client() {
   const writes: string[] = [];
   return {
     writes,
-    reply: { raw: { write: (chunk: string) => (writes.push(chunk), true) } } as unknown as FastifyReply,
+    reply: {
+      raw: { write: (chunk: string) => (writes.push(chunk.replace(/^id: \d+\n/, '')), true) },
+    } as unknown as FastifyReply,
   };
 }
 

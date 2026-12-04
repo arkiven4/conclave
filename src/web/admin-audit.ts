@@ -26,3 +26,22 @@ export async function appendAdminAudit(entry: Omit<AdminAuditEntry, 'ts'>): Prom
     /* best-effort audit; never block the action */
   }
 }
+
+export async function readAdminAudit(limit = 500): Promise<AdminAuditEntry[]> {
+  try {
+    const raw = await fs.readFile(dataPath('admin-audit.jsonl'), 'utf8');
+    const lines = raw.trim().split('\n').filter(Boolean);
+    const entries: AdminAuditEntry[] = [];
+    for (let i = Math.max(0, lines.length - limit); i < lines.length; i++) {
+      try {
+        entries.push(JSON.parse(lines[i]) as AdminAuditEntry);
+      } catch {
+        /* skip malformed line */
+      }
+    }
+    return entries;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw err;
+  }
+}

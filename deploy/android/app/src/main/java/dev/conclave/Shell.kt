@@ -128,6 +128,7 @@ internal fun Shell(
 ) {
     val live = remember { Live() }
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var connection by remember { mutableStateOf(Connection.Connecting) }
     var workspaces by remember { mutableStateOf<List<Workspace>?>(null) }
     var revision by remember { mutableStateOf(0) }
@@ -199,6 +200,7 @@ internal fun Shell(
     }
     LaunchedEffect(ready, live.generation) {
         if (!ready) return@LaunchedEffect
+        launch { OtaUpdater.check(api, context, silent = true) }
         launch { loadTaskBadge() }
         launch {
             val agents = apiAttempt(nav, {}) { Parse.agents(api.get("api/agents")) }.orEmpty()
@@ -246,6 +248,9 @@ internal fun Shell(
             if (name == "agent:task") {
                 taskTimer?.cancel()
                 taskTimer = launch { delay(250); loadTaskBadge() }
+            }
+            if (name == "android:update") {
+                OtaUpdater.onServerUpdate(context, event)
             }
             val ws = event.optString("workspace")
             if (name == "chat:read" && event.optString("user") == account.username) {
@@ -358,6 +363,7 @@ internal fun Shell(
                     }
                 }
             }
+            OtaUpdateBanner(api, context, scope)
             actionError?.let { message ->
                 AlertDialog(onDismissRequest = { actionError = null }, text = { Text(message) },
                     confirmButton = { QuietButton({ actionError = null }) { Text("Close") } })
@@ -744,6 +750,50 @@ internal fun HomeScreen(api: Api, name: String, workspaces: List<Workspace>?, er
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OtaUpdateBanner(api: Api, context: android.content.Context, scope: kotlinx.coroutines.CoroutineScope) {
+    val st = OtaUpdater.state
+    val release = when (st) {
+        is OtaState.Available -> st.release
+        is OtaState.NeedsPermission -> st.release
+        is OtaState.Downloading -> st.release
+        is OtaState.Installing -> st.release
+        is OtaState.Failed -> st.release
+        else -> null
+    } ?: return
+    if (st is OtaState.Available && OtaUpdater.dismissedVersionCode == release.versionCode) return
+
+    val label = when (st) {
+        is OtaState.Available -> "Conclave ${release.versionName} is available."
+        is OtaState.NeedsPermission -> "Allow Conclave to install updates in Settings, then tap Retry."
+        is OtaState.Downloading -> {
+            val pct = if (st.total > 0) " (${(st.bytes * 100 / st.total).coerceIn(0, 100)}%)" else ""
+            "Downloading ${release.versionName}$pct…"
+        }
+        is OtaState.Installing -> "Preparing ${release.versionName} installer…"
+        is OtaState.Failed -> "Update failed: ${st.message}"
+        else -> ""
+    }
+    Row(
+        Modifier.fillMaxWidth().background(Color(0xFF0F766E)).padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(label, Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.labelLarge)
+        when (st) {
+            is OtaState.Available, is OtaState.NeedsPermission, is OtaState.Failed -> {
+                QuietButton({ scope.launch { OtaUpdater.downloadAndInstall(api, context, release) } }) {
+                    Text(if (st is OtaState.Available) "Update" else "Retry", color = Color.White)
+                }
+                ShellIcon("Dismiss update", CLOSE_ICON, Color.White) {
+                    OtaUpdater.dismissBanner(release.versionCode)
+                }
+            }
+            else -> Unit
         }
     }
 }

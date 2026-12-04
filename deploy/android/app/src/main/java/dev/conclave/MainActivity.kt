@@ -32,18 +32,33 @@ import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     private var focused by mutableStateOf(false)
+    private var unlocked by mutableStateOf(true)
+    private var lockError by mutableStateOf<String?>(null)
     private var chatDestination by mutableStateOf<ChatDestination?>(null)
     private var shellKeys: ((KeyEvent) -> Boolean)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         receiveChat(intent)
-        val api = Api(getSharedPreferences("conclave", Context.MODE_PRIVATE))
+        val prefs = getSharedPreferences("conclave", Context.MODE_PRIVATE)
+        val api = Api(prefs)
+        if (isAppLockEnabled(prefs) && canUseDeviceLock(this)) {
+            unlocked = false
+        }
         setContent {
             ConclaveTheme {
                 Surface(Modifier.fillMaxSize()) {
                     Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
-                        App(api, focused, chatDestination, { chatDestination = null }) { shellKeys = it }
+                        if (!unlocked) {
+                            AppLockScreen(lockError) {
+                                promptDeviceUnlock(this@MainActivity, {
+                                    lockError = null
+                                    unlocked = true
+                                }, { lockError = it })
+                            }
+                        } else {
+                            App(api, focused, chatDestination, { chatDestination = null }) { shellKeys = it }
+                        }
                     }
                 }
             }

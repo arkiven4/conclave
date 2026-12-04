@@ -1951,6 +1951,7 @@ const SSE_EVENTS = {
   AGENT_MEETING: 'agent:meeting',
   MEETING_REACTION: 'agent:meetingReaction',
   MEETING_ACTIVITY: 'agent:meetingActivity',
+  ANDROID_UPDATE: 'android:update',
 };
 
 // ═══════════════════════════════════════════════════════════════

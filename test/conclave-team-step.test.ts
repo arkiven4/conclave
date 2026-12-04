@@ -9,7 +9,7 @@ describe('setup wizard team step', () => {
     for (const [key] of TEAM_PRESETS as Array<[string]>) {
       const rows = presetRows(key) as Array<{ position: string; name: string }>;
       expect(rows.map((r) => r.position).filter((p) => !roleCatalog().has(p))).toEqual([]);
-      expect(rows[0].position).toBe('lead');
+      expect(['lead', 'game-director']).toContain(rows[0].position);
       expect(rows.every((r) => r.name)).toBe(true);
     }
   });

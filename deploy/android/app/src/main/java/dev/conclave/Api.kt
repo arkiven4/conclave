@@ -18,10 +18,19 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+
+data class SavedAccount(
+    val url: String,
+    val username: String,
+    val token: String,
+    val tokenId: String,
+    val expiresAt: Long,
+)
 
 data class SessionInfo(
     val id: String,
@@ -57,6 +66,7 @@ class Api(private val prefs: SharedPreferences) {
         .connectTimeout(10, TimeUnit.SECONDS)
         .pingInterval(25, TimeUnit.SECONDS) // server terminates sockets silent for 40 s
         .build()
+    private val crypto = PayloadCrypto(http)
 
     val baseUrl: String get() = prefs.getString("url", "") ?: ""
     private val token: String? get() = prefs.getString("token", null)
@@ -81,27 +91,78 @@ class Api(private val prefs: SharedPreferences) {
     suspend fun createAdmin(base: String, code: String, user: String, password: String): String =
         withContext(Dispatchers.IO) {
             val body = JSONObject().put("code", code).put("username", user).put("password", password)
-            val req = Request.Builder().url("$base/api/conclave/setup-admin")
-                .post(body.toString().toRequestBody(JSON)).build()
+            val req = jsonRequest(Request.Builder().url("$base/api/conclave/setup-admin"), "POST", body, base).build()
             JSONObject(dataOf(request(req))).getString("username")
         }
 
     suspend fun login(base: String, user: String, password: String) = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("label", "android-${Build.MODEL}").toString().toRequestBody(JSON)
-        val req = Request.Builder().url("$base/api/auth/device-tokens")
-            .header("Authorization", Credentials.basic(user, password, Charsets.UTF_8))
-            .post(body).build()
+        val body = JSONObject().put("label", "android-${Build.MODEL}")
+        val builder = jsonRequest(Request.Builder().url("$base/api/auth/device-tokens"), "POST", body, base)
+        val req = withEncryptedAuth(builder, Credentials.basic(user, password, Charsets.UTF_8), base).build()
         try {
             val data = JSONObject(request(req)).getJSONObject("data")
+            val tok = data.getString("token")
+            val tokId = data.getString("id")
+            val exp = data.getLong("expiresAt")
             prefs.edit()
                 .putString("url", base)
-                .putString("token", data.getString("token"))
-                .putString("tokenId", data.getString("id"))
-                .putLong("expiresAt", data.getLong("expiresAt"))
+                .putString("token", tok)
+                .putString("tokenId", tokId)
+                .putLong("expiresAt", exp)
                 .apply()
+            upsertSavedAccount(SavedAccount(base, user, tok, tokId, exp))
         } catch (_: Unauthorized) {
             error("Wrong username or password.")
         }
+    }
+
+    fun savedAccounts(): List<SavedAccount> {
+        val raw = prefs.getString("saved_accounts", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                SavedAccount(
+                    url = o.getString("url"),
+                    username = o.getString("username"),
+                    token = o.getString("token"),
+                    tokenId = o.optString("tokenId", ""),
+                    expiresAt = o.optLong("expiresAt", 0L),
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun upsertSavedAccount(account: SavedAccount) {
+        val next = savedAccounts().filterNot { it.url == account.url && it.username == account.username } + account
+        val arr = JSONArray()
+        next.forEach { a ->
+            arr.put(JSONObject().put("url", a.url).put("username", a.username)
+                .put("token", a.token).put("tokenId", a.tokenId).put("expiresAt", a.expiresAt))
+        }
+        prefs.edit().putString("saved_accounts", arr.toString()).apply()
+    }
+
+    fun switchAccount(account: SavedAccount) {
+        avatars.evictAll()
+        linkPreviews.evictAll()
+        crypto.clearCache()
+        prefs.edit()
+            .putString("url", account.url)
+            .putString("token", account.token)
+            .putString("tokenId", account.tokenId)
+            .putLong("expiresAt", account.expiresAt)
+            .apply()
+    }
+
+    fun removeSavedAccount(url: String, username: String) {
+        val next = savedAccounts().filterNot { it.url == url && it.username == username }
+        val arr = JSONArray()
+        next.forEach { a ->
+            arr.put(JSONObject().put("url", a.url).put("username", a.username)
+                .put("token", a.token).put("tokenId", a.tokenId).put("expiresAt", a.expiresAt))
+        }
+        prefs.edit().putString("saved_accounts", arr.toString()).apply()
     }
 
     /** Revoke this device's token on the server (best effort), then forget it locally. */
@@ -116,6 +177,7 @@ class Api(private val prefs: SharedPreferences) {
     fun forget() {
         avatars.evictAll()
         linkPreviews.evictAll()
+        crypto.clearCache()
         prefs.edit().remove("token").remove("tokenId").remove("expiresAt").apply()
     }
 
@@ -146,15 +208,15 @@ class Api(private val prefs: SharedPreferences) {
 
     /** POST JSON to a Conclave route; returns `data` as raw JSON text ("null" when absent). */
     suspend fun post(path: String, body: JSONObject = JSONObject()): String = withContext(Dispatchers.IO) {
-        dataOf(call(Request.Builder().url("$baseUrl/$path").post(body.toString().toRequestBody(JSON))))
+        dataOf(call(jsonRequest(Request.Builder().url("$baseUrl/$path"), "POST", body)))
     }
 
     suspend fun put(path: String, body: JSONObject): String = withContext(Dispatchers.IO) {
-        dataOf(call(Request.Builder().url("$baseUrl/$path").put(body.toString().toRequestBody(JSON))))
+        dataOf(call(jsonRequest(Request.Builder().url("$baseUrl/$path"), "PUT", body)))
     }
 
     suspend fun patch(path: String, body: JSONObject): String = withContext(Dispatchers.IO) {
-        dataOf(call(Request.Builder().url("$baseUrl/$path").patch(body.toString().toRequestBody(JSON))))
+        dataOf(call(jsonRequest(Request.Builder().url("$baseUrl/$path"), "PATCH", body)))
     }
 
     suspend fun delete(path: String): String = withContext(Dispatchers.IO) {
@@ -167,6 +229,32 @@ class Api(private val prefs: SharedPreferences) {
             if (response.code == 401) throw Unauthorized()
             check(response.isSuccessful) { "HTTP " + response.code }
             response.body.byteStream().use { source -> open().use { target -> source.copyTo(target) } }
+        }
+    }
+
+    suspend fun downloadWithProgress(
+        path: String,
+        onProgress: (bytes: Long, total: Long) -> Unit,
+        open: () -> OutputStream,
+    ) = withContext(Dispatchers.IO) {
+        val request = authed(Request.Builder().url("$baseUrl/$path")).build()
+        http.newCall(request).execute().use { response ->
+            if (response.code == 401) throw Unauthorized()
+            check(response.isSuccessful) { "HTTP " + response.code }
+            val total = response.body.contentLength()
+            val buf = ByteArray(32 * 1024)
+            var downloaded = 0L
+            response.body.byteStream().use { source ->
+                open().use { target ->
+                    while (true) {
+                        val read = source.read(buf)
+                        if (read < 0) break
+                        target.write(buf, 0, read)
+                        downloaded += read
+                        onProgress(downloaded, total)
+                    }
+                }
+            }
         }
     }
 
@@ -238,14 +326,35 @@ class Api(private val prefs: SharedPreferences) {
         return envelope.opt("data")?.toString() ?: "null"
     }
 
-    private fun authed(b: Request.Builder) = b.header("Authorization", "Bearer ${token.orEmpty()}")
+    private fun withEncryptedAuth(b: Request.Builder, authValue: String, base: String = baseUrl): Request.Builder {
+        val key = runCatching { crypto.serverKey(base) }.getOrNull()
+        return if (key != null) {
+            b.header("X-Conclave-Auth", crypto.encryptAuthHeader(authValue, key))
+        } else {
+            b.header("Authorization", authValue)
+        }
+    }
+
+    private fun jsonRequest(b: Request.Builder, method: String, body: JSONObject, base: String = baseUrl): Request.Builder {
+        val key = runCatching { crypto.serverKey(base) }.getOrNull()
+        val payload = if (key != null) {
+            b.header("X-Conclave-Encrypted", "1")
+            crypto.encryptJsonBody(body, key)
+        } else {
+            body.toString()
+        }
+        return b.method(method, payload.toRequestBody(JSON))
+    }
+
+    private fun authed(b: Request.Builder) = withEncryptedAuth(b, "Bearer ${token.orEmpty()}")
 
     private fun call(b: Request.Builder): String {
-        val req = authed(b).build()
+        val usedToken = token.orEmpty()
+        val req = withEncryptedAuth(b, "Bearer $usedToken").build()
         try {
             return request(req)
         } catch (err: Unauthorized) {
-            if (req.header("Authorization") == "Bearer ${token.orEmpty()}") forget()
+            if (usedToken == token.orEmpty()) forget()
             throw err
         }
     }

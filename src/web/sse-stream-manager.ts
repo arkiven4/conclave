@@ -106,6 +106,10 @@ export class SseStreamManager {
 
   // ─── Lifecycle ──────────────────────────────────────────
   private _isStopping: boolean = false;
+  /** Monotonic sequence + bounded ring buffer for `Last-Event-ID` reconnect replay. */
+  private eventSeq = 0;
+  private recentEvents: Array<{ seq: number; message: string; hint?: SseRoutingHint }> = [];
+  private static readonly MAX_REPLAY_EVENTS = 300;
 
   constructor(
     private deps: SseStreamManagerDeps,
@@ -294,13 +298,18 @@ export class SseStreamManager {
     // Note: session:terminal has its own padding in flushSessionTerminalBatch().
     const needsPadding = this._isTunnelActive && event === SseEvent.SessionNeedsRefresh;
     const padding = needsPadding ? SSE_PADDING : '';
+    const seq = ++this.eventSeq;
     let message: string;
     try {
-      message = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n` + padding;
+      message = `id: ${seq}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n` + padding;
     } catch (err) {
       // Handle circular references or non-serializable values
       console.error(`[Server] Failed to serialize SSE event "${event}":`, err);
       return;
+    }
+    this.recentEvents.push({ seq, message, hint });
+    if (this.recentEvents.length > SseStreamManager.MAX_REPLAY_EVENTS) {
+      this.recentEvents.shift();
     }
     // Subscription filtering is intentionally NOT applied here. The
     // `?sessions=` filter is intended to suppress only the high-volume
@@ -329,6 +338,18 @@ export class SseStreamManager {
         continue;
       }
       this.sendSSEPreformatted(client, message);
+    }
+  }
+
+  /** Replay missed broadcast events after `lastEventId` (respecting per-client routing hints). */
+  replayMissed(reply: FastifyReply, lastEventId: string | undefined): void {
+    if (!lastEventId) return;
+    const since = Number(lastEventId);
+    if (!Number.isSafeInteger(since) || since <= 0 || since >= this.eventSeq) return;
+    for (const item of this.recentEvents) {
+      if (item.seq > since && this.canDeliver(reply, item.hint)) {
+        this.sendSSEPreformatted(reply, item.message);
+      }
     }
   }
 

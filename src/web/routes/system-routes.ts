@@ -15,9 +15,17 @@ import { randomBytes } from 'node:crypto';
 import { dataPath } from '../../config/instance.js';
 import { readHostSensors } from '../../host-sensors.js';
 import { createCpuUsageMeter } from '../../cpu-usage.js';
-import { ApiErrorCode, createErrorResponse, getErrorMessage, type NiceConfig } from '../../types.js';
+import { ApiErrorCode, createErrorResponse, getErrorMessage, type NiceConfig, type UserRole } from '../../types.js';
 import { isExplicitlyEnabled, isUnauthenticatedTunnelAcknowledged } from '../network-auth-policy.js';
-import { isMultiUserMode } from '../../config/multiuser.js';
+import { isMultiUserMode, maxUsers } from '../../config/multiuser.js';
+import {
+  clearLicenseKey,
+  getLicenseStatus,
+  hasProFeature,
+  isLicenseEnforced,
+  saveLicenseKey,
+} from '../../config/license.js';
+import { getRelayTunnelConfig } from '../../hub/relay-tunnel.js';
 import { findUser, canUsernameRunPrivilegedCommands } from '../../user-store.js';
 import { getAuthUser, isAdmin, requireAdmin, canAccessOwned, revokeUserSessions, ownerFor } from '../route-helpers.js';
 import {
@@ -338,7 +346,7 @@ export function registerSystemRoutes(
     // Resolve the role for the bound user (disabled/deleted users fail closed).
     // Carry the bound user's real mustChangePassword flag out of this block so the
     // minted cookie enforces the lockbox instead of hardcoding false.
-    let identity: { username: string; role: 'admin' | 'user'; mustChangePassword: boolean } | undefined;
+    let identity: { username: string; role: UserRole; mustChangePassword: boolean } | undefined;
     if (multiUser && consumed.username) {
       const user = await findUser(consumed.username);
       if (!user || user.disabled) {
@@ -1100,6 +1108,69 @@ export function registerSystemRoutes(
       cpuMhz: query.cpumhz === '1',
     });
     return { ...getSystemStats(), ...sensors };
+  });
+
+  // ========== License (Phase 2 Pro Gate) ==========
+
+  app.get('/api/license', async () => {
+    return {
+      success: true,
+      data: {
+        ...getLicenseStatus(),
+        enforced: isLicenseEnforced(),
+        effectiveMaxUsers: maxUsers(),
+      },
+    };
+  });
+
+  app.put('/api/license', async (req, reply) => {
+    if (isMultiUserMode() && !requireAdmin(req, reply)) return;
+    const body = (req.body ?? {}) as { key?: unknown };
+    const key = typeof body.key === 'string' ? body.key.trim() : '';
+    if (!key) {
+      return reply.code(400).send(createErrorResponse(ApiErrorCode.INVALID_INPUT, 'License key is required'));
+    }
+    try {
+      const status = await saveLicenseKey(key);
+      return {
+        success: true,
+        data: {
+          ...status,
+          enforced: isLicenseEnforced(),
+          effectiveMaxUsers: maxUsers(),
+        },
+      };
+    } catch (err) {
+      return reply
+        .code(400)
+        .send(createErrorResponse(ApiErrorCode.INVALID_INPUT, getErrorMessage(err) || 'Invalid license key'));
+    }
+  });
+
+  app.delete('/api/license', async (req, reply) => {
+    if (isMultiUserMode() && !requireAdmin(req, reply)) return;
+    await clearLicenseKey();
+    return {
+      success: true,
+      data: {
+        ...getLicenseStatus(),
+        enforced: isLicenseEnforced(),
+        effectiveMaxUsers: maxUsers(),
+      },
+    };
+  });
+
+  app.get('/api/relay/status', async () => {
+    const cfg = getRelayTunnelConfig();
+    const licensed = !isLicenseEnforced() || hasProFeature('relay');
+    return {
+      success: true,
+      data: {
+        configured: cfg.configured,
+        proRequired: cfg.configured && !licensed,
+        publicUrl: cfg.publicUrl || undefined,
+      },
+    };
   });
 
   // ========== Settings ==========

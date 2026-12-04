@@ -39,6 +39,11 @@ export const TEAM_PRESETS = [
   ['software', 'Software', ['lead', 'backend', 'frontend', 'reviewer']],
   ['research', 'Research', ['lead', 'research-methodologist', 'training-engineer', 'statistician', 'paper-writer']],
   ['game', 'Game', ['lead', 'game-director', 'gameplay-programmer', 'technical-artist', 'playtester']],
+  [
+    'game-studio',
+    'Game Studio',
+    ['game-director', 'game-producer', 'system-designer', 'gameplay-programmer', 'qa-lead'],
+  ],
   ['general', 'General', ['lead', 'scout', 'report-writer', 'reviewer']],
 ];
 const PRESET_NAMES = ['Mira', 'Arun', 'Lena', 'Theo', 'Nia'];
@@ -252,7 +257,7 @@ export function teamOrg(org, ids) {
 export const STEPS = {
   hub: [
     ['role', 'This computer'],
-    ['agents', 'Coding agents'],
+    ['agents', 'AI Engines'],
     ['models', 'Models'],
     ['computers', 'Computers'],
     ['team', 'First agents'],
@@ -260,7 +265,7 @@ export const STEPS = {
   ],
   member: [
     ['role', 'This computer'],
-    ['agents', 'Coding agents'],
+    ['agents', 'AI Engines'],
     ['profile', 'Your profile'],
   ],
 };
@@ -517,6 +522,42 @@ export function ModelsStep({ inWizard = false }) {
       })}
     </ul>`}
     <div class="grid2 model-options">
+      <${EndpointForm}
+        idPrefix="ep-credits"
+        title="Conclave Credits (Unified Gateway)"
+        badge="All models"
+        inWizard=${inWizard}
+        intro="One prepaid key for Claude, GPT, Gemini, and DeepSeek with automatic spend caps. Or use your own keys/subscriptions below."
+        fields=${[
+          {
+            key: 'baseUrl',
+            label: 'Gateway URL',
+            value: byId.get('conclave-credits')?.baseUrl || 'https://api.conclave.cloud/v1',
+          },
+          {
+            key: 'apiKey',
+            label: 'Gateway key',
+            type: 'password',
+            placeholder: byId.get('conclave-credits')?.apiKeySet
+              ? 'Key saved (enter new sk-conclave-… to replace)'
+              : 'sk-conclave-…',
+          },
+        ]}
+        onSave=${async (v, check) =>
+          saved(
+            await saveModelEndpoint(
+              {
+                id: 'conclave-credits',
+                label: 'Conclave Credits',
+                baseUrl: v.baseUrl.trim().replace(/\/+$/, ''),
+                ...(v.apiKey.trim() ? { apiKey: v.apiKey.trim() } : {}),
+                authStyle: 'bearer',
+                freeModelsOnly: false,
+              },
+              check
+            )
+          )}
+      />
       ${FREE_CLOUD_PROVIDERS.map((p) => {
         if (!p.needsKey) {
           return html`<${OpenCodeZenCard}
@@ -568,7 +609,9 @@ export function ModelsStep({ inWizard = false }) {
         title="Local model server"
         inWizard=${inWizard}
         intro="llama.cpp, llama-swap, Ollama or any OpenAI-compatible server on your network."
-        fields=${[{ key: 'baseUrl', label: 'Address', value: 'http://127.0.0.1:8080' }]}
+        fields=${[
+          { key: 'baseUrl', label: 'Address', value: byId.get('local-llama')?.baseUrl || 'http://127.0.0.1:8080' },
+        ]}
         onSave=${async (v, check) =>
           saved(
             await saveModelEndpoint(
@@ -738,8 +781,14 @@ function TeamStep({ onNext }) {
       );
     // The lead goes first: teamOrg makes the first id the one the others report to.
     const ordered = [...rows].sort((a, b) => (b.position === 'lead') - (a.position === 'lead'));
+    const existingByName = new Map((existing || []).map((a) => [a.name.trim().toLowerCase(), a.id]));
     const ids = [];
     for (const row of ordered) {
+      const existingId = existingByName.get(row.name.trim().toLowerCase());
+      if (existingId) {
+        ids.push(existingId);
+        continue;
+      }
       const chain = options[row.tier].map((o) => o.choice);
       const r = await api('api/agents', {
         method: 'POST',
@@ -1107,6 +1156,11 @@ export function Wizard({ me, onDone }) {
   function setRole(r) {
     localStorage.setItem(ROLE_KEY, r);
     setRole_(r);
+    setI((prev) => {
+      const clamped = Math.min(prev, STEPS[r].length - 1);
+      localStorage.setItem(STEP_KEY, String(clamped));
+      return clamped;
+    });
   }
   const go = (n) => {
     localStorage.setItem(STEP_KEY, String(n));
@@ -1124,7 +1178,20 @@ export function Wizard({ me, onDone }) {
     localStorage.removeItem(ROLE_KEY);
     onDone(profile);
   }
-  const [key, title] = steps[Math.min(i, steps.length - 1)];
+  async function quickSkip() {
+    setMoving(true);
+    setErr('');
+    try {
+      await finish(null);
+    } catch (e) {
+      setErr(e?.message || 'Could not finish setup.');
+    } finally {
+      setMoving(false);
+    }
+  }
+  const stepIndex = Math.min(i, steps.length - 1);
+  const [key, title] = steps[stepIndex];
+  const canSkip = !!nextLabel || key === 'agents' || key === 'models' || key === 'computers';
   // A member must have joined before it goes on: its other steps assume a hub to work for.
   const blocked = key === 'role' && role === 'member' && !member?.configured;
   const body = {
@@ -1143,11 +1210,15 @@ export function Wizard({ me, onDone }) {
           ([k, t], n) =>
             html`<li
               key=${k}
-              class=${n === i ? 'now' : n < i ? 'done' : ''}
-              aria-current=${n === i ? 'step' : undefined}
+              class=${n === stepIndex ? 'now' : n < stepIndex ? 'done' : ''}
+              aria-current=${n === stepIndex ? 'step' : undefined}
             >
-              <button type="button" disabled=${moving || (blocked && n > i)} onClick=${() => go(n)}>
-                <span class="num">${n < i ? '✓' : n + 1}</span><span class="label">${t}</span>
+              <button
+                type="button"
+                disabled=${moving || (blocked && n > stepIndex) || (n > stepIndex + 1 && !canSkip)}
+                onClick=${() => go(n)}
+              >
+                <span class="num">${n < stepIndex ? '✓' : n + 1}</span><span class="label">${t}</span>
               </button>
             </li>`
         )}
@@ -1158,12 +1229,18 @@ export function Wizard({ me, onDone }) {
       ${body}
       <${Msg} err=${err} />
       <div class="wz-foot">
-        ${i > 0 && html`<button type="button" class="btn" disabled=${moving} onClick=${() => go(i - 1)}>Back</button>`}
+        ${stepIndex > 0 &&
+        html`<button type="button" class="btn" disabled=${moving} onClick=${() => go(stepIndex - 1)}>Back</button>`}
+        ${role !== 'member' &&
+        stepIndex < steps.length - 1 &&
+        html`<button type="button" class="btn ghost" disabled=${moving} onClick=${quickSkip}>Skip setup</button>`}
         <span class="spacer"></span>
-        ${i < steps.length - 1 &&
-        nextLabel &&
-        html`<button type="button" class="btn ghost" disabled=${moving} onClick=${() => go(i + 1)}>Skip</button>`}
-        ${i < steps.length - 1 &&
+        ${stepIndex < steps.length - 1 &&
+        canSkip &&
+        html`<button type="button" class="btn ghost" disabled=${moving || blocked} onClick=${() => go(stepIndex + 1)}>
+          Skip
+        </button>`}
+        ${stepIndex < steps.length - 1 &&
         html`<button type="button" class="btn primary" disabled=${blocked || moving} onClick=${next}>
           ${moving ? 'Working…' : nextLabel || 'Next'}
         </button>`}

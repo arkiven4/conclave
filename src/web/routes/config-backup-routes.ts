@@ -24,6 +24,8 @@ import { getAuthUser, isAdmin, readJsonConfig, SETTINGS_PATH } from '../route-he
 import { appendAdminAudit } from '../admin-audit.js';
 import { reloadCliRegistry } from '../../config/cli-registry/registry.js';
 import { isMultiUserMode } from '../../config/multiuser.js';
+import { hasProFeature, isLicenseEnforced } from '../../config/license.js';
+import { getS3BackupConfig, listS3Backups, uploadEncryptedBackupToS3 } from '../../config-backup-s3.js';
 import { getDataDir } from '../../config/instance.js';
 import { intentStore } from '../../intent-store.js';
 import { describeUnknownPath, probePathKind } from '../../utils/bounded-path-probe.js';
@@ -300,6 +302,38 @@ export function registerConfigBackupRoutes(app: FastifyInstance, deps: ConfigBac
       }
       reply.code(err instanceof BackupDirUnavailableError ? 503 : 500);
       return createErrorResponse(ApiErrorCode.OPERATION_FAILED, `Restore failed: ${getErrorMessage(err)}`);
+    }
+  });
+
+  app.get('/api/config-backups/s3', async (req, reply) => {
+    const denied = deny(req, reply);
+    if (denied) return denied;
+    const cfg = getS3BackupConfig();
+    if (!cfg.configured) {
+      return { success: true, data: { configured: false, objects: [] } };
+    }
+    try {
+      const objects = await listS3Backups(cfg);
+      return { success: true, data: { configured: true, bucket: cfg.bucket, objects } };
+    } catch (err) {
+      reply.code(502);
+      return createErrorResponse(ApiErrorCode.OPERATION_FAILED, `S3 list failed: ${getErrorMessage(err)}`);
+    }
+  });
+
+  app.post('/api/config-backups/s3/upload', async (req, reply) => {
+    const denied = deny(req, reply);
+    if (denied) return denied;
+    if (isLicenseEnforced() && !hasProFeature('s3-backup')) {
+      reply.code(403);
+      return createErrorResponse(ApiErrorCode.FORBIDDEN, 'Encrypted S3/R2 backups require a Pro license');
+    }
+    try {
+      const result = await uploadEncryptedBackupToS3(getDataDir());
+      return { success: true, data: result };
+    } catch (err) {
+      reply.code(500);
+      return createErrorResponse(ApiErrorCode.OPERATION_FAILED, `S3 upload failed: ${getErrorMessage(err)}`);
     }
   });
 }

@@ -36,6 +36,10 @@
 
 ## Install
 
+Choose **Option A (Without Docker)** or **Option B (With Docker)**.
+
+### Option A: Without Docker (Native Linux / macOS)
+
 You need **Linux or macOS**, and:
 
 | | Linux (Debian/Ubuntu) | macOS |
@@ -45,31 +49,39 @@ You need **Linux or macOS**, and:
 | Build tools | `sudo apt install build-essential python3` | `xcode-select --install` |
 | A coding agent, signed in | [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [OpenCode](https://opencode.ai) or [another](docs/conclave/GUIDE.md#supported-coding-agents) | same |
 
-**1. Get it and build it**
+**1. Clone and run setup**
 
 ```bash
 git clone https://github.com/arkiven4/conclave.git
 cd conclave
-npm ci --ignore-scripts
-npm rebuild node-pty
-npm run build
+npm run setup
 ```
 
-**2. Start it**
+**2. Start Conclave**
 
 ```bash
-node dist/index.js web
+npm run web
 ```
 
-It prints a **setup code**.
+It prints a **setup code**. Open `http://localhost:3155`, enter the code, create your admin account, and follow the wizard.
 
-**3. Open http://localhost:3155**, enter the code, create your admin account and follow the wizard.
-
-**4. Start at boot** (optional). Stop the server with Ctrl+C, then:
+**3. Start at boot** (optional). Stop the server with Ctrl+C, then:
 
 ```bash
 node dist/index.js service install
 ```
+
+### Option B: With Docker
+
+You need **Docker + Docker Compose v2**.
+
+```bash
+git clone https://github.com/arkiven4/conclave.git
+cd conclave
+bash docker/Start-Conclave.sh
+```
+
+Or run `npm run setup -- --docker`. It writes `docker/.env`, builds the image, starts the container, and prints the URL and generated password. Full options and manual Compose steps: [docker/README.md](docker/README.md).
 
 ## First steps
 
@@ -138,6 +150,40 @@ Run only one of the two `install` lines. Agents keep running.
 Whoever logs in can run commands on this computer: use strong passwords, and do not open the port to the public
 internet.
 
+## Android app & OTA updates
+
+The native Kotlin/Compose tablet client lives in `deploy/android/` (Android 10+, `minSdk 29`, no Google services
+needed).
+
+**1. Build the APK**
+
+```bash
+cd deploy/android
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew assembleRelease
+# Output: deploy/android/app/build/outputs/apk/release/app-release.apk
+```
+
+**2. First-time install**
+
+Sideload `app-release.apk` once via USB (`adb install deploy/android/app/build/outputs/apk/release/app-release.apk`) or
+copy it to the tablet and open it.
+
+> **Signing key:** Android requires every OTA update to use the **same signing certificate** as the installed app.
+> Release builds currently use the local debug keystore in `deploy/android/app/build.gradle.kts`; keep building from
+> the same keystore (or configure a shared release keystore) so updates install in-place.
+
+**3. Host OTA updates on the server**
+
+Bump `versionCode` and `versionName` in `deploy/android/app/build.gradle.kts`, then build and upload with
+`scripts/publish-android-ota.mjs` (reads version metadata from `output-metadata.json` automatically):
+
+```bash
+node scripts/publish-android-ota.mjs --build --token <admin-device-token> --notes "Bug fixes"
+```
+
+Connected tablets see an update banner automatically (and can also check manually in **Settings → App updates**). On the
+first OTA update, Android prompts once to allow **Install unknown apps** for Conclave.
+
 ## Commands
 
 | Command | What it does |
@@ -163,7 +209,8 @@ internet.
 ## Contributing
 
 Issues and pull requests are welcome. Conclave is early: expect rough edges. Run `npm run dev` to start from
-source and `npm test` before you open a pull request. See the [roadmap](docs/conclave/GUIDE.md#status-and-roadmap).
+source, `npx prettier --write <file>` (or `npm run format`) before committing (the pre-commit hook checks formatting),
+and `npm test` before you open a pull request. See the [roadmap](docs/conclave/GUIDE.md#status-and-roadmap).
 
 ## Credits and license
 

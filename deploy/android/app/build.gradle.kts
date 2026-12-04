@@ -17,13 +17,25 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        val ksPath = System.getenv("CONCLAVE_KEYSTORE_PATH")
+        if (!ksPath.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("CONCLAVE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("CONCLAVE_KEY_ALIAS")
+                keyPassword = System.getenv("CONCLAVE_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // shortcut: signed with the local debug key for sideloading; use a real keystore before distributing.
-            signingConfig = signingConfigs.getByName("debug")
+            // Uses release keystore when CONCLAVE_KEYSTORE_PATH is set (CI / Play Store), else debug key for local sideloading.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 

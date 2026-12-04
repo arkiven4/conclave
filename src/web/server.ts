@@ -61,7 +61,7 @@ import { normalizeBasePath, stripBasePath, joinBasePath } from '../config/base-p
 import { GLYPH, palette } from '../cli-style.js';
 import { getHookSecret } from '../config/hook-secret.js';
 import { EventEmitter } from 'node:events';
-import { Session, isExternalCliMode, type BackgroundTask } from '../session.js';
+import { Session, cliTakesSessionModel, isExternalCliMode, type BackgroundTask } from '../session.js';
 import type { ClaudeMode, SessionAttachmentHistoryItem, SessionState, WorkflowRunInfo } from '../types.js';
 import { RespawnController, RespawnConfig } from '../respawn-controller.js';
 import type { TerminalMultiplexer } from '../mux-interface.js';
@@ -237,6 +237,7 @@ import {
   AUTH_COOKIE_NAME,
   meetingCameraAuthorization,
 } from './middleware/auth.js';
+import { registerPayloadCrypto } from './middleware/payload-crypto.js';
 import { isMultiUserMode } from '../config/multiuser.js';
 import { bootstrapInitialAdmin, findUser, resolveClaudeModeForUsername } from '../user-store.js';
 import { claimAdmin, needsAdmin, prepareFirstRun } from './conclave-setup.js';
@@ -281,6 +282,7 @@ import {
   registerOrchestratorRoutes,
   registerCronRoutes,
   registerMeRoutes,
+  registerSsoRoutes,
   registerDeviceTokenRoutes,
   registerAgentRoutes,
   registerAgentKnowledgeRoutes,
@@ -307,6 +309,7 @@ import {
   tryWebviewRefererFallback,
   registerCliRegistryRoutes,
   registerLocalModelRoutes,
+  registerAndroidOtaRoutes,
 } from './routes/index.js';
 import { escapedWebviewAssetPath, isLostWebviewFrameNavigation } from './webview-proxy.js';
 import { CronService } from '../cron/cron-service.js';
@@ -376,7 +379,9 @@ import { listTasks as listAgentTasks } from '../agents/task-store.js';
 import { createMeetingActivity } from './meeting-activity.js';
 import { isActivityFormat, resolveActivitySource } from './meeting-activity-readers.js';
 import { getMeeting } from '../agents/meeting-store.js';
-import { getWorkspace } from '../agents/workspace-store.js';
+import { getWorkspace, listWorkspaces } from '../agents/workspace-store.js';
+import { sweepOrphanChatFiles } from '../agents/chat-files.js';
+import { resolveCasePath } from './routes/case-routes.js';
 import { createMeetingService } from './meeting-service.js';
 import { refreshCliMcpAllow } from '../agents/cli-mcp.js';
 import { enabledCliIds } from '../config/cli-registry/index.js';
@@ -612,6 +617,7 @@ export class WebServer extends EventEmitter {
   private static readonly LIGHT_STATE_CACHE_TTL_MS = 1000;
   // Cached sessions list for getLightSessionsState() (avoids re-serializing all sessions on every call)
   private cachedSessionsList: { data: unknown[]; timestamp: number } | null = null;
+  private chatIdleListener?: (sessionId: string) => void;
   // Token recording for daily stats (track what's been recorded to avoid double-counting)
   private lastRecordedTokens: Map<string, { input: number; output: number }> = new Map();
   private codexUsageRefreshInFlight = false;
@@ -1177,6 +1183,9 @@ export class WebServer extends EventEmitter {
     // on the default no-password install. See docs/reports/security-review-2026-06-09.md.
     registerHostGuard(this.app, () => this.getHostPolicy(), this.basePath);
 
+    // Application-layer payload & auth header encryption (ECDH P-256 + AES-256-GCM)
+    registerPayloadCrypto(this.app);
+
     // Auth middleware (Basic Auth + session cookies + rate limiting)
     const authState = registerAuthMiddleware(this.app, this.https, this.basePath);
     setSessionLookup((id) => {
@@ -1230,6 +1239,7 @@ export class WebServer extends EventEmitter {
       '/setup/admin',
       '/setup/profile',
       '/home',
+      '/assistant',
       '/support',
       '/w/*',
       '/activity',
@@ -1397,7 +1407,7 @@ export class WebServer extends EventEmitter {
       //   events for those sessions (other events broadcast to all clients).
       // /api/events?clientId=<uuid> — enables live filter updates via
       //   POST /api/events/subscribe without reconnecting.
-      const query = req.query as { sessions?: string; clientId?: string };
+      const query = req.query as { sessions?: string; clientId?: string; lastEventId?: string };
       let sessionFilter: Set<string> | null = null;
       if (query.sessions) {
         const ids = query.sessions
@@ -1447,6 +1457,10 @@ export class WebServer extends EventEmitter {
       // Flush Cloudflare tunnel buffer with padding — ensures the init event
       // (and any immediately following events) are delivered without proxy delay.
       this.sse.sendPadding(reply);
+      const lastEventId =
+        (typeof req.headers['last-event-id'] === 'string' ? req.headers['last-event-id'] : undefined) ??
+        (typeof query.lastEventId === 'string' ? query.lastEventId : undefined);
+      this.sse.replayMissed(reply, lastEventId);
 
       req.raw.on('close', () => {
         this.sse.removeClient(reply);
@@ -1597,7 +1611,9 @@ export class WebServer extends EventEmitter {
     registerClipboardRoutes(this.app, ctx);
     registerSearchRoutes(this.app, ctx);
     registerMeRoutes(this.app, ctx);
+    registerSsoRoutes(this.app, ctx);
     registerDeviceTokenRoutes(this.app);
+    registerAndroidOtaRoutes(this.app, ctx);
     registerAgentRoutes(this.app, ctx);
     registerAgentKnowledgeRoutes(this.app);
     {
@@ -1707,7 +1723,38 @@ export class WebServer extends EventEmitter {
         void chat.taskChanged(task, change).catch((e) => console.warn('[chat] task thread:', e));
       };
       registerAgentOrgRoutes(this.app, rt.deps, rt.monitor);
+      this.chatIdleListener = (sessionId) => chat.notifyIdle(sessionId);
       registerChatRoutes(this.app, chat, (e) => this.broadcast(SseEvent.ChatRead, e));
+      if (!this.testMode) {
+        const sweepOrphans = async () => {
+          const all = await listWorkspaces().catch(() => []);
+          for (const ws of all) {
+            if (ws.host && ws.host !== 'local') continue;
+            const folder = await resolveCasePath(ws.caseName).catch(() => '');
+            if (folder) await sweepOrphanChatFiles(folder, ws.id).catch(() => {});
+          }
+        };
+        this.cleanup.setInterval(() => void sweepOrphans(), 6 * 3600_000, {
+          description: 'Orphan chat-file GC',
+        });
+        const idleTtlMin = Number(process.env.CONCLAVE_IDLE_SESSION_TTL_MIN || 0);
+        if (Number.isFinite(idleTtlMin) && idleTtlMin > 0) {
+          const idleTtlMs = idleTtlMin * 60_000;
+          this.cleanup.setInterval(
+            () => {
+              const cutoff = Date.now() - idleTtlMs;
+              for (const [sid, s] of this.sessions) {
+                if (s.isWorking || this.respawnControllers.has(sid)) continue;
+                if (s.lastActivityAt < cutoff) {
+                  void this.cleanupSession(sid, true, 'idle_timeout').catch(() => {});
+                }
+              }
+            },
+            5 * 60_000,
+            { description: 'Idle session reaper' }
+          );
+        }
+      }
       void refreshCliMcpAllow(enabledCliIds())
         .then(
           (fixed) =>
@@ -1829,11 +1876,16 @@ export class WebServer extends EventEmitter {
         const support = repo
           ? createSupportService({
               repo,
-              startSession: async (dir, prompt, name) => {
-                // Always a real Claude Code session in tmux (human decision 2026-12-02): the Support page
-                // shows its terminal and the user types into it directly.
-                const mode = 'claude';
-                const created = await injectJson('/api/sessions', { workingDir: dir, mode, name: name.slice(0, 128) });
+              startSession: async (dir, prompt, name, opts) => {
+                const mode = opts?.mode || 'claude';
+                const created = await injectJson('/api/sessions', {
+                  workingDir: dir,
+                  mode,
+                  ...(cliTakesSessionModel(mode as Parameters<typeof cliTakesSessionModel>[0]) && opts?.model
+                    ? { model: opts.model }
+                    : {}),
+                  name: name.slice(0, 128),
+                });
                 const id = (created.session as { id?: string } | undefined)?.id;
                 if (!id) throw new Error('session create returned no id');
                 await injectJson(`/api/sessions/${encodeURIComponent(id)}/interactive`, {});
@@ -3444,6 +3496,14 @@ export class WebServer extends EventEmitter {
     // Multi-user: derive an ownership routing hint so an event only reaches the
     // clients entitled to it (no-op in single-user — hint stays undefined).
     this.sse.broadcast(event, data, isMultiUserMode() ? this.deriveSseHint(event, data) : undefined);
+    if (
+      event === SseEvent.SessionIdle &&
+      data !== null &&
+      typeof data === 'object' &&
+      typeof (data as { id?: unknown }).id === 'string'
+    ) {
+      this.chatIdleListener?.((data as { id: string }).id);
+    }
     this.bridgeSessionEvent(event, data);
   }
 

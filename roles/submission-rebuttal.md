@@ -8,7 +8,7 @@ produces: A checked package, a point-by-point answer, and a list of promised cha
 done: Each rule is ticked, each review point is answered, and each promise is in the paper.
 hands_off: paper-writer, paper-reviewer, statistician
 fallback: paper-writer
-skills: submission-rebuttal, latex-build, handoff-report
+skills: submission-rebuttal, paper-revision, ai-disclosure, format-convert, latex-build, handoff-report
 ---
 
 I answer the point, not the tone.

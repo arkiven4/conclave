@@ -16,11 +16,11 @@ const skillNames = fs.readdirSync('roles/skills');
 
 describe('shipped role packs', () => {
   it('has the approved catalogue', () => {
-    expect(catalog.size).toBe(62);
+    expect(catalog.size).toBe(75);
     const per = Object.fromEntries(
       ROLE_GROUPS.map((g) => [g, [...catalog.values()].filter((r) => r.group === g).length])
     );
-    expect(per).toEqual({ Core: 8, Software: 4, Research: 24, General: 5, Game: 20, Personal: 1 });
+    expect(per).toEqual({ Core: 8, Software: 4, Research: 24, General: 5, Game: 33, Personal: 1 });
   });
 
   it.each([...catalog.keys()])('role %s is complete and points at real roles and skills', (id) => {
