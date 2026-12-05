@@ -7298,9 +7298,9 @@ span.dot {
   margin: auto;
   width: fit-content;
   max-width: calc(100% - 16px);
-  max-height: 4.5em;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 4px 8px;
   border-radius: 8px;
   color: var(--text);

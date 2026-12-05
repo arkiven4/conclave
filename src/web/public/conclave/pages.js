@@ -2143,7 +2143,6 @@ const SETTINGS = [
   'Notifications',
   'License',
   'Audit log',
-  'Terminal Mode (Legacy)',
   'Setup',
 ];
 
@@ -2586,8 +2585,7 @@ function RemoteAccess() {
       <dt>Login</dt>
       <dd>${t.loginConfigured ? 'password set' : 'no password: anyone with the link gets in'}</dd>
     </dl>
-    <p class="meta">Turn the tunnel on or off in the classic Conclave settings (System → Remote access).</p>
-    <div class="pg-actions"><${ClassicLink} /></div>
+    <p class="meta">Turn the tunnel on or off in settings (System → Remote access).</p>
   </section>`;
 }
 
@@ -2810,7 +2808,7 @@ const SETTINGS_GROUPS = [
   ['You', ['Your profile', 'Appearance', 'Notifications']],
   ['AI & Agents', ['AI Engines', 'Models', 'Meetings', 'Computers']],
   ['Workspace & Admin', ['Safety', 'Remote access', 'Backups', 'Announcement', 'License', 'Audit log']],
-  ['System', ['Terminal Mode (Legacy)', 'Setup']],
+  ['System', ['Setup']],
 ];
 
 export function SettingsPage({ me }) {
@@ -3119,7 +3117,6 @@ export const NAV = [
     'M5 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4M19 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4M19 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4M7 10l10-4M7 11l10 7',
   ],
   ['/usage', 'Usage', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
-  ['/sessions', 'Sessions', 'M4 17l6-6-6-6M12 19h8'],
   ['/computers', 'Computers', 'M3 4h18v12H3zM8 20h8M12 16v4'],
   [
     '/settings',

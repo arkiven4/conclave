@@ -2429,8 +2429,8 @@ function StopButton() {
  * The workspace bar (after Mattermost's team sidebar): one tile per workspace, the open one marked, a red
  * dot on any other with unread messages, and the emergency stop at the bottom.
  */
-const RAIL_PRIMARY = new Set(['/activity', '/tasks', '/agents', '/sessions']);
-const RAIL_SHORT = { '/activity': 'Activity', '/tasks': 'Tasks', '/agents': 'Agents', '/sessions': 'Terminal' };
+const RAIL_PRIMARY = new Set(['/activity', '/tasks', '/agents']);
+const RAIL_SHORT = { '/activity': 'Activity', '/tasks': 'Tasks', '/agents': 'Agents' };
 
 function RailLink({ p, label, d, badges, path, short }) {
   const n = badges[p] ?? 0;
