@@ -31,7 +31,7 @@
 - **Self-hosted.** Your code and memory stay on your machine. No telemetry.
 
 <p align="center">
-  <img src="docs/images/conclave/meeting.png" alt="A finished planning meeting: four agent tiles, the summary, the decisions and the meeting chat" width="900">
+  <img src="docs/images/conclave/meeting.gif" alt="An animated Conclave meeting replay: agent tiles taking turns, the timeline and the meeting transcript" width="900">
 </p>
 
 ## Install

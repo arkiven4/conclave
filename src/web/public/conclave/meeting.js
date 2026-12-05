@@ -776,7 +776,7 @@ export function MeetingPage({ id, mid, language = 'en' }) {
         )
       : [];
   const order = m && exit !== 'closed' ? [...participants, ...leavingIds] : [];
-  const firstCamera = pinned || screen?.agent || spotlight;
+  const firstCamera = pinned || (focus || screen ? screen?.agent || spotlight : null);
   if (firstCamera) {
     const i = order.indexOf(firstCamera);
     if (i > 0) order.unshift(...order.splice(i, 1));
@@ -1133,7 +1133,7 @@ export function MeetingPage({ id, mid, language = 'en' }) {
       html`<aside class="meet-agents" aria-labelledby="call-agents-title">
         <h2 id="call-agents-title">Agents</h2>
         <ol>
-          ${urgent.map(
+          ${participants.map(
             (a) =>
               html`<li key=${a}>
                 <button

@@ -7312,6 +7312,7 @@ span.dot {
   top: 0;
   z-index: 2;
   flex: none;
+  min-height: 3.4em;
   max-height: 6.5em;
   overflow: auto;
   overflow-wrap: anywhere;
