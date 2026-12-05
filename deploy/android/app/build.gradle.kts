@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "dev.conclave"
-        minSdk = 29 // MatePad T10s, Android 10, no Google services
+        minSdk = 29 // Android 10, no Google services
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"

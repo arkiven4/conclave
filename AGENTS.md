@@ -1,6 +1,6 @@
 # Repository Guidelines
 
-> **Conclave fork:** read [`CONCLAVE.md`](CONCLAVE.md) first: project spec, working rules, and `docs/conclave/` design docs. Conclave's rules below still apply to its code.
+> **Conclave:** see [`docs/conclave/ARCHITECTURE.md`](docs/conclave/ARCHITECTURE.md) and [`docs/conclave/GUIDE.md`](docs/conclave/GUIDE.md) for architecture and user docs.
 
 Canonical agent/contributor guidance for this repository lives in [CLAUDE.md](CLAUDE.md) —
 project structure, build/test/lint commands, code style, testing safety rules
