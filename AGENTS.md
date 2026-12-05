@@ -2,14 +2,6 @@
 
 > **Conclave:** see [`docs/conclave/ARCHITECTURE.md`](docs/conclave/ARCHITECTURE.md) and [`docs/conclave/GUIDE.md`](docs/conclave/GUIDE.md) for architecture and user docs.
 
-Canonical agent/contributor guidance for this repository lives in [CLAUDE.md](CLAUDE.md) —
-project structure, build/test/lint commands, code style, testing safety rules
-(`npm test` is the CI gate and is safe to run bare; the three excluded suites
-have their own runners), security notes, and
-the deployment workflow are all maintained there. Please read it before making
-changes, and keep it the single source of truth rather than duplicating
-sections here.
-
 Quick pointers:
 
 - Type check: `tsc --noEmit` · Lint: `npm run lint` · Format: `npm run format:check`

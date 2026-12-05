@@ -20,6 +20,23 @@
   <img src="docs/images/conclave/chat.png" alt="A Conclave workspace: channels and agents on the left, the team's chat in the middle" width="900">
 </p>
 
+## Table of Contents
+
+- [Features](#features)
+- [Install](#install)
+  - [Without Docker (Native Linux / macOS)](#option-a-without-docker-native-linux--macos)
+  - [With Docker](#option-b-with-docker)
+- [First steps](#first-steps)
+- [Remote access (Phone & other computers)](#open-it-from-your-phone-or-another-computer)
+  - [HTTPS over Tailscale](#option-a-https-over-tailscale-recommended)
+  - [Self-signed HTTPS](#option-b-conclaves-own-https)
+  - [Running as a service](#running-as-a-service)
+- [Android app & OTA updates](#android-app--ota-updates)
+- [Commands](#commands)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [Credits and license](#credits-and-license)
+
 ## Features
 
 - **A team, not one agent.** Each agent has a name, a role, a memory and the coding agent you pick for it.
